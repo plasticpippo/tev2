@@ -391,6 +391,45 @@ const validateRoom = (room: any, allRooms: any[] = [], t?: TranslateFunction): {
   };
 };
 
+// TableCheck validation functions
+export const validateTableCheck = (data: {
+  name?: string;
+  items?: any[];
+  tableId?: string;
+}): { isValid: boolean; errors: string[] } => {
+  const errors: string[] = [];
+
+  if (data.name !== undefined) {
+    if (typeof data.name !== 'string' || data.name.trim().length === 0) {
+      errors.push('Check name must be a non-empty string');
+    } else if (data.name.length > 100) {
+      errors.push('Check name must be at most 100 characters');
+    }
+  }
+
+  if (data.tableId !== undefined) {
+    if (typeof data.tableId !== 'string' || data.tableId.trim().length === 0) {
+      errors.push('tableId must be a non-empty string');
+    }
+  }
+
+  if (data.items !== undefined && Array.isArray(data.items)) {
+    for (let i = 0; i < data.items.length; i++) {
+      const item = data.items[i];
+      if (!item.name || typeof item.name !== 'string' || item.name.trim() === '') {
+        errors.push(`Item ${i + 1}: name is required`);
+        continue;
+      }
+      if (!item.id || !item.variantId || !item.productId ||
+          typeof item.price !== 'number' || typeof item.quantity !== 'number') {
+        errors.push(`Item ${i + 1}: invalid properties`);
+      }
+    }
+  }
+
+  return { isValid: errors.length === 0, errors };
+};
+
 // Validate datetime format YYYY-MM-DDTHH:MM
 const isValidDateTime = (value: string): boolean => {
   if (!value || typeof value !== 'string') {

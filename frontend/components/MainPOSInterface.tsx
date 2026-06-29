@@ -14,12 +14,17 @@ import { TransferItemsModal } from './TransferItemsModal';
 import { TillSetupScreen } from './TillSetupScreen';
 import { VirtualKeyboard } from './VirtualKeyboard';
 import { TableAssignmentModal } from './TableAssignmentModal';
+import { FloorPlanView } from './floorplan/FloorPlanView';
 import FullscreenToggle from './FullscreenToggle';
 
 export const MainPOSInterface: React.FC = () => {
   const { t } = useTranslation(['pos', 'common']);
   // Mobile tab state for phone/tablet view (< 768px - md breakpoint)
   const [activeMobileTab, setActiveMobileTab] = useState<'grid' | 'cart'>('grid');
+  // Top-level POS surface: product grid vs. live table floor plan.
+  // Tables are a first-class feature parallel to tabs; this toggle switches
+  // between taking an order (grid) and managing tables (floor plan).
+  const [posView, setPosView] = useState<'grid' | 'tables'>('grid');
   const {
     isLoading,
     currentUser,
@@ -54,6 +59,14 @@ export const MainPOSInterface: React.FC = () => {
     handleOpenTableAssignment,
     handleConfirmMove,
     handleSaveTab,
+    handleCreateCheck,
+    handleLoadCheck,
+    handleSaveCheck,
+    handleAddToCheck,
+    handleCloseCheck,
+    handleRequestBill,
+    handleTransfer,
+    activeTableCheck,
     handleTillSelect,
     handleLogin,
     debouncedFetchData,
@@ -114,6 +127,27 @@ return (
    <div className="w-screen h-dvh bg-slate-800 text-white flex flex-col p-4 gap-4 min-w-[320px]">
  <div className="absolute top-2 right-2 flex items-center gap-2 z-30">
  <FullscreenToggle />
+ {/* POS surface toggle: product grid <-> table floor plan */}
+ <div className="flex bg-slate-700 rounded-md overflow-hidden">
+ <button
+ onClick={() => setPosView('grid')}
+ aria-pressed={posView === 'grid'}
+ className={`font-bold py-2 px-4 min-h-11 text-sm transition ${
+ posView === 'grid' ? 'bg-amber-600 text-white' : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
+ }`}
+ >
+ {t('pos:productGrid.title')}
+ </button>
+ <button
+ onClick={() => setPosView('tables')}
+ aria-pressed={posView === 'tables'}
+ className={`font-bold py-2 px-4 min-h-11 text-sm transition ${
+ posView === 'tables' ? 'bg-amber-600 text-white' : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
+ }`}
+ >
+ {t('pos:floorPlan.title')}
+ </button>
+ </div>
  {currentUser.role === 'Admin' && (
  <button
  onClick={() => setIsAdminPanelOpen(true)}
@@ -126,6 +160,23 @@ return (
         
         <main className="flex-grow flex flex-col lg:flex-row gap-4 overflow-hidden min-h-0">
           {assignedTillId ? (
+            posView === 'tables' ? (
+              <FloorPlanView
+                tables={appData.tables}
+                rooms={appData.rooms}
+                tableChecks={appData.tableChecks}
+                tabs={appData.tabs}
+                activeTableCheck={activeTableCheck}
+                currentUserRole={currentUser.role}
+                onCreateCheck={handleCreateCheck}
+                onLoadCheck={handleLoadCheck}
+                onSaveCheck={handleSaveCheck}
+                onAddToCheck={handleAddToCheck}
+                onCloseCheck={handleCloseCheck}
+                onRequestBill={handleRequestBill}
+                onTransfer={handleTransfer}
+              />
+            ) : (
             <LayoutProvider tillId={assignedTillId} initialCategoryId={'favourites'}>
               <>
  {/* Desktop/Tablet: Show both panels side by side */}
@@ -244,6 +295,7 @@ return (
                 <LayoutLoadingOverlay />
               </>
             </LayoutProvider>
+            )
           ) : (
             <div className="flex items-center justify-center h-full text-gray-500 w-full">
               {t('pos:till.pleaseAssignTill')}

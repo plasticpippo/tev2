@@ -753,7 +753,6 @@
     "selectTransaction": "Select a transaction to view details",
     "details": {
       "complimentary": "Complimentary",
-      "table": "Table: {{name}}",
       "subtotal": "Subtotal",
       "tax": "Tax",
       "discount": "Discount",
@@ -834,8 +833,6 @@
     "closeTab": "Close Tab",
     "transfer": "Transfer",
     "loadTab": "Load Tab",
-    "table": "Table",
-    "tableId": "Table: {{tableId}}",
     "selectTabToLoad": "Select a tab to load it for editing or payment.",
     "close": "Close",
     "enterTabName": "Please enter a tab name",

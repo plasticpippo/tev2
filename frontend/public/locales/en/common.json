@@ -698,6 +698,15 @@
     "deleteFailed": "Failed to delete tab.",
     "emptyTab": "Cannot close a tab that has items."
   },
+  "tableChecks": {
+    "createFailed": "Failed to create check.",
+    "updateFailed": "Failed to update check.",
+    "deleteFailed": "Failed to delete check.",
+    "checkClosed": "Check closed successfully.",
+    "emptyCheck": "Cannot close a check that has items.",
+    "billRequested": "Bill requested successfully.",
+    "billRequestFailed": "Failed to request bill."
+  },
   "tabManagementContext": {
     "placeholderTillName": "Unknown Till",
     "itemFallbackName": "Item {{variantId}}",

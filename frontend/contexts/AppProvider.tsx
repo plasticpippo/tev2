@@ -4,6 +4,7 @@ import { RuntimeProviders } from './RuntimeProviders';
 import { TableAssignmentProvider } from './TableAssignmentContext';
 import { PaymentProvider } from './PaymentContext';
 import { TabManagementProvider } from './TabManagementContext';
+import { TableCheckProvider } from './TableCheckContext';
 import { TableProvider } from '../components/TableContext';
 
 interface AppProviderProps {
@@ -17,9 +18,11 @@ export const AppProvider: React.FC<AppProviderProps> = ({ children }) => {
         <TableAssignmentProvider>
           <PaymentProvider>
             <TabManagementProvider>
-              <TableProvider>
-                {children}
-              </TableProvider>
+              <TableCheckProvider>
+                <TableProvider>
+                  {children}
+                </TableProvider>
+              </TableCheckProvider>
             </TabManagementProvider>
           </PaymentProvider>
         </TableAssignmentProvider>

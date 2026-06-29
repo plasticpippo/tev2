@@ -8,7 +8,6 @@ import { useSessionContext } from './SessionContext';
 import { useOrderContext } from './OrderContext';
 import { useGlobalDataContext } from './GlobalDataContext';
 import { useUIStateContext } from './UIStateContext';
-import { useTableAssignmentContext } from './TableAssignmentContext';
 
 interface TabManagementContextType {
   handleCreateTab: (name: string) => Promise<void>;
@@ -32,10 +31,9 @@ interface TabManagementProviderProps {
 export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ children }) => {
   const { t } = useTranslation();
   const { currentUser, assignedTillId } = useSessionContext();
-  const { orderItems, setOrderItems, clearOrder, activeTab, setActiveTab } = useOrderContext();
+  const { orderItems, setOrderItems, clearOrder, activeTab, setActiveTab, setActiveTableCheck } = useOrderContext();
   const { appData, currentTillName } = useGlobalDataContext();
   const { setIsTabsModalOpen, transferSourceTab, setTransferSourceTab, setIsTransferModalOpen } = useUIStateContext();
-  const { assignedTable } = useTableAssignmentContext();
   const { addToast } = useToast();
 
   const handleCreateTab = async (name: string) => {
@@ -46,8 +44,7 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
         items: [],
         tillId: assignedTillId,
         tillName: currentTillName,
-        createdAt: new Date().toISOString(),
-        tableId: assignedTable?.id
+        createdAt: new Date().toISOString()
       });
       setIsTabsModalOpen(false);
     } catch (error) {
@@ -65,18 +62,19 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
       ...item,
       name: item.name && item.name.trim() !== '' ? item.name : t('tabManagementContext.itemFallbackName', { variantId: item.variantId })
     }));
-    const updatedItems = [...tab.items];
+    // Merge immutably — never mutate the cached tab.items objects directly.
+    const updatedItems = tab.items.map(i => ({ ...i }));
     correctedOrderItems.forEach(orderItem => {
-      const existing = updatedItems.find(i => i.variantId === orderItem.variantId);
-      if (existing) {
-        existing.quantity += orderItem.quantity;
+      const idx = updatedItems.findIndex(i => i.variantId === orderItem.variantId);
+      if (idx > -1) {
+        updatedItems[idx] = { ...updatedItems[idx], quantity: updatedItems[idx].quantity + orderItem.quantity };
       } else {
         updatedItems.push(orderItem);
       }
     });
 
     try {
-      await api.saveTab({ ...tab, items: updatedItems, tableId: assignedTable?.id });
+      await api.saveTab({ ...tab, items: updatedItems });
 
       // Update order session status to assign-tab when adding to a tab
       const result = await api.updateOrderSessionStatus('assign-tab');
@@ -104,6 +102,7 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
       }));
       setOrderItems(correctedItems);
       setActiveTab(tab);
+      setActiveTableCheck(null); // mutual exclusion: loading a tab clears any active check
       setIsTabsModalOpen(false);
 
       // Immediately persist the order session so the backend has an active
@@ -127,7 +126,7 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
     }));
 
     try {
-      await api.saveTab({ ...activeTab, items: correctedItems, tableId: assignedTable?.id });
+      await api.saveTab({ ...activeTab, items: correctedItems });
       clearOrder(false);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : t('tabs.saveFailed');
@@ -182,8 +181,7 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
           type: 'new' as const,
           name: destination.name,
           tillId: assignedTillId,
-          tillName: currentTillName,
-          tableId: assignedTable?.id
+          tillName: currentTillName
         };
     } else {
         destinationData = {
@@ -198,7 +196,7 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
       setIsTransferModalOpen(false);
       setTransferSourceTab(null);
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : t('transfer.transferFailed');
+      const errorMessage = error instanceof Error ? error.message : t('pos:transfer.transferFailed');
       addToast(errorMessage, 'error', 5000);
       console.error('Failed to transfer items:', error);
     }

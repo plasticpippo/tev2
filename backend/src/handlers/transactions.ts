@@ -11,6 +11,7 @@ import { requireRole } from '../middleware/authorization';
 import { createReceiptFromPayment, getUserReceiptPreference } from '../services/paymentModalReceiptService';
 import { calculateTransactionCost } from '../services/costCalculationService';
 import { CONSUMED_TRANSACTION_STATUSES, CONSUMED_TRANSACTION_STATUSES_MUTABLE } from '../utils/transaction';
+import { recomputeTableStatus, CHECK_STATUS } from '../utils/tableStatus';
 
 export const transactionsRouter = express.Router();
 
@@ -88,8 +89,7 @@ transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADM
     discount,
     discountReason,
     activeTabId,
-    tableId,
-    tableName
+    activeTableCheckId
   } = paymentData;
     
     // Validate required fields
@@ -448,42 +448,34 @@ if (ledgerRows.length > 0) {
         }
       }
   
-      // 6. Delete tab if exists
+      // 6. Delete the open tab if this payment settled it.
+      //    Tabs are now independent of tables — no table-status side effect here.
       if (activeTabId) {
-        const tab = await tx.tab.findUnique({ where: { id: activeTabId } });
-        if (tab) {
-          await tx.tab.delete({ where: { id: activeTabId } }).catch((err: Error) => {
-            logDebug('Tab deletion skipped (may not exist)', { activeTabId, error: err.message, correlationId });
-          });
+        await tx.tab.delete({ where: { id: activeTabId } }).catch((err: Error) => {
+          logDebug('Tab deletion skipped (may not exist)', { activeTabId, error: err.message, correlationId });
+        });
+      }
 
-          // Only set table to available if this was the last tab for the table
-          if (tab.tableId) {
-            const hasOtherTabs = await tx.tab.count({
-              where: { tableId: tab.tableId }
-            }) > 0;
+      // 7. Close the table check if this payment settled it, then recompute the
+      //    table's aggregate status (frees the table when it was the last check).
+      if (activeTableCheckId) {
+        const check = await tx.tableCheck.findUnique({
+          where: { id: activeTableCheckId },
+          select: { id: true, tableId: true },
+        }).catch((err: Error) => {
+          logDebug('Check lookup skipped (may not exist)', { activeTableCheckId, error: err.message, correlationId });
+          return null;
+        });
 
-            if (!hasOtherTabs) {
-              await tx.table.update({
-                where: { id: tab.tableId },
-                data: { status: 'available' }
-              });
-            }
-          }
-        } else {
-          await tx.tab.delete({ where: { id: activeTabId } }).catch((err: Error) => {
-            logDebug('Tab deletion skipped (may not exist)', { activeTabId, error: err.message, correlationId });
+        if (check) {
+          await tx.tableCheck.update({
+            where: { id: activeTableCheckId },
+            data: { status: CHECK_STATUS.PAID },
           });
+          await recomputeTableStatus(tx, check.tableId);
         }
       }
 
-      // 7. Update table status if assigned (and no active tab)
-      if (tableId && !activeTabId) {
-        await tx.table.update({
-          where: { id: tableId },
-          data: { status: 'available' }
-        });
-      }
-  
       return transaction as IdempotentResult;
     });
   

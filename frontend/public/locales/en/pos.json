@@ -99,24 +99,57 @@
     "tableLabel": "Table: {{name}}"
   },
   "table": {
-    "title": "Table",
-    "tables": "Tables",
     "assignTable": "Assign Table",
     "changeTable": "Change Table",
-    "removeTable": "Remove Table",
-    "noTable": "No Table",
-    "tableAssigned": "Table assigned",
-    "tableRemoved": "Table removed",
-    "selectTable": "Select a table",
-    "noTables": "No tables available",
     "status": {
       "available": "Available",
       "occupied": "Occupied",
+      "bill_requested": "Bill Requested",
       "reserved": "Reserved",
       "unavailable": "Unavailable"
-    },
-    "capacity": "Capacity",
-    "capacityInfo": "{{current}}/{{max}} guests"
+    }
+  },
+  "floorPlan": {
+    "title": "Tables",
+    "noRooms": "No rooms configured. Add rooms in the admin panel.",
+    "noTables": "No tables in this room.",
+    "selectRoom": "Select a room",
+    "billRequested": "Bill Requested",
+    "checkCount_one": "{{count}} check",
+    "checkCount_other": "{{count}} checks",
+    "checkCount_zero": "No checks"
+  },
+  "floorPanel": {
+    "selectTableHint": "Select a table to view and manage its checks.",
+    "statusLabel": "Status",
+    "openNewCheck": "Open New Check",
+    "saveActiveCheck": "Save cart to \"{{name}}\"",
+    "noChecks": "No open checks.",
+    "emptyCheck": "No items yet",
+    "itemCount_one": "{{count}} item",
+    "itemCount_other": "{{count}} items",
+    "load": "Load",
+    "addCart": "Add Cart",
+    "requestBill": "Request Bill",
+    "transfer": "Transfer",
+    "closeCheck": "Close",
+    "checkStatus": {
+      "open": "Open",
+      "bill_requested": "Bill",
+      "paid": "Paid"
+    }
+  },
+  "checkTransfer": {
+    "title": "Transfer to Tab",
+    "fromCheck": "From check",
+    "selectQuantities": "Select quantities to move",
+    "outOf": "of {{quantity}}",
+    "chooseDestination": "Choose destination",
+    "newTab": "New Tab",
+    "enterTabName": "Enter new tab name",
+    "moveItems": "Move {{count}} items",
+    "increase": "Increase quantity",
+    "decrease": "Decrease quantity"
   },
   "tabs": {
     "title": "Manage Tabs",

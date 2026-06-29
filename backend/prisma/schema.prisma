@@ -246,18 +246,37 @@ model Table {
   status String @default("available")
   roomId String @db.Uuid
   capacity Int? // Optional field to store table capacity
-  items Json? // Added for storing order items directly on tables
   ownerId Int? @map("owner_id") // Optional owner field for ownership verification
   version Int @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
   owner User? @relation(fields: [ownerId], references: [id])
-  tabs Tab[]
+  checks TableCheck[]
 
   @@index([roomId])
   @@index([ownerId])
   @@map("tables")
+}
+
+// Independent, first-class open order attached to a table.
+// A table can hold multiple concurrent checks. Aggregating a table's
+// open checks drives its status (see utils/tableStatus.ts recomputeTableStatus).
+model TableCheck {
+  id String @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  name String
+  items Json // OrderItem[]
+  status String @default("open") // open | bill_requested | paid
+  tableId String @db.Uuid
+  tillId Int?
+  tillName String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  version Int @default(0)
+  table Table @relation(fields: [tableId], references: [id], onDelete: Cascade)
+
+  @@index([tableId])
+  @@map("table_checks")
 }
 
 model Tab {
@@ -267,11 +286,8 @@ model Tab {
   createdAt DateTime @default(now())
   tillId Int
   tillName String
-  tableId String? @db.Uuid
   version Int @default(0)
-  table Table? @relation(fields: [tableId], references: [id])
 
-  @@index([tableId])
   @@unique([name])
   @@map("tabs")
 }

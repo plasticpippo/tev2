@@ -752,7 +752,6 @@
     "selectTransaction": "Seleziona una transazione per vedere i dettagli",
     "details": {
       "complimentary": "Omaggio",
-      "table": "Tavolo: {{name}}",
       "subtotal": "Subtotale",
       "tax": "Tassa",
       "discount": "Sconto",
@@ -833,8 +832,6 @@
     "closeTab": "Chiudi Conto",
     "transfer": "Trasferisci",
     "loadTab": "Carica Conto",
-    "table": "Tavolo",
-    "tableId": "Tavolo: {{tableId}}",
     "selectTabToLoad": "Seleziona un conto per caricarlo per la modifica o il pagamento.",
     "close": "Chiudi",
     "enterTabName": "Inserisci un nome per il conto",

@@ -23,7 +23,7 @@ interface PaymentProviderProps {
 export const PaymentProvider: React.FC<PaymentProviderProps> = ({ children }) => {
   const { t } = useTranslation();
   const { currentUser, assignedTillId } = useSessionContext();
-  const { orderItems, clearOrder, activeTab } = useOrderContext();
+  const { orderItems, clearOrder, activeTab, activeTableCheck } = useOrderContext();
   const { appData, currentTillName } = useGlobalDataContext();
   const { assignedTable, clearTableAssignment } = useTableAssignmentContext();
   const { setIsPaymentModalOpen } = useUIStateContext();
@@ -104,8 +104,7 @@ const result = await processPayment({
       discount: discount,
       discountReason: discountReason || undefined,
       activeTabId: activeTab?.id,
-      tableId: assignedTable?.id,
-      tableName: assignedTable?.name,
+      activeTableCheckId: activeTableCheck?.id,
       idempotencyKey: idempotencyKey,
       issueReceipt: issueReceipt
     });

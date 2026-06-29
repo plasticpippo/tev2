@@ -109,8 +109,6 @@ export interface Transaction {
   userName: string;
   tillId: number;
   tillName: string;
-  tableId?: string;
-  tableName?: string;
   createdAt: string;
   receipt?: TransactionReceiptInfo | null;
   voidedAt?: string | null;
@@ -219,6 +217,25 @@ export interface DailyClosing {
   userName: string;
 }
 
+export type TableStatus = 'available' | 'occupied' | 'bill_requested' | 'reserved' | 'unavailable';
+
+// Per-check lifecycle. A check is "open" until the bill is requested or it is
+// paid/closed. Table status is aggregated from its checks (see TableCheck).
+export type TableCheckStatus = 'open' | 'bill_requested' | 'paid';
+
+export interface TableCheck {
+    id: string;
+    name: string;
+    items: OrderItem[];
+    status: TableCheckStatus;
+    tableId: string;
+    tillId?: number | null;
+    tillName?: string | null;
+    createdAt: string;
+    updatedAt: string;
+    version: number;
+}
+
 export interface Table {
     id: string;
     name: string;
@@ -226,13 +243,14 @@ export interface Table {
     y: number;
     width: number;
     height: number;
-    status: 'available' | 'occupied' | 'reserved' | 'unavailable';
+    status: TableStatus;
     roomId: string;
-    items?: any[];
+    capacity?: number | null;
+    version: number;
     createdAt: string;
     updatedAt: string;
     room: Room;
-    tabs: any[];
+    checks: TableCheck[];
 }
 
 export interface Tab {
@@ -242,7 +260,7 @@ export interface Tab {
     createdAt: string;
     tillId: number;
     tillName: string;
-    tableId?: string;
+    version: number;
 }
 
 export interface ConsumptionReportItem {

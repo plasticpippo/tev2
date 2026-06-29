@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { useTranslation } from 'react-i18next';
-import type { OrderItem, Product, ProductVariant } from '../../shared/types';
+import type { OrderItem, Product, ProductVariant, TableCheck } from '../../shared/types';
 import * as api from '../services/apiService';
 import { useSessionContext } from './SessionContext';
 import { useGlobalDataContext } from './GlobalDataContext';
@@ -14,6 +14,10 @@ interface OrderContextType {
   setIsLoadingOrderSession: React.Dispatch<React.SetStateAction<boolean>>;
   activeTab: any; // Using any for now until we define the full Tab type in the TabManagementContext
   setActiveTab: React.Dispatch<React.SetStateAction<any>>;
+  // Parallel target for table service: the check currently loaded into the cart.
+  // Independent of tabs; only one of activeTab / activeTableCheck is set at a time.
+  activeTableCheck: TableCheck | null;
+  setActiveTableCheck: React.Dispatch<React.SetStateAction<TableCheck | null>>;
   handleAddToCart: (variant: ProductVariant, product: Product) => void;
   handleUpdateQuantity: (orderItemId: string, newQuantity: number) => void;
   clearOrder: (logActivity?: boolean) => void;
@@ -30,6 +34,7 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
   const [isLoadingOrderSession, setIsLoadingOrderSession] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab | null>(null);
+  const [activeTableCheck, setActiveTableCheck] = useState<TableCheck | null>(null);
   
   // Use ref to track if we're in the initial load phase
   // This prevents saves during the initial load without relying on timeouts
@@ -204,8 +209,9 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
     }
     setOrderItems([]);
     setActiveTab(null);
+    setActiveTableCheck(null);
   };
-  
+
   const value: OrderContextType = {
     orderItems,
     setOrderItems,
@@ -213,6 +219,8 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
     setIsLoadingOrderSession,
     activeTab,
     setActiveTab,
+    activeTableCheck,
+    setActiveTableCheck,
     handleAddToCart,
     handleUpdateQuantity,
     clearOrder

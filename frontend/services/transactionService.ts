@@ -124,7 +124,6 @@ export interface TransferDestination {
   name?: string;
   tillId?: number;
   tillName?: string;
-  tableId?: string;
 }
 
 export const transferTabItems = async (
@@ -173,8 +172,7 @@ export interface ProcessPaymentData {
   discount?: number;
   discountReason?: string;
   activeTabId?: number;
-  tableId?: string;
-  tableName?: string;
+  activeTableCheckId?: string;
   idempotencyKey: string;
   issueReceipt?: boolean;
 }

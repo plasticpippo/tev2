@@ -100,6 +100,17 @@ export {
   updateTableStatus
 } from './tableService';
 
+// Export table check service functions (independent open orders on tables)
+export {
+  getTableChecks,
+  saveTableCheck,
+  deleteTableCheck,
+  requestCheckBill,
+  transferCheckItems,
+  type CheckTransferEndpoint,
+  type CheckTransferDestination
+} from './tableCheckService';
+
 
 // Export daily closing service functions
 export {

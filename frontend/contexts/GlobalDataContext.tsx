@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type {
   User, Product, Category, Settings,
   Transaction, Tab, Till, StockItem, StockAdjustment, OrderActivityLog,
-  Room, Table, ProductVariant, TaxRate
+  Room, Table, TableCheck, ProductVariant, TaxRate
 } from '../../shared/types';
 import * as api from '../services/apiService';
 import { subscribeToUpdates, isAuthTokenReady } from '../services/apiBase';
@@ -24,6 +24,7 @@ interface GlobalDataContextType {
     orderActivityLogs: OrderActivityLog[];
     rooms: Room[];
     tables: Table[];
+    tableChecks: TableCheck[];
     taxRates: TaxRate[];
   };
   isLoading: boolean;
@@ -56,11 +57,12 @@ export const GlobalDataProvider: React.FC<GlobalDataProviderProps> = ({ children
     orderActivityLogs: OrderActivityLog[];
     rooms: Room[];
     tables: Table[];
+    tableChecks: TableCheck[];
     taxRates: TaxRate[];
   }>({
     products: [], categories: [], users: [], tills: [], settings: null,
     transactions: [], tabs: [], stockItems: [], stockAdjustments: [], orderActivityLogs: [],
-    rooms: [], tables: [], taxRates: []
+    rooms: [], tables: [], tableChecks: [], taxRates: []
   });
   const [isLoading, setIsLoading] = useState(true);
 
@@ -113,12 +115,13 @@ export const GlobalDataProvider: React.FC<GlobalDataProviderProps> = ({ children
         api.getOrderActivityLogs(),
         api.getRooms(),
         api.getTables(),
+        api.getTableChecks(),
         api.getTaxRates()
       ]);
 
       const serviceNames = [
         'products', 'categories', 'users', 'tills', 'settings', 'transactions', 'tabs',
-        'stockItems', 'stockAdjustments', 'orderActivityLogs', 'rooms', 'tables', 'taxRates'
+        'stockItems', 'stockAdjustments', 'orderActivityLogs', 'rooms', 'tables', 'tableChecks', 'taxRates'
       ];
 
       const failures: string[] = [];
@@ -126,7 +129,7 @@ export const GlobalDataProvider: React.FC<GlobalDataProviderProps> = ({ children
       // Extract successful results, using empty arrays as fallback for failed services
       const [
         products, categories, users, tills, settings, transactions, tabs,
-        stockItems, stockAdjustments, orderActivityLogs, rooms, tables, taxRates
+        stockItems, stockAdjustments, orderActivityLogs, rooms, tables, tableChecks, taxRates
       ] = results.map((result, index) => {
         if (result.status === 'fulfilled') {
           return result.value;
@@ -142,7 +145,7 @@ export const GlobalDataProvider: React.FC<GlobalDataProviderProps> = ({ children
 
       setAppData({
         products, categories, users, tills, settings, transactions, tabs,
-        stockItems, stockAdjustments, orderActivityLogs, rooms, tables, taxRates
+        stockItems, stockAdjustments, orderActivityLogs, rooms, tables, tableChecks, taxRates
       });
 
       // Show user-facing notification if some services failed

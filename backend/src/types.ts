@@ -100,8 +100,7 @@ export interface User {
 }
 
 /**
- * Backend Tab
- * Backend version does not include tableId field
+ * Backend Tab — a standalone open bill, independent of tables.
  */
 export interface Tab {
   id: number;
@@ -114,7 +113,7 @@ export interface Tab {
 
 /**
  * Backend Transaction
- * Backend version does not include tableId, tableName, or receipt fields
+ * Backend version does not include receipt fields
  */
 export interface Transaction {
   id: number;
@@ -226,7 +225,8 @@ export interface Settings {
 }
 
 /**
- * Backend Table - matches shared Table status including 'bill_requested'
+ * Backend Table - matches shared Table status including 'bill_requested'.
+ * Table occupancy is derived from its TableCheck[] (see utils/tableStatus.ts).
  */
 export interface Table {
   id: string;
@@ -237,11 +237,30 @@ export interface Table {
   height: number;
   status: 'available' | 'occupied' | 'bill_requested' | 'reserved' | 'unavailable';
   roomId: string;
-  items?: any[];
+  capacity?: number | null;
+  ownerId?: number | null;
+  version: number;
   createdAt: string;
   updatedAt: string;
   room: Room;
-  tabs: any[];
+  checks: TableCheck[];
+}
+
+/**
+ * Backend TableCheck - input/output shape. items is an OrderItem[] (JSON column).
+ * status is per-check: open | bill_requested | paid.
+ */
+export interface TableCheck {
+  id: string;
+  name: string;
+  items: OrderItem[];
+  status: 'open' | 'bill_requested' | 'paid';
+  tableId: string;
+  tillId?: number | null;
+  tillName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
 }
 
 // Backend-only types
@@ -282,8 +301,7 @@ export interface ProcessPaymentRequest {
   discount: number;
   discountReason?: string;
   activeTabId?: number;
-  tableId?: string;
-  tableName?: string;
+  activeTableCheckId?: string;
   idempotencyKey?: string;
   issueReceipt?: boolean;
 }

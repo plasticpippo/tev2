@@ -4,8 +4,7 @@ import { authenticateToken } from '../middleware/auth';
 import { verifyTableOwnership } from '../middleware/authorization';
 import { validateTableData, validateTableStatusUpdate, TABLE_STATUS } from '../utils/tableValidation';
 import { sanitizeName, SanitizationError } from '../utils/sanitization';
-import { safeJsonParse } from '../utils/jsonParser';
-import { logInfo, logError, redactSensitiveData } from '../utils/logger';
+import { logInfo, logError } from '../utils/logger';
 
 
 const router = Router();
@@ -45,13 +44,7 @@ router.get('/', authenticateToken, async (req: Request, res: Response) => {
       },
     });
 
-    // Parse items JSON for each table
-    const tablesWithParsedItems = tables.map((table: any) => ({
-      ...table,
-      items: safeJsonParse(table.items, [], { id: table.id, field: 'items' })
-    }));
-
-    res.json(tablesWithParsedItems);
+    res.json(tables);
   } catch (error) {
     logError(error instanceof Error ? error : 'Error fetching tables', {
       correlationId: (req as any).correlationId,
@@ -76,13 +69,7 @@ router.get('/:id', authenticateToken, verifyTableOwnership, async (req: Request,
       return res.status(404).json({ error: t('errors:tables.notFound') });
     }
 
-    // Parse items JSON
-    const tableWithParsedItems = {
-      ...table,
-      items: safeJsonParse(table.items, [], { id: table.id, field: 'items' })
-    };
-
-    res.json(tableWithParsedItems);
+    res.json(table);
   } catch (error) {
     logError(error instanceof Error ? error : 'Error fetching table', {
       correlationId: (req as any).correlationId,
@@ -95,7 +82,7 @@ router.get('/:id', authenticateToken, verifyTableOwnership, async (req: Request,
 router.post('/', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const { name, roomId, x, y, width, height, status, capacity, items } = req.body;
+    const { name, roomId, x, y, width, height, status, capacity } = req.body;
 
     // Validate required fields
     if (!name || !roomId) {
@@ -142,7 +129,6 @@ router.post('/', authenticateToken, async (req: Request, res: Response) => {
         height: height !== undefined ? parseFloat(height.toString()) : 100,
         status: status || 'available',
         capacity: capacity !== undefined ? parseInt(capacity.toString(), 10) : undefined,
-        items: items !== undefined ? items : undefined, // Include items if provided
         ownerId: req.user?.id, // Set ownerId from authenticated user
       },
       include: {
@@ -164,7 +150,7 @@ router.put('/:id', authenticateToken, verifyTableOwnership, async (req: Request,
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
-    const { name, roomId, x, y, width, height, status, capacity, items, version } = req.body;
+    const { name, roomId, x, y, width, height, status, capacity, version } = req.body;
 
     // Validate version for optimistic locking
     if (version === undefined || typeof version !== 'number' || version < 0) {
@@ -236,7 +222,6 @@ router.put('/:id', authenticateToken, verifyTableOwnership, async (req: Request,
         ...(height !== undefined && { height: parseFloat(height.toString()) }),
         ...(status !== undefined && { status }),
         ...(capacity !== undefined && { capacity: parseInt(capacity.toString(), 10) }),
-        ...(items !== undefined && { items }),
         version: { increment: 1 }
       },
     });
@@ -258,13 +243,7 @@ router.put('/:id', authenticateToken, verifyTableOwnership, async (req: Request,
       return res.status(404).json({ error: t('errors:tables.notFound') });
     }
 
-    // Parse items JSON for response consistency
-    const updatedTableWithParsedItems = {
-      ...updatedTable,
-      items: safeJsonParse(updatedTable.items, [], { id: updatedTable.id, field: 'items' })
-    };
-
-    res.json(updatedTableWithParsedItems);
+    res.json(updatedTable);
   } catch (error) {
     logError(error instanceof Error ? error : 'Error updating table', {
       correlationId: (req as any).correlationId,
@@ -287,17 +266,18 @@ router.delete('/:id', authenticateToken, verifyTableOwnership, async (req: Reque
       return res.status(404).json({ error: t('errors:tables.notFound') });
     }
 
-    // Check if table is associated with any tabs
-    const tabs = await prisma.tab.findMany({
+    // Check if table has any open checks (occupancy lives on TableCheck now)
+    const openChecks = await prisma.tableCheck.count({
       where: {
         tableId: id,
+        status: { not: 'paid' },
       },
     });
 
-    if (tabs.length > 0) {
+    if (openChecks > 0) {
       return res.status(400).json({
-        error: t('errors:tables.cannotDeleteWithTabs'),
-        tabCount: tabs.length
+        error: t('errors:tables.cannotDeleteWithChecks'),
+        checkCount: openChecks
       });
     }
 

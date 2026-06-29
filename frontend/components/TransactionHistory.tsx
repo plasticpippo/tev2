@@ -278,11 +278,6 @@ aria-pressed={dateRange === 'custom'}
                                     <span className="text-slate-300">{tx.userName} ({tx.paymentMethod})</span>
                                     <span className="text-slate-400">{formatDate(tx.createdAt)}</span>
                                 </div>
-                                {tx.tableName && (
-                                    <div className="flex justify-between items-center text-xs mt-1">
-                                        <span className="text-green-400">{t('transactions.details.table', { name: tx.tableName })}</span>
-                                    </div>
-                                )}
                 {tx.status === 'complimentary' && (
                   <div className="flex justify-between items-center text-xs mt-1">
                     <span className="text-purple-400">{t('transactions.details.complimentary')}</span>

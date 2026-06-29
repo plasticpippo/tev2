@@ -1,0 +1,448 @@
+import express, { Request, Response } from 'express';
+import { prisma } from '../prisma';
+import type { OrderItem } from '../types';
+import { logInfo, logError } from '../utils/logger';
+import { authenticateToken } from '../middleware/auth';
+import { requireAdmin } from '../middleware/authorization';
+import { safeJsonParse } from '../utils/jsonParser';
+import { recomputeTableStatus, CHECK_STATUS } from '../utils/tableStatus';
+import { validateTableCheck } from '../utils/validation';
+
+export const tableChecksRouter = express.Router();
+
+// Parse a raw check row (items JSON -> array, dates -> ISO strings) for responses.
+function formatCheck(check: any) {
+  const c = check as { items: string | null; createdAt: Date; updatedAt: Date };
+  return {
+    ...check,
+    items: safeJsonParse(c.items, [], { id: String(check.id), field: 'items' }),
+    createdAt: c.createdAt.toISOString(),
+    updatedAt: c.updatedAt.toISOString(),
+  };
+}
+
+// Merge a set of moving items into a destination item list by variantId,
+// and decrement them on the source list. Mirrors the tab transfer logic.
+function mergeItems(dest: OrderItem[], moving: OrderItem[]): void {
+  moving.forEach(item => {
+    const existing = dest.find(i => i.variantId === item.variantId);
+    if (existing) {
+      existing.quantity += item.quantity;
+    } else {
+      dest.push({ ...item });
+    }
+  });
+}
+
+function decrementItems(source: OrderItem[], moving: OrderItem[]): OrderItem[] {
+  moving.forEach(item => {
+    const idx = source.findIndex(i => i.id === item.id);
+    if (idx > -1) {
+      source[idx].quantity -= item.quantity;
+    }
+  });
+  return source.filter(i => i.quantity > 0);
+}
+
+// GET /api/table-checks - List checks (optionally ?tableId=)
+tableChecksRouter.get('/', authenticateToken, async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const { tableId } = req.query;
+    const where = tableId ? { tableId: String(tableId) } : {};
+    const checks = await prisma.tableCheck.findMany({
+      where,
+      include: { table: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    res.json(checks.map(formatCheck));
+  } catch (error) {
+    logError(error instanceof Error ? error : t('errors:tableChecks.log.fetchError'), {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(500).json({ error: t('errors:tableChecks.fetchFailed') });
+  }
+});
+
+// GET /api/table-checks/:id - Get one check
+tableChecksRouter.get('/:id', authenticateToken, async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const { id } = req.params;
+    const check = await prisma.tableCheck.findUnique({
+      where: { id },
+      include: { table: true },
+    });
+
+    if (!check) {
+      return res.status(404).json({ error: t('errors:tableChecks.notFound') });
+    }
+
+    res.json(formatCheck(check));
+  } catch (error) {
+    logError(error instanceof Error ? error : t('errors:tableChecks.log.fetchOneError'), {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(500).json({ error: t('errors:tableChecks.fetchOneFailed') });
+  }
+});
+
+// POST /api/table-checks - Create a check on a table.
+// The table becomes occupied (its aggregate status is recomputed).
+tableChecksRouter.post('/', authenticateToken, async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const { name, items, tableId, tillId, tillName } = req.body;
+
+    if (!tableId || typeof tableId !== 'string') {
+      return res.status(400).json({ error: t('errors:tableChecks.tableIdRequired') });
+    }
+
+    const validation = validateTableCheck({ name, items, tableId });
+    if (!validation.isValid) {
+      return res.status(400).json({ error: t('errors:tableChecks.validationFailed'), details: validation.errors });
+    }
+
+    const check = await prisma.$transaction(async (tx) => {
+      const table = await tx.table.findUnique({
+        where: { id: tableId },
+        select: { id: true, status: true },
+      });
+
+      if (!table) {
+        throw new Error('errors:tableChecks.tableNotFound');
+      }
+
+      // Generate a sequential-ish default name if none provided ("Check 1" etc.)
+      let finalName = (typeof name === 'string' ? name.trim() : '');
+      if (!finalName) {
+        const count = await tx.tableCheck.count({ where: { tableId } });
+        finalName = `Check ${count + 1}`;
+      }
+
+      const created = await tx.tableCheck.create({
+        data: {
+          name: finalName,
+          items: JSON.stringify(Array.isArray(items) ? items : []),
+          status: CHECK_STATUS.OPEN,
+          tableId,
+          tillId: tillId ?? null,
+          tillName: tillName ?? null,
+        },
+        include: { table: true },
+      });
+
+      // Occupancy is derived from checks; recompute to set occupied/bill_requested.
+      await recomputeTableStatus(tx, tableId);
+
+      return created;
+    });
+
+    logInfo(t('errors:tableChecks.log.created'), {
+      correlationId: (req as any).correlationId,
+      checkId: check.id,
+      tableId,
+    });
+
+    res.status(201).json(formatCheck(check));
+  } catch (error) {
+    if (error instanceof Error && error.message === 'errors:tableChecks.tableNotFound') {
+      return res.status(404).json({ error: t('errors:tableChecks.tableNotFound') });
+    }
+    logError(error instanceof Error ? error : t('errors:tableChecks.log.createError'), {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(500).json({ error: t('errors:tableChecks.createFailed') });
+  }
+});
+
+// PUT /api/table-checks/transfer - Atomically move items between a source and a
+// destination, where EITHER can be a TableCheck or a Tab. This is the explicit,
+// first-class bridge between the independent table feature and tabs.
+// MUST be declared before /:id so the static '/transfer' segment is matched.
+//
+// Body:
+//   { source: { kind: 'check' | 'tab', id }, destination: { kind: 'check' | 'tab', id }, itemsToMove: OrderItem[] }
+// destination.id may be omitted for kind:'tab' with destination.newName + tillId/tillName
+// to create a fresh tab (table checks always have a concrete id since they are
+// created on a table first).
+tableChecksRouter.put('/transfer', authenticateToken, async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const { source, destination, itemsToMove } = req.body;
+
+    if (!source || !source.kind || !source.id) {
+      return res.status(400).json({ error: t('errors:tableChecks.sourceRequired') });
+    }
+    if (source.kind !== 'check' && source.kind !== 'tab') {
+      return res.status(400).json({ error: t('errors:tableChecks.invalidKind') });
+    }
+    if (!destination || !destination.kind) {
+      return res.status(400).json({ error: t('errors:tableChecks.destinationRequired') });
+    }
+    if (destination.kind !== 'check' && destination.kind !== 'tab') {
+      return res.status(400).json({ error: t('errors:tableChecks.invalidKind') });
+    }
+    if (!Array.isArray(itemsToMove) || itemsToMove.length === 0) {
+      return res.status(400).json({ error: t('errors:tableChecks.itemsToMoveRequired') });
+    }
+
+    const validation = validateTableCheck({ items: itemsToMove });
+    if (!validation.isValid) {
+      return res.status(400).json({ error: t('errors:tableChecks.validationFailed'), details: validation.errors });
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      // ---- Load source ----
+      const sourceRow = source.kind === 'check'
+        ? await tx.tableCheck.findUnique({ where: { id: source.id }, select: { id: true, tableId: true, items: true } })
+        : await tx.tab.findUnique({ where: { id: Number(source.id) }, select: { id: true, items: true } });
+
+      if (!sourceRow) {
+        throw new Error('errors:tableChecks.sourceNotFound');
+      }
+      const sourceItems = safeJsonParse<OrderItem[]>(sourceRow.items, [], { id: String(sourceRow.id), field: 'items' });
+      const sourceTableId = source.kind === 'check' ? (sourceRow as any).tableId : null;
+
+      // ---- Load or create destination ----
+      let destId: string | number;
+      let destTableId: string | null = null;
+      const destIsCheck = destination.kind === 'check';
+
+      if (destination.kind === 'tab' && destination.newName) {
+        // Create a new tab as the destination.
+        const existing = await tx.tab.findFirst({ where: { name: String(destination.newName).trim() } });
+        if (existing) {
+          throw new Error('errors:tableChecks.duplicateTabName');
+        }
+        const created = await tx.tab.create({
+          data: {
+            name: String(destination.newName).trim(),
+            items: JSON.stringify([]),
+            tillId: destination.tillId,
+            tillName: destination.tillName ?? '',
+            createdAt: new Date(),
+          },
+        });
+        destId = created.id;
+      } else if (!destination.id) {
+        throw new Error('errors:tableChecks.destinationIdRequired');
+      } else {
+        destId = destination.id;
+      }
+
+      let destItems: OrderItem[];
+      if (destIsCheck) {
+        const destRow = await tx.tableCheck.findUnique({ where: { id: String(destId) }, select: { id: true, tableId: true, items: true } });
+        if (!destRow) {
+          throw new Error('errors:tableChecks.destinationNotFound');
+        }
+        destItems = safeJsonParse<OrderItem[]>(destRow.items, [], { id: String(destRow.id), field: 'items' });
+        destTableId = destRow.tableId;
+      } else {
+        const destRow = await tx.tab.findUnique({ where: { id: Number(destId) }, select: { id: true, items: true } });
+        if (!destRow) {
+          throw new Error('errors:tableChecks.destinationNotFound');
+        }
+        destItems = safeJsonParse<OrderItem[]>(destRow.items, [], { id: String(destRow.id), field: 'items' });
+      }
+
+      // ---- Apply the move ----
+      mergeItems(destItems, itemsToMove);
+      const finalSourceItems = decrementItems(sourceItems, itemsToMove);
+
+      // Write destination
+      if (destIsCheck) {
+        await tx.tableCheck.update({
+          where: { id: String(destId) },
+          data: { items: JSON.stringify(destItems) },
+        });
+      } else {
+        await tx.tab.update({
+          where: { id: Number(destId) },
+          data: { items: JSON.stringify(destItems) },
+        });
+      }
+
+      // Write source (delete if emptied)
+      const sourceDeleted = finalSourceItems.length === 0;
+      if (sourceDeleted) {
+        if (source.kind === 'check') {
+          await tx.tableCheck.delete({ where: { id: source.id } });
+        } else {
+          await tx.tab.delete({ where: { id: Number(source.id) } });
+        }
+      } else {
+        if (source.kind === 'check') {
+          await tx.tableCheck.update({ where: { id: source.id }, data: { items: JSON.stringify(finalSourceItems) } });
+        } else {
+          await tx.tab.update({ where: { id: Number(source.id) }, data: { items: JSON.stringify(finalSourceItems) } });
+        }
+      }
+
+      // Recompute table status for any table touched (source and/or destination check).
+      const tablesToRecompute = new Set<string>();
+      if (sourceTableId) tablesToRecompute.add(sourceTableId);
+      if (destIsCheck && destTableId) tablesToRecompute.add(destTableId);
+      for (const tid of tablesToRecompute) {
+        await recomputeTableStatus(tx, tid);
+      }
+
+      return { destinationId: destId, destinationKind: destination.kind, sourceDeleted };
+    });
+
+    res.json(result);
+  } catch (error) {
+    if (error instanceof Error) {
+      const m = error.message;
+      if (m === 'errors:tableChecks.sourceNotFound') return res.status(404).json({ error: t('errors:tableChecks.sourceNotFound') });
+      if (m === 'errors:tableChecks.destinationNotFound') return res.status(404).json({ error: t('errors:tableChecks.destinationNotFound') });
+      if (m === 'errors:tableChecks.duplicateTabName') return res.status(409).json({ error: t('errors:tableChecks.duplicateTabName') });
+      if (m === 'errors:tableChecks.destinationIdRequired') return res.status(400).json({ error: t('errors:tableChecks.destinationIdRequired') });
+    }
+    logError(error instanceof Error ? error : t('errors:tableChecks.log.transferError'), {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(500).json({ error: t('errors:tableChecks.transferFailed') });
+  }
+});
+
+// PUT /api/table-checks/:id - Update a check's items/name (optimistic locking via version)
+tableChecksRouter.put('/:id', authenticateToken, async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const { id } = req.params;
+    const { name, items, version } = req.body;
+
+    if (version === undefined || typeof version !== 'number' || version < 0) {
+      return res.status(400).json({ error: t('errors:validation.invalidFormat') });
+    }
+
+    const validation = validateTableCheck({ name, items });
+    if (!validation.isValid) {
+      return res.status(400).json({ error: t('errors:tableChecks.validationFailed'), details: validation.errors });
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const updateResult = await tx.tableCheck.updateMany({
+        where: { id, version },
+        data: {
+          ...(name !== undefined && { name: name.trim() }),
+          ...(items !== undefined && { items: JSON.stringify(items) }),
+          version: { increment: 1 },
+        },
+      });
+
+      if (updateResult.count === 0) {
+        throw new Error('errors:tableChecks.conflict');
+      }
+
+      return await tx.tableCheck.findUnique({
+        where: { id },
+        include: { table: true },
+      });
+    });
+
+    res.json(formatCheck(updated));
+  } catch (error) {
+    if (error instanceof Error && error.message === 'errors:tableChecks.conflict') {
+      return res.status(409).json({ error: t('errors:tableChecks.conflict') });
+    }
+    logError(error instanceof Error ? error : t('errors:tableChecks.log.updateError'), {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(500).json({ error: t('errors:tableChecks.updateFailed') });
+  }
+});
+
+// PUT /api/table-checks/:id/request-bill - Mark a single check bill_requested;
+// recomputes aggregate table status (table becomes bill_requested only when
+// all its open checks have requested the bill).
+tableChecksRouter.put('/:id/request-bill', authenticateToken, async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const { id } = req.params;
+
+    const tableId = await prisma.$transaction(async (tx) => {
+      const check = await tx.tableCheck.findUnique({
+        where: { id },
+        select: { id: true, tableId: true, status: true },
+      });
+
+      if (!check) {
+        throw new Error('errors:tableChecks.notFound');
+      }
+
+      if (check.status !== CHECK_STATUS.OPEN) {
+        throw new Error('errors:tableChecks.checkNotOpen');
+      }
+
+      await tx.tableCheck.update({
+        where: { id },
+        data: { status: CHECK_STATUS.BILL_REQUESTED },
+      });
+
+      await recomputeTableStatus(tx, check.tableId);
+
+      return check.tableId;
+    });
+
+    logInfo(t('errors:tableChecks.log.billRequested'), {
+      correlationId: (req as any).correlationId,
+      checkId: id,
+      tableId,
+    });
+
+    res.json({ message: t('errors:tableChecks.billRequested'), tableId });
+  } catch (error) {
+    if (error instanceof Error) {
+      if (error.message === 'errors:tableChecks.notFound') {
+        return res.status(404).json({ error: t('errors:tableChecks.notFound') });
+      }
+      if (error.message === 'errors:tableChecks.checkNotOpen') {
+        return res.status(409).json({ error: t('errors:tableChecks.checkNotOpen') });
+      }
+    }
+    logError(error instanceof Error ? error : t('errors:tableChecks.log.billRequestError'), {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(500).json({ error: t('errors:tableChecks.billRequestFailed') });
+  }
+});
+
+// DELETE /api/table-checks/:id - Close/delete a check (admin only for safety,
+// since a check may still hold items). Recomputes aggregate table status:
+// removing the last open check frees the table.
+tableChecksRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const { id } = req.params;
+
+    await prisma.$transaction(async (tx) => {
+      const check = await tx.tableCheck.findUnique({
+        where: { id },
+        select: { id: true, tableId: true },
+      });
+
+      if (!check) {
+        throw new Error('errors:tableChecks.notFound');
+      }
+
+      await tx.tableCheck.delete({ where: { id } });
+
+      await recomputeTableStatus(tx, check.tableId);
+    });
+
+    res.status(204).send();
+  } catch (error) {
+    if (error instanceof Error && error.message === 'errors:tableChecks.notFound') {
+      return res.status(404).json({ error: t('errors:tableChecks.notFound') });
+    }
+    logError(error instanceof Error ? error : t('errors:tableChecks.log.deleteError'), {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(500).json({ error: t('errors:tableChecks.deleteFailed') });
+  }
+});
+
+export default tableChecksRouter;

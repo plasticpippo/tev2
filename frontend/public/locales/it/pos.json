@@ -99,24 +99,57 @@
     "tableLabel": "Tavolo: {{name}}"
   },
   "table": {
-    "title": "Tavolo",
-    "tables": "Tavoli",
     "assignTable": "Assegna Tavolo",
     "changeTable": "Cambia Tavolo",
-    "removeTable": "Rimuovi Tavolo",
-    "noTable": "Nessun Tavolo",
-    "tableAssigned": "Tavolo assegnato",
-    "tableRemoved": "Tavolo rimosso",
-    "selectTable": "Seleziona un tavolo",
-    "noTables": "Nessun tavolo disponibile",
     "status": {
       "available": "Disponibile",
       "occupied": "Occupato",
+      "bill_requested": "Conto Richiesto",
       "reserved": "Prenotato",
       "unavailable": "Non Disponibile"
-    },
-    "capacity": "Capienza",
-    "capacityInfo": "{{current}}/{{max}} ospiti"
+    }
+  },
+  "floorPlan": {
+    "title": "Tavoli",
+    "noRooms": "Nessuna sala configurata. Aggiungi le sale nel pannello admin.",
+    "noTables": "Nessun tavolo in questa sala.",
+    "selectRoom": "Seleziona una sala",
+    "billRequested": "Conto Richiesto",
+    "checkCount_one": "{{count}} conto",
+    "checkCount_other": "{{count}} conti",
+    "checkCount_zero": "Nessun conto"
+  },
+  "floorPanel": {
+    "selectTableHint": "Seleziona un tavolo per visualizzare e gestire i suoi conti.",
+    "statusLabel": "Stato",
+    "openNewCheck": "Apri Nuovo Conto",
+    "saveActiveCheck": "Salva carrello in \"{{name}}\"",
+    "noChecks": "Nessun conto aperto.",
+    "emptyCheck": "Nessun articolo",
+    "itemCount_one": "{{count}} articolo",
+    "itemCount_other": "{{count}} articoli",
+    "load": "Carica",
+    "addCart": "Aggiungi Carrello",
+    "requestBill": "Richiedi Conto",
+    "transfer": "Trasferisci",
+    "closeCheck": "Chiudi",
+    "checkStatus": {
+      "open": "Aperto",
+      "bill_requested": "Conto",
+      "paid": "Pagato"
+    }
+  },
+  "checkTransfer": {
+    "title": "Trasferisci a Conto",
+    "fromCheck": "Dal conto",
+    "selectQuantities": "Seleziona le quantità da spostare",
+    "outOf": "di {{quantity}}",
+    "chooseDestination": "Scegli destinazione",
+    "newTab": "Nuovo Conto",
+    "enterTabName": "Inserisci nome nuovo conto",
+    "moveItems": "Sposta {{count}} articoli",
+    "increase": "Aumenta quantità",
+    "decrease": "Diminuisci quantità"
   },
   "tabs": {
     "title": "Gestisci Conti",

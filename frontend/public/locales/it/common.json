@@ -688,6 +688,15 @@
     "sharedLayoutLoaded": "Layout condiviso caricato con successo!",
     "failedToLoadSharedLayout": "Caricamento layout condiviso fallito: {{errorMessage}}"
   },
+  "tableChecks": {
+    "createFailed": "Impossibile creare il conto.",
+    "updateFailed": "Impossibile aggiornare il conto.",
+    "deleteFailed": "Impossibile eliminare il conto.",
+    "checkClosed": "Conto chiuso correttamente.",
+    "emptyCheck": "Impossibile chiudere un conto che contiene articoli.",
+    "billRequested": "Conto richiesto correttamente.",
+    "billRequestFailed": "Impossibile richiedere il conto."
+  },
   "tabManagementContext": {
     "placeholderTillName": "Cassa Sconosciuta",
     "itemFallbackName": "Articolo {{variantId}}",

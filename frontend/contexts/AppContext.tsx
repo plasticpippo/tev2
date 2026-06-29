@@ -2,7 +2,7 @@ import React, { createContext, useContext } from 'react';
 import type {
   User, Product, Category, OrderItem, ProductVariant, Settings,
   Transaction, Tab, Till, StockItem, StockAdjustment, OrderActivityLog,
-  Room, Table, TaxRate
+  Room, Table, TableCheck, TaxRate
 } from '../../shared/types';
 import { useSessionContext } from './SessionContext';
 import { useGlobalDataContext } from './GlobalDataContext';
@@ -11,6 +11,7 @@ import { useUIStateContext } from './UIStateContext';
 import { useTableAssignmentContext } from './TableAssignmentContext';
 import { usePaymentContext } from './PaymentContext';
 import { useTabManagementContext } from './TabManagementContext';
+import { useTableCheckContext } from './TableCheckContext';
 
 // Combined AppContext interface that brings together all the separate contexts
 interface AppContextType {
@@ -28,6 +29,7 @@ interface AppContextType {
     orderActivityLogs: OrderActivityLog[];
     rooms: Room[];
     tables: Table[];
+    tableChecks: TableCheck[];
     taxRates: TaxRate[];
   };
   isLoading: boolean;
@@ -82,12 +84,25 @@ interface AppContextType {
   handleSaveTab: () => Promise<void>;
   handleCloseTab: (tabId: number) => Promise<void>;
   handleOpenTransfer: (tabId: number) => void;
-  handleTableAssign: (tableId: string) => Promise<void>;
+  handleTableAssign: (tableId: string) => void;
   handleOpenTableAssignment: () => void;
   handleConfirmMove: (
     destination: { type: 'existing', id: number } | { type: 'new', name: string },
     itemsToMove: OrderItem[]
   ) => Promise<void>;
+  // Table check (table-service) handlers — parallel to the tab handlers above.
+  handleCreateCheck: (tableId: string, name?: string) => Promise<void>;
+  handleLoadCheck: (checkId: string) => Promise<void>;
+  handleSaveCheck: () => Promise<void>;
+  handleAddToCheck: (checkId: string) => Promise<void>;
+  handleCloseCheck: (checkId: string) => Promise<void>;
+  handleRequestBill: (checkId: string) => Promise<void>;
+  handleTransfer: (
+    source: { kind: 'check' | 'tab'; id: string | number },
+    destination: { kind: 'check' | 'tab'; id?: string | number; newName?: string },
+    itemsToMove: OrderItem[]
+  ) => Promise<void>;
+  activeTableCheck: TableCheck | null;
   fetchData: () => Promise<void>;
   debouncedFetchData: () => void;
 }
@@ -114,6 +129,7 @@ export const useAppContext = () => {
   const tableAssignmentContext = useTableAssignmentContext();
   const paymentContext = usePaymentContext();
   const tabManagementContext = useTabManagementContext();
+  const tableCheckContext = useTableCheckContext();
 
   const contextValue: AppContextType = {
     // Global App Data
@@ -136,6 +152,7 @@ export const useAppContext = () => {
     setIsLoadingOrderSession: orderContext.setIsLoadingOrderSession,
     activeTab: orderContext.activeTab,
     setActiveTab: orderContext.setActiveTab,
+    activeTableCheck: orderContext.activeTableCheck,
     assignedTable: tableAssignmentContext.assignedTable,
     setAssignedTable: tableAssignmentContext.setAssignedTable,
 
@@ -173,6 +190,13 @@ export const useAppContext = () => {
     handleTableAssign: tableAssignmentContext.handleTableAssign,
     handleOpenTableAssignment: tableAssignmentContext.handleOpenTableAssignment,
     handleConfirmMove: tabManagementContext.handleConfirmMove,
+    handleCreateCheck: tableCheckContext.handleCreateCheck,
+    handleLoadCheck: tableCheckContext.handleLoadCheck,
+    handleSaveCheck: tableCheckContext.handleSaveCheck,
+    handleAddToCheck: tableCheckContext.handleAddToCheck,
+    handleCloseCheck: tableCheckContext.handleCloseCheck,
+    handleRequestBill: tableCheckContext.handleRequestBill,
+    handleTransfer: tableCheckContext.handleTransfer,
     fetchData: globalDataContext.fetchData,
     debouncedFetchData: globalDataContext.debouncedFetchData
   };
