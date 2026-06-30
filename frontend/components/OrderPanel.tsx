@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { OrderItem, User, Tab, Table } from '../../shared/types';
+import type { OrderItem, User, Tab, Table, TableCheck } from '../../shared/types';
 import { formatCurrency } from '../utils/formatting';
 import { addMoney, multiplyMoney } from '../utils/money';
 import { EditLayoutButton } from '../src/components/EditLayoutButton';
@@ -18,11 +18,13 @@ interface OrderPanelProps {
   onLogout: () => void;
   activeTab: Tab | null;
   onSaveTab: () => void;
+  activeTableCheck: TableCheck | null;
+  onSaveCheck: () => void;
   assignedTable: Table | null;
   onOpenTableAssignment: () => void;
 }
 
-export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, onUpdateQuantity, onClearOrder, onPayment, onOpenTabs, onLogout, activeTab, onSaveTab, assignedTable, onOpenTableAssignment }) => {
+export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, onUpdateQuantity, onClearOrder, onPayment, onOpenTabs, onLogout, activeTab, onSaveTab, activeTableCheck, onSaveCheck, assignedTable, onOpenTableAssignment }) => {
   const { t } = useTranslation(['pos', 'common']);
   
   // Try to get layout context (will be undefined if not within LayoutProvider)
@@ -75,7 +77,28 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, onUpda
 >
         {t('pos:cart.saveTabStartNew')}
       </button>
-      
+
+      {orderItems.length > 0 && (
+        <button onClick={onPayment} className="btn btn-success w-full min-h-11">
+          {t('pos:cart.payment')}
+        </button>
+      )}
+    </>
+  );
+
+  /**
+   * Renders the action buttons when a table check is active.
+   * Mirrors renderActiveTabButtons: save the cart back to the check, or pay it.
+   */
+  const renderActiveCheckButtons = () => (
+    <>
+<button
+	onClick={onSaveCheck}
+	className="btn btn-primary w-full min-h-11"
+>
+        {t('pos:cart.saveCheckStartNew')}
+      </button>
+
       {orderItems.length > 0 && (
         <button onClick={onPayment} className="btn btn-success w-full min-h-11">
           {t('pos:cart.payment')}
@@ -155,6 +178,13 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, onUpda
         </div>
       )}
 
+      {/* Active Table Check indicator (mutually exclusive with activeTab) */}
+      {activeTableCheck && (
+        <div className="bg-emerald-800 p-2 rounded-md my-2 mx-4 text-center border border-emerald-600">
+          <p className="font-bold text-emerald-200">{t('pos:order.editingCheck', { name: activeTableCheck.name })}</p>
+        </div>
+      )}
+
       {/* Assigned Table indicator */}
       {assignedTable && (
         <div className="bg-green-800 p-2 rounded-md my-2 mx-4 text-center border border-green-600 flex justify-between items-center">
@@ -210,7 +240,9 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, onUpda
 
         {activeTab
           ? renderActiveTabButtons()
-          : renderNoTabButtons()
+          : activeTableCheck
+            ? renderActiveCheckButtons()
+            : renderNoTabButtons()
         }
       </div>
     </div>

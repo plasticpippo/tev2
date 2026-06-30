@@ -205,6 +205,8 @@ return (
                       onLogout={handleLogout}
                       activeTab={activeTab}
                       onSaveTab={handleSaveTab}
+                      activeTableCheck={activeTableCheck}
+                      onSaveCheck={handleSaveCheck}
                       assignedTable={assignedTable}
                       onOpenTableAssignment={handleOpenTableAssignment}
                     />
@@ -244,6 +246,8 @@ return (
                           onLogout={handleLogout}
                           activeTab={activeTab}
                           onSaveTab={handleSaveTab}
+                          activeTableCheck={activeTableCheck}
+                          onSaveCheck={handleSaveCheck}
                           assignedTable={assignedTable}
                           onOpenTableAssignment={handleOpenTableAssignment}
                         />

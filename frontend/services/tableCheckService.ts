@@ -28,6 +28,25 @@ export const getTableChecks = async (tableId?: string): Promise<TableCheck[]> =>
   }
 };
 
+// Fetch a single check by id. Used to refresh the latest version/tillId/etc.
+// after an optimistic-lock conflict before retrying a save.
+export const getTableCheck = async (checkId: string): Promise<TableCheck> => {
+  try {
+    const response = await fetch(apiUrl(`/api/table-checks/${checkId}`), {
+      headers: getAuthHeaders(),
+      credentials: 'include',
+    });
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.error || i18n.t('api.httpError', { status: response.status }));
+    }
+    return await response.json();
+  } catch (error) {
+    console.error('Error fetching table check:', error);
+    throw error;
+  }
+};
+
 // Create (no id) or update (with id) a table check.
 export const saveTableCheck = async (
   checkData: Omit<TableCheck, 'id' | 'createdAt' | 'updatedAt' | 'version'> & {

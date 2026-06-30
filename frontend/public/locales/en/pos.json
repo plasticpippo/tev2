@@ -40,6 +40,7 @@
     "items_other": "{{count}} items",
     "payment": "Payment",
     "saveTabStartNew": "Save Tab & Start New Order",
+    "saveCheckStartNew": "Save Check & Start New Order",
     "itemVariant": "Item {{variantId}}"
   },
   "payment": {
@@ -96,6 +97,7 @@
     "refunded": "Refunded",
     "loggedInAs": "Logged in as:",
     "editingTab": "Editing Tab: {{name}}",
+    "editingCheck": "Editing Check: {{name}}",
     "tableLabel": "Table: {{name}}"
   },
   "table": {

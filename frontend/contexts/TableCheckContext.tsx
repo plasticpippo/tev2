@@ -87,15 +87,38 @@ export const TableCheckProvider: React.FC<TableCheckProviderProps> = ({ children
     }
   };
 
-  const handleSaveCheck = async () => {
-    if (!activeTableCheck) return;
-    const correctedItems = orderItems.map(item => ({
-      ...item,
-      name: item.name && item.name.trim() !== '' ? item.name : t('tabManagementContext.itemFallbackName', { variantId: item.variantId })
-    }));
+  // Save a check, retrying once on an optimistic-lock conflict (HTTP 409) by
+  // refetching the latest version and re-applying the transform. Returns the
+  // saved check (with the new version) or throws.
+  const saveCheckWithRetry = async (
+    base: TableCheck,
+    transformItems: (currentItems: OrderItem[]) => OrderItem[]
+  ): Promise<TableCheck> => {
+    const attempt = async (check: TableCheck): Promise<TableCheck> =>
+      api.saveTableCheck({ ...check, items: transformItems(check.items) });
 
     try {
-      await api.saveTableCheck({ ...activeTableCheck, items: correctedItems });
+      return await attempt(base);
+    } catch (error) {
+      // A 409 means the cached version was stale. Refetch and retry once.
+      const isConflict = error instanceof Error && /conflict|modified by another/i.test(error.message);
+      if (!isConflict) throw error;
+      const fresh = await api.getTableCheck(base.id);
+      return await attempt(fresh);
+    }
+  };
+
+  const handleSaveCheck = async () => {
+    if (!activeTableCheck) return;
+
+    try {
+      const saved = await saveCheckWithRetry(activeTableCheck, () =>
+        orderItems.map(item => ({
+          ...item,
+          name: item.name && item.name.trim() !== '' ? item.name : t('tabManagementContext.itemFallbackName', { variantId: item.variantId })
+        }))
+      );
+      setActiveTableCheck(saved); // keep local version in sync with the server
       clearOrder(false);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : t('tableChecks.updateFailed');
@@ -126,10 +149,12 @@ export const TableCheckProvider: React.FC<TableCheckProviderProps> = ({ children
       ...item,
       name: item.name && item.name.trim() !== '' ? item.name : t('tabManagementContext.itemFallbackName', { variantId: item.variantId })
     }));
-    const updatedItems = mergeItems(check.items, correctedOrderItems);
 
     try {
-      await api.saveTableCheck({ ...check, items: updatedItems });
+      const saved = await saveCheckWithRetry(check, (current) => mergeItems(current, correctedOrderItems));
+      if (activeTableCheck?.id === saved.id) {
+        setActiveTableCheck(saved); // keep local version in sync with the server
+      }
 
       // Sync the order session like Add to Tab does.
       const result = await api.updateOrderSessionStatus('assign-tab');

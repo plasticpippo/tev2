@@ -11,7 +11,7 @@ import { requireRole } from '../middleware/authorization';
 import { createReceiptFromPayment, getUserReceiptPreference } from '../services/paymentModalReceiptService';
 import { calculateTransactionCost } from '../services/costCalculationService';
 import { CONSUMED_TRANSACTION_STATUSES, CONSUMED_TRANSACTION_STATUSES_MUTABLE } from '../utils/transaction';
-import { recomputeTableStatus, CHECK_STATUS } from '../utils/tableStatus';
+import { recomputeTableStatus } from '../utils/tableStatus';
 
 export const transactionsRouter = express.Router();
 
@@ -458,6 +458,8 @@ if (ledgerRows.length > 0) {
 
       // 7. Close the table check if this payment settled it, then recompute the
       //    table's aggregate status (frees the table when it was the last check).
+      //    The check is DELETED on payment (mirroring how tabs are deleted above)
+      //    so settled checks don't accumulate as unbounded 'paid' rows.
       if (activeTableCheckId) {
         const check = await tx.tableCheck.findUnique({
           where: { id: activeTableCheckId },
@@ -468,10 +470,7 @@ if (ledgerRows.length > 0) {
         });
 
         if (check) {
-          await tx.tableCheck.update({
-            where: { id: activeTableCheckId },
-            data: { status: CHECK_STATUS.PAID },
-          });
+          await tx.tableCheck.delete({ where: { id: activeTableCheckId } });
           await recomputeTableStatus(tx, check.tableId);
         }
       }

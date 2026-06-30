@@ -35,13 +35,15 @@ export const CheckTransferModal: React.FC<CheckTransferModalProps> = ({
   const [destination, setDestination] = useState<Destination>(null);
   const [newTabName, setNewTabName] = useState('');
 
+  // Reset selections when the modal opens or the source check changes.
+  // Depends on the id (not the object ref, which changes every render).
   useEffect(() => {
     if (isOpen) {
       setTransferQuantities({});
       setNewTabName('');
       setDestination(null);
     }
-  }, [isOpen, sourceCheck]);
+  }, [isOpen, sourceCheck?.id]);
 
   const totalItemsToMove = useMemo(
     () => Object.values(transferQuantities).reduce((sum, qty) => sum + qty, 0),

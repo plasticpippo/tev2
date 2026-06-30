@@ -103,6 +103,7 @@ export {
 // Export table check service functions (independent open orders on tables)
 export {
   getTableChecks,
+  getTableCheck,
   saveTableCheck,
   deleteTableCheck,
   requestCheckBill,

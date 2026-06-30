@@ -40,6 +40,7 @@
     "items_other": "{{count}} articoli",
     "payment": "Pagamento",
     "saveTabStartNew": "Salva Conto & Nuovo Ordine",
+    "saveCheckStartNew": "Salva Conto Tavolo & Nuovo Ordine",
     "itemVariant": "Articolo {{variantId}}"
   },
   "payment": {
@@ -96,6 +97,7 @@
     "refunded": "Rimborsato",
     "loggedInAs": "Connesso come:",
     "editingTab": "Modifica Conto: {{name}}",
+    "editingCheck": "Modifica Conto Tavolo: {{name}}",
     "tableLabel": "Tavolo: {{name}}"
   },
   "table": {

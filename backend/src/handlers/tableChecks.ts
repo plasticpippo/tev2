@@ -195,14 +195,15 @@ tableChecksRouter.put('/transfer', authenticateToken, async (req: Request, res: 
     const result = await prisma.$transaction(async (tx) => {
       // ---- Load source ----
       const sourceRow = source.kind === 'check'
-        ? await tx.tableCheck.findUnique({ where: { id: source.id }, select: { id: true, tableId: true, items: true } })
-        : await tx.tab.findUnique({ where: { id: Number(source.id) }, select: { id: true, items: true } });
+        ? await tx.tableCheck.findUnique({ where: { id: source.id }, select: { id: true, tableId: true, items: true, version: true } })
+        : await tx.tab.findUnique({ where: { id: Number(source.id) }, select: { id: true, items: true, version: true } });
 
       if (!sourceRow) {
         throw new Error('errors:tableChecks.sourceNotFound');
       }
       const sourceItems = safeJsonParse<OrderItem[]>(sourceRow.items, [], { id: String(sourceRow.id), field: 'items' });
       const sourceTableId = source.kind === 'check' ? (sourceRow as any).tableId : null;
+      const sourceVersion = (sourceRow as any).version as number | undefined;
 
       // ---- Load or create destination ----
       let destId: string | number;
@@ -232,39 +233,66 @@ tableChecksRouter.put('/transfer', authenticateToken, async (req: Request, res: 
       }
 
       let destItems: OrderItem[];
+      let destVersion: number | undefined;
       if (destIsCheck) {
-        const destRow = await tx.tableCheck.findUnique({ where: { id: String(destId) }, select: { id: true, tableId: true, items: true } });
+        const destRow = await tx.tableCheck.findUnique({ where: { id: String(destId) }, select: { id: true, tableId: true, items: true, version: true } });
         if (!destRow) {
           throw new Error('errors:tableChecks.destinationNotFound');
         }
         destItems = safeJsonParse<OrderItem[]>(destRow.items, [], { id: String(destRow.id), field: 'items' });
         destTableId = destRow.tableId;
+        destVersion = destRow.version;
       } else {
-        const destRow = await tx.tab.findUnique({ where: { id: Number(destId) }, select: { id: true, items: true } });
+        const destRow = await tx.tab.findUnique({ where: { id: Number(destId) }, select: { id: true, items: true, version: true } });
         if (!destRow) {
           throw new Error('errors:tableChecks.destinationNotFound');
         }
         destItems = safeJsonParse<OrderItem[]>(destRow.items, [], { id: String(destRow.id), field: 'items' });
+        destVersion = destRow.version;
       }
 
       // ---- Apply the move ----
       mergeItems(destItems, itemsToMove);
       const finalSourceItems = decrementItems(sourceItems, itemsToMove);
 
-      // Write destination
-      if (destIsCheck) {
-        await tx.tableCheck.update({
-          where: { id: String(destId) },
-          data: { items: JSON.stringify(destItems) },
-        });
-      } else {
-        await tx.tab.update({
-          where: { id: Number(destId) },
-          data: { items: JSON.stringify(destItems) },
-        });
-      }
+      // Guarded write helper: updateMany with a version check so a concurrent
+      // edit to the same row surfaces as a conflict instead of a silent lost
+      // update. `expectedVersion` is undefined for a freshly-created destination
+      // (no stale-version risk in that case).
+      const guardedWrite = async (
+        kind: 'check' | 'tab',
+        id: string | number,
+        items: OrderItem[],
+        expectedVersion?: number
+      ): Promise<void> => {
+        if (expectedVersion === undefined) {
+          // New row created in this transaction — plain update is safe.
+          if (kind === 'check') {
+            await tx.tableCheck.update({ where: { id: String(id) }, data: { items: JSON.stringify(items) } });
+          } else {
+            await tx.tab.update({ where: { id: Number(id) }, data: { items: JSON.stringify(items) } });
+          }
+          return;
+        }
+        const result = kind === 'check'
+          ? await tx.tableCheck.updateMany({
+              where: { id: String(id), version: expectedVersion },
+              data: { items: JSON.stringify(items), version: { increment: 1 } },
+            })
+          : await tx.tab.updateMany({
+              where: { id: Number(id), version: expectedVersion },
+              data: { items: JSON.stringify(items), version: { increment: 1 } },
+            });
+        if (result.count === 0) {
+          throw new Error('errors:tableChecks.conflict');
+        }
+      };
 
-      // Write source (delete if emptied)
+      // Write destination
+      await guardedWrite(destination.kind, destId, destItems, destVersion);
+
+      // Write source (delete if emptied). A plain delete is used when the source
+      // is emptied; otherwise a guarded update.
       const sourceDeleted = finalSourceItems.length === 0;
       if (sourceDeleted) {
         if (source.kind === 'check') {
@@ -273,11 +301,7 @@ tableChecksRouter.put('/transfer', authenticateToken, async (req: Request, res: 
           await tx.tab.delete({ where: { id: Number(source.id) } });
         }
       } else {
-        if (source.kind === 'check') {
-          await tx.tableCheck.update({ where: { id: source.id }, data: { items: JSON.stringify(finalSourceItems) } });
-        } else {
-          await tx.tab.update({ where: { id: Number(source.id) }, data: { items: JSON.stringify(finalSourceItems) } });
-        }
+        await guardedWrite(source.kind, source.id, finalSourceItems, sourceVersion);
       }
 
       // Recompute table status for any table touched (source and/or destination check).
@@ -299,6 +323,7 @@ tableChecksRouter.put('/transfer', authenticateToken, async (req: Request, res: 
       if (m === 'errors:tableChecks.destinationNotFound') return res.status(404).json({ error: t('errors:tableChecks.destinationNotFound') });
       if (m === 'errors:tableChecks.duplicateTabName') return res.status(409).json({ error: t('errors:tableChecks.duplicateTabName') });
       if (m === 'errors:tableChecks.destinationIdRequired') return res.status(400).json({ error: t('errors:tableChecks.destinationIdRequired') });
+      if (m === 'errors:tableChecks.conflict') return res.status(409).json({ error: t('errors:tableChecks.conflict') });
     }
     logError(error instanceof Error ? error : t('errors:tableChecks.log.transferError'), {
       correlationId: (req as any).correlationId,

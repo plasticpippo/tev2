@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Table, Room, TableCheck, Tab } from '../../shared/types';
 import { TableDetailPanel } from './TableDetailPanel';
@@ -48,6 +48,14 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(
     rooms[0]?.id ?? null
   );
+
+  // If rooms load asynchronously after first render (the useState initializer
+  // only runs once), fall back to the first room once they're available.
+  useEffect(() => {
+    if (!selectedRoomId && rooms.length > 0) {
+      setSelectedRoomId(rooms[0].id);
+    }
+  }, [rooms, selectedRoomId]);
 
   const selectedTable = useMemo(
     () => tables.find(tb => tb.id === selectedTableId) ?? null,
