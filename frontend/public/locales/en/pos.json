@@ -67,7 +67,6 @@
     "printReceipt": "Print Receipt",
     "emailReceipt": "Email Receipt",
     "noReceipt": "No Receipt",
-    "tablePayment": "Payment for assigned table",
     "close": "Close",
     "discount": "Discount",
     "discountAmount": "Discount Amount",
@@ -97,12 +96,9 @@
     "refunded": "Refunded",
     "loggedInAs": "Logged in as:",
     "editingTab": "Editing Tab: {{name}}",
-    "editingCheck": "Editing Check: {{name}}",
-    "tableLabel": "Table: {{name}}"
+    "editingCheck": "Editing Check: {{name}}"
   },
   "table": {
-    "assignTable": "Assign Table",
-    "changeTable": "Change Table",
     "status": {
       "available": "Available",
       "occupied": "Occupied",

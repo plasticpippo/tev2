@@ -13,10 +13,9 @@ interface PaymentModalProps {
   taxSettings: TaxSettings;
   settings: Settings | null;
   onConfirmPayment: (paymentMethod: string, tip: number, discount: number, discountReason: string, idempotencyKey: string, issueReceipt?: boolean) => void;
-  assignedTable?: { name: string } | null;
 }
 
-export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, orderItems, taxSettings, settings, onConfirmPayment, assignedTable }) => {
+export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, orderItems, taxSettings, settings, onConfirmPayment }) => {
   const { t } = useTranslation('pos');
   const { currentUser } = useSessionContext();
   const isAdmin = currentUser?.role === 'Admin';
@@ -113,18 +112,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, ord
           <button onClick={onClose} className="text-slate-400 hover:text-white text-3xl w-11 h-11 min-h-11 min-w-11 flex items-center justify-center rounded-full hover:bg-slate-700 transition" aria-label={t('payment.close')}>&times;</button>
         </div>
         <div className="flex-grow overflow-y-auto pb-4">
-        
-        {assignedTable && (
-            <div className="mb-4 bg-green-900 p-3 rounded-md border-green-700">
-                <div className="flex justify-between items-center">
-                    <div>
-                        <p className="font-bold text-green-200">{t('order.tableLabel', { name: assignedTable.name })}</p>
-                        <p className="text-sm text-green-300">{t('payment.tablePayment')}</p>
-                    </div>
-                </div>
-            </div>
-        )}
-        
+
         {/* Discount Section - Admin Only */}
         {isAdmin && (
           <div className="mb-4 p-3 bg-purple-900/30 border border-purple-700/50 rounded-md">

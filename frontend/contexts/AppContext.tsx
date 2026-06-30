@@ -8,7 +8,6 @@ import { useSessionContext } from './SessionContext';
 import { useGlobalDataContext } from './GlobalDataContext';
 import { useOrderContext } from './OrderContext';
 import { useUIStateContext } from './UIStateContext';
-import { useTableAssignmentContext } from './TableAssignmentContext';
 import { usePaymentContext } from './PaymentContext';
 import { useTabManagementContext } from './TabManagementContext';
 import { useTableCheckContext } from './TableCheckContext';
@@ -50,8 +49,6 @@ interface AppContextType {
   setIsLoadingOrderSession: React.Dispatch<React.SetStateAction<boolean>>;
   activeTab: Tab | null;
   setActiveTab: React.Dispatch<React.SetStateAction<Tab | null>>;
-  assignedTable: Table | null;
-  setAssignedTable: React.Dispatch<React.SetStateAction<Table | null>>;
 
  // Modal State
  isPaymentModalOpen: boolean;
@@ -60,8 +57,6 @@ interface AppContextType {
   setIsTabsModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   isTransferModalOpen: boolean;
   setIsTransferModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  isTableAssignmentModalOpen: boolean;
-  setIsTableAssignmentModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   transferSourceTab: Tab | null;
   setTransferSourceTab: React.Dispatch<React.SetStateAction<Tab | null>>;
 
@@ -84,8 +79,6 @@ interface AppContextType {
   handleSaveTab: () => Promise<void>;
   handleCloseTab: (tabId: number) => Promise<void>;
   handleOpenTransfer: (tabId: number) => void;
-  handleTableAssign: (tableId: string) => void;
-  handleOpenTableAssignment: () => void;
   handleConfirmMove: (
     destination: { type: 'existing', id: number } | { type: 'new', name: string },
     itemsToMove: OrderItem[]
@@ -126,7 +119,6 @@ export const useAppContext = () => {
   const globalDataContext = useGlobalDataContext();
   const orderContext = useOrderContext();
   const uiStateContext = useUIStateContext();
-  const tableAssignmentContext = useTableAssignmentContext();
   const paymentContext = usePaymentContext();
   const tabManagementContext = useTabManagementContext();
   const tableCheckContext = useTableCheckContext();
@@ -153,8 +145,6 @@ export const useAppContext = () => {
     activeTab: orderContext.activeTab,
     setActiveTab: orderContext.setActiveTab,
     activeTableCheck: orderContext.activeTableCheck,
-    assignedTable: tableAssignmentContext.assignedTable,
-    setAssignedTable: tableAssignmentContext.setAssignedTable,
 
     // Modal State
     isPaymentModalOpen: uiStateContext.isPaymentModalOpen,
@@ -163,8 +153,6 @@ export const useAppContext = () => {
     setIsTabsModalOpen: uiStateContext.setIsTabsModalOpen,
     isTransferModalOpen: uiStateContext.isTransferModalOpen,
     setIsTransferModalOpen: uiStateContext.setIsTransferModalOpen,
-    isTableAssignmentModalOpen: uiStateContext.isTableAssignmentModalOpen,
-    setIsTableAssignmentModalOpen: uiStateContext.setIsTableAssignmentModalOpen,
     transferSourceTab: uiStateContext.transferSourceTab,
     setTransferSourceTab: uiStateContext.setTransferSourceTab,
 
@@ -187,8 +175,6 @@ export const useAppContext = () => {
     handleSaveTab: tabManagementContext.handleSaveTab,
     handleCloseTab: tabManagementContext.handleCloseTab,
     handleOpenTransfer: tabManagementContext.handleOpenTransfer,
-    handleTableAssign: tableAssignmentContext.handleTableAssign,
-    handleOpenTableAssignment: tableAssignmentContext.handleOpenTableAssignment,
     handleConfirmMove: tabManagementContext.handleConfirmMove,
     handleCreateCheck: tableCheckContext.handleCreateCheck,
     handleLoadCheck: tableCheckContext.handleLoadCheck,

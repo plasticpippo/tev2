@@ -1,7 +1,6 @@
 import React from 'react';
 import { StaticProviders } from './StaticProviders';
 import { RuntimeProviders } from './RuntimeProviders';
-import { TableAssignmentProvider } from './TableAssignmentContext';
 import { PaymentProvider } from './PaymentContext';
 import { TabManagementProvider } from './TabManagementContext';
 import { TableCheckProvider } from './TableCheckContext';
@@ -15,17 +14,15 @@ export const AppProvider: React.FC<AppProviderProps> = ({ children }) => {
   return (
     <StaticProviders>
       <RuntimeProviders>
-        <TableAssignmentProvider>
-          <PaymentProvider>
-            <TabManagementProvider>
-              <TableCheckProvider>
-                <TableProvider>
-                  {children}
-                </TableProvider>
-              </TableCheckProvider>
-            </TabManagementProvider>
-          </PaymentProvider>
-        </TableAssignmentProvider>
+        <PaymentProvider>
+          <TabManagementProvider>
+            <TableCheckProvider>
+              <TableProvider>
+                {children}
+              </TableProvider>
+            </TableCheckProvider>
+          </TabManagementProvider>
+        </PaymentProvider>
       </RuntimeProviders>
     </StaticProviders>
   );

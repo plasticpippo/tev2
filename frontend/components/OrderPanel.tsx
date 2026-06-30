@@ -1,8 +1,8 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { OrderItem, User, Tab, Table, TableCheck } from '../../shared/types';
+import type { OrderItem, User, Tab, TableCheck } from '../../shared/types';
 import { formatCurrency } from '../utils/formatting';
-import { addMoney, multiplyMoney } from '../utils/money';
+import { multiplyMoney } from '../utils/money';
 import { EditLayoutButton } from '../src/components/EditLayoutButton';
 import { EditModeOverlay } from '../src/components/EditModeOverlay';
 import { useLayout } from '../src/contexts/LayoutContext';
@@ -20,11 +20,9 @@ interface OrderPanelProps {
   onSaveTab: () => void;
   activeTableCheck: TableCheck | null;
   onSaveCheck: () => void;
-  assignedTable: Table | null;
-  onOpenTableAssignment: () => void;
 }
 
-export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, onUpdateQuantity, onClearOrder, onPayment, onOpenTabs, onLogout, activeTab, onSaveTab, activeTableCheck, onSaveCheck, assignedTable, onOpenTableAssignment }) => {
+export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, onUpdateQuantity, onClearOrder, onPayment, onOpenTabs, onLogout, activeTab, onSaveTab, activeTableCheck, onSaveCheck }) => {
   const { t } = useTranslation(['pos', 'common']);
   
   // Try to get layout context (will be undefined if not within LayoutProvider)
@@ -127,20 +125,6 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, onUpda
       </div>
       
       <div className="space-y-2">
-        {/* Assign to Table button - only show when there are items */}
-        {orderItems.length > 0 && (
-<button
-	onClick={onOpenTableAssignment}
-	className={`btn w-full min-h-11 ${
-		assignedTable
-			? 'btn-primary'
-			: 'btn-secondary'
-	}`}
->
-            {assignedTable ? t('pos:order.tableLabel', { name: assignedTable.name }).toUpperCase() : t('pos:table.assignTable').toUpperCase()}
-          </button>
-        )}
-        
         {orderItems.length > 0 && (
 <button
 	onClick={onPayment}
@@ -182,22 +166,6 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, onUpda
       {activeTableCheck && (
         <div className="bg-emerald-800 p-2 rounded-md my-2 mx-4 text-center border border-emerald-600">
           <p className="font-bold text-emerald-200">{t('pos:order.editingCheck', { name: activeTableCheck.name })}</p>
-        </div>
-      )}
-
-      {/* Assigned Table indicator */}
-      {assignedTable && (
-        <div className="bg-green-800 p-2 rounded-md my-2 mx-4 text-center border border-green-600 flex justify-between items-center">
-          <div>
-            <p className="font-bold text-green-200">{t('pos:order.tableLabel', { name: assignedTable.name })}</p>
-            <p className="text-xs text-green-300">{t(`pos:table.status.${assignedTable.status}`)}</p>
-          </div>
-<button
-	onClick={onOpenTableAssignment}
-	className="btn btn-primary btn-sm min-h-11 min-w-11"
->
-            {t('pos:table.changeTable')}
-          </button>
         </div>
       )}
 

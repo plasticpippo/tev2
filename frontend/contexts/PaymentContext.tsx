@@ -7,7 +7,6 @@ import { processPayment } from '../services/transactionService';
 import { useSessionContext } from './SessionContext';
 import { useOrderContext } from './OrderContext';
 import { useGlobalDataContext } from './GlobalDataContext';
-import { useTableAssignmentContext } from './TableAssignmentContext';
 import { useUIStateContext } from './UIStateContext';
 
 interface PaymentContextType {
@@ -25,7 +24,6 @@ export const PaymentProvider: React.FC<PaymentProviderProps> = ({ children }) =>
   const { currentUser, assignedTillId } = useSessionContext();
   const { orderItems, clearOrder, activeTab, activeTableCheck } = useOrderContext();
   const { appData, currentTillName } = useGlobalDataContext();
-  const { assignedTable, clearTableAssignment } = useTableAssignmentContext();
   const { setIsPaymentModalOpen } = useUIStateContext();
 
   const handleConfirmPayment = async (paymentMethod: string, tip: number, discount: number, discountReason: string, idempotencyKey: string, issueReceipt?: boolean) => {
@@ -114,10 +112,6 @@ const result = await processPayment({
       console.log(t('paymentContext.paymentSuccessWithReceipt', { receiptNumber: receipt.number || '' }));
     } else if (issueReceipt) {
       console.log(t('paymentContext.paymentSuccessReceiptError'));
-    }
-
-    if (assignedTable) {
-      clearTableAssignment();
     }
 
     clearOrder(false);

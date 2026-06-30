@@ -446,7 +446,7 @@ preflight_checks() {
     
     # For upgrade: verify database is accessible
     if [[ "$target" == "upgrade" ]]; then
-        if $(get_docker_cmd) compose ps 2>/dev/null | grep -q "db.*running\|backend_db.*running"; then
+        if is_service_running "db"; then
             print_verbose "Database container is running"
         else
             print_warning "Database container is not running - will start it during upgrade"
@@ -497,6 +497,28 @@ get_docker_cmd() {
     fi
 }
 
+# Check whether a compose service is running.
+#
+# Why this exists: older install.sh code grepped `docker compose ps` for the
+# literal word "running" (e.g. `grep -qE "backend.*running"`). Modern Docker
+# Compose (v2) renders the STATUS column as "Up X minutes (healthy)" rather
+# than "running", so those greps always failed and produced false
+# "container is not running" errors during validation — even when the
+# containers were perfectly healthy (the HTTP health check passed).
+#
+# This helper uses the stable, machine-readable `--format` output and treats a
+# service as running when its status begins with "Up" (the canonical running
+# state across Docker/Compose versions). `service` is the compose service name
+# (e.g. "backend", "frontend", "db").
+is_service_running() {
+    local service="$1"
+    local dc
+    dc=$(get_docker_cmd)
+    # Output lines look like: "backend Up 9 minutes (healthy)"
+    $dc compose ps --format '{{.Service}} {{.Status}}' 2>/dev/null \
+        | awk -v svc="$service" '$1 == svc && $2 == "Up" { found=1 } END { exit !found }'
+}
+
 # Backup database before upgrade
 backup_database() {
     local backup_dir="$BACKUP_DIR"
@@ -509,7 +531,7 @@ backup_database() {
     
     local dc
     dc=$(get_docker_cmd)
-    if ! $dc compose ps 2>/dev/null | grep -qE "db.*running|backend_db.*running"; then
+    if ! is_service_running "db"; then
         print_info "Starting database container for backup..."
         $dc compose up -d db
         
@@ -781,21 +803,21 @@ validate_upgrade() {
     local dc
     dc=$(get_docker_cmd)
     
-    if ! $dc compose ps 2>/dev/null | grep -qE "backend.*running|assopos_backend.*running"; then
+    if ! is_service_running "backend"; then
         print_error "Backend container is not running"
         ((errors++))
     else
         print_verbose "Backend container: running"
     fi
     
-    if ! $dc compose ps 2>/dev/null | grep -qE "frontend.*running|assopos_frontend.*running"; then
+    if ! is_service_running "frontend"; then
         print_error "Frontend container is not running"
         ((errors++))
     else
         print_verbose "Frontend container: running"
     fi
     
-    if ! $dc compose ps 2>/dev/null | grep -qE "db.*running|backend_db.*running"; then
+    if ! is_service_running "db"; then
         print_error "Database container is not running"
         ((errors++))
     else
@@ -861,8 +883,8 @@ resolve_failed_migrations() {
     
     local dc
     dc=$(get_docker_cmd)
-    
-    if ! $dc compose ps 2>/dev/null | grep -qE "db.*running|backend_db.*running"; then
+
+    if ! is_service_running "db"; then
         print_warning "Database container is not running, skipping migration check"
         return 0
     fi
@@ -911,7 +933,7 @@ verify_migrations() {
     dc=$(get_docker_cmd)
     
     while [[ $attempt -lt $max_attempts ]]; do
-        if $dc compose ps 2>/dev/null | grep -qE "backend.*running|assopos_backend.*running"; then
+        if is_service_running "backend"; then
             break
         fi
         attempt=$((attempt + 1))

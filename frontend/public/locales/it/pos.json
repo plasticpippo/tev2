@@ -67,7 +67,6 @@
     "printReceipt": "Stampa Scontrino",
     "emailReceipt": "Invia Scontrino via Email",
     "noReceipt": "Nessuno Scontrino",
-    "tablePayment": "Pagamento per tavolo assegnato",
     "close": "Chiudi",
     "discount": "Sconto",
     "discountAmount": "Importo Sconto",
@@ -97,12 +96,9 @@
     "refunded": "Rimborsato",
     "loggedInAs": "Connesso come:",
     "editingTab": "Modifica Conto: {{name}}",
-    "editingCheck": "Modifica Conto Tavolo: {{name}}",
-    "tableLabel": "Tavolo: {{name}}"
+    "editingCheck": "Modifica Conto Tavolo: {{name}}"
   },
   "table": {
-    "assignTable": "Assegna Tavolo",
-    "changeTable": "Cambia Tavolo",
     "status": {
       "available": "Disponibile",
       "occupied": "Occupato",

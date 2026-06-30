@@ -13,7 +13,6 @@ import { TabManager } from './TabManager';
 import { TransferItemsModal } from './TransferItemsModal';
 import { TillSetupScreen } from './TillSetupScreen';
 import { VirtualKeyboard } from './VirtualKeyboard';
-import { TableAssignmentModal } from './TableAssignmentModal';
 import { FloorPlanView } from './floorplan/FloorPlanView';
 import FullscreenToggle from './FullscreenToggle';
 
@@ -33,15 +32,12 @@ export const MainPOSInterface: React.FC = () => {
     setIsAdminPanelOpen,
     orderItems,
     activeTab,
-    assignedTable,
     isPaymentModalOpen,
     setIsPaymentModalOpen,
     isTabsModalOpen,
     setIsTabsModalOpen,
     isTransferModalOpen,
     setIsTransferModalOpen,
-    isTableAssignmentModalOpen,
-    setIsTableAssignmentModalOpen,
     transferSourceTab,
     appData,
     currentTillName,
@@ -55,8 +51,6 @@ export const MainPOSInterface: React.FC = () => {
     handleLoadTab,
     handleCloseTab,
     handleOpenTransfer,
-    handleTableAssign,
-    handleOpenTableAssignment,
     handleConfirmMove,
     handleSaveTab,
     handleCreateCheck,
@@ -207,8 +201,6 @@ return (
                       onSaveTab={handleSaveTab}
                       activeTableCheck={activeTableCheck}
                       onSaveCheck={handleSaveCheck}
-                      assignedTable={assignedTable}
-                      onOpenTableAssignment={handleOpenTableAssignment}
                     />
                   </div>
                 </div>
@@ -248,8 +240,6 @@ return (
                           onSaveTab={handleSaveTab}
                           activeTableCheck={activeTableCheck}
                           onSaveCheck={handleSaveCheck}
-                          assignedTable={assignedTable}
-                          onOpenTableAssignment={handleOpenTableAssignment}
                         />
                       </div>
                     )}
@@ -315,9 +305,8 @@ return (
           taxSettings={appData.settings!.tax}
           settings={appData.settings}
           onConfirmPayment={handleConfirmPayment}
-          assignedTable={assignedTable}
         />
-      
+
       <TabManager
         isOpen={isTabsModalOpen}
         onClose={() => setIsTabsModalOpen(false)}
@@ -336,15 +325,6 @@ return (
         sourceTab={transferSourceTab}
         allTabs={appData.tabs}
         onConfirmMove={handleConfirmMove}
-      />
-      
-      <TableAssignmentModal
-        isOpen={isTableAssignmentModalOpen}
-        onClose={() => setIsTableAssignmentModalOpen(false)}
-        tables={appData.tables}
-        rooms={appData.rooms}
-        onTableAssign={handleTableAssign}
-        currentTableId={assignedTable?.id}
       />
       
       <VirtualKeyboard />

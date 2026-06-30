@@ -8,8 +8,6 @@ interface UIStateContextType {
   setIsTabsModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   isTransferModalOpen: boolean;
   setIsTransferModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  isTableAssignmentModalOpen: boolean;
-  setIsTableAssignmentModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   transferSourceTab: Tab | null;
   setTransferSourceTab: React.Dispatch<React.SetStateAction<Tab | null>>;
 }
@@ -24,7 +22,6 @@ export const UIStateProvider: React.FC<UIStateProviderProps> = ({ children }) =>
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isTabsModalOpen, setIsTabsModalOpen] = useState(false);
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
-  const [isTableAssignmentModalOpen, setIsTableAssignmentModalOpen] = useState(false);
   const [transferSourceTab, setTransferSourceTab] = useState<Tab | null>(null);
 
   const value: UIStateContextType = useMemo(() => ({
@@ -34,11 +31,9 @@ export const UIStateProvider: React.FC<UIStateProviderProps> = ({ children }) =>
     setIsTabsModalOpen,
     isTransferModalOpen,
     setIsTransferModalOpen,
-    isTableAssignmentModalOpen,
-    setIsTableAssignmentModalOpen,
     transferSourceTab,
     setTransferSourceTab
-  }), [isPaymentModalOpen, isTabsModalOpen, isTransferModalOpen, isTableAssignmentModalOpen, transferSourceTab]);
+  }), [isPaymentModalOpen, isTabsModalOpen, isTransferModalOpen, transferSourceTab]);
 
   return (
     <UIStateContext.Provider value={value}>
