@@ -259,10 +259,6 @@ export function clearTemplateCache(): void {
   partialCache.clear();
 }
 
-export function clearTemplateFromCache(templateName: string): void {
-  templateCache.delete(templateName);
-}
-
 registerHelpers();
 
 export { formatCurrency, formatDate, formatTime, formatNumber, truncate };

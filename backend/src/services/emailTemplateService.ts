@@ -65,8 +65,4 @@ export async function renderEmailText(data: EmailTemplateData): Promise<string> 
   return template(data);
 }
 
-export function clearEmailTemplateCache(): void {
-  templateCache.clear();
-}
-
 export type { EmailTemplateData };

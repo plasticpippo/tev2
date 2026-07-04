@@ -99,11 +99,6 @@ export const TABLE_STATUS_TRANSITIONS: Record<TableStatus, TableStatus[]> = {
   [TABLE_STATUS.UNAVAILABLE]: [TABLE_STATUS.AVAILABLE]
 };
 
-// Helper function to check if a status is valid
-export function isValidStatus(status: string): status is TableStatus {
-  return Object.values(TABLE_STATUS).includes(status as TableStatus);
-}
-
 // Helper function to check if a status transition is valid
 export function isValidStatusTransition(
   currentStatus: string,

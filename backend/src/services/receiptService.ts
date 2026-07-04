@@ -569,18 +569,6 @@ export async function updateDraftReceipt(
   return toReceiptDTO(updatedReceipt);
 }
 
-export async function checkForConcurrentUpdate(
-  id: number,
-  expectedVersion: number
-): Promise<boolean> {
-  const receipt = await prisma.receipt.findUnique({
-    where: { id },
-    select: { version: true },
-  });
-  
-  return receipt?.version === expectedVersion;
-}
-
 export async function updateReceiptPdfPath(
   id: number,
   pdfPath: string,

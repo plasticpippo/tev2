@@ -66,67 +66,6 @@ export function getBusinessDayRange(
 }
 
 /**
- * Gets the business day for a specific transaction timestamp
- *
- * The business day starts at businessDayEndHour (when the previous day ends).
- * Example: If businessDayEndHour is "05:00":
- *   - A transaction at 04:00 AM on Wednesday belongs to Tuesday's business day
- *   - A transaction at 06:00 AM on Wednesday belongs to Wednesday's business day
- *
- * @param timestamp - The transaction timestamp
- * @param config - Business day configuration
- * @returns The business day start date (used as the business day identifier)
- */
-export function getTransactionBusinessDay(
-  timestamp: Date,
-  config: BusinessDayConfig
-): Date {
-  // The business day starts at businessDayEndHour (when previous day ends)
-  // Default to autoStartTime if businessDayEndHour is not set (24-hour business day)
-  const startTimeStr = config.businessDayEndHour || config.autoStartTime;
-  const { hours: startHours, minutes: startMinutes } = parseTimeString(startTimeStr);
-
-  const transactionDate = new Date(timestamp);
-
-  // Business day start for the same calendar day
-  const sameDayStart = new Date(transactionDate);
-  sameDayStart.setHours(startHours, startMinutes, 0, 0);
-
-  // Business day start for the previous calendar day
-  const prevDayStart = new Date(transactionDate);
-  prevDayStart.setDate(prevDayStart.getDate() - 1);
-  prevDayStart.setHours(startHours, startMinutes, 0, 0);
-
-  // If transaction is before today's business day start (businessDayEndHour),
-  // it belongs to yesterday's business day
-  if (transactionDate < sameDayStart) {
-    return prevDayStart;
-  }
-
-  return sameDayStart;
-}
-
-/**
- * Gets all business day ranges within a date range
- * Useful for generating comparison data
- */
-export function getBusinessDaysInRange(
-  startDate: Date, 
-  endDate: Date, 
-  config: BusinessDayConfig
-): BusinessDayRange[] {
-  const ranges: BusinessDayRange[] = [];
-  const current = new Date(startDate);
-  
-  while (current <= endDate) {
-    ranges.push(getBusinessDayRange(current, config));
-    current.setDate(current.getDate() + 1);
-  }
-  
-  return ranges;
-}
-
-/**
  * Calculate the number of hours in a business day
  *
  * Since the business day is defined by businessDayEndHour as both start and end
