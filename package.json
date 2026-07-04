@@ -9,17 +9,31 @@
     "dev:backend": "cd backend && npm run dev",
     "build": "npm run build:frontend && npm run build:backend",
     "build:frontend": "cd frontend && npm run build",
-    "build:backend": "cd backend && npm run build"
+    "build:backend": "cd backend && npm run build",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "deadcode": "knip",
+    "deadcode:ci": "knip --reporter json"
   },
   "workspaces": [
     "frontend",
     "backend"
   ],
-  "devDependencies": {
-    "concurrently": "^8.2.0",
-    "supertest": "^7.1.4"
+  "overrides": {
+    "@types/multer": {
+      "@types/express": "^4.17.25",
+      "@types/express-serve-static-core": "^4.19.7"
+    },
+    "@types/express": "^4.17.25",
+    "@types/express-serve-static-core": "^4.19.7"
   },
-  "dependencies": {
-    "axios": "^1.13.2"
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "concurrently": "^8.2.0",
+    "eslint": "^10.6.0",
+    "globals": "^17.7.0",
+    "knip": "^6.24.0",
+    "supertest": "^7.1.4",
+    "typescript-eslint": "^8.62.1"
   }
 }

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "//": "Run with `npm run deadcode`. Note: knip's default parser (oxc-parser) allocates a ~6 GiB ArrayBuffer at startup, so it requires a machine with >=8 GiB RAM. On lower-memory hosts it crashes with 'Array buffer allocation failed' — run on a normal dev/CI machine.",
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/**/*.sh"
+      ],
+      "project": ["scripts/**", "nginx/**", "install.sh"],
+      "ignore": [".kilo", ".kilocode", ".playwright-mcp"]
+    },
+    "backend": {
+      "entry": [
+        "src/index.ts",
+        "prisma/seed.ts",
+        "src/scripts/**/*.ts"
+      ],
+      "project": ["src/**/*.ts", "prisma/**/*.ts"],
+      "ignore": [
+        "src/__tests__/**"
+      ]
+    },
+    "frontend": {
+      "entry": [
+        "index.tsx",
+        "index.html",
+        "polyfills.ts"
+      ],
+      "project": ["**/*.ts", "**/*.tsx", "shared/**/*.ts"],
+      "ignore": [
+        "src/__tests__/**",
+        "vitest.config.ts",
+        "tailwind.config.js",
+        "postcss.config.js",
+        "dist/**",
+        "node_modules/**"
+      ]
+    }
+  },
+  "ignore": [
+    ".kilo",
+    ".kilocode",
+    ".playwright-mcp",
+    "**/dist/**",
+    "**/coverage/**",
+    "**/node_modules/**"
+  ],
+  "ignoreBinaries": ["docker-entrypoint.sh"]
+}
