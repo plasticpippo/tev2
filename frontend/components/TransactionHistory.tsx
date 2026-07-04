@@ -45,6 +45,61 @@ export const TransactionHistory: React.FC<TransactionHistoryProps> = ({ transact
   const [consumptionLoading, setConsumptionLoading] = useState(false);
   const [consumptionError, setConsumptionError] = useState<string | null>(null);
 
+  const filteredTransactions = useMemo(() => {
+    const now = new Date();
+    let startDate: Date | null = null;
+    let endDate: Date | null = null;
+
+    switch (dateRange) {
+      case 'today':
+        startDate = getBusinessDayStart(settings);
+        break;
+      case 'yesterday': {
+        const yesterday = new Date(now);
+        yesterday.setDate(yesterday.getDate() - 1);
+        yesterday.setHours(0, 0, 0, 0);
+        startDate = yesterday;
+        endDate = new Date(yesterday);
+        endDate.setHours(23, 59, 59, 999);
+        break;
+      }
+      case '7days': {
+        startDate = new Date(now);
+        startDate.setDate(now.getDate() - 7);
+        startDate.setHours(0, 0, 0, 0);
+        break;
+      }
+      case '30days': {
+        startDate = new Date(now);
+        startDate.setDate(now.getDate() - 30);
+        startDate.setHours(0, 0, 0, 0);
+        break;
+      }
+      case 'custom': {
+        if (customStart) {
+          const [sh, sm] = (customStartTime || '00:00').split(':').map(Number);
+          startDate = new Date(customStart);
+          startDate.setHours(sh || 0, sm || 0, 0, 0);
+        }
+        if (customEnd) {
+          const [eh, em] = (customEndTime || '23:59').split(':').map(Number);
+          endDate = new Date(customEnd);
+          endDate.setHours(eh || 23, em || 59, 59, 999);
+        }
+        break;
+      }
+    }
+
+    return transactions.filter(t => {
+      const txDate = new Date(t.createdAt);
+      if (startDate && txDate < startDate) return false;
+      if (endDate && txDate > endDate) return false;
+      if (selectedTillId !== 'all' && t.tillId !== selectedTillId) return false;
+      if (selectedUserId !== 'all' && t.userId !== selectedUserId) return false;
+      return true;
+    });
+  }, [transactions, dateRange, customStart, customEnd, customStartTime, customEndTime, selectedTillId, selectedUserId, settings]);
+
   const totalFilteredSales = useMemo(() => {
     return filteredTransactions
       .filter(t => t.status !== 'voided')
