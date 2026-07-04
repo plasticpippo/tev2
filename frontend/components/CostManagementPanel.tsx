@@ -18,15 +18,6 @@ const STATUS_BADGE_CLASSES: Record<string, string> = {
   outdated: 'bg-red-600/30 text-red-300',
 };
 
-function StatusBadge({ status }: { status: string }) {
-  const cls = STATUS_BADGE_CLASSES[status] || 'bg-slate-600/30 text-slate-300';
-  return (
-    <span className={`px-2 py-1 rounded text-xs font-semibold ${cls}`}>
-      {status}
-    </span>
-  );
-}
-
 function CostStatusBadge({ status }: { status: string | null | undefined }) {
   if (!status) return <span className="px-2 py-1 rounded text-xs font-semibold bg-slate-600/30 text-slate-300">pending</span>;
   const cls = STATUS_BADGE_CLASSES[status] || 'bg-slate-600/30 text-slate-300';

@@ -25,16 +25,7 @@ import VarianceReportPanel from './VarianceReportPanel';
 import InventoryCountPanel from './InventoryCountPanel';
 import { InventoryAuditPanel } from './InventoryAuditPanel';
 import TableErrorBoundary from './TableErrorBoundary';
-import * as userApi from '../services/userService';
-import * as productApi from '../services/productService';
-import * as inventoryApi from '../services/inventoryService';
-import * as tillApi from '../services/tillService';
 import * as settingApi from '../services/settingService';
-import * as transactionApi from '../services/transactionService';
-import * as orderApi from '../services/orderService';
-import * as tableApi from '../services/tableService';
-import * as dailyClosingApi from '../services/dailyClosingService';
-import { getTaxRates } from '../services/apiService';
 
 interface AdminPanelProps {
   currentUser: User;
@@ -65,7 +56,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
     currentUser, onLogout, onAssignDevice, assignedTillId, onSwitchToPos,
     onDataUpdate, products, categories, users, tills, settings,
     transactions, tabs, stockItems, stockAdjustments, orderActivityLogs,
-    rooms, tables, taxRates
+    taxRates
   } = props;
 
   const { t } = useTranslation('admin');
@@ -127,7 +118,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
 case 'itemisedConsumption':
       return <ItemisedConsumptionPanel categories={categories} stockItems={stockItems} />;
         case 'receipts':
-            return <ReceiptManagement onDataUpdate={onDataUpdate} onNavigateToCustomer={(id) => { setActiveView('customers'); }} />;
+            return <ReceiptManagement onDataUpdate={onDataUpdate} onNavigateToCustomer={(_id) => { setActiveView('customers'); }} />;
         case 'customers':
             return <CustomerManagement onDataUpdate={onDataUpdate} />;
       case 'costManagement':
@@ -223,12 +214,6 @@ case 'itemisedConsumption':
   const CostIcon = () => (
     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-    </svg>
-  );
-
-  const CustomersIcon = () => (
-    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
     </svg>
   );
 

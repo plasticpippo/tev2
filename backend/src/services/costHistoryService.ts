@@ -1,10 +1,8 @@
 import { prisma } from '../prisma';
 import { Decimal } from '@prisma/client/runtime/library';
-import { decimalToNumber, roundMoney, divideMoney, subtractMoney, subtractCost, divideCost, roundCost } from '../utils/money';
+import { decimalToNumber, roundMoney, subtractCost, divideCost, roundCost } from '../utils/money';
 import {
-    CostHistoryDTO,
     CostHistoryWithDetailsDTO,
-    toCostHistoryDTO,
     toCostHistoryWithDetailsDTO,
 } from '../types/cost';
 import { updateVariantTheoreticalCost } from './costCalculationService';
@@ -151,7 +149,6 @@ export async function revertCostChange(
     }
 
     const previousCost = decimalToNumber(originalHistory.previousCost);
-    const currentCost = decimalToNumber(originalHistory.newCost);
     const revertReason = `Revert: ${originalHistory.reason}`;
 
     return updateIngredientCost(

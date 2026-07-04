@@ -1,6 +1,5 @@
 import { prisma } from '../prisma';
 import { AnalyticsParams } from '../utils/validation';
-import { OrderItem } from '../types';
 import { getBusinessDayRange, parseTimeString, getHoursInBusinessDay } from '../utils/businessDay';
 import { addMoney, roundMoney, divideMoney, multiplyMoney, subtractMoney, decimalToNumber, addCost, multiplyCost } from '../utils/money';
 import { Product, Category, Transaction } from '@prisma/client';
@@ -359,7 +358,7 @@ export const aggregateHourlySales = async (
   });
   
   // Get start hour and calculate hours in business day
-  const { hours: startHours, minutes: startMinutes } = parseTimeString(settings.autoStartTime);
+  const { hours: startHours } = parseTimeString(settings.autoStartTime);
   const hoursInDay = getHoursInBusinessDay(
     settings.autoStartTime, 
     settings.businessDayEndHour
@@ -640,7 +639,7 @@ export const getProfitSummary = async (
 
   let totalRevenue = 0;
   let totalCOGS = 0;
-  let totalGrossProfit = 0;
+  let totalGrossProfit: number;
   let totalTransactions = 0;
   let transactionsWithCosts = 0;
   let sumMarginsWithCosts = 0;
@@ -1017,7 +1016,7 @@ export const getProfitDashboard = async (
     getMarginTrend(startDate, endDate),
   ]);
 
-  let comparison: ProfitComparison | null = null;
+  let comparison: ProfitComparison | null;
   try {
     comparison = await getProfitComparison(startDate, endDate);
   } catch {

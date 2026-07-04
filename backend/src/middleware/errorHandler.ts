@@ -424,24 +424,6 @@ function getCorrelationId(req: Request): string {
 }
 
 /**
- * Sanitize error details for client response
- * Removes sensitive information before sending to client
- */
-function sanitizeErrorDetails(details?: Record<string, any>): Record<string, any> | undefined {
-  if (!details) {
-    return undefined;
-  }
-  
-  // In production, never return details
-  if (isProduction()) {
-    return undefined;
-  }
-  
-  // In development, return details as-is (for debugging)
-  return details;
-}
-
-/**
  * Build error response object
  */
 function buildErrorResponse(
@@ -450,7 +432,6 @@ function buildErrorResponse(
   correlationId: string,
   req?: Request
 ): Record<string, any> {
-  const isProd = isProduction();
   const isDev = isDevelopment();
   
   const response: Record<string, any> = {
@@ -496,13 +477,13 @@ function buildErrorResponse(
  * @param err - Error object
  * @param req - Express request object
  * @param res - Express response object
- * @param next - Express next function (not used, but required for error middleware)
+ * @param _next - Express next function (not used, but required for error middleware)
  */
 export function errorHandler(
   err: Error,
   req: Request,
   res: Response,
-  next: NextFunction
+  _next: NextFunction
 ): void {
   // Get request context
   const correlationId = getCorrelationId(req);

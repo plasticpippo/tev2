@@ -1,4 +1,4 @@
-import React, { createContext, useContext } from 'react';
+import React from 'react';
 import type {
   User, Product, Category, OrderItem, ProductVariant, Settings,
   Transaction, Tab, Till, StockItem, StockAdjustment, OrderActivityLog,
@@ -99,8 +99,6 @@ interface AppContextType {
   fetchData: () => Promise<void>;
   debouncedFetchData: () => void;
 }
-
-const AppContext = createContext<AppContextType | undefined>(undefined);
 
 // Combined provider that wraps all the individual providers
 interface AppProviderProps {

@@ -149,8 +149,6 @@ export const CustomerSelectionModal: React.FC<CustomerSelectionModalProps> = ({
       saveRecentCustomerId(newCustomer.id);
       onSelectCustomer(newCustomer);
       handleClose();
-    } catch (error) {
-      throw error;
     } finally {
       setIsCreating(false);
     }

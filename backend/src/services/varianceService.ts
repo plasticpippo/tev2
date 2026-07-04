@@ -3,9 +3,7 @@ import { Decimal } from '@prisma/client/runtime/library';
 import {
   decimalToNumber,
   roundMoney,
-  multiplyMoney,
   subtractMoney,
-  divideMoney,
   addMoney,
   multiplyCost,
   addCost,
@@ -14,14 +12,6 @@ import {
   divideCost,
 } from '../utils/money';
 import { CONSUMED_TRANSACTION_STATUSES_MUTABLE } from '../utils/transaction';
-
-interface TransactionItem {
-  productId?: number;
-  variantId: number;
-  quantity: number;
-  price?: number;
-  [key: string]: unknown;
-}
 
 interface VarianceReportSummary {
   id: number;
@@ -399,6 +389,7 @@ export async function generateVarianceReport(
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error';
+    // eslint-disable-next-line preserve-caught-error -- Error.cause requires ES2022; backend targets ES2020
     throw new Error(`Failed to generate variance report: ${message}`);
   }
 }
@@ -448,6 +439,7 @@ export async function getVarianceReport(
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error';
+    // eslint-disable-next-line preserve-caught-error -- Error.cause requires ES2022; backend targets ES2020
     throw new Error(`Failed to fetch variance report: ${message}`);
   }
 }
@@ -488,6 +480,7 @@ export async function getVarianceReports(
     return { reports: reportItems, totalCount };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error';
+    // eslint-disable-next-line preserve-caught-error -- Error.cause requires ES2022; backend targets ES2020
     throw new Error(`Failed to fetch variance reports: ${message}`);
   }
 }
@@ -551,6 +544,7 @@ export async function updateVarianceReportStatus(
     return toReportSummary(updated);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error';
+    // eslint-disable-next-line preserve-caught-error -- Error.cause requires ES2022; backend targets ES2020
     throw new Error(`Failed to update variance report status: ${message}`);
   }
 }

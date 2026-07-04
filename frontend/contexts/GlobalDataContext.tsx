@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type {
   User, Product, Category, Settings,
   Transaction, Tab, Till, StockItem, StockAdjustment, OrderActivityLog,
-  Room, Table, TableCheck, ProductVariant, TaxRate
+  Room, Table, TableCheck, TaxRate
 } from '../../shared/types';
 import * as api from '../services/apiService';
 import { subscribeToUpdates, isAuthTokenReady } from '../services/apiBase';

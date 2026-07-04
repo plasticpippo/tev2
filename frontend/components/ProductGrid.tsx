@@ -12,7 +12,7 @@ interface ProductGridProps {
   tills: Till[];
 }
 
-export const ProductGrid: React.FC<ProductGridProps> = ({ products, categories, onAddToCart, assignedTillId, makableVariantIds, tills }) => {
+export const ProductGrid: React.FC<ProductGridProps> = ({ products, categories, onAddToCart, assignedTillId, makableVariantIds, tills: _tills }) => {
   const { t } = useTranslation();
   const [selectedFilter, setSelectedFilter] = useState<'favourites' | 'all' | number>('favourites');
 

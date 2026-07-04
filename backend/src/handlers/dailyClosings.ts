@@ -1,9 +1,8 @@
 import express, { Request, Response } from 'express';
 import { prisma } from '../prisma';
 import type { DailyClosing } from '../types';
-import { calculateDailyClosingSummary, createDailyClosing } from '../services/dailyClosingService';
+import { calculateDailyClosingSummary } from '../services/dailyClosingService';
 import { logError } from '../utils/logger';
-import { toUserReferenceDTO } from '../types/dto';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
 

@@ -9,7 +9,7 @@ import { sendCsrfToken, clearCsrfToken } from '../middleware/csrf';
 import { revokeToken, revokeAllUserTokens } from '../services/tokenBlacklistService';
 import { validateJwtSecret } from '../utils/jwtSecretValidation';
 import { logError, logAuthEvent, logDataAccess, logAuditEvent } from '../utils/logger';
-import { toUserDTO, toUserDTOArray, UserResponseDTO } from '../types/dto';
+import { toUserDTO, toUserDTOArray } from '../types/dto';
 
 // Validate JWT_SECRET at module load time - fail fast if invalid
 validateJwtSecret();

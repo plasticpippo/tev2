@@ -8,7 +8,7 @@ import { logError } from '../utils/logger';
 
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
-import { decimalToNumber, multiplyCost, roundCost } from '../utils/money';
+import { decimalToNumber, multiplyCost } from '../utils/money';
 
 export const costManagementRouter = express.Router();
 

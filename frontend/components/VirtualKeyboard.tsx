@@ -134,6 +134,7 @@ export const VirtualKeyboard: React.FC = () => {
 
       // Calculate vertical position
       let top: number;
+      // eslint-disable-next-line no-useless-assignment -- positionAbove is assigned per-branch and read at setKeyboardPosition below
       let positionAbove = false;
 
       // Try to position below the input first

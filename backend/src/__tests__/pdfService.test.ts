@@ -46,7 +46,7 @@ describe('pdfService', () => {
 
   describe('clearCache', () => {
     it('should clear all cached items', () => {
-      const key = getCacheKey('test', { data: 'test' });
+      const _key = getCacheKey('test', { data: 'test' });
       clearCache();
       // After clearing, cache should be empty
       expect(true).toBe(true); // No direct way to check cache size

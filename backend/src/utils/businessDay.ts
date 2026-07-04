@@ -77,8 +77,8 @@ export function getBusinessDayRange(
  * @returns Always returns 24 (hours in a business day)
  */
 export function getHoursInBusinessDay(
-  autoStartTime: string,
-  businessDayEndHour?: string
+  _autoStartTime: string,
+  _businessDayEndHour?: string
 ): number {
   // Business day is always 24 hours: from businessDayEndHour to businessDayEndHour next day
   // The parameters are kept for backwards compatibility but not used in the calculation

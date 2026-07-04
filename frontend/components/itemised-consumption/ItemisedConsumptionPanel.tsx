@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Category, StockItem, ConsumptionReportResponse, ConsumptionReportItem, ConsumptionReportTotal } from '../../../shared/types';
+import type { Category, StockItem, ConsumptionReportItem, ConsumptionReportTotal } from '../../../shared/types';
 import { getConsumptionReport } from '../../services/consumptionService';
 import { ItemisedConsumptionFilter } from './ItemisedConsumptionFilter';
 import { ItemisedConsumptionTable } from './ItemisedConsumptionTable';

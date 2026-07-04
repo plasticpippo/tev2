@@ -67,7 +67,7 @@ const isTokenExpired = (token: string): boolean => {
     const currentTime = Math.floor(Date.now() / 1000);
     // Check token expiry based on actual expiration time (no buffer)
     return payload.exp < currentTime;
-  } catch (e) {
+  } catch (_e) {
     // If we can't decode the token, assume it's invalid/expired
     return true;
   }
@@ -88,7 +88,7 @@ export const isTokenExpiringSoon = (): boolean => {
       if (currentUser.token) {
         return isTokenExpired(currentUser.token);
       }
-    } catch (e) {
+    } catch (_e) {
       // Invalid JSON in localStorage, ignore
     }
   }
@@ -159,7 +159,7 @@ export const getAuthHeaders = (includeContentType: boolean = true): Record<strin
             headers['Authorization'] = `Bearer ${currentUser.token}`;
           }
         }
-      } catch (e) {
+      } catch (_e) {
         // Invalid JSON in localStorage, ignore
       }
     }
@@ -185,7 +185,7 @@ export const isAuthTokenReady = (): boolean => {
     try {
       const currentUser = JSON.parse(currentUserStr);
       return !!currentUser.token;
-    } catch (e) {
+    } catch (_e) {
       return false;
     }
   }

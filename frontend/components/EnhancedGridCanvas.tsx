@@ -1,8 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatCurrency } from '../utils/formatting';
-import type { ProductVariant } from '../../shared/types';
-import ProductGridItem from './ProductGridItem';
 
 interface EnhancedGridItem {
   id: string;
@@ -55,11 +53,11 @@ const EnhancedGridCanvas: React.FC<EnhancedGridCanvasProps> = ({
 }) => {
   const { t } = useTranslation();
   const [draggingItem, setDraggingItem] = useState<{ id: string; offsetX: number; offsetY: number } | null>(null);
-  const [dragPreviewPosition, setDragPreviewPosition] = useState<{ x: number; y: number } | null>(null);
+  const [, setDragPreviewPosition] = useState<{ x: number; y: number } | null>(null);
   const [resizingItem, setResizingItem] = useState<{ id: string; direction: string; startX: number; startY: number; startWidth: number; startHeight: number; startXPos: number; startYPos: number } | null>(null);
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
   const [keyboardFocusedItem, setKeyboardFocusedItem] = useState<string | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
+  const [, setIsDragging] = useState(false);
   const canvasRef = useRef<HTMLDivElement>(null);
   
   // Refs for resize handlers to avoid stale closures

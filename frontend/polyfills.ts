@@ -19,7 +19,7 @@ if (typeof ResizeObserver === 'undefined') {
       this.observer = null;
     }
 
-    observe(target: Element, options?: ResizeObserverOptions) {
+    observe(target: Element, _options?: ResizeObserverOptions) {
       if (!this.targets.has(target)) {
         this.targets.add(target);
         this.scheduleObservation();
@@ -237,7 +237,7 @@ if (typeof AbortController === 'undefined') {
 
 // 10. requestIdleCallback polyfill (for React 18 concurrent features)
 if (typeof requestIdleCallback === 'undefined') {
-  globalThis.requestIdleCallback = (callback: IdleRequestCallback, options?: IdleRequestOptions): number => {
+  globalThis.requestIdleCallback = (callback: IdleRequestCallback, _options?: IdleRequestOptions): number => {
     const start = Date.now();
     return window.setTimeout(() => {
       callback({

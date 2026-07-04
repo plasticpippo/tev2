@@ -19,11 +19,11 @@ interface VirtualKeyboardContextType {
 const VirtualKeyboardContext = createContext<VirtualKeyboardContextType | undefined>(undefined);
 
 export const VirtualKeyboardProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { t } = useTranslation();
+  const { t: _t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const [keyboardType, setKeyboardType] = useState<KeyboardType>(null);
   const activeInputRef = useRef<HTMLInputElement | null>(null);
-  const { isDesktop } = useDeviceDetection();
+  const { isDesktop: _isDesktop } = useDeviceDetection();
   
   // Default to false on all devices
   const [isKeyboardEnabled, setIsKeyboardEnabled] = useState(false);
@@ -115,7 +115,7 @@ export const VirtualKeyboardProvider: React.FC<{ children: React.ReactNode }> = 
           // Restore cursor position after the deleted character
           try {
             target.setSelectionRange(cursorPos - 1, cursorPos - 1);
-          } catch (e) {
+          } catch (_e) {
             // Some input types don't support setSelectionRange, fall back to end
           }
         } else if (currentValue.length > 0) {

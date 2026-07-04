@@ -1,4 +1,4 @@
-import { prisma, closePrisma } from '../prisma';
+import { closePrisma } from '../prisma';
 import { cleanupExpiredTokens } from '../services/tokenBlacklistService';
 
 async function main() {

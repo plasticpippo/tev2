@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Settings, DailyClosing } from '@shared/types';
+import type { Settings } from '@shared/types';
 import ConfirmationModal from './ConfirmationModal';
 import { createDailyClosing } from '../services/dailyClosingService';
 import { format } from 'date-fns';
@@ -12,7 +12,7 @@ interface DailyClosingButtonProps {
   disabled?: boolean;
 }
 
-export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ settings, userId, userName, disabled = false }) => {
+export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ settings: _settings, userId, userName: _userName, disabled = false }) => {
   const { t } = useTranslation('admin');
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);

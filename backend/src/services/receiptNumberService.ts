@@ -25,7 +25,7 @@ async function generateNextReceiptNumberInternal(tx: TransactionClient): Promise
 
   const currentYear = getCurrentYear();
   let nextNumber: number;
-  let updateData: Partial<Settings> = {};
+  let updateData: Partial<Settings>;
 
   if (settings.receiptSequenceYear) {
     if (settings.receiptCurrentYear !== currentYear) {

@@ -2,8 +2,6 @@ import React, { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { StockItem, StockAdjustment, User, Category, Product } from '@shared/types';
 import * as inventoryApi from '../services/inventoryService';
-import * as productApi from '../services/productService';
-import * as userApi from '../services/userService';
 import { StockAdjustmentHistory } from './StockAdjustmentHistory';
 import { VKeyboardInput } from './VKeyboardInput';
 

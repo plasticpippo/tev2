@@ -5,7 +5,7 @@ import { getTaxRates, createTaxRate, updateTaxRate, deleteTaxRate, setDefaultTax
 import { VKeyboardInput } from './VKeyboardInput';
 import ConfirmationModal from './ConfirmationModal';
 import ErrorMessage from './ErrorMessage';
-import { formatTaxRate, getTaxRateLabel } from '../utils/taxRateUtils';
+import { getTaxRateLabel } from '../utils/taxRateUtils';
 import { useVirtualKeyboard } from './VirtualKeyboardContext';
 
 interface TaxRateModalProps {

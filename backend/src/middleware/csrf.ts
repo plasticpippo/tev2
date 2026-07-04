@@ -4,7 +4,6 @@ import { SignJWT } from 'jose';
 
 // CSRF token configuration
 const CSRF_TOKEN_LENGTH = 32; // 32 bytes = 64 hex characters
-const CSRF_COOKIE_NAME = 'XSRF-TOKEN';
 const CSRF_HEADER_NAME = 'x-csrf-token';
 
 // Cookie names: httpOnly for browser auto-send, non-httpOnly for JavaScript access (double-submit)

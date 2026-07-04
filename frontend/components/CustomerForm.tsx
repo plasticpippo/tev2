@@ -100,7 +100,7 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
       };
 
       await onSubmit(cleanedData);
-    } catch (error) {
+    } catch (_error) {
       // Error handling is done by the parent component
     } finally {
       setSubmitting(false);

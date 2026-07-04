@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { format, subDays, startOfMonth, endOfMonth } from 'date-fns';
 import { formatCurrency, formatCost } from '../utils/formatting';
-import { getAuthHeaders, isAuthTokenReady } from '../services/apiBase';
+import { isAuthTokenReady } from '../services/apiBase';
 import {
   fetchProfitDashboard,
   type ProfitDashboardData,

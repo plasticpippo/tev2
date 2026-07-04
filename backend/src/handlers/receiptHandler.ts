@@ -2,9 +2,8 @@ import express, { Request, Response } from 'express';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
 import * as receiptService from '../services/receiptService';
-import { getPDFPath, generateReceiptPDF, deletePDFFromStorage } from '../services/pdfService';
+import { getPDFPath, deletePDFFromStorage } from '../services/pdfService';
 import { logError, logInfo, logDataAccess } from '../utils/logger';
-import path from 'path';
 import fs from 'fs/promises';
 import { z } from 'zod';
 
@@ -27,7 +26,6 @@ import {
   VoidReceiptInput,
   ReceiptFilters,
   ReceiptPagination,
-  toReceiptDTO,
 } from '../types/receipt';
 import {
   logReceiptAudit,
@@ -36,7 +34,6 @@ import {
   getReceiptAuditLogs,
   listAuditLogs,
 } from '../services/receiptAuditService';
-import * as receiptQueueService from '../services/receiptQueueService';
 import { prisma } from '../prisma';
 
 export const receiptsRouter = express.Router();
@@ -690,7 +687,7 @@ receiptsRouter.post('/:id/regenerate-pdf', authenticateToken, async (req: Reques
 
     // Save the new PDF
     const { savePDFToStorage } = await import('../services/pdfService');
-    const savedPath = await savePDFToStorage(pdfResult.buffer, pdfResult.filename);
+    await savePDFToStorage(pdfResult.buffer, pdfResult.filename);
 
     // Update receipt with new PDF path
     const updatedReceipt = await receiptService.updateReceiptPdfPath(Number(id), pdfResult.filename, new Date());

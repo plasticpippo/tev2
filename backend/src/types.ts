@@ -1,4 +1,3 @@
-import { Request } from 'express';
 import { SharedLayout, VariantLayout } from '@prisma/client';
 
 // Extend Express Request interface to include user and layout properties

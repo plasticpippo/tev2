@@ -1,15 +1,13 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Product, ProductVariant, Category, StockItem, TaxRate, ThemeColor } from '../../shared/types';
+import type { Product, ProductVariant, Category, StockItem, TaxRate } from '../../shared/types';
 import * as productApi from '../services/productService';
-import * as inventoryApi from '../services/inventoryService';
 import { VKeyboardInput } from './VKeyboardInput';
 import ConfirmationModal from './ConfirmationModal';
 import ErrorMessage from './ErrorMessage';
 import { themeColorOptions, getDefaultThemeColor } from '../utils/color';
 import { formatCurrency } from '../utils/formatting';
 import { getTaxRateLabel } from '../utils/taxRateUtils';
-import { v4 as uuidv4 } from 'uuid';
 import { useVirtualKeyboard } from './VirtualKeyboardContext';
 
 interface VariantFormProps {

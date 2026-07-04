@@ -145,7 +145,7 @@ export function escapeHtml(input: string): string {
     return '';
   }
 
-  return input.replace(/[&<>"'\/]/g, (char) => HTML_ENTITIES[char] || char);
+  return input.replace(/[&<>"'/]/g, (char) => HTML_ENTITIES[char] || char);
 }
 
 /**

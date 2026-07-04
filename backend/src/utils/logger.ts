@@ -658,6 +658,7 @@ function sanitizeForLogInjection(input: string): string {
   // Remove CRLF sequences and other control characters
   return input
     .replace(/[\r\n]/g, ' ') // Replace CRLF with space
+    // eslint-disable-next-line no-control-regex
     .replace(/[\x00-\x1F\x7F]/g, '') // Remove control characters except tab
     .replace(/\t/g, ' '); // Replace tabs with space
 }
@@ -691,7 +692,7 @@ export function redactSensitiveData(data: any, depth: number = 0): any {
     if (data.length > MAX_ARRAY_LENGTH) {
       return `[ARRAY_TRUNCATED_${MAX_ARRAY_LENGTH}]`;
     }
-    return data.map((item, index) => {
+    return data.map((item, _index) => {
       // Redact array items that are sensitive
       if (typeof item === 'object' && item !== null) {
         return redactSensitiveData(item, depth + 1);

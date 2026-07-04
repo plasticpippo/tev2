@@ -1,25 +1,10 @@
-import type { Product, ProductVariant } from '../types';
-import type { Request } from 'express';
+import type { ProductVariant } from '../types';
 import { logWarn } from './logger';
 
 /**
  * Translation helper type for i18n
  */
 type TranslateFunction = (key: string, options?: any) => string;
-
-/**
- * Get translation function from request or return a fallback
- */
-const getTranslator = (req?: Request): TranslateFunction => {
-  if (req && typeof (req as any).t === 'function') {
-    return (key: string, options?: any) => (req as any).t(key, options) || key;
-  }
-  // Fallback: return the key's last segment as a simple message
-  return (key: string, options?: any) => {
-    const parts = key.split('.');
-    return parts[parts.length - 1] || key;
-  };
-};
 
 // Product validation functions
 export const validateProductName = (name: string, t?: TranslateFunction): string | null => {
@@ -360,35 +345,6 @@ export const validateRoomName = (name: string, existingNames: string[] = [], t?:
   }
 
   return null;
-};
-
-const validateRoomDescription = (description: string, t?: TranslateFunction): string | null => {
-  const translate = t || ((key: string) => key.split('.').pop() || key);
-  
-  if (description && description.length > 500) {
-    return translate('errors:validation.outOfRange');
-  }
-
-  return null;
-};
-
-const validateRoom = (room: any, allRooms: any[] = [], t?: TranslateFunction): { isValid: boolean; errors: string[] } => {
-  const errors: string[] = [];
-
-  const nameError = validateRoomName(room.name, allRooms.filter(r => r.id !== room.id).map(r => r.name), t);
-  if (nameError) {
-    errors.push(nameError);
-  }
-
-  const descriptionError = validateRoomDescription(room.description || '', t);
-  if (descriptionError) {
-    errors.push(descriptionError);
-  }
-
-  return {
-    isValid: errors.length === 0,
-    errors
-  };
 };
 
 // TableCheck validation functions

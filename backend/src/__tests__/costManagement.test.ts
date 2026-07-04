@@ -67,19 +67,14 @@ jest.mock('../i18n', () => ({
   },
 }));
 
-import { updateIngredientCost, getCostHistory, getRecentCostChanges } from '../services/costHistoryService';
-import { updateVariantTheoreticalCost, getVariantCostBreakdown, recalculateAllVariantCosts } from '../services/costCalculationService';
-import { getVarianceReports, getVarianceReport, generateVarianceReport, updateVarianceReportStatus } from '../services/varianceService';
+import { updateIngredientCost, getRecentCostChanges } from '../services/costHistoryService';
+import { recalculateAllVariantCosts } from '../services/costCalculationService';
+import { generateVarianceReport, updateVarianceReportStatus } from '../services/varianceService';
 
 const mockPrisma = require('../prisma').prisma;
 const mockedUpdateIngredientCost = updateIngredientCost as jest.MockedFunction<typeof updateIngredientCost>;
-const mockedGetCostHistory = getCostHistory as jest.MockedFunction<typeof getCostHistory>;
 const mockedGetRecentCostChanges = getRecentCostChanges as jest.MockedFunction<typeof getRecentCostChanges>;
-const mockedUpdateVariantCost = updateVariantTheoreticalCost as jest.MockedFunction<typeof updateVariantTheoreticalCost>;
-const mockedGetVariantCostBreakdown = getVariantCostBreakdown as jest.MockedFunction<typeof getVariantCostBreakdown>;
 const mockedRecalculateAll = recalculateAllVariantCosts as jest.MockedFunction<typeof recalculateAllVariantCosts>;
-const mockedGetVarianceReports = getVarianceReports as jest.MockedFunction<typeof getVarianceReports>;
-const mockedGetVarianceReport = getVarianceReport as jest.MockedFunction<typeof getVarianceReport>;
 const mockedGenerateVarianceReport = generateVarianceReport as jest.MockedFunction<typeof generateVarianceReport>;
 const mockedUpdateVarianceReportStatus = updateVarianceReportStatus as jest.MockedFunction<typeof updateVarianceReportStatus>;
 

@@ -1,13 +1,11 @@
 import { loadTemplate } from './templateEngine';
-import { generatePDF, savePDFToStorage, STORAGE_PATH } from './pdfService';
+import { generatePDF } from './pdfService';
 import {
   ReceiptTemplateData,
   prepareReceiptTemplateData,
   ReceiptPDFOptions,
   ReceiptPDFResult,
 } from '../types/receipt-template';
-import path from 'path';
-import crypto from 'crypto';
 
 const DEFAULT_PDF_OPTIONS: ReceiptPDFOptions = {
   format: 'A4',

@@ -87,7 +87,7 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
         try {
             const result = await receiptService.searchCustomers(searchTerm, 20);
             setCustomerOptions(result);
-        } catch (err) {
+        } catch (_err) {
             setCustomerOptions([]);
         } finally {
             setCustomerOptionsLoading(false);
@@ -179,7 +179,7 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
   const handleDownloadPdf = async (receipt: Receipt) => {
     try {
       await receiptService.downloadReceiptPdf(receipt);
-    } catch (err) {
+    } catch (_err) {
       setError(t('receipts.errors.downloadFailed'));
     }
   };
@@ -194,7 +194,7 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
     setEmailResult(null);
 
     try {
-      const result = await receiptService.sendReceiptEmail(receipt.id, { email: receipt.customerSnapshot.email });
+      await receiptService.sendReceiptEmail(receipt.id, { email: receipt.customerSnapshot.email });
       setEmailSending(false);
       setEmailResult({ success: true });
       fetchReceipts();
@@ -266,7 +266,7 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
       await receiptService.retryReceiptGeneration(receipt.id);
       fetchReceipts();
       onDataUpdate?.();
-    } catch (err) {
+    } catch (_err) {
       setError(t('receipts.generation.retryFailed'));
     } finally {
       setRetryingReceipt(null);
@@ -299,7 +299,7 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
       setEmailResult({ success: true });
       fetchReceipts();
       onDataUpdate?.();
-    } catch (err) {
+    } catch (_err) {
       setError(t('receipts.errors.resendFailed'));
     }
   };

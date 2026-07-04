@@ -1,14 +1,13 @@
 import express, { Request, Response } from 'express';
 import { prisma } from '../prisma';
-import type { Transaction, OrderItem } from '../types';
+import type { OrderItem } from '../types';
 import { Prisma, Transaction as PrismaTransaction } from '@prisma/client';
 import { logPaymentEvent, logError, logInfo, logDebug } from '../utils/logger';
-import { toUserReferenceDTO } from '../types/dto';
 import { authenticateToken } from '../middleware/auth';
-import { safeJsonParse, parseTransactionItems } from '../utils/jsonParser';
-import { isMoneyValid, addMoney, multiplyMoney, roundMoney, subtractMoney, formatMoney, divideMoney, decimalToNumber, roundCost } from '../utils/money';
+import { safeJsonParse } from '../utils/jsonParser';
+import { addMoney, multiplyMoney, roundMoney, subtractMoney, formatMoney, divideMoney, decimalToNumber } from '../utils/money';
 import { requireRole } from '../middleware/authorization';
-import { createReceiptFromPayment, getUserReceiptPreference } from '../services/paymentModalReceiptService';
+import { createReceiptFromPayment } from '../services/paymentModalReceiptService';
 import { calculateTransactionCost } from '../services/costCalculationService';
 import { CONSUMED_TRANSACTION_STATUSES, CONSUMED_TRANSACTION_STATUSES_MUTABLE } from '../utils/transaction';
 import { recomputeTableStatus } from '../utils/tableStatus';
@@ -64,7 +63,7 @@ transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADM
     try {
       const settings = await prisma.settings.findFirst();
       taxMode = (settings?.taxMode || 'exclusive') as 'inclusive' | 'exclusive' | 'none';
-    } catch (settingsError) {
+    } catch (_settingsError) {
       logError('Failed to fetch settings for tax mode', { correlationId });
     }
 
@@ -82,8 +81,8 @@ transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADM
     tax,
     tip,
     paymentMethod,
-    userId,
-    userName,
+    userId: _userId,
+    userName: _userName,
     tillId,
     tillName,
     discount,

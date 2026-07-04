@@ -8,7 +8,6 @@ import {
   UploadedFile,
 } from '../../services/logoUploadService';
 import fs from 'fs/promises';
-import path from 'path';
 
 jest.mock('fs/promises');
 

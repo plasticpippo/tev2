@@ -7,7 +7,7 @@ import { AdvancedFilter } from '../../components/analytics/AdvancedFilter';
 import { ProductPerformanceTable } from '../../components/analytics/ProductPerformanceTable';
 import { PaginationControls } from '../../components/analytics/PaginationControls';
 import { fetchProductPerformance, fetchTopPerformers } from '../../services/analyticsService';
-import { Transaction, Product, Category, OrderItem } from '../../shared/types';
+import { Transaction, Product, Category } from '../../shared/types';
 
 // Mock the analytics service
 vi.mock('../../services/analyticsService');
@@ -507,9 +507,7 @@ describe('Integration Tests', () => {
       .mockResolvedValueOnce(mockResultsPage1)
       .mockResolvedValueOnce(mockResultsPage2);
 
-    const mockOnPageChange = jest.fn(async (page) => {
-      const results = page === 1 ? mockResultsPage1 : mockResultsPage2;
-      
+    const mockOnPageChange = jest.fn(async (_page) => {
       // In a real scenario, this would trigger a re-render with new data
       // For testing purposes, we'll just verify the function is called
     });

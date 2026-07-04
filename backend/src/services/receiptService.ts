@@ -18,7 +18,7 @@ import {
   toReceiptDTOArray,
 } from '../types/receipt';
 import { Prisma } from '@prisma/client';
-import { generateNextReceiptNumber, generateNextReceiptNumberWithTx } from './receiptNumberService';
+import { generateNextReceiptNumberWithTx } from './receiptNumberService';
 import { renderReceiptPDF, prepareReceiptTemplateData } from './receiptTemplateService';
 import { savePDFToStorage, deletePDFFromStorage } from './pdfService';
 import { getLogoUrl } from './logoUploadService';
@@ -398,7 +398,7 @@ export async function issueDraftReceipt(
     const receiptDTO = toReceiptDTO(updatedReceipt);
     const templateData = prepareReceiptTemplateData(receiptDTO);
     const pdfResult = await renderReceiptPDF(templateData);
-    const savedPath = await savePDFToStorage(pdfResult.buffer, pdfResult.filename);
+    await savePDFToStorage(pdfResult.buffer, pdfResult.filename);
 
     const finalReceipt = await prisma.receipt.update({
       where: { id },
@@ -429,6 +429,7 @@ export async function issueDraftReceipt(
       logError('Failed to roll back receipt after PDF generation failure', { receiptId: id, error: rollbackError instanceof Error ? rollbackError.message : 'Unknown error' });
     }
 
+    // eslint-disable-next-line preserve-caught-error -- Error.cause requires ES2022; backend targets ES2020
     throw new Error(`Receipt issuance failed: PDF generation error - ${pdfError instanceof Error ? pdfError.message : 'Unknown error'}`);
   }
 }
@@ -603,7 +604,7 @@ export interface SendReceiptEmailResult {
 export async function sendReceiptEmail(
   receiptId: number,
   input: SendReceiptEmailInput,
-  userId: number
+  _userId: number
 ): Promise<SendReceiptEmailResult> {
   const receipt = await prisma.receipt.findUnique({
     where: { id: receiptId },
@@ -758,13 +759,4 @@ export async function sendReceiptEmail(
     receiptNumber: receipt.receiptNumber,
     createdAt: emailJob.createdAt,
   };
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
 }

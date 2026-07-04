@@ -3,9 +3,6 @@ import { prisma } from '../prisma';
 import { VariantLayout, SharedLayout } from '@prisma/client';
 import '../types';
 
-// Define a union type for layouts that have ownerId
-type LayoutWithOwner = (VariantLayout | SharedLayout) & { ownerId: number | null };
-
 /**
  * Middleware to check layout ownership
  * Checks both VariantLayout and SharedLayout (tries VariantLayout first, then SharedLayout)

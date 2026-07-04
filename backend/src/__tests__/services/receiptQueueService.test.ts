@@ -332,7 +332,7 @@ describe('receiptQueueService', () => {
 
     it('should use correct backoff delays for each attempt', async () => {
       // Test backoff delays: 1m, 5m, 15m, 1h, 6h
-      const backoffDelays = [
+      const _backoffDelays = [
         1 * 60 * 1000,  // First failure: 1 minute
         5 * 60 * 1000,  // Second failure: 5 minutes
         15 * 60 * 1000, // Third failure: 15 minutes

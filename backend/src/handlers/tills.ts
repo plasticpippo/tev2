@@ -128,7 +128,7 @@ tillsRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request,
             // If it's a JSON string, parse it
             try {
               visibleTillIdsArray = JSON.parse(category.visibleTillIds as unknown as string);
-            } catch (e) {
+            } catch (_e) {
               // If parsing fails, treat as empty array
               visibleTillIdsArray = [];
             }

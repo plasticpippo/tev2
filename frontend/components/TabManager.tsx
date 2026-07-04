@@ -20,10 +20,10 @@ export const TabManager: React.FC<TabManagerProps> = ({ isOpen, onClose, tabs, o
   const { t } = useTranslation('admin');
   const [newTabName, setNewTabName] = useState('');
   const [error, setError] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, _setIsLoading] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
-  const [isLoadingTab, setIsLoadingTab] = useState(false);
-  const [isClosing, setIsClosing] = useState(false);
+  const [isLoadingTab, _setIsLoadingTab] = useState(false);
+  const [isClosing, _setIsClosing] = useState(false);
 
   const handleCreateTab = async () => {
     if (isAdding || isLoading) return;

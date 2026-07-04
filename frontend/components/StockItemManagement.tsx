@@ -1,9 +1,8 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 // Fix: Import the 'Product' type to resolve type errors in prop definitions.
 import type { StockItem, PurchasingUnit, Product } from '../shared/types';
 import * as inventoryApi from '../services/inventoryService';
-import * as productApi from '../services/productService';
 import { VKeyboardInput } from './VKeyboardInput';
 import ConfirmationModal from './ConfirmationModal';
 import { v4 as uuidv4 } from 'uuid';
@@ -15,7 +14,7 @@ interface StockItemModalProps {
   products: Product[];
 }
 
-const StockItemModal: React.FC<StockItemModalProps> = ({ item, onClose, onSave, products }) => {
+const StockItemModal: React.FC<StockItemModalProps> = ({ item, onClose, onSave, products: _products }) => {
   const { t } = useTranslation('admin');
   const [name, setName] = useState(item?.name || '');
   const [type, setType] = useState<'Ingredient' | 'Sellable Good'>(item?.type || 'Sellable Good');

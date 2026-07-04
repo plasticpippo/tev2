@@ -1,6 +1,6 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import EnhancedGridLayout, { EnhancedGridItemData, EnhancedProductGridLayout } from './EnhancedGridLayout';
+import EnhancedGridLayout, { EnhancedProductGridLayout } from './EnhancedGridLayout';
 import HelpGuide from './HelpGuide';
 
 interface BasicGridItem {

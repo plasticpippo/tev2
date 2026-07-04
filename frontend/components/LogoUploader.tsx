@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useRef, DragEvent, ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getAuthHeaders, apiUrl, getCsrfToken } from '../services/apiBase';
+import { getAuthHeaders, apiUrl } from '../services/apiBase';
 
 interface LogoUploaderProps {
   currentLogoPath?: string | null;

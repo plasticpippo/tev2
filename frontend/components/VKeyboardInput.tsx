@@ -13,7 +13,7 @@ type VKeyboardInputProps = React.InputHTMLAttributes<HTMLInputElement> & {
 };
 
 export const VKeyboardInput = forwardRef<HTMLInputElement, VKeyboardInputProps>(
-  ({ 'k-type': kType, onFocus, onKeyPress, autoOpenOnMount, type = 'text', className, ...props }, ref) => {
+  ({ 'k-type': kType, onFocus, onKeyPress, autoOpenOnMount, type: _type = 'text', className, ...props }, ref) => {
     const internalInputRef = useRef<HTMLInputElement>(null);
     const { openKeyboard } = useVirtualKeyboard();
     const { isMobile, isTablet, isDesktop } = useDeviceDetection();
@@ -65,7 +65,7 @@ export const VKeyboardInput = forwardRef<HTMLInputElement, VKeyboardInputProps>(
     }, [autoOpenOnMount, kType, openKeyboard, isDesktop]);
 
     // Handle touch events to ensure native keyboard triggers on mobile/tablet
-    const handleTouchStart = useCallback((e: React.TouchEvent<HTMLInputElement>) => {
+    const handleTouchStart = useCallback((_e: React.TouchEvent<HTMLInputElement>) => {
       if (useNativeKeyboard && internalInputRef.current) {
         internalInputRef.current.focus();
       }

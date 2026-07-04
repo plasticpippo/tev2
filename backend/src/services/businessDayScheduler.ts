@@ -10,7 +10,7 @@
 import cron, { ScheduledTask } from 'node-cron';
 import { prisma } from '../prisma';
 import { createDailyClosing } from './dailyClosingService';
-import { getBusinessDayRange, parseTimeString } from '../utils/businessDay';
+import { parseTimeString } from '../utils/businessDay';
 import { logInfo, logError } from '../utils/logger';
 
 // Scheduler state
@@ -204,11 +204,7 @@ async function performAutomaticClosing(autoStartTime: string, businessDayEndHour
     
     // Get the business day range that just ended
     const now = new Date();
-    const config = {
-      autoStartTime,
-      businessDayEndHour
-    };
-    
+
     // Calculate the business day range
     // The closing is for the business day that just ended
     // We need to get the range for the previous business day

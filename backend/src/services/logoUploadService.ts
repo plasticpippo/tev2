@@ -90,7 +90,7 @@ export async function processLogo(file: UploadedFile): Promise<LogoUploadResult>
       success: true,
       path: relativePath,
     };
-  } catch (error) {
+  } catch (_error) {
     return {
       success: false,
       error: LOGO_ERROR_CODES.STORAGE_ERROR,

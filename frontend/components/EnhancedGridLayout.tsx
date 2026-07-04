@@ -2,8 +2,6 @@ import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import { produce } from 'immer';
 import { useTranslation } from 'react-i18next';
 import EnhancedGridCanvas from './EnhancedGridCanvas';
-import EnhancedGridItem from './EnhancedGridItem';
-import type { ProductVariant } from '../../shared/types';
 import HelpGuide from './HelpGuide';
 
 // Enhanced interfaces based on the plan
@@ -125,8 +123,8 @@ const EnhancedGridLayout: React.FC<EnhancedGridLayoutProps> = ({
 }) => {
   const { t } = useTranslation();
   const [historyManager] = useState(() => new LayoutHistoryManager());
-  const [isDragging, setIsDragging] = useState(false);
-  const [selectedItem, setSelectedItem] = useState<string | null>(null);
+  const [, setIsDragging] = useState(false);
+  const [selectedItem] = useState<string | null>(null);
   const [zoomLevel, setZoomLevel] = useState(1);
 
   // Memoize grid items to prevent unnecessary re-renders
@@ -144,7 +142,7 @@ const EnhancedGridLayout: React.FC<EnhancedGridLayoutProps> = ({
 
   // Deep copy helper for layout state using Immer for better performance
   const deepCopyLayout = useCallback((layoutToCopy: EnhancedProductGridLayout): EnhancedProductGridLayout => {
-    return produce(layoutToCopy, draft => {
+    return produce(layoutToCopy, _draft => {
       // No mutations needed - Immer creates an efficient immutable copy
     });
   }, []);
@@ -222,7 +220,7 @@ const EnhancedGridLayout: React.FC<EnhancedGridLayoutProps> = ({
   }, [layout, onUpdateLayout, disabled, saveToHistory, deepCopyLayout]);
 
   // Handle adding a new item to the grid
-  const handleAddItem = useCallback((item: Omit<EnhancedGridItemData, 'id' | 'x' | 'y'>, x: number, y: number) => {
+  const _handleAddItem = useCallback((item: Omit<EnhancedGridItemData, 'id' | 'x' | 'y'>, x: number, y: number) => {
     if (disabled) return;
 
     // Capture state BEFORE mutation
@@ -245,7 +243,7 @@ const EnhancedGridLayout: React.FC<EnhancedGridLayoutProps> = ({
   }, [layout, onUpdateLayout, disabled, saveToHistory, deepCopyLayout]);
 
   // Handle removing an item from the grid
-  const handleRemoveItem = useCallback((id: string) => {
+  const _handleRemoveItem = useCallback((id: string) => {
     if (disabled) return;
 
     // Capture state BEFORE mutation

@@ -1,5 +1,5 @@
 import { makeApiRequest, apiUrl } from './apiBase';
-import type { ConsumptionReportItem, ConsumptionReportResponse } from '../../shared/types';
+import type { ConsumptionReportResponse } from '../../shared/types';
 
 interface ConsumptionFilters {
   startDate?: string;

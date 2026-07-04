@@ -22,8 +22,8 @@ interface GridTemplatesProps {
 const GridTemplates: React.FC<GridTemplatesProps> = ({
   onApplyTemplate,
   products,
-  variants,
-  currentLayoutName,
+  variants: _variants,
+  currentLayoutName: _currentLayoutName,
   onCancel
 }) => {
   const { t } = useTranslation();

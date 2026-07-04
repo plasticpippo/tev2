@@ -223,7 +223,7 @@ export const BackupSettings: React.FC = () => {
                 } else {
                     setTimeout(poll, 2000);
                 }
-            } catch (error) {
+            } catch (_error) {
                 if (!isMountedRef.current) return;
                 if (errorCount < MAX_ERRORS) {
                     errorCount++;
@@ -364,7 +364,7 @@ export const BackupSettings: React.FC = () => {
                     } else {
                         setTimeout(() => pollRestoreFile(retries, 0), 2000);
                     }
-                } catch (error) {
+                } catch (_error) {
                     if (!isMountedRef.current) return;
                     if (errorCount < 10) {
                         setTimeout(() => pollRestoreFile(retries, errorCount + 1), 3000);

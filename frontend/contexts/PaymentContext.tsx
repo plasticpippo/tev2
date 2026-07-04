@@ -1,8 +1,6 @@
-import React, { createContext, useContext, useCallback } from 'react';
+import React, { createContext, useContext } from 'react';
 import { addMoney, subtractMoney, multiplyMoney, divideMoney, roundMoney } from '../utils/money';
 import { useTranslation } from 'react-i18next';
-import type { OrderItem } from '../../shared/types';
-import * as api from '../services/apiService';
 import { processPayment } from '../services/transactionService';
 import { useSessionContext } from './SessionContext';
 import { useOrderContext } from './OrderContext';
@@ -68,12 +66,6 @@ export const PaymentProvider: React.FC<PaymentProviderProps> = ({ children }) =>
           }
       });
 
-      const totalBeforeDiscount = addMoney(subtotal, tax);
-      const total = Math.max(0, addMoney(subtractMoney(totalBeforeDiscount, discount), tip));
-      
-      // Determine status: if total is 0 and discount was applied, it's complimentary
-      const status: 'completed' | 'complimentary' = total === 0 && discount > 0 ? 'complimentary' : 'completed';
-      
       // Validate that all items have names before saving transaction
       const validItems = orderItems.filter(item => item.name && item.name.trim() !== '');
       let itemsToSave = orderItems;

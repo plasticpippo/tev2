@@ -1,7 +1,6 @@
 import express, { Request, Response } from 'express';
 import { z } from 'zod';
 import { authenticateToken } from '../middleware/auth';
-import { requireAdmin } from '../middleware/authorization';
 import * as customerService from '../services/customerService';
 import { prisma } from '../prisma';
 import { logError, logDataAccess } from '../utils/logger';
@@ -23,26 +22,6 @@ const createCustomerSchema = z.object({
   postalCode: z.string().max(20).nullable(),
   country: z.string().max(100).nullable(),
   notes: z.string().max(1000).nullable(),
-});
-
-const customerFieldSchema = {
-  name: z.string().min(1, "Name is required").max(200),
-  email: z.union([
-    z.string().email("Invalid email format").max(255),
-    z.literal('')
-  ]),
-  phone: z.string().max(50),
-  vatNumber: z.string().max(50),
-  address: z.string().max(500),
-  city: z.string().max(100),
-  postalCode: z.string().max(20),
-  country: z.string().max(100),
-  notes: z.string().max(1000),
-  isActive: z.boolean(),
-};
-
-const updateCustomerSchema = z.object(customerFieldSchema).partial().extend({
-  isActive: z.boolean().optional(),
 });
 
 const validateVATNumber = (vat: string | undefined): boolean => {

@@ -5,7 +5,7 @@ import type { InventoryAuditResult } from '../../shared/types';
 import { formatDate } from '../utils/formatting';
 
 export const InventoryAuditPanel: React.FC = () => {
-  const { t } = useTranslation('admin');
+  const { t: _t } = useTranslation('admin');
   const [auditResult, setAuditResult] = useState<InventoryAuditResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

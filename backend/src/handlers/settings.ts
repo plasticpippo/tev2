@@ -4,7 +4,7 @@ import { prisma } from '../prisma';
 import type { Settings } from '../types';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
-import { logError, logInfo, logWarn, logAuditEvent } from '../utils/logger';
+import { logError, logInfo, logAuditEvent } from '../utils/logger';
 import { getSchedulerStatus, clearSettingsCache } from '../services/businessDayScheduler';
 import { Settings as PrismaSettings, TaxRate as PrismaTaxRate } from '@prisma/client';
 import { spawn } from 'child_process';
@@ -201,15 +201,14 @@ settingsRouter.post('/logo', authenticateToken, requireAdmin, upload.single('log
     }
 
     const existingSettings = await prisma.settings.findFirst();
-    let settings;
 
     if (existingSettings) {
-      settings = await prisma.settings.update({
+      await prisma.settings.update({
         where: { id: existingSettings.id },
         data: { businessLogoPath: uploadResult.path },
       });
     } else {
-      settings = await prisma.settings.create({
+      await prisma.settings.create({
         data: {
           taxMode: 'none',
           autoStartTime: '06:00',

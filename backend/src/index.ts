@@ -2,7 +2,6 @@ import express, { Request, Response } from 'express';
 import cors, { CorsOptions } from 'cors';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
-import i18nextMiddleware from 'i18next-http-middleware';
 import { router } from './router';
 import { initPrisma, checkDatabaseHealth } from './prisma';
 import { validateJwtSecret } from './utils/jwtSecretValidation';
@@ -43,7 +42,7 @@ function isValidOrigin(origin: string): boolean {
   }
   
   // Extract the hostname portion (after protocol)
-  const urlMatch = trimmedOrigin.match(/^https?:\/\/([^\/:\?#]+)/i);
+  const urlMatch = trimmedOrigin.match(/^https?:\/\/([^/:?#]+)/i);
   if (!urlMatch) {
     return false;
   }
@@ -52,7 +51,7 @@ function isValidOrigin(origin: string): boolean {
   
   // Reject if hostname contains potentially dangerous characters
   // Allow: alphanumeric, dots, hyphens, and square brackets (for IPv6)
-  if (!/^[a-zA-Z0-9\.\-\[\]:]+$/.test(hostname)) {
+  if (!/^[a-zA-Z0-9.[\]:]+$/.test(hostname)) {
     return false;
   }
   
@@ -90,7 +89,7 @@ function isValidOrigin(origin: string): boolean {
   
   // Check for valid domain name
   // Must start and end with alphanumeric, can contain dots and hyphens in between
-  const domainPattern = /^[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?)*$/;
+  const domainPattern = /^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
   if (domainPattern.test(hostname)) {
     return true;
   }
@@ -154,7 +153,7 @@ const generalRateLimit = rateLimit({
 });
 
 // More restrictive rate limit for authentication endpoints
-const authRateLimit = rateLimit({
+rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 20, // limit each IP to 20 auth requests per windowMs
   message: 'Too many authentication attempts from this IP, please try again later.',

@@ -2,7 +2,6 @@ import express, { Request, Response } from 'express';
 import { prisma } from '../prisma';
 import type { OrderActivityLog } from '../types';
 import { logWarn, logError } from '../utils/logger';
-import { toUserReferenceDTO } from '../types/dto';
 import { authenticateToken } from '../middleware/auth';
 
 export const orderActivityLogsRouter = express.Router();
@@ -27,7 +26,7 @@ orderActivityLogsRouter.get('/', authenticateToken, async (req: Request, res: Re
             (trimmedDetails.startsWith('"') && trimmedDetails.endsWith('"'))) {
           try {
             parsedDetails = JSON.parse(log.details);
-          } catch (e) {
+          } catch (_e) {
             // If it looks like JSON but parsing fails, return as string
             logWarn(t('orderActivityLogs.log.parseDetailsError'), {
               correlationId: (req as any).correlationId,
@@ -75,9 +74,9 @@ orderActivityLogsRouter.get('/:id', authenticateToken, async (req: Request, res:
       if ((trimmedDetails.startsWith('{') && trimmedDetails.endsWith('}')) ||
           (trimmedDetails.startsWith('[') && trimmedDetails.endsWith(']')) ||
           (trimmedDetails.startsWith('"') && trimmedDetails.endsWith('"'))) {
-        try {
+          try {
             parsedDetails = JSON.parse(orderActivityLog.details);
-          } catch (e) {
+          } catch (_e) {
             // If it looks like JSON but parsing fails, return as string
             logWarn(t('orderActivityLogs.log.parseDetailsError'), {
               correlationId: (req as any).correlationId,

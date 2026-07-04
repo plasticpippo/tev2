@@ -1,7 +1,6 @@
 import { Request, Response, Router } from 'express';
 import { prisma } from '../prisma';
 import { Prisma, TaxRate } from '@prisma/client';
-import { AppError, NotFoundError, ValidationError } from '../middleware/errorHandler';
 import { logError, logInfo } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';

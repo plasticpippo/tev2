@@ -15,7 +15,6 @@ const execAsync = promisify(exec);
 export const backupRouter = Router();
 
 const SCRIPTS_DIR = path.join(process.cwd(), 'scripts');
-const BACKUP_SCRIPT = path.join(SCRIPTS_DIR, 'backup.sh');
 const RESTORE_SCRIPT = path.join(SCRIPTS_DIR, 'restore-cloud.sh');
 const BACKUPS_DIR = path.join(process.cwd(), 'backups');
 
@@ -291,7 +290,7 @@ backupRouter.post('/local', authenticateToken, requireAdmin, async (req: Request
 
     const [, user, password, host, port, database] = urlMatch;
 
-    const sanitizeParam = (param: string, name: string): string | null => {
+    const sanitizeParam = (param: string, _name: string): string | null => {
       if (!param || !/^[a-zA-Z0-9_.-]+$/.test(param)) {
         return null;
       }
@@ -548,7 +547,7 @@ const enforceRetentionPolicy = async () => {
 
 backupRouter.post('/cloud', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
-  const { compress = true } = req.body;
+  const { compress: _compress = true } = req.body;
 
   try {
     const databaseUrl = process.env.DATABASE_URL;
@@ -1058,12 +1057,10 @@ const restoreFromSqlGz = async (buffer: Buffer, jobId: string, dbConfig: ReturnT
 
     (gunzip.stdout as any).pipe(psql.stdin);
 
-    let stdout = '';
     let stderr = '';
 
     psql.stdout.on('data', (data) => {
       const text = data.toString();
-      stdout += text;
       updateJobStatus(jobId, 'running', text);
     });
 

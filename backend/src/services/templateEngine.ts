@@ -182,7 +182,6 @@ Handlebars.registerHelper('isNull', (a: unknown) => a === null || a === undefine
 Handlebars.registerHelper('isNotNull', (a: unknown) => a !== null && a !== undefined);
 
 Handlebars.registerHelper('concat', function(this: unknown, ...args: unknown[]): string {
-  const options = args[args.length - 1];
   const values = args.slice(0, -1);
   return values.join('');
 });

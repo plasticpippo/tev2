@@ -1,7 +1,4 @@
 import {
-  formatCurrency,
-  formatDate,
-  formatNumber,
   loadInvoiceTemplate,
   clearTemplateCache,
 } from '../services/templateEngine';

@@ -1,7 +1,7 @@
 import express, { Request, Response } from 'express';
 import { Prisma, ProductVariant, StockConsumption, TaxRate } from '@prisma/client';
 import { prisma } from '../prisma';
-import type { Product, ProductVariant as ProductVariantType } from '../types';
+import type { Product } from '../types';
 import { validateProduct, validateProductName, validateCategoryId, validateProductVariant } from '../utils/validation';
 import { logError } from '../utils/logger';
 import { multiplyMoney } from '../utils/money';
@@ -290,12 +290,6 @@ productsRouter.put('/:id', authenticateToken, requireAdmin, async (req: Request,
     
     // Validate product data if provided
     if (name !== undefined || categoryId !== undefined || variants !== undefined) {
-      const productToValidate = {
-        name: name !== undefined ? name : '',
-        categoryId: categoryId !== undefined ? categoryId : 0,
-        variants: variants !== undefined ? variants : []
-      };
-      
       // Only validate fields that are provided
       const validationErrors = [];
       

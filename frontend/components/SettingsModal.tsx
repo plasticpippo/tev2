@@ -20,7 +20,7 @@ interface SettingsModalProps {
 
 type SettingsTab = 'language' | 'tax' | 'businessDay' | 'businessInfo' | 'backup' | 'email' | 'receipt';
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, settings, onUpdate }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose: _onClose, settings, onUpdate }) => {
     const { t } = useTranslation('admin');
     const [activeTab, setActiveTab] = useState<SettingsTab>('language');
     

@@ -190,6 +190,7 @@ export const createSharedLayout = async (
     return result;
   } catch (error) {
     if (error instanceof SanitizationError) {
+      // eslint-disable-next-line preserve-caught-error -- Error.cause requires ES2022; frontend targets ES2015
       throw new Error(i18n.t('layoutService.invalidLayoutName', { message: error.message }) as string);
     }
     console.error(i18n.t('layoutService.errorCreatingSharedLayout'), error);

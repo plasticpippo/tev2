@@ -3,7 +3,6 @@ import { loadTemplate } from './templateEngine';
 import { loadInvoiceTemplate } from './templateEngine';
 import {
   PDFOptions,
-  ReceiptTemplateData,
   PDFGenerationResult,
   PDFCacheEntry,
   ReceiptTemplateData as ReceiptData,

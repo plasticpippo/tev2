@@ -1,7 +1,6 @@
 import React, { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatCurrency } from '../utils/formatting';
-import type { ProductVariant } from '../../shared/types';
 
 interface Transform {
   x: number;
@@ -44,13 +43,13 @@ interface EnhancedGridItemProps {
 }
 
 const EnhancedGridItem: React.FC<EnhancedGridItemProps> = ({
-  id,
+  id: _id,
   name,
   price,
   backgroundColor,
   textColor,
-  width,
-  height,
+  width: _width,
+  height: _height,
   rotation,
   borderRadius,
   zIndex,

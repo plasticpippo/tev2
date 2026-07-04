@@ -241,13 +241,6 @@ stockItemsRouter.put('/:id', authenticateToken, requireAdmin, async (req: Reques
     
     // Validate stock item data if any field is provided
     if (name !== undefined || quantity !== undefined || baseUnit !== undefined || purchasingUnits !== undefined) {
-      const stockItemToUpdate = {
-        name: name !== undefined ? name : '',
-        quantity: quantity !== undefined ? quantity : 0,
-        baseUnit: baseUnit !== undefined ? baseUnit : 'unit',
-        purchasingUnits: purchasingUnits !== undefined ? purchasingUnits : []
-      };
-      
       // Only validate the fields that are being updated
       const errors: string[] = [];
       

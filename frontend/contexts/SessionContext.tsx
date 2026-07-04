@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import React, { createContext, useContext, useState } from 'react';
 import type { User } from '../../shared/types';
 import * as api from '../services/apiService';
 import { clearAllSubscribers } from '../services/apiBase';
@@ -29,7 +29,7 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({ children }) =>
     if (savedUser) {
       try {
         return JSON.parse(savedUser);
-      } catch (e) {
+      } catch (_e) {
         return null;
       }
     }
