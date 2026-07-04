@@ -1,7 +1,7 @@
 import React from 'react';
 import { AppProvider } from './contexts/AppProvider';
 import { VirtualKeyboardProvider } from './components/VirtualKeyboardContext';
-import { LoginScreen } from './LoginScreen';
+import { LoginScreen } from './components/LoginScreen';
 import { MainPOSInterface } from './components/MainPOSInterface';
 import { useAppContext } from './contexts/AppContext';
 import ToastContainer from './components/ToastContainer';
