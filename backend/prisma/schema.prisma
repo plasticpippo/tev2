@@ -22,7 +22,6 @@ model User {
   stockAdjustments StockAdjustment[]
   transactions Transaction[]
   voidedTransactions Transaction[] @relation("VoidedTransactions")
-  tables Table[]
   variantLayouts VariantLayout[]
   sharedLayouts SharedLayout[]
   revokedTokens RevokedToken[]
@@ -246,16 +245,13 @@ model Table {
   status String @default("available")
   roomId String @db.Uuid
   capacity Int? // Optional field to store table capacity
-  ownerId Int? @map("owner_id") // Optional owner field for ownership verification
   version Int @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  owner User? @relation(fields: [ownerId], references: [id])
   checks TableCheck[]
 
   @@index([roomId])
-  @@index([ownerId])
   @@map("tables")
 }
 

@@ -1,8 +1,7 @@
 import { Request } from 'express';
-import { Table as PrismaTable } from '@prisma/client';
 import { SharedLayout, VariantLayout } from '@prisma/client';
 
-// Extend Express Request interface to include user, table, and layout properties
+// Extend Express Request interface to include user and layout properties
 declare global {
   namespace Express {
     interface Request {
@@ -12,7 +11,6 @@ declare global {
         username: string;
         role: string;
       };
-      table?: PrismaTable;
       layout?: VariantLayout | SharedLayout;
     }
   }
@@ -238,7 +236,6 @@ export interface Table {
   status: 'available' | 'occupied' | 'bill_requested' | 'reserved' | 'unavailable';
   roomId: string;
   capacity?: number | null;
-  ownerId?: number | null;
   version: number;
   createdAt: string;
   updatedAt: string;

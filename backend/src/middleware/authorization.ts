@@ -1,56 +1,10 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../prisma';
-import { VariantLayout, SharedLayout, Table } from '@prisma/client';
+import { VariantLayout, SharedLayout } from '@prisma/client';
 import '../types';
 
 // Define a union type for layouts that have ownerId
 type LayoutWithOwner = (VariantLayout | SharedLayout) & { ownerId: number | null };
-
-/**
- * Middleware to check if user owns a table or is admin
- * Attaches the table to req.table if found and authorized
- */
-export const verifyTableOwnership = async (req: Request, res: Response, next: NextFunction) => {
-  const t = req.t?.bind(req) || ((key: string) => key);
-  try {
-    const tableId = req.params.id;
-    
-    if (!tableId) {
-      return res.status(400).json({ error: t('errors.authorization.tableIdRequired') });
-    }
-
-    const table = await prisma.table.findUnique({
-      where: { id: tableId }
-    }) as Table & { ownerId: number | null };
-
-    if (!table) {
-      return res.status(404).json({ error: t('errors.authorization.tableNotFound') });
-    }
-
-    const userId = req.user?.id;
-    const userRole = req.user?.role;
-
-    if (!userId) {
-      return res.status(401).json({ error: t('errors.authorization.userNotAuthenticated') });
-    }
-
-    // Allow if user owns the table (ownerId matches) or user is admin
-    // Note: ownerId can be null (unowned tables are accessible to all authenticated users)
-    const isOwner = table.ownerId !== null && table.ownerId === userId;
-    const isAdmin = userRole === 'ADMIN' || userRole === 'Admin';
-
-    if (!isOwner && !isAdmin && table.ownerId !== null) {
-      return res.status(403).json({ error: t('errors.authorization.tableAccessDenied') });
-    }
-
-    req.table = table;
-
-    next();
-  } catch (error) {
-    console.error('Error verifying table ownership:', error);
-    return res.status(500).json({ error: t('errors.authorization.verifyTableOwnershipFailed') });
-  }
-};
 
 /**
  * Middleware to check layout ownership

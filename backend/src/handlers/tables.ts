@@ -1,7 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../prisma';
 import { authenticateToken } from '../middleware/auth';
-import { verifyTableOwnership } from '../middleware/authorization';
 import { validateTableData, validateTableStatusUpdate, TABLE_STATUS } from '../utils/tableValidation';
 import { sanitizeName, SanitizationError } from '../utils/sanitization';
 import { logInfo, logError } from '../utils/logger';
@@ -21,21 +20,7 @@ router.use((req, res, next) => {
 router.get('/', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const userId = req.user?.id;
-    const userRole = req.user?.role;
-    const isAdmin = userRole === 'ADMIN' || userRole === 'Admin';
-
-    // Build where clause based on ownership
-    // Admin users can see all tables, regular users only see their own or unowned tables
-    const where = isAdmin ? {} : {
-      OR: [
-        { ownerId: userId },
-        { ownerId: null }
-      ]
-    };
-
     const tables = await prisma.table.findMany({
-      where,
       include: {
         room: true,
       },
@@ -54,7 +39,7 @@ router.get('/', authenticateToken, async (req: Request, res: Response) => {
 });
 
 // GET /api/tables/:id - Retrieve specific table
-router.get('/:id', authenticateToken, verifyTableOwnership, async (req: Request, res: Response) => {
+router.get('/:id', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
@@ -129,7 +114,6 @@ router.post('/', authenticateToken, async (req: Request, res: Response) => {
         height: height !== undefined ? parseFloat(height.toString()) : 100,
         status: status || 'available',
         capacity: capacity !== undefined ? parseInt(capacity.toString(), 10) : undefined,
-        ownerId: req.user?.id, // Set ownerId from authenticated user
       },
       include: {
         room: true,
@@ -146,7 +130,7 @@ router.post('/', authenticateToken, async (req: Request, res: Response) => {
 });
 
 // PUT /api/tables/:id - Update table
-router.put('/:id', authenticateToken, verifyTableOwnership, async (req: Request, res: Response) => {
+router.put('/:id', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
@@ -253,7 +237,7 @@ router.put('/:id', authenticateToken, verifyTableOwnership, async (req: Request,
 });
 
 // DELETE /api/tables/:id - Delete table
-router.delete('/:id', authenticateToken, verifyTableOwnership, async (req: Request, res: Response) => {
+router.delete('/:id', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
@@ -295,7 +279,7 @@ router.delete('/:id', authenticateToken, verifyTableOwnership, async (req: Reque
 });
 
 // PUT /api/tables/:id/position - Update only table position (for drag/drop)
-router.put('/:id/position', authenticateToken, verifyTableOwnership, async (req: Request, res: Response) => {
+router.put('/:id/position', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
@@ -350,7 +334,7 @@ router.put('/:id/position', authenticateToken, verifyTableOwnership, async (req:
 });
 
 // PUT /api/tables/:id/status - Update only table status
-router.put('/:id/status', authenticateToken, verifyTableOwnership, async (req: Request, res: Response) => {
+router.put('/:id/status', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
