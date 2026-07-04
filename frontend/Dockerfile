@@ -28,8 +28,9 @@ RUN mkdir -p frontend
 # Copy frontend source code to frontend directory first
 COPY frontend/ ./frontend/
 
-# Copy shared directory directly into frontend directory
-COPY shared ./frontend/shared
+# Copy shared directory to /app/shared so the frontend's @shared alias
+# (resolve(__dirname, '../shared') from /app/frontend) resolves to it.
+COPY shared ./shared
 
 # Build the application
 RUN cd frontend && npm run build

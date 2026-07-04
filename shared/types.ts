@@ -1,34 +1,71 @@
+// ============================================================================
+// Shared types — single source of truth for both backend and frontend.
+//
+// This file is the canonical shared type definitions for the AssoPOS monorepo.
+// The backend imports it via a relative path (../../shared/types); the frontend
+// imports it via the @shared alias (see frontend/tsconfig.json + vite.config.ts).
+// Do not duplicate these types elsewhere — edit them here only.
+// ============================================================================
+
+// ---------------------------------------------------------------------------
+// Transaction consumption / inventory audit (frontend-facing)
+// ---------------------------------------------------------------------------
+
+export interface TransactionConsumption {
+  transactionId: number;
+  status: string;
+  consumed: Array<{
+    stockItemId: string;
+    stockItemName: string;
+    quantity: number;
+    variantName: string;
+    productName: string;
+    estimated: boolean;
+  }>;
+  totalConsumed: number;
+  expected: Array<{
+    stockItemId: string;
+    stockItemName: string;
+    quantity: number;
+  }>;
+  itemFlags: Array<{
+    productName: string;
+    variantName: string;
+    hasRecipe: boolean;
+    deducted: boolean;
+  }>;
+  verdict: 'ok' | 'none_no_recipe' | 'review';
+  issues: string[];
+}
+
+export interface InventoryAuditIssue {
+  transactionId: number;
+  createdAt: string;
+  status: string;
+  userName: string;
+  issues: string[];
+}
+
+export interface InventoryAuditResult {
+  totalScanned: number;
+  flagged: InventoryAuditIssue[];
+}
+
+// ---------------------------------------------------------------------------
+// Core domain types
+// ---------------------------------------------------------------------------
+
 export interface OrderItem {
-  id: string; 
+  id: string;
   variantId: number;
   productId: number;
   name: string;
   price: number;
   quantity: number;
   effectiveTaxRate: number;
-}
-
-export interface TaxRate {
-  id: number;
-  name: string;
-  rate: number; // Decimal value (0-1), e.g., 0.19 for 19%
-  description?: string | null;
-  isDefault: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-// Input types for CRUD operations
-export interface CreateTaxRateInput {
-  name: string;
-  rate: number;
-  description?: string;
-}
-
-export interface UpdateTaxRateInput {
-  name?: string;
-  rate?: number;
-  description?: string | null;
+  taxRateId?: number | null;
+  taxRateName: string;
+  taxRatePercent: number;
 }
 
 export type ThemeColor = 'slate' | 'gray' | 'zinc' | 'neutral' | 'stone' | 'red' | 'orange' | 'amber' | 'yellow' | 'lime' | 'green' | 'emerald' | 'teal' | 'cyan' | 'sky' | 'blue' | 'indigo' | 'violet' | 'purple' | 'fuchsia' | 'pink' | 'rose' | 'warmGray' | 'coolGray';
@@ -44,13 +81,11 @@ export interface ProductVariant {
     quantity: number;
   }[];
   themeColor: ThemeColor;
-  taxRateId?: number | null;
-  taxRate?: TaxRate | null;
 }
 
 export interface Product {
   id: number;
-  name: string; 
+  name: string;
   categoryId: number;
   variants: ProductVariant[];
 }
@@ -69,56 +104,96 @@ export interface User {
   role: 'Admin' | 'Cashier';
 }
 
+export interface TransactionReceiptInfo {
+  id: number;
+  receiptNumber: string;
+  status: string;
+  issuedAt: string | null;
+}
+
 export interface Transaction {
   id: number;
   items: OrderItem[];
   subtotal: number;
   tax: number;
   tip: number;
+  discount: number;
+  discountReason?: string;
+  status?: 'completed' | 'complimentary' | 'voided';
   total: number;
   paymentMethod: string;
   userId: number;
   userName: string;
   tillId: number;
   tillName: string;
-  discount: number;
-  discountReason?: string;
-  status: 'completed' | 'complimentary';
   createdAt: string;
-  receipt?: {
-    id: number;
-    receiptNumber: string;
-    status: string;
-    issuedAt: string | null;
-  } | null;
+  receipt?: TransactionReceiptInfo | null;
+  voidedAt?: string | null;
+  voidReason?: string | null;
+  voidedBy?: number | null;
 }
+
+// ---------------------------------------------------------------------------
+// Tax
+// ---------------------------------------------------------------------------
 
 export interface TaxSettings {
   mode: 'inclusive' | 'exclusive' | 'none';
-  defaultTaxRateId?: number | null;
-  defaultTaxRate?: TaxRate | null;
+}
+
+export interface TaxRate {
+  id: number;
+  name: string;
+  rate: number;
+  ratePercent: string;
+  description: string | null;
+  isDefault: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateTaxRateInput {
+  name: string;
+  rate: number;
+  description?: string | null;
+  isDefault?: boolean;
+}
+
+export interface UpdateTaxRateInput {
+  name?: string;
+  rate?: number;
+  description?: string | null;
+  isDefault?: boolean;
+  isActive?: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+export interface BusinessSettings {
+  name: string | null;
+  address: string | null;
+  city: string | null;
+  postalCode: string | null;
+  country: string | null;
+  phone: string | null;
+  email: string | null;
+  vatNumber: string | null;
+  logoPath?: string | null;
+  legalText?: string | null;
 }
 
 export interface Settings {
   tax: TaxSettings;
   businessDay: {
-    autoStartTime: string; // e.g., "06:00"
-    businessDayEndHour: string; // e.g., "04:00" - when business day ends (for overnight business days)
-    lastManualClose: string | null; // ISO string
-    autoCloseEnabled: boolean; // Enable automatic business day closing
+    autoStartTime: string;
+    businessDayEndHour: string;
+    lastManualClose: string | null;
+    autoCloseEnabled: boolean;
   };
- business?: {
- name: string | null;
- address: string | null;
- city: string | null;
- postalCode: string | null;
- country: string | null;
- phone: string | null;
- email: string | null;
- vatNumber: string | null;
- logoPath?: string | null;
- legalText?: string | null;
- };
+  business?: BusinessSettings;
   receipt?: {
     prefix: string;
     numberLength: number;
@@ -141,23 +216,13 @@ export interface Settings {
   receiptFromPaymentModal?: {
     allowReceiptFromPaymentModal: boolean;
     receiptIssueDefaultSelected: boolean;
-    receiptIssueMode: "immediate" | "draft";
-  };
-  backup?: {
-    cloud: {
-      provider: string;
-      enabled: boolean;
-      megaEmail: string | null;
-      megaLoggedIn: boolean;
-      retention: number;
-    };
-    schedule: {
-      enabled: boolean;
-      hour: number;
-      compress: boolean;
-    };
+    receiptIssueMode: 'immediate' | 'draft';
   };
 }
+
+// ---------------------------------------------------------------------------
+// Till / stock / inventory
+// ---------------------------------------------------------------------------
 
 export interface Till {
   id: number;
@@ -165,47 +230,51 @@ export interface Till {
 }
 
 export interface PurchasingUnit {
-    id: string;
-    name: string; 
-    multiplier: number; 
+  id: string;
+  name: string;
+  multiplier: number;
 }
 
 export interface StockItem {
-    id: string;
-    name: string;
-    quantity: number;
-    type: 'Ingredient' | 'Sellable Good';
-    baseUnit: string;
-    purchasingUnits: PurchasingUnit[];
+  id: string;
+  name: string;
+  quantity: number;
+  type: 'Ingredient' | 'Sellable Good';
+  baseUnit: string;
+  purchasingUnits: PurchasingUnit[];
 }
 
 export interface StockAdjustment {
-    id: number;
-    stockItemId: string;
-    itemName: string;
-    quantity: number;
-    reason: string;
-    userId: number;
-    userName: string;
-    createdAt: string;
+  id: number;
+  stockItemId: string;
+  itemName: string;
+  quantity: number;
+  reason: string;
+  userId: number;
+  userName: string;
+  createdAt: string;
 }
 
 export interface OrderActivityLog {
-    id: number;
-    action: 'Item Removed' | 'Order Cleared';
-    details: string | OrderItem[];
-    userId: number;
-    userName: string;
-    createdAt: string;
+  id: number;
+  action: 'Item Removed' | 'Order Cleared';
+  details: string | OrderItem[];
+  userId: number;
+  userName: string;
+  createdAt: string;
 }
 
+// ---------------------------------------------------------------------------
+// Rooms / tables / tabs / checks
+// ---------------------------------------------------------------------------
+
 export interface Room {
-    id: string;
-    name: string;
-    description?: string;
-    createdAt: string;
-    updatedAt: string;
-    tables: Table[];
+  id: string;
+  name: string;
+  description?: string;
+  createdAt: string;
+  updatedAt: string;
+  tables: Table[];
 }
 
 export interface DailyClosing {
@@ -231,65 +300,71 @@ export type TableStatus = 'available' | 'occupied' | 'bill_requested' | 'reserve
 
 // Per-check lifecycle. A check is "open" until the bill is requested or it is
 // paid/closed. Table status is aggregated from its checks (see TableCheck).
+export type TableCheckStatus = 'open' | 'bill_requested' | 'paid';
+
 export interface TableCheck {
-    id: string;
-    name: string;
-    items: OrderItem[];
-    status: 'open' | 'bill_requested' | 'paid';
-    tableId: string;
-    tillId?: number | null;
-    tillName?: string | null;
-    createdAt: string;
-    updatedAt: string;
-    version: number;
+  id: string;
+  name: string;
+  items: OrderItem[];
+  status: TableCheckStatus;
+  tableId: string;
+  tillId?: number | null;
+  tillName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
 }
 
 export interface Table {
-    id: string;
-    name: string;
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    status: TableStatus;
-    roomId: string;
-    capacity?: number | null;
-    version: number;
-    createdAt: string;
-    updatedAt: string;
-    room: Room;
-    checks: TableCheck[];
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  status: TableStatus;
+  roomId: string;
+  capacity?: number | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  room: Room;
+  checks: TableCheck[];
 }
 
 export interface Tab {
-    id: number;
-    name: string;
-    items: OrderItem[];
-    createdAt: string;
-    tillId: number;
-    tillName: string;
-    version: number;
+  id: number;
+  name: string;
+  items: OrderItem[];
+  createdAt: string;
+  tillId: number;
+  tillName: string;
+  version: number;
 }
 
+// ---------------------------------------------------------------------------
+// Consumption reports
+// ---------------------------------------------------------------------------
+
 export interface ConsumptionReportItem {
-    id: string;
-    productId: number;
-    productName: string;
-    variantId: number;
-    variantName: string;
-    categoryId: number;
-    categoryName: string;
-    stockItemId: string;
-    stockItemName: string;
-    stockItemType: string;
-    quantityConsumed: number;
+  id: string;
+  productId: number;
+  productName: string;
+  variantId: number;
+  variantName: string;
+  categoryId: number;
+  categoryName: string;
+  stockItemId: string;
+  stockItemName: string;
+  stockItemType: string;
+  quantityConsumed: number;
 }
 
 export interface ConsumptionReportTotal {
-    stockItemId: string;
-    stockItemName: string;
-    stockItemType: string;
-    totalQuantity: number;
+  stockItemId: string;
+  stockItemName: string;
+  stockItemType: string;
+  totalQuantity: number;
 }
 
 export interface ConsumptionReportResponse {
@@ -297,9 +372,9 @@ export interface ConsumptionReportResponse {
   totals: ConsumptionReportTotal[];
 }
 
-// ============================================================================
-// RECEIPT INVOICING TYPES
-// ============================================================================
+// ---------------------------------------------------------------------------
+// Receipts
+// ---------------------------------------------------------------------------
 
 export type ReceiptStatus = 'draft' | 'issued' | 'voided' | 'emailed';
 export type EmailStatus = 'pending' | 'sent' | 'failed' | 'bounced';
@@ -309,44 +384,28 @@ export interface Customer {
   name: string;
   email: string | null;
   phone: string | null;
-  vatNumber: string | null;
   address: string | null;
   city: string | null;
   postalCode: string | null;
   country: string | null;
-  notes: string | null;
-  isActive: boolean;
+  vatNumber: string | null;
   createdAt: string;
   updatedAt: string;
-  createdBy: {
-    id: number;
-    name: string;
-  };
 }
 
 export interface CreateCustomerInput {
   name: string;
   email?: string | null;
   phone?: string | null;
-  vatNumber?: string | null;
   address?: string | null;
   city?: string | null;
   postalCode?: string | null;
   country?: string | null;
-  notes?: string | null;
+  vatNumber?: string | null;
 }
 
-export interface UpdateCustomerInput {
-  name?: string;
-  email?: string | null;
-  phone?: string | null;
-  vatNumber?: string | null;
-  address?: string | null;
-  city?: string | null;
-  postalCode?: string | null;
-  country?: string | null;
-  notes?: string | null;
-  isActive?: boolean;
+export interface UpdateCustomerInput extends CreateCustomerInput {
+  id: number;
 }
 
 export interface TaxBreakdownItem {
@@ -357,84 +416,72 @@ export interface TaxBreakdownItem {
 }
 
 export interface ReceiptItemSnapshot {
-  id: string;
   name: string;
   quantity: number;
   price: number;
-  effectiveTaxRate: number;
+  taxRatePercent: number;
 }
 
 export interface BusinessSnapshot {
- name: string | null;
- address: string | null;
- city: string | null;
- postalCode: string | null;
- country: string | null;
- phone: string | null;
- email: string | null;
- vatNumber: string | null;
- logoPath?: string | null;
- legalText?: string | null;
+  name: string | null;
+  address: string | null;
+  city: string | null;
+  postalCode: string | null;
+  country: string | null;
+  vatNumber: string | null;
+  email: string | null;
+  phone: string | null;
+  logoPath: string | null;
 }
 
 export interface CustomerSnapshot {
   name: string;
   email: string | null;
-  vatNumber: string | null;
+  phone: string | null;
   address: string | null;
   city: string | null;
+  postalCode: string | null;
+  country: string | null;
+  vatNumber: string | null;
 }
 
 export interface Receipt {
   id: number;
   receiptNumber: string;
-  transactionId: number;
-  customerId: number | null;
   status: ReceiptStatus;
-  generationStatus?: 'pending' | 'completed' | 'failed';
-  generationError?: string | null;
-  generationAttempts?: number;
-  businessSnapshot: BusinessSnapshot;
-  customerSnapshot: CustomerSnapshot | null;
-  itemsSnapshot: ReceiptItemSnapshot[];
-  subtotal: number;
-  tax: number;
-  taxBreakdown: TaxBreakdownItem[] | null;
-  discount: number;
-  discountReason: string | null;
-  tip: number;
-  total: number;
-  paymentMethod: string;
-  notes: string | null;
-  internalNotes: string | null;
-  pdfPath: string | null;
-  pdfGeneratedAt: string | null;
-  issuedAt: string | null;
-  issuedBy: {
-    id: number;
-    name: string;
-  };
-  emailedAt: string | null;
-  emailRecipient: string | null;
   emailStatus: EmailStatus | null;
-  voidedAt: string | null;
-  voidReason: string | null;
-  voidedBy: {
-    id: number;
-    name: string;
-  } | null;
-  createdAt: string;
-  updatedAt: string;
-  customer: Customer | null;
+  issuedAt: string | null;
+  emailedAt: string | null;
+  transactionId: number;
   transaction: {
     id: number;
-    createdAt: string;
+    items: OrderItem[];
+    subtotal: number;
+    tax: number;
+    tip: number;
+    total: number;
+    discount: number;
+    discountReason: string | null;
+    paymentMethod: string;
+    userName: string;
     tillName: string;
+    createdAt: string;
   };
-  canIssue: boolean;
-  canVoid: boolean;
-  canEmail: boolean;
-  canEdit: boolean;
+  customer: Customer | null;
+  customerSnapshot: CustomerSnapshot | null;
+  businessSnapshot: BusinessSnapshot | null;
+  taxBreakdown: TaxBreakdownItem[];
+  itemSnapshot: ReceiptItemSnapshot[];
+  pdfPath: string | null;
+  pdfGeneratedAt: string | null;
+  notes: string | null;
+  internalNotes: string | null;
+  issuedById: number | null;
+  voidedByReceiptId: number | null;
+  voidingReceiptId: number | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface CreateReceiptInput {
@@ -446,56 +493,56 @@ export interface CreateReceiptInput {
 
 export interface UpdateReceiptInput {
   customerId?: number | null;
-  notes?: string | null;
-  internalNotes?: string | null;
+  notes?: string;
+  internalNotes?: string;
 }
 
 export interface IssueReceiptInput {
-  generatePdf?: boolean;
-  language?: string;
+  customerId?: number | null;
+  notes?: string;
+  internalNotes?: string;
 }
 
 export interface VoidReceiptInput {
   reason: string;
+  internalNotes?: string;
 }
 
 export interface SendReceiptEmailInput {
-  email: string;
-  includePdf?: boolean;
-  message?: string;
+  email?: string;
 }
 
 export interface ReceiptListFilters {
   page?: number;
-  pageSize?: number;
-  status?: ReceiptStatus;
-  generationStatus?: string;
-  customerId?: number;
-  startDate?: string;
-  endDate?: string;
-  receiptNumber?: string;
+  limit?: number;
   search?: string;
-  sortBy?: 'createdAt' | 'issuedAt' | 'receiptNumber' | 'total';
+  status?: ReceiptStatus;
+  emailStatus?: EmailStatus;
+  customerId?: number;
+  fromDate?: string;
+  toDate?: string;
+  sortBy?: string;
   sortOrder?: 'asc' | 'desc';
 }
+
+// ---------------------------------------------------------------------------
+// Generic helpers
+// ---------------------------------------------------------------------------
 
 export interface PaginatedResponse<T> {
   data: T[];
   pagination: {
     page: number;
-    pageSize: number;
+    limit: number;
     totalItems: number;
     totalPages: number;
-    hasNextPage: boolean;
-    hasPrevPage: boolean;
   };
 }
 
 export interface CustomerListFilters {
   page?: number;
-  pageSize?: number;
+  limit?: number;
   search?: string;
-  isActive?: boolean;
-  sortBy?: 'name' | 'createdAt';
+  sortBy?: string;
   sortOrder?: 'asc' | 'desc';
 }

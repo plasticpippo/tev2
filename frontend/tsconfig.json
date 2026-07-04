@@ -17,8 +17,8 @@
     /* Path aliases */
     "baseUrl": ".",
     "paths": {
-      "@shared/*": ["./shared/*"],
-      "shared/*": ["./shared/*"]
+      "@shared/*": ["../shared/*"],
+      "shared/*": ["../shared/*"]
     },
 
     /* Linting */
@@ -28,7 +28,7 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "shared", "utils"],
+  "include": ["src", "../shared", "utils"],
   "exclude": ["src/__tests__", "src/test", "src/mocks"],
   "references": [{"path": "./tsconfig.node.json"}]
 }
