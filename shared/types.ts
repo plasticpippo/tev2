@@ -69,13 +69,6 @@ export interface User {
   role: 'Admin' | 'Cashier';
 }
 
-export interface TransactionReceiptInfo {
-  id: number;
-  receiptNumber: string;
-  status: string;
-  issuedAt: string | null;
-}
-
 export interface Transaction {
   id: number;
   items: OrderItem[];
@@ -92,7 +85,12 @@ export interface Transaction {
   discountReason?: string;
   status: 'completed' | 'complimentary';
   createdAt: string;
-  receipt?: TransactionReceiptInfo | null;
+  receipt?: {
+    id: number;
+    receiptNumber: string;
+    status: string;
+    issuedAt: string | null;
+  } | null;
 }
 
 export interface TaxSettings {
@@ -233,13 +231,11 @@ export type TableStatus = 'available' | 'occupied' | 'bill_requested' | 'reserve
 
 // Per-check lifecycle. A check is "open" until the bill is requested or it is
 // paid/closed. Table status is aggregated from its checks (see TableCheck).
-export type TableCheckStatus = 'open' | 'bill_requested' | 'paid';
-
 export interface TableCheck {
     id: string;
     name: string;
     items: OrderItem[];
-    status: TableCheckStatus;
+    status: 'open' | 'bill_requested' | 'paid';
     tableId: string;
     tillId?: number | null;
     tillName?: string | null;
