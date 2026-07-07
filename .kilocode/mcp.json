@@ -1,5 +1,21 @@
 {
   "mcpServers": {
+    "trivy": {
+      "command": "/home/pippo/.local/bin/trivy",
+      "args": [
+        "mcp",
+        "--transport",
+        "stdio"
+      ],
+      "alwaysAllow": [
+        "scan_filesystem",
+        "scan_image",
+        "scan_repository",
+        "findings_list",
+        "findings_get",
+        "trivy_version"
+      ]
+    },
     "context7": {
       "command": "npx",
       "args": [

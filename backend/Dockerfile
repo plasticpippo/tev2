@@ -80,5 +80,14 @@ EXPOSE 3001
 COPY backend/docker-entrypoint.sh /usr/local/bin/
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
+# Run as non-root user (node, uid 1000) for least privilege.
+# /app is the only writable path the app needs (Prisma client, locales, templates).
+RUN chown -R node:node /app
+USER node
+
+# Container-level liveness probe (mirrors the docker-compose healthcheck)
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+  CMD wget --quiet --tries=1 --spider http://localhost:3001/health || exit 1
+
 # Use entrypoint script to run migrations and seeding before starting app
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]

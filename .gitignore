@@ -44,3 +44,6 @@ css-bugs/
 # Unexpanded template-variable artifacts (e.g. stray {{PORT}} socket)
 *.sock
 {{*}}
+
+# Trivy scan reports (regenerated on each run; do not version)
+security/trivy-reports/
