@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { spawn, exec } from 'child_process';
+import { spawn, execFile } from 'child_process';
 import { promisify } from 'util';
 import path from 'path';
 import os from 'os';
@@ -11,7 +11,7 @@ import { logError, logInfo } from '../utils/logger';
 import { prisma } from '../prisma';
 import '../types';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 export const backupRouter = Router();
 
 const SCRIPTS_DIR = path.join(process.cwd(), 'scripts');
@@ -138,7 +138,7 @@ const runScript = async (
 
 const getScheduleData = async () => {
   try {
-    const { stdout } = await execAsync('crontab -l');
+    const { stdout } = await execFileAsync('crontab', ['-l']);
     const lines = stdout.trim().split('\n');
     const backupLine = lines.find(line => line.includes('AssoPOS-cloud-backup'));
     if (!backupLine) {
@@ -164,7 +164,7 @@ const updateSchedule = async (enabled: boolean, hour: number, compress: boolean)
     throw new Error('compress must be a boolean');
   }
 
-  const { stdout: currentCrontab } = await execAsync('crontab -l 2>/dev/null || true');
+  const currentCrontab = await execFileAsync('crontab', ['-l']).then(({ stdout }) => stdout).catch(() => '');
   const lines = currentCrontab.trim().split('\n').filter(line => !line.includes('AssoPOS-cloud-backup'));
 
   if (enabled) {
@@ -176,7 +176,7 @@ const updateSchedule = async (enabled: boolean, hour: number, compress: boolean)
   const newCrontab = lines.join('\n');
   const tmpFile = path.join(os.tmpdir(), `crontab_${Date.now()}`);
   await fs.writeFile(tmpFile, newCrontab, { mode: 0o600 });
-  await execAsync(`crontab ${tmpFile}`);
+  await execFileAsync('crontab', [tmpFile]);
   await fs.unlink(tmpFile);
 };
 
@@ -422,8 +422,8 @@ backupRouter.post('/local/full', authenticateToken, requireAdmin, async (req: Re
     await fs.unlink(dumpPath);
     dumpPath = null;
 
-    try { await execAsync(`tar czf ${path.join(stagingDir, 'volumes', 'storage_data.tar.gz')} -C /app/storage .`); } catch { /* empty volume */ }
-    try { await execAsync(`tar czf ${path.join(stagingDir, 'volumes', 'uploads_data.tar.gz')} -C /app/uploads .`); } catch { /* empty volume */ }
+    try { await execFileAsync('tar', ['czf', path.join(stagingDir, 'volumes', 'storage_data.tar.gz'), '-C', '/app/storage', '.']); } catch { /* empty volume */ }
+    try { await execFileAsync('tar', ['czf', path.join(stagingDir, 'volumes', 'uploads_data.tar.gz'), '-C', '/app/uploads', '.']); } catch { /* empty volume */ }
 
     try { await fs.copyFile('/app/.env', path.join(stagingDir, 'config', '.env')); } catch { /* no .env */ }
     try { await fs.copyFile('/app/VERSION', path.join(stagingDir, 'config', 'VERSION')); } catch { /* no VERSION */ }
@@ -440,7 +440,7 @@ backupRouter.post('/local/full', authenticateToken, requireAdmin, async (req: Re
     await fs.writeFile(path.join(stagingDir, 'MANIFEST.txt'), manifest);
 
     archivePath = path.join(backupDir, archiveName);
-    await execAsync(`tar czf ${archivePath} -C ${stagingDir} .`);
+    await execFileAsync('tar', ['czf', archivePath, '-C', stagingDir, '.']);
 
     const stats = await fs.stat(archivePath);
     const fileStream = require('fs').createReadStream(archivePath);
@@ -608,8 +608,8 @@ backupRouter.post('/cloud', authenticateToken, requireAdmin, async (req: Request
         await fs.copyFile(dumpPath, path.join(stagingDir, 'database', path.basename(dumpPath)));
         await fs.unlink(dumpPath);
 
-        try { await execAsync(`tar czf ${path.join(stagingDir, 'volumes', 'storage_data.tar.gz')} -C /app/storage .`); } catch { /* empty volume */ }
-        try { await execAsync(`tar czf ${path.join(stagingDir, 'volumes', 'uploads_data.tar.gz')} -C /app/uploads .`); } catch { /* empty volume */ }
+        try { await execFileAsync('tar', ['czf', path.join(stagingDir, 'volumes', 'storage_data.tar.gz'), '-C', '/app/storage', '.']); } catch { /* empty volume */ }
+        try { await execFileAsync('tar', ['czf', path.join(stagingDir, 'volumes', 'uploads_data.tar.gz'), '-C', '/app/uploads', '.']); } catch { /* empty volume */ }
 
         try { await fs.copyFile('/app/.env', path.join(stagingDir, 'config', '.env')); } catch { /* no .env */ }
         try { await fs.copyFile('/app/VERSION', path.join(stagingDir, 'config', 'VERSION')); } catch { /* no VERSION */ }
@@ -627,7 +627,7 @@ backupRouter.post('/cloud', authenticateToken, requireAdmin, async (req: Request
         await fs.writeFile(path.join(stagingDir, 'MANIFEST.txt'), manifest);
 
         const archivePath = path.join(backupDir, archiveName);
-        await execAsync(`tar czf ${archivePath} -C ${stagingDir} .`);
+        await execFileAsync('tar', ['czf', archivePath, '-C', stagingDir, '.']);
         await fs.rm(stagingDir, { recursive: true, force: true });
 
         const sidecarLocalPath = `/backups/${archiveName}`;
@@ -919,8 +919,9 @@ const applyMigrations = async (jobId: string): Promise<void> => {
           const cfg = parseDatabaseUrl(dbUrl);
           if (cfg) {
             try {
-              const { stdout: nameOut } = await execAsync(
-                `psql -h ${cfg.host} -p ${cfg.port} -U ${cfg.user} -d ${cfg.database} -t -A -c "SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL ORDER BY started_at DESC LIMIT 1;"`,
+              const { stdout: nameOut } = await execFileAsync(
+                'psql',
+                ['-h', cfg.host, '-p', cfg.port, '-U', cfg.user, '-d', cfg.database, '-t', '-A', '-c', 'SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL ORDER BY started_at DESC LIMIT 1;'],
                 { env: { ...process.env, PGPASSWORD: cfg.password } }
               );
               failedName = nameOut.trim();
@@ -950,8 +951,9 @@ const applyMigrations = async (jobId: string): Promise<void> => {
         const cfg = parseDatabaseUrl(dbUrl);
         if (cfg) {
           try {
-            const { stdout: nameOut } = await execAsync(
-              `psql -h ${cfg.host} -p ${cfg.port} -U ${cfg.user} -d ${cfg.database} -t -A -c "SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL ORDER BY started_at DESC LIMIT 1;"`,
+            const { stdout: nameOut } = await execFileAsync(
+              'psql',
+              ['-h', cfg.host, '-p', cfg.port, '-U', cfg.user, '-d', cfg.database, '-t', '-A', '-c', 'SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL ORDER BY started_at DESC LIMIT 1;'],
               { env: { ...process.env, PGPASSWORD: cfg.password } }
             );
             blockedName = nameOut.trim();
