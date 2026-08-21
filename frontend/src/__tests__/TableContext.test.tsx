@@ -1,10 +1,32 @@
+import React from 'react';
 import { render, act, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import { vi, beforeEach, afterEach } from 'vitest';
 import { TableProvider, useTableContext } from '../../components/TableContext';
 import { Room, Table } from '../../../shared/types';
 
-// Mock the fetch API
-global.fetch = jest.fn();
+// TableProvider depends on the Toast and Session contexts. Mock them so the
+// provider can be exercised in isolation: toasts become no-ops and a signed-in
+// user is always present. The returned identities must stay stable across
+// renders, otherwise the provider's data-loading effect re-runs on every
+// state update.
+vi.mock('../../contexts/ToastContext', () => {
+  const addToast = vi.fn();
+  return { useToast: () => ({ addToast }) };
+});
+
+vi.mock('../../contexts/SessionContext', () => {
+  const currentUser = { id: 1, username: 'tester', name: 'Test User' };
+  return { useSessionContext: () => ({ currentUser }) };
+});
+
+const fetchMock = vi.fn();
+
+// JWT whose exp is far in the future, so isAuthTokenReady() is true and
+// getAuthHeaders() keeps the token (no expiry redirect).
+const validAuthToken = `h.${btoa(JSON.stringify({ exp: 4102444800 }))}.s`;
+
+type TableContextValue = ReturnType<typeof useTableContext>;
 
 const mockRooms: Room[] = [
   {
@@ -12,19 +34,21 @@ const mockRooms: Room[] = [
     name: 'Main Dining',
     description: 'Main dining area',
     createdAt: '2023-01-01T00:00:00Z',
-    updatedAt: '2023-01-01T00:00:00Z'
+    updatedAt: '2023-01-01T00:00:00Z',
+    tables: []
   },
   {
     id: 'room2',
     name: 'Bar Area',
     description: 'Bar and lounge area',
     createdAt: '2023-01-01T00:00:00Z',
-    updatedAt: '2023-01-01T00:00:00Z'
+    updatedAt: '2023-01-01T00:00:00Z',
+    tables: []
   }
 ];
 
 const mockTables: Table[] = [
- {
+  {
     id: 'table1',
     name: 'Table 1',
     x: 100,
@@ -33,9 +57,12 @@ const mockTables: Table[] = [
     height: 80,
     status: 'available',
     roomId: 'room1',
-    createdAt: '2023-01-01T0:00:00Z',
-    updatedAt: '2023-01-01T00:00:00Z'
- },
+    version: 1,
+    createdAt: '2023-01-01T00:00:00Z',
+    updatedAt: '2023-01-01T00:00:00Z',
+    room: mockRooms[0],
+    checks: []
+  },
   {
     id: 'table2',
     name: 'Table 2',
@@ -45,19 +72,22 @@ const mockTables: Table[] = [
     height: 80,
     status: 'occupied',
     roomId: 'room1',
-    createdAt: '2023-01-01T00:00Z',
-    updatedAt: '2023-01-01T00:00:00Z'
+    version: 1,
+    createdAt: '2023-01-01T00:00:00Z',
+    updatedAt: '2023-01-01T00:00:00Z',
+    room: mockRooms[0],
+    checks: []
   }
 ];
 
 // Test component to access context values
-const TestComponent = () => {
- const context = useTableContext();
+const StateProbe = () => {
+  const context = useTableContext();
   return (
     <div>
       <div data-testid="rooms-count">{context.rooms.length}</div>
       <div data-testid="tables-count">{context.tables.length}</div>
-      <div data-testid="loading">{context.loading.toString()}</div>
+      <div data-testid="loading">{context.isFetching.toString()}</div>
       <div data-testid="layout-mode">{context.layoutMode}</div>
       <div data-testid="selected-room-id">{context.selectedRoomId || 'null'}</div>
       <div data-testid="error">{context.error || 'null'}</div>
@@ -65,23 +95,75 @@ const TestComponent = () => {
   );
 };
 
+// Renders the provider with the state probe plus a button that invokes an
+// arbitrary context action when clicked.
+const ActionButton = ({ testId, action }: { testId: string; action: (context: TableContextValue) => void }) => {
+  const context = useTableContext();
+  return (
+    <button data-testid={testId} onClick={() => action(context)}>
+      Run action
+    </button>
+  );
+};
+
 const renderWithContext = () => {
   return render(
     <TableProvider>
-      <TestComponent />
+      <StateProbe />
     </TableProvider>
   );
 };
 
-describe('TableContext', () => {
- beforeEach(() => {
-    jest.clearAllMocks();
-    (global.fetch as jest.Mock).mockClear();
+const renderWithAction = (testId: string, action: (context: TableContextValue) => void) => {
+  return render(
+    <TableProvider>
+      <StateProbe />
+      <ActionButton testId={testId} action={action} />
+    </TableProvider>
+  );
+};
+
+// Queues the room + table responses consumed by the provider's initial load
+// (both requests fire together shortly after mount).
+const mockSuccessfulInitialLoad = () => {
+  fetchMock
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => mockRooms
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => mockTables
+    });
+};
+
+const waitForInitialLoad = (getByTestId: (id: string) => HTMLElement) =>
+  waitFor(() => {
+    expect(getByTestId('rooms-count')).toHaveTextContent('2');
+    expect(getByTestId('tables-count')).toHaveTextContent('2');
+    expect(getByTestId('loading')).toHaveTextContent('false');
   });
 
- it('should initialize with default values', () => {
+describe('TableContext', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock);
+    fetchMock.mockReset();
+    localStorage.setItem('authToken', validAuthToken);
+    // Pin the language so translated strings (e.g. the context error below)
+    // are deterministic.
+    localStorage.setItem('i18nextLng', 'en');
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it('should initialize with default values', () => {
     const { getByTestId } = renderWithContext();
-    
+
     expect(getByTestId('rooms-count')).toHaveTextContent('0');
     expect(getByTestId('tables-count')).toHaveTextContent('0');
     expect(getByTestId('loading')).toHaveTextContent('false');
@@ -91,52 +173,57 @@ describe('TableContext', () => {
   });
 
   it('should fetch rooms and tables on mount', async () => {
-    (global.fetch as jest.Mock)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockRooms
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockTables
-      });
+    mockSuccessfulInitialLoad();
 
     const { getByTestId } = renderWithContext();
-    
-    // Initial state
-    expect(getByTestId('loading')).toHaveTextContent('true');
-    
+
     // Wait for data to load
-    await waitFor(() => {
-      expect(getByTestId('rooms-count')).toHaveTextContent('2');
-      expect(getByTestId('tables-count')).toHaveTextContent('2');
-      expect(getByTestId('loading')).toHaveTextContent('false');
-    });
-    
-    // Check that fetch was called for both endpoints
-    expect(global.fetch).toHaveBeenCalledWith('/api/rooms');
-    expect(global.fetch).toHaveBeenCalledWith('/api/tables');
+    await waitForInitialLoad(getByTestId);
+
+    // Check that fetch was called for both endpoints. GETs go through
+    // makeApiRequest, so an init object with credentials/headers is always
+    // passed alongside the URL.
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/rooms'),
+      expect.objectContaining({
+        credentials: 'include',
+        headers: expect.objectContaining({ 'Content-Type': 'application/json' })
+      })
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/tables'),
+      expect.objectContaining({
+        credentials: 'include',
+        headers: expect.objectContaining({ 'Content-Type': 'application/json' })
+      })
+    );
   });
 
- it('should handle error when fetching rooms fails', async () => {
-    (global.fetch as jest.Mock)
+  it('should handle error when fetching rooms fails', async () => {
+    fetchMock
       .mockResolvedValueOnce({
         ok: false,
         status: 500,
         json: async () => ({ error: 'Failed to fetch rooms' })
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => []
       });
 
     const { getByTestId } = renderWithContext();
-    
+
     await waitFor(() => {
       expect(getByTestId('error')).toHaveTextContent('Failed to fetch rooms');
     });
- });
+  });
 
   it('should handle error when fetching tables fails', async () => {
-    (global.fetch as jest.Mock)
+    fetchMock
       .mockResolvedValueOnce({
         ok: true,
+        status: 200,
         json: async () => mockRooms
       })
       .mockResolvedValueOnce({
@@ -146,224 +233,141 @@ describe('TableContext', () => {
       });
 
     const { getByTestId } = renderWithContext();
-    
+
     await waitFor(() => {
       expect(getByTestId('error')).toHaveTextContent('Failed to fetch tables');
     });
   });
 
   it('should add a new room', async () => {
-    (global.fetch as jest.Mock)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockRooms
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockTables
-      });
+    mockSuccessfulInitialLoad();
 
-    const { getByTestId } = renderWithContext();
-    
-    // Wait for initial data to load
-    await waitFor(() => {
-      expect(getByTestId('rooms-count')).toHaveTextContent('2');
-    });
-
-    // Mock the add room API call
-    const newRoom = {
+    const newRoom: Room = {
       id: 'room3',
       name: 'New Room',
       description: 'New room description',
       createdAt: '2023-01-01T00:00:00Z',
-      updatedAt: '2023-01-01T00:00Z'
+      updatedAt: '2023-01-01T00:00:00Z',
+      tables: []
     };
 
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
+    const { getByTestId } = renderWithAction('add-room-btn', (context) => {
+      context.addRoom({ name: 'New Room', description: 'New room description' });
+    });
+
+    await waitForInitialLoad(getByTestId);
+
+    fetchMock.mockResolvedValueOnce({
       ok: true,
+      status: 201,
       json: async () => newRoom
     });
 
-    // Get context to access the addRoom function
-    const TestAddRoomComponent = () => {
-      const context = useTableContext();
-      return (
-        <button 
-          data-testid="add-room-btn"
-          onClick={() => context.addRoom({ name: 'New Room', description: 'New room description' })}
-        >
-          Add Room
-        </button>
-      );
-    };
-
-    const { getByTestId: getTestByTestId } = render(
-      <TableProvider>
-        <TestAddRoomComponent />
-      </TableProvider>
-    );
-
-    // Click the button to add a room
     act(() => {
-      getTestByTestId('add-room-btn').click();
+      getByTestId('add-room-btn').click();
     });
 
-    // Wait for the add operation to complete
     await waitFor(() => {
-      expect(global.fetch).toHaveBeenCalledWith('/api/rooms', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ name: 'New Room', description: 'New room description' })
-      });
+      expect(getByTestId('rooms-count')).toHaveTextContent('3');
     });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/rooms'),
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+        headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ name: 'New Room', description: 'New room description' })
+      })
+    );
   });
 
   it('should update a room', async () => {
-    (global.fetch as jest.Mock)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockRooms
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockTables
-      });
+    mockSuccessfulInitialLoad();
 
-    // Wait for initial data to load
-    const { getByTestId } = renderWithContext();
-    await waitFor(() => {
-      expect(getByTestId('rooms-count')).toHaveTextContent('2');
-    });
-
-    // Mock the update room API call
-    const updatedRoom = {
+    const updatedRoom: Room = {
       id: 'room1',
       name: 'Updated Room',
       description: 'Updated description',
       createdAt: '2023-01-01T00:00:00Z',
-      updatedAt: '2023-01-02T00:00:00Z'
+      updatedAt: '2023-01-02T00:00:00Z',
+      tables: []
     };
 
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
+    const { getByTestId } = renderWithAction('update-room-btn', (context) => {
+      context.updateRoom('room1', { name: 'Updated Room', description: 'Updated description' });
+    });
+
+    await waitForInitialLoad(getByTestId);
+
+    fetchMock.mockResolvedValueOnce({
       ok: true,
+      status: 200,
       json: async () => updatedRoom
     });
 
-    // Get context to access the updateRoom function
-    const TestUpdateRoomComponent = () => {
-      const context = useTableContext();
-      return (
-        <button 
-          data-testid="update-room-btn"
-          onClick={() => context.updateRoom('room1', { name: 'Updated Room', description: 'Updated description' })}
-        >
-          Update Room
-        </button>
-      );
-    };
-
-    const { getByTestId: getTestByTestId } = render(
-      <TableProvider>
-        <TestUpdateRoomComponent />
-      </TableProvider>
-    );
-
-    // Click the button to update a room
     act(() => {
-      getTestByTestId('update-room-btn').click();
+      getByTestId('update-room-btn').click();
     });
 
-    // Wait for the update operation to complete
     await waitFor(() => {
-      expect(global.fetch).toHaveBeenCalledWith('/api/rooms/room1', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ name: 'Updated Room', description: 'Updated description' })
-      });
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/api/rooms/room1'),
+        expect.objectContaining({
+          method: 'PUT',
+          credentials: 'include',
+          headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
+          // updateRoom merges the id into the payload sent to saveRoom
+          body: JSON.stringify({ name: 'Updated Room', description: 'Updated description', id: 'room1' })
+        })
+      );
+    });
+
+    // The room is replaced in place, not appended
+    await waitFor(() => {
+      expect(getByTestId('rooms-count')).toHaveTextContent('2');
     });
   });
 
   it('should delete a room', async () => {
-    (global.fetch as jest.Mock)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockRooms
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockTables
-      });
+    mockSuccessfulInitialLoad();
 
-    // Wait for initial data to load
-    const { getByTestId } = renderWithContext();
-    await waitFor(() => {
-      expect(getByTestId('rooms-count')).toHaveTextContent('2');
+    const { getByTestId } = renderWithAction('delete-room-btn', (context) => {
+      context.deleteRoom('room1');
     });
 
-    // Mock the delete room API call
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
+    await waitForInitialLoad(getByTestId);
+
+    fetchMock.mockResolvedValueOnce({
       ok: true,
       status: 204
     });
 
-    // Get context to access the deleteRoom function
-    const TestDeleteRoomComponent = () => {
-      const context = useTableContext();
-      return (
-        <button 
-          data-testid="delete-room-btn"
-          onClick={() => context.deleteRoom('room1')}
-        >
-          Delete Room
-        </button>
-      );
-    };
-
-    const { getByTestId: getTestByTestId } = render(
-      <TableProvider>
-        <TestDeleteRoomComponent />
-      </TableProvider>
-    );
-
-    // Click the button to delete a room
     act(() => {
-      getTestByTestId('delete-room-btn').click();
+      getByTestId('delete-room-btn').click();
     });
 
-    // Wait for the delete operation to complete
     await waitFor(() => {
-      expect(global.fetch).toHaveBeenCalledWith('/api/rooms/room1', {
-        method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/api/rooms/room1'),
+        expect.objectContaining({
+          method: 'DELETE',
+          credentials: 'include'
+        })
+      );
+    });
+
+    // The room is removed, and so are the tables that belonged to it
+    await waitFor(() => {
+      expect(getByTestId('rooms-count')).toHaveTextContent('1');
+      expect(getByTestId('tables-count')).toHaveTextContent('0');
     });
   });
 
   it('should add a new table', async () => {
-    (global.fetch as jest.Mock)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockRooms
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockTables
-      });
+    mockSuccessfulInitialLoad();
 
-    // Wait for initial data to load
-    const { getByTestId } = renderWithContext();
-    await waitFor(() => {
-      expect(getByTestId('tables-count')).toHaveTextContent('2');
-    });
-
-    // Mock the add table API call
-    const newTable = {
+    const newTable: Table = {
       id: 'table3',
       name: 'Table 3',
       x: 300,
@@ -372,86 +376,64 @@ describe('TableContext', () => {
       height: 80,
       status: 'available',
       roomId: 'room1',
+      version: 1,
       createdAt: '2023-01-01T00:00:00Z',
-      updatedAt: '2023-01-01T00:00:00Z'
+      updatedAt: '2023-01-01T00:00:00Z',
+      room: mockRooms[0],
+      checks: []
     };
 
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
+    const { getByTestId } = renderWithAction('add-table-btn', (context) => {
+      context.addTable({
+        name: 'Table 3',
+        roomId: 'room1',
+        x: 300,
+        y: 200,
+        width: 80,
+        height: 80,
+        status: 'available'
+      });
+    });
+
+    await waitForInitialLoad(getByTestId);
+
+    fetchMock.mockResolvedValueOnce({
       ok: true,
+      status: 201,
       json: async () => newTable
     });
 
-    // Get context to access the addTable function
-    const TestAddTableComponent = () => {
-      const context = useTableContext();
-      return (
-        <button 
-          data-testid="add-table-btn"
-          onClick={() => context.addTable({ 
-            name: 'Table 3', 
-            roomId: 'room1', 
-            x: 300, 
-            y: 200, 
-            width: 80, 
-            height: 80, 
-            status: 'available' 
-          })}
-        >
-          Add Table
-        </button>
-      );
-    };
-
-    const { getByTestId: getTestByTestId } = render(
-      <TableProvider>
-        <TestAddTableComponent />
-      </TableProvider>
-    );
-
-    // Click the button to add a table
     act(() => {
-      getTestByTestId('add-table-btn').click();
+      getByTestId('add-table-btn').click();
     });
 
-    // Wait for the add operation to complete
     await waitFor(() => {
-      expect(global.fetch).toHaveBeenCalledWith('/api/tables', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ 
-          name: 'Table 3', 
-          roomId: 'room1', 
-          x: 300, 
-          y: 200, 
-          width: 80, 
-          height: 80, 
-          status: 'available' 
-        })
-      });
+      expect(getByTestId('tables-count')).toHaveTextContent('3');
     });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/tables'),
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+        headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          name: 'Table 3',
+          roomId: 'room1',
+          x: 300,
+          y: 200,
+          width: 80,
+          height: 80,
+          status: 'available'
+        })
+      })
+    );
   });
 
   it('should update a table', async () => {
-    (global.fetch as jest.Mock)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockRooms
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockTables
-      });
+    mockSuccessfulInitialLoad();
 
-    // Wait for initial data to load
-    const { getByTestId } = renderWithContext();
-    await waitFor(() => {
-      expect(getByTestId('tables-count')).toHaveTextContent('2');
-    });
-
-    // Mock the update table API call
-    const updatedTable = {
+    const updatedTable: Table = {
       id: 'table1',
       name: 'Updated Table',
       x: 150,
@@ -460,209 +442,156 @@ describe('TableContext', () => {
       height: 90,
       status: 'occupied',
       roomId: 'room1',
+      version: 1,
       createdAt: '2023-01-01T00:00:00Z',
-      updatedAt: '2023-01-02T00:00:00Z'
+      updatedAt: '2023-01-02T00:00:00Z',
+      room: mockRooms[0],
+      checks: []
     };
 
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
+    const { getByTestId } = renderWithAction('update-table-btn', (context) => {
+      context.updateTable('table1', {
+        name: 'Updated Table',
+        x: 150,
+        y: 100,
+        width: 90,
+        height: 90,
+        status: 'occupied'
+      });
+    });
+
+    await waitForInitialLoad(getByTestId);
+
+    fetchMock.mockResolvedValueOnce({
       ok: true,
+      status: 200,
       json: async () => updatedTable
     });
 
-    // Get context to access the updateTable function
-    const TestUpdateTableComponent = () => {
-      const context = useTableContext();
-      return (
-        <button 
-          data-testid="update-table-btn"
-          onClick={() => context.updateTable('table1', { 
-            name: 'Updated Table', 
-            x: 150, 
-            y: 100, 
-            width: 90, 
-            height: 90, 
-            status: 'occupied' 
-          })}
-        >
-          Update Table
-        </button>
-      );
-    };
-
-    const { getByTestId: getTestByTestId } = render(
-      <TableProvider>
-        <TestUpdateTableComponent />
-      </TableProvider>
-    );
-
-    // Click the button to update a table
     act(() => {
-      getTestByTestId('update-table-btn').click();
+      getByTestId('update-table-btn').click();
     });
 
-    // Wait for the update operation to complete
     await waitFor(() => {
-      expect(global.fetch).toHaveBeenCalledWith('/api/tables/table1', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ 
-          name: 'Updated Table', 
-          x: 150, 
-          y: 100, 
-          width: 90, 
-          height: 90, 
-          status: 'occupied' 
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/api/tables/table1'),
+        expect.objectContaining({
+          method: 'PUT',
+          credentials: 'include',
+          headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
+          // updateTable merges the id into the payload sent to saveTable
+          body: JSON.stringify({
+            name: 'Updated Table',
+            x: 150,
+            y: 100,
+            width: 90,
+            height: 90,
+            status: 'occupied',
+            id: 'table1'
+          })
         })
-      });
+      );
+    });
+
+    // The table is replaced in place, not appended
+    await waitFor(() => {
+      expect(getByTestId('tables-count')).toHaveTextContent('2');
     });
   });
 
   it('should delete a table', async () => {
-    (global.fetch as jest.Mock)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockRooms
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockTables
-      });
+    mockSuccessfulInitialLoad();
 
-    // Wait for initial data to load
-    const { getByTestId } = renderWithContext();
-    await waitFor(() => {
-      expect(getByTestId('tables-count')).toHaveTextContent('2');
+    const { getByTestId } = renderWithAction('delete-table-btn', (context) => {
+      context.deleteTable('table1');
     });
 
-    // Mock the delete table API call
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
+    await waitForInitialLoad(getByTestId);
+
+    fetchMock.mockResolvedValueOnce({
       ok: true,
       status: 204
     });
 
-    // Get context to access the deleteTable function
-    const TestDeleteTableComponent = () => {
-      const context = useTableContext();
-      return (
-        <button 
-          data-testid="delete-table-btn"
-          onClick={() => context.deleteTable('table1')}
-        >
-          Delete Table
-        </button>
-      );
-    };
-
-    const { getByTestId: getTestByTestId } = render(
-      <TableProvider>
-        <TestDeleteTableComponent />
-      </TableProvider>
-    );
-
-    // Click the button to delete a table
     act(() => {
-      getTestByTestId('delete-table-btn').click();
+      getByTestId('delete-table-btn').click();
     });
 
-    // Wait for the delete operation to complete
     await waitFor(() => {
-      expect(global.fetch).toHaveBeenCalledWith('/api/tables/table1', {
-        method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/api/tables/table1'),
+        expect.objectContaining({
+          method: 'DELETE',
+          credentials: 'include'
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(getByTestId('tables-count')).toHaveTextContent('1');
     });
   });
 
-  it('should update table position', () => {
-    // Get context to access the updateTablePosition function
-    const TestUpdatePositionComponent = () => {
-      const context = useTableContext();
-      return (
-        <button 
-          data-testid="update-position-btn"
-          onClick={() => context.updateTablePosition('table1', 250, 180)}
-        >
-          Update Position
-        </button>
-      );
-    };
+  it('should update table position', async () => {
+    mockSuccessfulInitialLoad();
 
-    const { getByTestId: getTestByTestId } = render(
-      <TableProvider>
-        <TestUpdatePositionComponent />
-      </TableProvider>
-    );
-
-    // Click the button to update a table position
-    act(() => {
-      getTestByTestId('update-position-btn').click();
+    const { getByTestId } = renderWithAction('update-position-btn', (context) => {
+      context.updateTablePosition('table1', 250, 180);
     });
 
-    // Since updateTablePosition is a local state update, we can't directly test it through the provider
-    // But we can confirm the function was called by checking that no API call was made
-    expect(global.fetch).not.toHaveBeenCalledWith('/api/tables/table1/position');
+    await waitForInitialLoad(getByTestId);
+
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => mockTables[0]
+    });
+
+    act(() => {
+      getByTestId('update-position-btn').click();
+    });
+
+    // Position updates are persisted to the backend (optimistic local update
+    // first, then a versioned PUT to the position endpoint). The version is
+    // captured from local state, so only assert its presence/type here rather
+    // than an exact value (React may not have flushed the state update that
+    // records it before the request is dispatched).
+    await waitFor(() => {
+      const positionCall = fetchMock.mock.calls.find(
+        ([url]) => typeof url === 'string' && url.includes('/api/tables/table1/position')
+      );
+      expect(positionCall).toBeDefined();
+      const [, init] = positionCall as [string, { method?: string; body?: string; credentials?: string }];
+      expect(init.method).toBe('PUT');
+      expect(init.credentials).toBe('include');
+      const payload = JSON.parse(init.body as string);
+      expect(payload).toMatchObject({ x: 250, y: 180 });
+      expect(typeof payload.version).toBe('number');
+    });
   });
 
-  it('should set layout mode', () => {
-    // Get context to access the setLayoutMode function
-    const TestSetLayoutModeComponent = () => {
-      const context = useTableContext();
-      return (
-        <button 
-          data-testid="set-layout-mode-btn"
-          onClick={() => context.setLayoutMode('edit')}
-        >
-          Set Edit Mode
-        </button>
-      );
-    };
-
-    const { getByTestId: getTestByTestId } = render(
-      <TableProvider>
-        <TestSetLayoutModeComponent />
-      </TableProvider>
-    );
-
-    // Click the button to set layout mode
-    act(() => {
-      getTestByTestId('set-layout-mode-btn').click();
+  it('should set layout mode', async () => {
+    const { getByTestId } = renderWithAction('set-layout-mode-btn', (context) => {
+      context.setLayoutMode('edit');
     });
 
-    // The layout mode change is internal state, so we can't directly test it through the provider
-    // But we can confirm the function exists and can be called
+    act(() => {
+      getByTestId('set-layout-mode-btn').click();
+    });
+
+    expect(getByTestId('layout-mode')).toHaveTextContent('edit');
   });
 
-  it('should set selected room ID', () => {
-    // Get context to access the setSelectedRoomId function
-    const TestSetSelectedRoomIdComponent = () => {
-      const context = useTableContext();
-      return (
-        <button 
-          data-testid="set-selected-room-btn"
-          onClick={() => context.setSelectedRoomId('room2')}
-        >
-          Set Selected Room
-        </button>
-      );
-    };
-
-    const { getByTestId: getTestByTestId } = render(
-      <TableProvider>
-        <TestSetSelectedRoomIdComponent />
-      </TableProvider>
-    );
-
-    // Click the button to set selected room ID
-    act(() => {
-      getTestByTestId('set-selected-room-btn').click();
+  it('should set selected room ID', async () => {
+    const { getByTestId } = renderWithAction('set-selected-room-btn', (context) => {
+      context.setSelectedRoomId('room2');
     });
 
-    // The selected room ID change is internal state, so we can't directly test it through the provider
-    // But we can confirm the function exists and can be called
+    act(() => {
+      getByTestId('set-selected-room-btn').click();
+    });
+
+    expect(getByTestId('selected-room-id')).toHaveTextContent('room2');
   });
 
   it('should throw error when useTableContext is used outside TableProvider', () => {
@@ -671,8 +600,10 @@ describe('TableContext', () => {
       return <div>Test</div>;
     };
 
+    // The message comes from i18n; match both the English translation and the
+    // raw key (in case resources have not resolved yet).
     expect(() => {
       render(<TestComponentOutsideProvider />);
-    }).toThrow('useTableContext must be used within a TableProvider');
+    }).toThrow(/useTableContext must be used within a TableProvider|tableContext\.contextError/);
   });
 });

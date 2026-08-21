@@ -1,49 +1,56 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { getRooms, saveRoom, deleteRoom } from '../../services/tableService';
 import type { Room } from '../../../shared/types';
 
-// Mock the fetch API to simulate backend API calls
-global.fetch = jest.fn();
+const fetchMock = vi.fn();
 
 describe('Room API Synchronization Tests', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.stubGlobal('fetch', fetchMock);
+    fetchMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('should properly sync room creation between frontend and backend', async () => {
     // Mock successful API response for room creation
-    const newRoomData = { 
-      name: 'Test Room', 
-      description: 'A room for testing synchronization' 
-    };
-    
-    const createdRoom = { 
-      id: 'test-room-1', 
-      ...newRoomData, 
-      createdAt: new Date().toISOString(), 
-      updatedAt: new Date().toISOString(),
-      tables: [] 
+    const newRoomData = {
+      name: 'Test Room',
+      description: 'A room for testing synchronization'
     };
 
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
+    const createdRoom = {
+      id: 'test-room-1',
+      ...newRoomData,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      tables: []
+    };
+
+    fetchMock.mockResolvedValueOnce({
       ok: true,
+      status: 201,
       json: async () => createdRoom,
     });
 
     const result = await saveRoom(newRoomData);
 
     // Verify the fetch was called with correct parameters
-    expect(global.fetch).toHaveBeenCalledWith(
+    expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining('/api/rooms'),
       expect.objectContaining({
         method: 'POST',
-        headers: expect.any(Object),
+        headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
         body: JSON.stringify(newRoomData)
       })
     );
 
     // Verify the returned room matches expectations
     expect(result).toEqual(createdRoom);
-    
+
     // Verify the room structure matches the Room interface
     const room: Room = result;
     expect(room.id).toBeDefined();
@@ -57,40 +64,42 @@ describe('Room API Synchronization Tests', () => {
   it('should properly sync room update between frontend and backend', async () => {
     // Mock successful API response for room update
     const roomId = 'existing-room';
-    const updateData = { 
+    const updateData = {
       id: roomId,
-      name: 'Updated Room Name', 
-      description: 'Updated description' 
-    };
-    
-    const updatedRoom = { 
-      id: roomId, 
-      ...updateData, 
-      createdAt: new Date().toISOString(), 
-      updatedAt: new Date().toISOString(),
-      tables: [] 
+      name: 'Updated Room Name',
+      description: 'Updated description'
     };
 
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
+    const updatedRoom = {
+      id: roomId,
+      ...updateData,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      tables: []
+    };
+
+    fetchMock.mockResolvedValueOnce({
       ok: true,
+      status: 200,
       json: async () => updatedRoom,
     });
 
     const result = await saveRoom(updateData);
 
     // Verify the fetch was called with correct parameters for update
-    expect(global.fetch).toHaveBeenCalledWith(
+    expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining(`/api/rooms/${roomId}`),
       expect.objectContaining({
         method: 'PUT',
-        headers: expect.any(Object),
+        headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
         body: JSON.stringify(updateData)
       })
     );
 
     // Verify the returned room matches expectations
     expect(result).toEqual(updatedRoom);
-    
+
     // Verify the room structure matches the Room interface
     const room: Room = result;
     expect(room.id).toBe(roomId);
@@ -104,40 +113,45 @@ describe('Room API Synchronization Tests', () => {
   it('should properly sync room retrieval between frontend and backend', async () => {
     // Mock successful API response for room retrieval
     const mockRooms = [
-      { 
-        id: 'room1', 
-        name: 'Main Dining', 
-        description: 'Main dining area', 
-        createdAt: new Date().toISOString(), 
+      {
+        id: 'room1',
+        name: 'Main Dining',
+        description: 'Main dining area',
+        createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-        tables: [] 
+        tables: []
       },
-      { 
-        id: 'room2', 
-        name: 'Bar Area', 
-        description: 'Bar and lounge area', 
-        createdAt: new Date().toISOString(), 
+      {
+        id: 'room2',
+        name: 'Bar Area',
+        description: 'Bar and lounge area',
+        createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-        tables: [] 
+        tables: []
       }
     ];
 
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
+    fetchMock.mockResolvedValueOnce({
       ok: true,
+      status: 200,
       json: async () => mockRooms,
     });
 
     const result = await getRooms();
 
-    // Verify the fetch was called with correct parameters
-    expect(global.fetch).toHaveBeenCalledWith(
+    // Verify the fetch was called with correct parameters: GETs are routed
+    // through makeApiRequest, which always passes a request init object
+    expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining('/api/rooms'),
-      undefined
+      expect.objectContaining({
+        credentials: 'include',
+        headers: expect.objectContaining({ 'Content-Type': 'application/json' })
+      })
     );
 
     // Verify the returned rooms match expectations
     expect(result).toEqual(mockRooms);
-    
+
     // Verify all rooms match the Room interface
     result.forEach((room: Room) => {
       expect(room.id).toBeDefined();
@@ -151,7 +165,7 @@ describe('Room API Synchronization Tests', () => {
   it('should properly sync room deletion between frontend and backend', async () => {
     const roomId = 'room-to-delete';
 
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
+    fetchMock.mockResolvedValueOnce({
       ok: true,
       status: 204,
     });
@@ -159,11 +173,12 @@ describe('Room API Synchronization Tests', () => {
     const result = await deleteRoom(roomId);
 
     // Verify the fetch was called with correct parameters for deletion
-    expect(global.fetch).toHaveBeenCalledWith(
+    expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining(`/api/rooms/${roomId}`),
       expect.objectContaining({
         method: 'DELETE',
-        headers: expect.any(Object)
+        headers: expect.any(Object),
+        credentials: 'include'
       })
     );
 
@@ -172,14 +187,14 @@ describe('Room API Synchronization Tests', () => {
   });
 
   it('should handle errors during room creation', async () => {
-    const newRoomData = { 
-      name: 'Test Room', 
-      description: 'A room for testing synchronization' 
+    const newRoomData = {
+      name: 'Test Room',
+      description: 'A room for testing synchronization'
     };
 
     const errorResponse = { error: 'Failed to create room' };
 
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
+    fetchMock.mockResolvedValueOnce({
       ok: false,
       status: 500,
       json: async () => errorResponse,
@@ -189,7 +204,7 @@ describe('Room API Synchronization Tests', () => {
     await expect(saveRoom(newRoomData)).rejects.toThrow(errorResponse.error);
 
     // Verify the fetch was called with correct parameters
-    expect(global.fetch).toHaveBeenCalledWith(
+    expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining('/api/rooms'),
       expect.objectContaining({
         method: 'POST',
@@ -200,14 +215,14 @@ describe('Room API Synchronization Tests', () => {
   });
 
   it('should handle errors during room update', async () => {
-    const updateData = { 
+    const updateData = {
       id: 'existing-room',
-      name: 'Updated Room Name' 
+      name: 'Updated Room Name'
     };
 
     const errorResponse = { error: 'Failed to update room' };
 
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
+    fetchMock.mockResolvedValueOnce({
       ok: false,
       status: 500,
       json: async () => errorResponse,
@@ -217,7 +232,7 @@ describe('Room API Synchronization Tests', () => {
     await expect(saveRoom(updateData)).rejects.toThrow(errorResponse.error);
 
     // Verify the fetch was called with correct parameters
-    expect(global.fetch).toHaveBeenCalledWith(
+    expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining('/api/rooms/existing-room'),
       expect.objectContaining({
         method: 'PUT',
@@ -230,30 +245,31 @@ describe('Room API Synchronization Tests', () => {
   it('should handle errors during room retrieval', async () => {
     const errorResponse = { error: 'Failed to fetch rooms' };
 
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
+    fetchMock.mockResolvedValueOnce({
       ok: false,
       status: 500,
       json: async () => errorResponse,
     });
 
-    // In the service, errors are caught and an empty array is returned
-    const result = await getRooms();
+    // Retrieval errors are surfaced to the caller (the UI layer decides
+    // how to render them); the service no longer swallows them.
+    await expect(getRooms()).rejects.toThrow(errorResponse.error);
 
     // Verify the fetch was called with correct parameters
-    expect(global.fetch).toHaveBeenCalledWith(
+    expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining('/api/rooms'),
-      undefined
+      expect.objectContaining({
+        credentials: 'include',
+        headers: expect.any(Object)
+      })
     );
-
-    // Verify that an empty array is returned on error
-    expect(result).toEqual([]);
   });
 
   it('should handle errors during room deletion', async () => {
     const roomId = 'room-to-delete';
     const errorResponse = { error: 'Failed to delete room' };
 
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
+    fetchMock.mockResolvedValueOnce({
       ok: false,
       status: 500,
       json: async () => errorResponse,
@@ -262,7 +278,7 @@ describe('Room API Synchronization Tests', () => {
     const result = await deleteRoom(roomId);
 
     // Verify the fetch was called with correct parameters
-    expect(global.fetch).toHaveBeenCalledWith(
+    expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining(`/api/rooms/${roomId}`),
       expect.objectContaining({
         method: 'DELETE',
@@ -271,17 +287,17 @@ describe('Room API Synchronization Tests', () => {
     );
 
     // Verify the returned result indicates failure with the error message
-    expect(result).toEqual({ 
-      success: false, 
-      message: errorResponse.error 
+    expect(result).toEqual({
+      success: false,
+      message: errorResponse.error
     });
   });
 
   it('should handle network errors during room operations', async () => {
     const roomId = 'test-room';
-    
+
     // Simulate a network error for each operation
-    (global.fetch as jest.Mock)
+    fetchMock
       .mockRejectedValueOnce(new Error('Network error')) // For saveRoom
       .mockRejectedValueOnce(new Error('Network error')); // For getRooms
 
@@ -289,11 +305,10 @@ describe('Room API Synchronization Tests', () => {
     await expect(saveRoom({ name: 'Test Room' })).rejects.toThrow('Network error');
 
     // Test error during room retrieval
-    const getRoomsResult = await getRooms();
-    expect(getRoomsResult).toEqual([]);
+    await expect(getRooms()).rejects.toThrow('Network error');
 
     // Mock network error for deleteRoom
-    (global.fetch as jest.Mock).mockRejectedValueOnce(new Error('Network error'));
+    fetchMock.mockRejectedValueOnce(new Error('Network error'));
 
     // Test error during room deletion
     const deleteResult = await deleteRoom(roomId);
@@ -306,8 +321,8 @@ describe('Room API Synchronization Tests', () => {
     const roomId = 'non-existent-room';
     const errorResponse = { error: 'Room not found' };
 
-    // Mock 404 response for update
-    (global.fetch as jest.Mock)
+    // Mock 404 responses for update, delete and get
+    fetchMock
       .mockResolvedValueOnce({
         ok: false,
         status: 404,
@@ -329,20 +344,12 @@ describe('Room API Synchronization Tests', () => {
 
     // Test delete 404
     const deleteResult = await deleteRoom(roomId);
-    expect(deleteResult).toEqual({ 
-      success: false, 
-      message: errorResponse.error 
-    });
-
-    // Reset mock for get request
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
-      ok: false,
-      status: 404,
-      json: async () => errorResponse,
+    expect(deleteResult).toEqual({
+      success: false,
+      message: errorResponse.error
     });
 
     // Test get 404
-    const getResult = await getRooms();
-    expect(getResult).toEqual([]);
+    await expect(getRooms()).rejects.toThrow(errorResponse.error);
   });
 });

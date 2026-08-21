@@ -431,7 +431,7 @@ export const TableManagement: React.FC<TableManagementProps> = () => {
     setSelectedRoomId,
     layoutMode,
     setLayoutMode,
-    loading,
+    isFetching,
     error,
     deleteRoom,
     deleteTable,
@@ -677,7 +677,7 @@ title={t('tables.manageIndividualTables')}
               <p>{t('tables.roomsExamples')}</p>
             </div>
             
-            {loading ? (
+            {isFetching ? (
               <div className="text-center py-8 text-slate-50">{t('tables.loadingRooms')}</div>
             ) : (
               <div className="space-y-2 max-h-[60vh] overflow-y-auto pr-2">
@@ -776,7 +776,7 @@ title={t('tables.manageIndividualTables')}
               <p>{t('tables.setStatusTracking')}</p>
             </div>
             
-            {loading ? (
+            {isFetching ? (
               <div className="text-center py-8 text-slate-500">{t('tables.loadingTables')}</div>
             ) : (
               <div className="space-y-2 max-h-[60vh] overflow-y-auto pr-2">
@@ -902,7 +902,7 @@ title={t('tables.manageIndividualTables')}
       />
       
       {/* Loading overlay */}
-      {loading && <LoadingOverlay message={t('tables.loadingTablesRooms')} />}
+      {isFetching && <LoadingOverlay message={t('tables.loadingTablesRooms')} />}
     </div>
  );
 };

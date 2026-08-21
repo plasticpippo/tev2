@@ -1,3 +1,4 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   getRooms,
   saveRoom,
@@ -9,23 +10,15 @@ import {
 } from '../../services/apiService';
 import { Room, Table } from '../../../shared/types';
 
-// Mock the fetch API
-global.fetch = jest.fn();
-
-// Mock the import.meta.env for tests
-Object.defineProperty(import.meta, 'env', {
-  value: {
-    VITE_API_URL: 'http://localhost:3001'
-  },
-  writable: true
-});
+const fetchMock = vi.fn();
 
 const mockRoom: Room = {
   id: 'room1',
   name: 'Main Dining',
   description: 'Main dining area',
   createdAt: '2023-01-01T00:00:00Z',
- updatedAt: '2023-01-01T00:00Z'
+  updatedAt: '2023-01-01T00:00:00Z',
+  tables: []
 };
 
 const mockTable: Table = {
@@ -37,64 +30,93 @@ const mockTable: Table = {
   height: 80,
   status: 'available',
   roomId: 'room1',
+  version: 1,
   createdAt: '2023-01-01T00:00:00Z',
-  updatedAt: '2023-01-01T00:00:00Z'
+  updatedAt: '2023-01-01T00:00:00Z',
+  room: mockRoom,
+  checks: []
 };
+
+// GET requests go through makeApiRequest: fetch is always called with an
+// init object carrying credentials and merged auth/JSON headers (plus an
+// AbortSignal for the request timeout).
+const expectGetCall = (endpoint: string) =>
+  expect(fetchMock).toHaveBeenCalledWith(
+    expect.stringContaining(endpoint),
+    expect.objectContaining({
+      credentials: 'include',
+      headers: expect.objectContaining({ 'Content-Type': 'application/json' })
+    })
+  );
+
+// Mutations are sent directly by tableService with method/headers/body.
+const expectMutationCall = (endpoint: string, init: Record<string, unknown>) =>
+  expect(fetchMock).toHaveBeenCalledWith(
+    expect.stringContaining(endpoint),
+    expect.objectContaining({
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      ...init
+    })
+  );
 
 describe('API Service Functions', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
-    (global.fetch as jest.Mock).mockClear();
+    vi.stubGlobal('fetch', fetchMock);
+    fetchMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   describe('Room API Functions', () => {
     it('should fetch all rooms', async () => {
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      fetchMock.mockResolvedValueOnce({
         ok: true,
+        status: 200,
         json: async () => [mockRoom]
       });
 
       const rooms = await getRooms();
-      
+
       expect(rooms).toEqual([mockRoom]);
-      expect(global.fetch).toHaveBeenCalledWith('http://192.168.1.241:3001/api/rooms', undefined);
+      expectGetCall('/api/rooms');
     });
 
-    it('should handle error when fetching rooms fails', async () => {
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+    it('should propagate the server error when fetching rooms fails', async () => {
+      fetchMock.mockResolvedValueOnce({
         ok: false,
         status: 500,
         json: async () => ({ error: 'Failed to fetch rooms' })
       });
 
-      const rooms = await getRooms();
-      expect(rooms).toEqual([]);
+      await expect(getRooms()).rejects.toThrow('Failed to fetch rooms');
+      expectGetCall('/api/rooms');
     });
 
     it('should create a new room', async () => {
       const newRoomData = { name: 'New Room', description: 'New room description' };
-      
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+
+      fetchMock.mockResolvedValueOnce({
         ok: true,
+        status: 201,
         json: async () => mockRoom
       });
 
       const room = await saveRoom(newRoomData);
-      
+
       expect(room).toEqual(mockRoom);
-      expect(global.fetch).toHaveBeenCalledWith('http://192.168.1.241:3001/api/rooms', {
+      expectMutationCall('/api/rooms', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify(newRoomData)
       });
     });
 
     it('should handle error when creating a room fails', async () => {
       const newRoomData = { name: 'New Room', description: 'New room description' };
-      
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+
+      fetchMock.mockResolvedValueOnce({
         ok: false,
         status: 400,
         json: async () => ({ error: 'Name is required' })
@@ -105,28 +127,26 @@ describe('API Service Functions', () => {
 
     it('should update a room', async () => {
       const updatedRoomData = { name: 'Updated Room', description: 'Updated description' };
-      
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+
+      fetchMock.mockResolvedValueOnce({
         ok: true,
+        status: 200,
         json: async () => mockRoom
       });
 
       const room = await saveRoom({ ...updatedRoomData, id: 'room1' });
-      
+
       expect(room).toEqual(mockRoom);
-      expect(global.fetch).toHaveBeenCalledWith('http://192.168.1.241:3001/api/rooms/room1', {
+      expectMutationCall('/api/rooms/room1', {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify({ ...updatedRoomData, id: 'room1' })
       });
     });
 
     it('should handle error when updating a room fails', async () => {
       const updatedRoomData = { name: 'Updated Room', description: 'Updated description' };
-      
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+
+      fetchMock.mockResolvedValueOnce({
         ok: false,
         status: 404,
         json: async () => ({ error: 'Room not found' })
@@ -136,23 +156,21 @@ describe('API Service Functions', () => {
     });
 
     it('should delete a room', async () => {
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      fetchMock.mockResolvedValueOnce({
         ok: true,
         status: 204
       });
 
-      await deleteRoom('room1');
-      
-      expect(global.fetch).toHaveBeenCalledWith('http://192.168.1.241:3001/api/rooms/room1', {
-        method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-        }
+      const result = await deleteRoom('room1');
+
+      expect(result).toEqual({ success: true });
+      expectMutationCall('/api/rooms/room1', {
+        method: 'DELETE'
       });
     });
 
     it('should handle error when deleting a room fails', async () => {
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      fetchMock.mockResolvedValueOnce({
         ok: false,
         status: 400,
         json: async () => ({ error: 'Cannot delete room with assigned tables' })
@@ -165,26 +183,27 @@ describe('API Service Functions', () => {
 
   describe('Table API Functions', () => {
     it('should fetch all tables', async () => {
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      fetchMock.mockResolvedValueOnce({
         ok: true,
+        status: 200,
         json: async () => [mockTable]
       });
 
       const tables = await getTables();
-      
+
       expect(tables).toEqual([mockTable]);
-      expect(global.fetch).toHaveBeenCalledWith('http://192.168.1.241:3001/api/tables', undefined);
+      expectGetCall('/api/tables');
     });
 
-    it('should handle error when fetching tables fails', async () => {
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+    it('should propagate the server error when fetching tables fails', async () => {
+      fetchMock.mockResolvedValueOnce({
         ok: false,
         status: 500,
         json: async () => ({ error: 'Failed to fetch tables' })
       });
 
-      const tables = await getTables();
-      expect(tables).toEqual([]);
+      await expect(getTables()).rejects.toThrow('Failed to fetch tables');
+      expectGetCall('/api/tables');
     });
 
     it('should create a new table', async () => {
@@ -197,20 +216,18 @@ describe('API Service Functions', () => {
         height: 80,
         status: 'available' as const
       };
-      
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+
+      fetchMock.mockResolvedValueOnce({
         ok: true,
+        status: 201,
         json: async () => mockTable
       });
 
       const table = await saveTable(newTableData);
-      
+
       expect(table).toEqual(mockTable);
-      expect(global.fetch).toHaveBeenCalledWith('http://192.168.1.241:3001/api/tables', {
+      expectMutationCall('/api/tables', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify(newTableData)
       });
     });
@@ -225,8 +242,8 @@ describe('API Service Functions', () => {
         height: 80,
         status: 'available' as const
       };
-      
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+
+      fetchMock.mockResolvedValueOnce({
         ok: false,
         status: 400,
         json: async () => ({ error: 'Name and roomId are required' })
@@ -245,20 +262,18 @@ describe('API Service Functions', () => {
         height: 90,
         status: 'occupied' as const
       };
-      
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+
+      fetchMock.mockResolvedValueOnce({
         ok: true,
+        status: 200,
         json: async () => mockTable
       });
 
       const table = await saveTable({ ...updatedTableData, id: 'table1' });
-      
+
       expect(table).toEqual(mockTable);
-      expect(global.fetch).toHaveBeenCalledWith('http://192.168.1.241:3001/api/tables/table1', {
+      expectMutationCall('/api/tables/table1', {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify({ ...updatedTableData, id: 'table1' })
       });
     });
@@ -273,8 +288,8 @@ describe('API Service Functions', () => {
         height: 90,
         status: 'occupied' as const
       };
-      
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+
+      fetchMock.mockResolvedValueOnce({
         ok: false,
         status: 404,
         json: async () => ({ error: 'Table not found' })
@@ -284,23 +299,21 @@ describe('API Service Functions', () => {
     });
 
     it('should delete a table', async () => {
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      fetchMock.mockResolvedValueOnce({
         ok: true,
         status: 204
       });
 
-      await deleteTable('table1');
-      
-      expect(global.fetch).toHaveBeenCalledWith('http://192.168.1.241:3001/api/tables/table1', {
-        method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-        }
+      const result = await deleteTable('table1');
+
+      expect(result).toEqual({ success: true });
+      expectMutationCall('/api/tables/table1', {
+        method: 'DELETE'
       });
     });
 
     it('should handle error when deleting a table fails', async () => {
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      fetchMock.mockResolvedValueOnce({
         ok: false,
         status: 400,
         json: async () => ({ error: 'Cannot delete table with open tabs' })
@@ -311,33 +324,29 @@ describe('API Service Functions', () => {
     });
 
     it('should update table position', async () => {
-      const positionData = { positionX: 20, positionY: 150 };
-      
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      fetchMock.mockResolvedValueOnce({
         ok: true,
+        status: 200,
         json: async () => mockTable
       });
 
-      const table = await updateTablePosition('table1', 20, 150);
-      
+      const table = await updateTablePosition('table1', 20, 150, 3);
+
       expect(table).toEqual(mockTable);
-      expect(global.fetch).toHaveBeenCalledWith('http://192.168.1.241:3001/api/tables/table1/position', {
+      expectMutationCall('/api/tables/table1/position', {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(positionData)
+        body: JSON.stringify({ x: 20, y: 150, version: 3 })
       });
     });
 
     it('should handle error when updating table position fails', async () => {
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      fetchMock.mockResolvedValueOnce({
         ok: false,
         status: 400,
-        json: async () => ({ error: 'positionX and positionY are required' })
+        json: async () => ({ error: 'x and y are required' })
       });
 
-      await expect(updateTablePosition('table1', 200, 150)).rejects.toThrow('positionX and positionY are required');
+      await expect(updateTablePosition('table1', 200, 150, 1)).rejects.toThrow('x and y are required');
     });
- });
+  });
 });

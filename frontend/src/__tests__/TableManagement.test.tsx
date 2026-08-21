@@ -1,9 +1,38 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import { vi, beforeEach, afterEach } from 'vitest';
 import { TableManagement } from '../../components/TableManagement';
 import { TableProvider } from '../../components/TableContext';
 import { Room, Table } from '../../../shared/types';
+
+// TableProvider depends on the Toast and Session contexts. Mock them so the
+// provider can be exercised in isolation (stable identities across renders so
+// the provider's data-loading effect does not re-run on every state update).
+vi.mock('../../contexts/ToastContext', () => {
+  const addToast = vi.fn();
+  return { useToast: () => ({ addToast }) };
+});
+
+vi.mock('../../contexts/SessionContext', () => {
+  const currentUser = { id: 1, username: 'tester', name: 'Test User' };
+  return { useSessionContext: () => ({ currentUser }) };
+});
+
+// The room/table forms use VKeyboardInput, which requires the virtual
+// keyboard provider. Replace it with a plain input so the form modals can be
+// tested without that provider.
+vi.mock('../../components/VKeyboardInput', () => ({
+  VKeyboardInput: React.forwardRef<HTMLInputElement, Record<string, unknown>>(
+    ({ 'k-type': _kType, ...props }, _ref) => <input {...props} />
+  ),
+}));
+
+const fetchMock = vi.fn();
+
+// JWT whose exp is far in the future, so isAuthTokenReady() is true and
+// getAuthHeaders() keeps the token (no expiry redirect).
+const validAuthToken = `h.${btoa(JSON.stringify({ exp: 4102444800 }))}.s`;
 
 // Mock the context values
 const mockRooms: Room[] = [
@@ -11,15 +40,17 @@ const mockRooms: Room[] = [
     id: 'room1',
     name: 'Main Dining',
     description: 'Main dining area',
-    createdAt: '2023-01-01T0:00:00Z',
-    updatedAt: '2023-01-01T00:00:00Z'
+    createdAt: '2023-01-01T00:00:00Z',
+    updatedAt: '2023-01-01T00:00:00Z',
+    tables: []
   },
   {
     id: 'room2',
     name: 'Bar Area',
     description: 'Bar and lounge area',
     createdAt: '2023-01-01T00:00:00Z',
-    updatedAt: '2023-01-01T00:00Z'
+    updatedAt: '2023-01-01T00:00:00Z',
+    tables: []
   }
 ];
 
@@ -33,8 +64,11 @@ const mockTables: Table[] = [
     height: 80,
     status: 'available',
     roomId: 'room1',
+    version: 1,
     createdAt: '2023-01-01T00:00:00Z',
-    updatedAt: '2023-01-01T00:00:00Z'
+    updatedAt: '2023-01-01T00:00:00Z',
+    room: mockRooms[0],
+    checks: []
   },
   {
     id: 'table2',
@@ -45,38 +79,53 @@ const mockTables: Table[] = [
     height: 80,
     status: 'occupied',
     roomId: 'room1',
-    createdAt: '2023-01T0:00:00Z',
-    updatedAt: '2023-01-01T00:00Z'
+    version: 1,
+    createdAt: '2023-01-01T00:00:00Z',
+    updatedAt: '2023-01-01T00:00:00Z',
+    room: mockRooms[0],
+    checks: []
   }
 ];
 
-// Mock the TableContext to provide test data
+// Mock the TableContext data source
 const MockTableProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   return (
     <TableProvider>
       {children}
     </TableProvider>
- );
+  );
 };
 
-// Mock the fetch API
-global.fetch = jest.fn();
+// The tab buttons render a keyboard-shortcut badge next to the label, so
+// match them by accessible-name substring.
+const layoutTab = () => screen.getByRole('button', { name: /Layout/ });
+const roomsTab = () => screen.getByRole('button', { name: /Rooms/ });
+const tablesTab = () => screen.getByRole('button', { name: /Tables/ });
 
 describe('TableManagement', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
-    (global.fetch as jest.Mock).mockClear();
-    
+    vi.stubGlobal('fetch', fetchMock);
+    fetchMock.mockReset();
+    localStorage.setItem('authToken', validAuthToken);
+    localStorage.setItem('i18nextLng', 'en');
+
     // Mock successful API responses for initial data load
-    (global.fetch as jest.Mock)
+    fetchMock
       .mockResolvedValueOnce({
         ok: true,
+        status: 200,
         json: async () => mockRooms
       })
       .mockResolvedValueOnce({
         ok: true,
+        status: 200,
         json: async () => mockTables
       });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
   });
 
   it('renders the TableManagement component with layout tab as default', async () => {
@@ -88,13 +137,13 @@ describe('TableManagement', () => {
 
     // Wait for data to load
     await waitFor(() => {
-      expect(screen.getByText('Table Layout Editor')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Table Layout Editor' })).toBeInTheDocument();
     });
 
     // Check that the layout tab is active
-    expect(screen.getByText('Layout')).toHaveClass('text-amber-400');
-    expect(screen.getByText('Rooms')).toHaveClass('text-slate-400');
-    expect(screen.getByText('Tables')).toHaveClass('text-slate-400');
+    expect(layoutTab()).toHaveClass('btn-primary');
+    expect(roomsTab()).toHaveClass('btn-secondary');
+    expect(tablesTab()).toHaveClass('btn-secondary');
   });
 
   it('switches between tabs correctly', async () => {
@@ -106,25 +155,26 @@ describe('TableManagement', () => {
 
     // Wait for initial render
     await waitFor(() => {
-      expect(screen.getByText('Table Layout Editor')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Table Layout Editor' })).toBeInTheDocument();
     });
 
     // Click on Rooms tab
-    fireEvent.click(screen.getByText('Rooms'));
+    fireEvent.click(roomsTab());
     await waitFor(() => {
-      expect(screen.getByText('Room Management')).toBeInTheDocument();
+      expect(screen.getByText('Main Dining')).toBeInTheDocument();
     });
 
     // Click on Tables tab
-    fireEvent.click(screen.getByText('Tables'));
+    fireEvent.click(tablesTab());
     await waitFor(() => {
-      expect(screen.getByText('Table Management')).toBeInTheDocument();
+      expect(screen.getByText('Table 1')).toBeInTheDocument();
+      expect(screen.getByText('Table 2')).toBeInTheDocument();
     });
 
     // Click back to Layout tab
-    fireEvent.click(screen.getByText('Layout'));
+    fireEvent.click(layoutTab());
     await waitFor(() => {
-      expect(screen.getByText('Table Layout Editor')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Table Layout Editor' })).toBeInTheDocument();
     });
   });
 
@@ -136,8 +186,8 @@ describe('TableManagement', () => {
     );
 
     // Switch to rooms tab
-    fireEvent.click(screen.getByText('Rooms'));
-    
+    fireEvent.click(roomsTab());
+
     await waitFor(() => {
       expect(screen.getByText('Main Dining')).toBeInTheDocument();
       expect(screen.getByText('Bar Area')).toBeInTheDocument();
@@ -147,7 +197,7 @@ describe('TableManagement', () => {
     expect(screen.getByText('Bar and lounge area')).toBeInTheDocument();
   });
 
- it('displays tables in tables tab', async () => {
+  it('displays tables in tables tab', async () => {
     render(
       <MockTableProvider>
         <TableManagement />
@@ -155,16 +205,19 @@ describe('TableManagement', () => {
     );
 
     // Switch to tables tab
-    fireEvent.click(screen.getByText('Tables'));
-    
+    fireEvent.click(tablesTab());
+
     await waitFor(() => {
       expect(screen.getByText('Table 1')).toBeInTheDocument();
       expect(screen.getByText('Table 2')).toBeInTheDocument();
     });
 
-    expect(screen.getByText('Available')).toBeInTheDocument();
-    expect(screen.getByText('Occupied')).toBeInTheDocument();
- });
+    // Each row shows the room assignment and the translated status (both
+    // tables live in the same room, so the room line appears once per row)
+    expect(screen.getAllByText(/Room: Main Dining/)).toHaveLength(2);
+    expect(screen.getByText(/Status: Available/)).toBeInTheDocument();
+    expect(screen.getByText(/Status: Occupied/)).toBeInTheDocument();
+  });
 
   it('shows add room modal when Add Room button is clicked', async () => {
     render(
@@ -174,18 +227,18 @@ describe('TableManagement', () => {
     );
 
     // Switch to rooms tab
-    fireEvent.click(screen.getByText('Rooms'));
-    
+    fireEvent.click(roomsTab());
+
     await waitFor(() => {
-      expect(screen.getByText('Room Management')).toBeInTheDocument();
+      expect(screen.getByText('Main Dining')).toBeInTheDocument();
     });
 
     // Click Add Room button
-    fireEvent.click(screen.getByText('Add Room'));
-    
+    fireEvent.click(screen.getByRole('button', { name: /Add Room/ }));
+
     // Check that the modal is displayed
     await waitFor(() => {
-      expect(screen.getByText('Add Room')).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'Add Room' })).toBeInTheDocument();
     });
   });
 
@@ -197,18 +250,18 @@ describe('TableManagement', () => {
     );
 
     // Switch to tables tab
-    fireEvent.click(screen.getByText('Tables'));
-    
+    fireEvent.click(tablesTab());
+
     await waitFor(() => {
-      expect(screen.getByText('Table Management')).toBeInTheDocument();
+      expect(screen.getByText('Table 1')).toBeInTheDocument();
     });
 
     // Click Add Table button
-    fireEvent.click(screen.getByText('Add Table'));
-    
+    fireEvent.click(screen.getByRole('button', { name: /Add Table/ }));
+
     // Check that the modal is displayed
     await waitFor(() => {
-      expect(screen.getByText('Add Table')).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'Add Table' })).toBeInTheDocument();
     });
   });
 
@@ -220,18 +273,18 @@ describe('TableManagement', () => {
     );
 
     // Switch to rooms tab
-    fireEvent.click(screen.getByText('Rooms'));
-    
+    fireEvent.click(roomsTab());
+
     await waitFor(() => {
-      expect(screen.getByText('Room Management')).toBeInTheDocument();
+      expect(screen.getByText('Main Dining')).toBeInTheDocument();
     });
 
     // Click Edit button for the first room
-    fireEvent.click(screen.getAllByText('Edit')[0]);
-    
+    fireEvent.click(screen.getAllByRole('button', { name: /Edit/ })[0]);
+
     // Check that the modal is displayed with Edit title
     await waitFor(() => {
-      expect(screen.getByText('Edit Room')).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'Edit Room' })).toBeInTheDocument();
     });
   });
 
@@ -243,18 +296,18 @@ describe('TableManagement', () => {
     );
 
     // Switch to tables tab
-    fireEvent.click(screen.getByText('Tables'));
-    
+    fireEvent.click(tablesTab());
+
     await waitFor(() => {
-      expect(screen.getByText('Table Management')).toBeInTheDocument();
+      expect(screen.getByText('Table 1')).toBeInTheDocument();
     });
 
     // Click Edit button for the first table
-    fireEvent.click(screen.getAllByText('Edit')[0]);
-    
+    fireEvent.click(screen.getAllByRole('button', { name: /Edit/ })[0]);
+
     // Check that the modal is displayed with Edit title
     await waitFor(() => {
-      expect(screen.getByText('Edit Table')).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'Edit Table' })).toBeInTheDocument();
     });
   });
 
@@ -266,15 +319,15 @@ describe('TableManagement', () => {
     );
 
     // Switch to rooms tab
-    fireEvent.click(screen.getByText('Rooms'));
-    
+    fireEvent.click(roomsTab());
+
     await waitFor(() => {
-      expect(screen.getByText('Room Management')).toBeInTheDocument();
+      expect(screen.getByText('Main Dining')).toBeInTheDocument();
     });
 
     // Click Delete button for the first room
-    fireEvent.click(screen.getAllByText('Delete')[0]);
-    
+    fireEvent.click(screen.getAllByRole('button', { name: /Delete/ })[0]);
+
     // Check that the confirmation modal is displayed
     await waitFor(() => {
       expect(screen.getByText(/Are you sure you want to delete the room/)).toBeInTheDocument();
@@ -289,47 +342,78 @@ describe('TableManagement', () => {
     );
 
     // Switch to tables tab
-    fireEvent.click(screen.getByText('Tables'));
-    
+    fireEvent.click(tablesTab());
+
     await waitFor(() => {
-      expect(screen.getByText('Table Management')).toBeInTheDocument();
+      expect(screen.getByText('Table 1')).toBeInTheDocument();
     });
 
     // Click Delete button for the first table
-    fireEvent.click(screen.getAllByText('Delete')[0]);
-    
+    fireEvent.click(screen.getAllByRole('button', { name: /Delete/ })[0]);
+
     // Check that the confirmation modal is displayed
     await waitFor(() => {
       expect(screen.getByText(/Are you sure you want to delete the table/)).toBeInTheDocument();
     });
   });
 
-  it('filters tables by room when in tables tab', async () => {
+  it('filters tables by room when a room is selected', async () => {
+    // Include a table belonging to room2 to prove the filtering works
+    const patioTable: Table = {
+      id: 'table3',
+      name: 'Patio Table',
+      x: 20,
+      y: 20,
+      width: 80,
+      height: 80,
+      status: 'available',
+      roomId: 'room2',
+      version: 1,
+      createdAt: '2023-01-01T00:00:00Z',
+      updatedAt: '2023-01-01T00:00:00Z',
+      room: mockRooms[1],
+      checks: []
+    };
+
+    fetchMock.mockReset();
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => mockRooms
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => [...mockTables, patioTable]
+      });
+
     render(
       <MockTableProvider>
         <TableManagement />
       </MockTableProvider>
     );
 
-    // Switch to tables tab
-    fireEvent.click(screen.getByText('Tables'));
-    
+    // On the layout tab, pick room1 in the room dropdown (first combobox;
+    // the second one is the layout-mode selector). Wait for the rooms to be
+    // loaded first, otherwise the option is not selectable yet.
     await waitFor(() => {
-      expect(screen.getByText('Table Management')).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Main Dining' })).toBeInTheDocument();
     });
-
-    // Select a specific room from the dropdown
-    const roomSelect = screen.getByRole('combobox');
+    const roomSelect = screen.getAllByRole('combobox')[0];
     fireEvent.change(roomSelect, { target: { value: 'room1' } });
-    
-    // Check that tables are filtered by the selected room
+    expect(roomSelect).toHaveValue('room1');
+
+    // Switch to the tables tab: only tables of the selected room are listed
+    fireEvent.click(tablesTab());
     await waitFor(() => {
       expect(screen.getByText('Table 1')).toBeInTheDocument();
       expect(screen.getByText('Table 2')).toBeInTheDocument();
     });
+    expect(screen.queryByText('Patio Table')).not.toBeInTheDocument();
   });
 
- it('updates layout mode when mode is changed', async () => {
+  it('updates layout mode when mode is changed', async () => {
     render(
       <MockTableProvider>
         <TableManagement />
@@ -338,13 +422,13 @@ describe('TableManagement', () => {
 
     // Wait for initial render
     await waitFor(() => {
-      expect(screen.getByText('Table Layout Editor')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Table Layout Editor' })).toBeInTheDocument();
     });
 
-    // Change layout mode
-    const modeSelect = screen.getByRole('combobox', { name: '' });
+    // Change layout mode via the mode dropdown (second combobox)
+    const modeSelect = screen.getAllByRole('combobox')[1];
     fireEvent.change(modeSelect, { target: { value: 'edit' } });
-    
+
     // Check that the mode has changed
     expect(modeSelect).toHaveValue('edit');
   });
@@ -358,25 +442,38 @@ describe('TableManagement', () => {
 
     // Wait for initial render
     await waitFor(() => {
-      expect(screen.getByText('Table Layout Editor')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Table Layout Editor' })).toBeInTheDocument();
     });
 
-    // Select a room from the dropdown
-    const roomSelect = screen.getByRole('combobox', { name: '' });
+    // Select a room from the dropdown once the rooms have loaded
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'Main Dining' })).toBeInTheDocument();
+    });
+    const roomSelect = screen.getAllByRole('combobox')[0];
     fireEvent.change(roomSelect, { target: { value: 'room1' } });
-    
-    // Check that the room has been selected
+
+    // Check that the room has been selected: the dropdown reflects it and
+    // the layout editor shows the room name
     expect(roomSelect).toHaveValue('room1');
-    expect(screen.getByText('Main Dining')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getAllByText('Main Dining').length).toBeGreaterThan(0);
+    });
   });
 
   it('displays error message when context has error', async () => {
-    // Mock an error in the API response
-    (global.fetch as jest.Mock)
+    // Rooms fetch fails with a server error; tables fetch succeeds so the
+    // error state comes from the rooms request only.
+    fetchMock.mockReset();
+    fetchMock
       .mockResolvedValueOnce({
         ok: false,
         status: 500,
         json: async () => ({ error: 'Failed to fetch rooms' })
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => []
       });
 
     render(
