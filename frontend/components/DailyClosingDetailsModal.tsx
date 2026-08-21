@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { DailyClosing } from '@shared/types';
 import { formatMoney } from '../utils/money';
 import { format } from 'date-fns';
+import { FormModal } from './ui/FormModal';
 
 interface DailyClosingDetailsModalProps {
   closing: DailyClosing;
@@ -23,19 +24,21 @@ export const DailyClosingDetailsModal: React.FC<DailyClosingDetailsModalProps> =
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-slate-800 rounded-lg w-full max-w-md sm:max-w-lg max-h-[90vh] overflow-y-auto">
-        <div className="flex justify-between items-center p-6 border-b border-slate-700">
-          <h2 className="text-xl font-bold text-slate-200">{t('dailyClosing.details.title')}</h2>
-<button
-onClick={onClose}
-className="text-slate-400 hover:text-white text-2xl w-11 h-11 min-h-11 min-w-11 flex items-center justify-center rounded-full hover:bg-slate-700 transition"
->
-&times;
-</button>
-        </div>
-        <div className="p-6">
-          {/* Basic Info */}
+    <FormModal
+      title={t('dailyClosing.details.title')}
+      onClose={onClose}
+      hideSubmit
+      footer={
+        <button
+          type="button"
+          onClick={onClose}
+          className="w-full py-3 bg-slate-700 hover:bg-slate-600 text-white font-medium rounded-lg transition"
+        >
+          {t('dailyClosing.details.close')}
+        </button>
+      }
+    >
+      {/* Basic Info */}
           <div className="mb-6 p-4 bg-slate-900 rounded-lg">
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
@@ -110,16 +113,6 @@ className="text-slate-400 hover:text-white text-2xl w-11 h-11 min-h-11 min-w-11 
               })}
             </div>
           </div>
-        </div>
-        <div className="p-6 border-t border-slate-700">
-          <button
-            onClick={onClose}
-            className="w-full py-3 bg-slate-700 hover:bg-slate-600 text-white font-medium rounded-lg transition"
-          >
-            {t('dailyClosing.details.close')}
-          </button>
-        </div>
-      </div>
-    </div>
+    </FormModal>
   );
 };

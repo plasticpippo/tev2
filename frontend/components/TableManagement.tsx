@@ -9,6 +9,9 @@ import { LoadingOverlay } from './LoadingOverlay';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { validateRoom, validateTable, ValidationError } from '../utils/validation';
 import { sanitizeName, SanitizationError } from '../utils/sanitization';
+import { FormModal } from './ui/FormModal';
+import { FormField } from './ui/FormField';
+import { PageHeader } from './ui/PageHeader';
 
 interface RoomModalProps {
   room?: Room;
@@ -72,96 +75,64 @@ const RoomModal: React.FC<RoomModalProps> = ({ room, onClose, onSave }) => {
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50">
-      <form onSubmit={handleSubmit} className="bg-slate-900 rounded-lg shadow-xl w-full max-w-xs sm:max-w-md p-6 border border-slate-700">
-        <h3 className="text-xl font-bold text-amber-400 mb-4">{room ? t('tables.editRoom') : t('tables.addRoom')}</h3>
-        
-        {/* Display general errors at the top */}
-        {errors.some(error => error.field === 'general') && (
-          <div className="mb-4 p-3 bg-red-900 text-red-100 rounded-md">
-            {errors.find(error => error.field === 'general')?.message}
-          </div>
-        )}
-        
-        <div className="space-y-4">
-          <div>
-            <label className="block text-sm text-slate-400">{t('tables.roomName')}</label>
-            <div className="relative">
-              <VKeyboardInput
-                k-type="full"
-                type="text"
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  // Clear field error when user starts typing
-                  if (getFieldError('name')) {
-                    setErrors(errors.filter(error => error.field !== 'name'));
-                  }
-                }}
-                className={`w-full mt-1 p-3 bg-slate-800 border ${
-                  getFieldError('name') ? 'border-red-500' : 'border-slate-700'
-                } rounded-md`}
-                autoFocus
-                required
-              />
-              <div className="absolute -right-5 top-3 w-4 h-4 bg-amber-500 rounded-full flex items-center justify-center text-xs text-slate-900 font-bold" title={t('tables.requiredField')}>
-                !
-              </div>
-            </div>
-            {getFieldError('name') && (
-              <p className="mt-1 text-sm text-red-400">{getFieldError('name')}</p>
-            )}
-          </div>
-          
-          <div>
-            <label className="block text-sm text-slate-400">{t('tables.roomDescription')}</label>
-            <VKeyboardInput
-              k-type="full"
-              type="text"
-              value={description}
-              onChange={(e) => {
-                setDescription(e.target.value);
-                // Clear field error when user starts typing
-                if (getFieldError('description')) {
-                  setErrors(errors.filter(error => error.field !== 'description'));
-                }
-              }}
-              className={`w-full mt-1 p-3 bg-slate-800 border ${
-                getFieldError('description') ? 'border-red-500' : 'border-slate-700'
-              } rounded-md`}
-            />
-            {getFieldError('description') && (
-              <p className="mt-1 text-sm text-red-400">{getFieldError('description')}</p>
-            )}
+    <FormModal
+      title={room ? t('tables.editRoom') : t('tables.addRoom')}
+      onSubmit={handleSubmit}
+      onClose={onClose}
+      submitting={isSubmitting}
+    >
+      {/* Display general errors at the top */}
+      {errors.some(error => error.field === 'general') && (
+        <div className="mb-4 p-3 bg-red-900 text-red-100 rounded-md">
+          {errors.find(error => error.field === 'general')?.message}
+        </div>
+      )}
+
+      <FormField label={t('tables.roomName')} htmlFor="room-name" error={getFieldError('name')}>
+        <div className="relative">
+          <VKeyboardInput
+            id="room-name"
+            k-type="full"
+            type="text"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              // Clear field error when user starts typing
+              if (getFieldError('name')) {
+                setErrors(errors.filter(error => error.field !== 'name'));
+              }
+            }}
+            className={`w-full p-3 bg-slate-800 border ${
+              getFieldError('name') ? 'border-red-500' : 'border-slate-700'
+            } rounded-md`}
+            autoFocus
+            required
+          />
+          <div className="absolute -right-5 top-3 w-4 h-4 bg-amber-500 rounded-full flex items-center justify-center text-xs text-slate-900 font-bold" title={t('tables.requiredField')}>
+            !
           </div>
         </div>
-        <div className="flex justify-end gap-2 mt-6 pt-4 border-t border-slate-700">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isSubmitting}
-            className="btn btn-secondary disabled:opacity-50"
-            title={t('tables.cancelChanges')}
-          >
-            {t('buttons.cancel', { ns: 'common' })}
-          </button>
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="btn btn-primary disabled:opacity-50 flex items-center gap-2"
-            title={t('tables.saveRoomDetails')}
-          >
-            {isSubmitting ? (
-              <>
-                <span className="animate-spin">🌀</span> {t('buttons.saving', { ns: 'common' })}
-              </>
-            ) : (
-              t('buttons.save', { ns: 'common' })
-            )}
-          </button>
-        </div>
-      </form>
-    </div>
+      </FormField>
+
+      <FormField label={t('tables.roomDescription')} htmlFor="room-description" error={getFieldError('description')}>
+        <VKeyboardInput
+          id="room-description"
+          k-type="full"
+          type="text"
+          value={description}
+          onChange={(e) => {
+            setDescription(e.target.value);
+            // Clear field error when user starts typing
+            if (getFieldError('description')) {
+              setErrors(errors.filter(error => error.field !== 'description'));
+            }
+          }}
+          className={`w-full p-3 bg-slate-800 border ${
+            getFieldError('description') ? 'border-red-500' : 'border-slate-700'
+          } rounded-md`}
+        />
+      </FormField>
+    </FormModal>
   );
 };
 
@@ -243,218 +214,177 @@ const TableModal: React.FC<TableModalProps> = ({ table, rooms, onClose, onSave }
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50">
-      <form onSubmit={handleSubmit} className="bg-slate-900 rounded-lg shadow-xl w-full max-w-xs sm:max-w-md p-6 border border-slate-700 max-h-[90vh] overflow-y-auto">
-        <h3 className="text-xl font-bold text-amber-400 mb-4">{table ? t('tables.editTable') : t('tables.addTable')}</h3>
-        
-        {/* Display general errors at the top */}
-        {errors.some(error => error.field === 'general') && (
-          <div className="mb-4 p-3 bg-red-900 text-red-100 rounded-md">
-            {errors.find(error => error.field === 'general')?.message}
-          </div>
-        )}
-        
-        <div className="space-y-4">
-          <div>
-            <label className="block text-sm text-slate-400">{t('tables.tableName')}</label>
-            <div className="relative">
-              <VKeyboardInput
-                k-type="full"
-                type="text"
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  // Clear field error when user starts typing
-                  if (getFieldError('name')) {
-                    setErrors(errors.filter(error => error.field !== 'name'));
-                  }
-                }}
-                className={`w-full mt-1 p-3 bg-slate-800 border ${
-                  getFieldError('name') ? 'border-red-500' : 'border-slate-700'
-                } rounded-md`}
-                autoFocus
-                required
-              />
-              <div className="absolute -right-5 top-3 w-4 h-4 bg-amber-500 rounded-full flex items-center justify-center text-xs text-slate-900 font-bold" title={t('tables.requiredField')}>
-                !
-              </div>
-            </div>
-            {getFieldError('name') && (
-              <p className="mt-1 text-sm text-red-400">{getFieldError('name')}</p>
-            )}
-          </div>
-          
-          <div>
-            <label className="block text-sm text-slate-400">{t('tables.rooms')}</label>
-            <div className="relative">
-              <select
-                value={roomId}
-                onChange={(e) => {
-                  setRoomId(e.target.value);
-                  // Clear field error when user selects a new value
-                  if (getFieldError('roomId')) {
-                    setErrors(errors.filter(error => error.field !== 'roomId'));
-                  }
-                }}
-                className={`w-full mt-1 p-3 bg-slate-800 border ${
-                  getFieldError('roomId') ? 'border-red-500' : 'border-slate-700'
-                } rounded-md`}
-                required
-              >
-                <option value="">{t('tables.selectRoom')}</option>
-                {rooms.map(room => (
-                  <option key={room.id} value={room.id}>{room.name}</option>
-                ))}
-              </select>
-              <div className="absolute -right-5 top-3 w-4 h-4 bg-amber-500 rounded-full flex items-center justify-center text-xs text-slate-900 font-bold" title={t('tables.requiredField')}>
-                !
-              </div>
-            </div>
-            {getFieldError('roomId') && (
-              <p className="mt-1 text-sm text-red-400">{getFieldError('roomId')}</p>
-            )}
-          </div>
-          
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm text-slate-400">{t('tables.xPosition')}</label>
-              <VKeyboardInput
-                k-type="numeric"
-                type="number"
-                value={x}
-                onChange={(e) => {
-                  setX(e.target.value);
-                  // Clear field error when user starts typing
-                  if (getFieldError('position')) {
-                    setErrors(errors.filter(error => error.field !== 'position'));
-                  }
-                }}
-                className={`w-full mt-1 p-3 bg-slate-800 border ${
-                  getFieldError('position') ? 'border-red-500' : 'border-slate-700'
-                } rounded-md`}
-                required
-              />
-              {getFieldError('position') && (
-                <p className="mt-1 text-sm text-red-400">{getFieldError('position')}</p>
-              )}
-            </div>
-            <div>
-              <label className="block text-sm text-slate-400">{t('tables.yPosition')}</label>
-              <VKeyboardInput
-                k-type="numeric"
-                type="number"
-                value={y}
-                onChange={(e) => {
-                  setY(e.target.value);
-                  // Clear field error when user starts typing
-                  if (getFieldError('position')) {
-                    setErrors(errors.filter(error => error.field !== 'position'));
-                  }
-                }}
-                className={`w-full mt-1 p-3 bg-slate-800 border ${
-                  getFieldError('position') ? 'border-red-500' : 'border-slate-700'
-                } rounded-md`}
-                required
-              />
-            </div>
-          </div>
-          
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm text-slate-400">{t('tables.width')}</label>
-              <VKeyboardInput
-                k-type="numeric"
-                type="number"
-                value={width}
-                onChange={(e) => {
-                  setWidth(e.target.value);
-                  // Clear field error when user starts typing
-                  if (getFieldError('size')) {
-                    setErrors(errors.filter(error => error.field !== 'size'));
-                  }
-                }}
-                className={`w-full mt-1 p-3 bg-slate-800 border ${
-                  getFieldError('size') ? 'border-red-500' : 'border-slate-700'
-                } rounded-md`}
-                required
-              />
-              {getFieldError('size') && (
-                <p className="mt-1 text-sm text-red-400">{getFieldError('size')}</p>
-              )}
-            </div>
-            <div>
-              <label className="block text-sm text-slate-400">{t('tables.height')}</label>
-              <VKeyboardInput
-                k-type="numeric"
-                type="number"
-                value={height}
-                onChange={(e) => {
-                  setHeight(e.target.value);
-                  // Clear field error when user starts typing
-                  if (getFieldError('size')) {
-                    setErrors(errors.filter(error => error.field !== 'size'));
-                  }
-                }}
-                className={`w-full mt-1 p-3 bg-slate-800 border ${
-                  getFieldError('size') ? 'border-red-500' : 'border-slate-700'
-                } rounded-md`}
-                required
-              />
-            </div>
-          </div>
-          
-          <div>
-            <label className="block text-sm text-slate-400">{t('tables.status')}</label>
-            <select
-              value={status}
-              onChange={(e) => {
-                setStatus(e.target.value as Table['status']);
-                // Clear field error when user selects a new value
-                if (getFieldError('status')) {
-                  setErrors(errors.filter(error => error.field !== 'status'));
-                }
-              }}
-              className={`w-full mt-1 p-3 bg-slate-800 border ${
-                getFieldError('status') ? 'border-red-500' : 'border-slate-700'
-              } rounded-md`}
-            >
-              <option value="available">{t('tables.statusAvailable')}</option>
-              <option value="occupied">{t('tables.statusOccupied')}</option>
-              <option value="reserved">{t('tables.statusReserved')}</option>
-              <option value="unavailable">{t('tables.statusUnavailable')}</option>
-            </select>
-            {getFieldError('status') && (
-              <p className="mt-1 text-sm text-red-400">{getFieldError('status')}</p>
-            )}
+    <FormModal
+      title={table ? t('tables.editTable') : t('tables.addTable')}
+      onSubmit={handleSubmit}
+      onClose={onClose}
+      submitting={isSubmitting}
+    >
+      {/* Display general errors at the top */}
+      {errors.some(error => error.field === 'general') && (
+        <div className="mb-4 p-3 bg-red-900 text-red-100 rounded-md">
+          {errors.find(error => error.field === 'general')?.message}
+        </div>
+      )}
+
+      <FormField label={t('tables.tableName')} htmlFor="table-name" error={getFieldError('name')}>
+        <div className="relative">
+          <VKeyboardInput
+            id="table-name"
+            k-type="full"
+            type="text"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              // Clear field error when user starts typing
+              if (getFieldError('name')) {
+                setErrors(errors.filter(error => error.field !== 'name'));
+              }
+            }}
+            className={`w-full p-3 bg-slate-800 border ${
+              getFieldError('name') ? 'border-red-500' : 'border-slate-700'
+            } rounded-md`}
+            autoFocus
+            required
+          />
+          <div className="absolute -right-5 top-3 w-4 h-4 bg-amber-500 rounded-full flex items-center justify-center text-xs text-slate-900 font-bold" title={t('tables.requiredField')}>
+            !
           </div>
         </div>
-        <div className="flex justify-end gap-2 mt-6 pt-4 border-t border-slate-700">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isSubmitting}
-            className="btn btn-secondary disabled:opacity-50"
-            title={t('tables.cancelChanges')}
+      </FormField>
+
+      <FormField label={t('tables.rooms')} htmlFor="table-room" error={getFieldError('roomId')}>
+        <div className="relative">
+          <select
+            id="table-room"
+            value={roomId}
+            onChange={(e) => {
+              setRoomId(e.target.value);
+              // Clear field error when user selects a new value
+              if (getFieldError('roomId')) {
+                setErrors(errors.filter(error => error.field !== 'roomId'));
+              }
+            }}
+            className={`w-full p-3 bg-slate-800 border ${
+              getFieldError('roomId') ? 'border-red-500' : 'border-slate-700'
+            } rounded-md`}
+            required
           >
-            {t('buttons.cancel', { ns: 'common' })}
-          </button>
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="btn btn-primary disabled:opacity-50 flex items-center gap-2"
-            title={t('tables.saveTableDetails')}
-          >
-            {isSubmitting ? (
-              <>
-                <span className="animate-spin">🌀</span> {t('buttons.saving', { ns: 'common' })}
-              </>
-            ) : (
-              t('buttons.save', { ns: 'common' })
-            )}
-          </button>
+            <option value="">{t('tables.selectRoom')}</option>
+            {rooms.map(room => (
+              <option key={room.id} value={room.id}>{room.name}</option>
+            ))}
+          </select>
+          <div className="absolute -right-5 top-3 w-4 h-4 bg-amber-500 rounded-full flex items-center justify-center text-xs text-slate-900 font-bold" title={t('tables.requiredField')}>
+            !
+          </div>
         </div>
-      </form>
-    </div>
+      </FormField>
+
+      <div className="grid grid-cols-2 gap-4">
+        <FormField label={t('tables.xPosition')} htmlFor="table-x" error={getFieldError('position')}>
+          <VKeyboardInput
+            id="table-x"
+            k-type="numeric"
+            type="number"
+            value={x}
+            onChange={(e) => {
+              setX(e.target.value);
+              // Clear field error when user starts typing
+              if (getFieldError('position')) {
+                setErrors(errors.filter(error => error.field !== 'position'));
+              }
+            }}
+            className={`w-full p-3 bg-slate-800 border ${
+              getFieldError('position') ? 'border-red-500' : 'border-slate-700'
+            } rounded-md`}
+            required
+          />
+        </FormField>
+        <FormField label={t('tables.yPosition')} htmlFor="table-y">
+          <VKeyboardInput
+            id="table-y"
+            k-type="numeric"
+            type="number"
+            value={y}
+            onChange={(e) => {
+              setY(e.target.value);
+              // Clear field error when user starts typing
+              if (getFieldError('position')) {
+                setErrors(errors.filter(error => error.field !== 'position'));
+              }
+            }}
+            className={`w-full p-3 bg-slate-800 border ${
+              getFieldError('position') ? 'border-red-500' : 'border-slate-700'
+            } rounded-md`}
+            required
+          />
+        </FormField>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        <FormField label={t('tables.width')} htmlFor="table-width" error={getFieldError('size')}>
+          <VKeyboardInput
+            id="table-width"
+            k-type="numeric"
+            type="number"
+            value={width}
+            onChange={(e) => {
+              setWidth(e.target.value);
+              // Clear field error when user starts typing
+              if (getFieldError('size')) {
+                setErrors(errors.filter(error => error.field !== 'size'));
+              }
+            }}
+            className={`w-full p-3 bg-slate-800 border ${
+              getFieldError('size') ? 'border-red-500' : 'border-slate-700'
+            } rounded-md`}
+            required
+          />
+        </FormField>
+        <FormField label={t('tables.height')} htmlFor="table-height">
+          <VKeyboardInput
+            id="table-height"
+            k-type="numeric"
+            type="number"
+            value={height}
+            onChange={(e) => {
+              setHeight(e.target.value);
+              // Clear field error when user starts typing
+              if (getFieldError('size')) {
+                setErrors(errors.filter(error => error.field !== 'size'));
+              }
+            }}
+            className={`w-full p-3 bg-slate-800 border ${
+              getFieldError('size') ? 'border-red-500' : 'border-slate-700'
+            } rounded-md`}
+            required
+          />
+        </FormField>
+      </div>
+
+      <FormField label={t('tables.status')} htmlFor="table-status" error={getFieldError('status')}>
+        <select
+          id="table-status"
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value as Table['status']);
+            // Clear field error when user selects a new value
+            if (getFieldError('status')) {
+              setErrors(errors.filter(error => error.field !== 'status'));
+            }
+          }}
+          className={`w-full p-3 bg-slate-800 border ${
+            getFieldError('status') ? 'border-red-500' : 'border-slate-700'
+          } rounded-md`}
+        >
+          <option value="available">{t('tables.statusAvailable')}</option>
+          <option value="occupied">{t('tables.statusOccupied')}</option>
+          <option value="reserved">{t('tables.statusReserved')}</option>
+          <option value="unavailable">{t('tables.statusUnavailable')}</option>
+        </select>
+      </FormField>
+    </FormModal>
   );
 };
 
@@ -689,35 +619,34 @@ title={t('tables.manageIndividualTables')}
       <div className="flex-grow overflow-y-auto">
         {activeTab === 'layout' && (
           <div className="h-full">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-bold text-slate-300 flex items-center gap-2">
-                {t('tables.layoutEditor')}
-                <span className="text-xs bg-slate-700 rounded-full w-5 h-5 flex items-center justify-center" title={t('tables.visualTableLayoutManagement')}>?</span>
-              </h3>
-              <div className="flex gap-2">
-                <select
-                  value={selectedRoomId || ''}
-                  onChange={(e) => setSelectedRoomId(e.target.value || null)}
-                  className="bg-slate-800 border border-slate-700 rounded-md p-2 text-sm"
-                  title={t('tables.selectRoomFocus')}
-                >
-                  <option value="">{t('tables.selectRoom')}</option>
-                  {rooms.map(room => (
-                    <option key={room.id} value={room.id}>{room.name}</option>
-                  ))}
-                </select>
-                <select
-                  value={layoutMode}
-                  onChange={(e) => setLayoutMode(e.target.value as any)}
-                  className="bg-slate-800 border border-slate-700 rounded-md p-2 text-sm"
-                  title={t('tables.changeLayoutMode')}
-                >
-                  <option value="view">{t('tables.viewMode')}</option>
-                  <option value="edit">{t('tables.editMode')}</option>
-                  <option value="drag">{t('tables.dragMode')}</option>
-                </select>
-              </div>
-            </div>
+            <PageHeader
+              title={t('tables.layoutEditor')}
+              actions={
+                <>
+                  <select
+                    value={selectedRoomId || ''}
+                    onChange={(e) => setSelectedRoomId(e.target.value || null)}
+                    className="bg-slate-800 border border-slate-700 rounded-md p-2 text-sm"
+                    title={t('tables.selectRoomFocus')}
+                  >
+                    <option value="">{t('tables.selectRoom')}</option>
+                    {rooms.map(room => (
+                      <option key={room.id} value={room.id}>{room.name}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={layoutMode}
+                    onChange={(e) => setLayoutMode(e.target.value as any)}
+                    className="bg-slate-800 border border-slate-700 rounded-md p-2 text-sm"
+                    title={t('tables.changeLayoutMode')}
+                  >
+                    <option value="view">{t('tables.viewMode')}</option>
+                    <option value="edit">{t('tables.editMode')}</option>
+                    <option value="drag">{t('tables.dragMode')}</option>
+                  </select>
+                </>
+              }
+            />
             <TableLayoutEditor selectedRoomId={selectedRoomId} />
             <div className="mt-4 text-xs text-slate-500">
               <p className="mb-1">{t('tables.viewModeDescription')}</p>
@@ -729,20 +658,19 @@ title={t('tables.manageIndividualTables')}
 
         {activeTab === 'rooms' && (
           <div>
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-bold text-slate-300 flex items-center gap-2">
-                {t('tables.title')}
-                <span className="text-xs bg-slate-700 rounded-full w-5 h-5 flex items-center justify-center" title={t('tables.organizeVenueRooms')}>?</span>
-              </h3>
-              <button
-                onClick={() => { setEditingRoom(undefined); setIsRoomModalOpen(true); }}
-                className="btn btn-primary text-sm flex items-center gap-1"
-                title={t('tables.addNewRoom')}
-              >
-                {t('tables.addRoom')}
-                <span className="text-xs bg-slate-900 rounded-full w-4 h-4 flex items-center justify-center">+</span>
-              </button>
-            </div>
+            <PageHeader
+              title={t('tables.title')}
+              actions={
+                <button
+                  onClick={() => { setEditingRoom(undefined); setIsRoomModalOpen(true); }}
+                  className="btn btn-primary text-sm flex items-center gap-1"
+                  title={t('tables.addNewRoom')}
+                >
+                  {t('tables.addRoom')}
+                  <span className="text-xs bg-slate-900 rounded-full w-4 h-4 flex items-center justify-center">+</span>
+                </button>
+              }
+            />
             
             <div className="mb-4 p-3 bg-slate-800 rounded-md border border-slate-700 text-sm text-slate-300">
               <p className="mb-1">{t('tables.roomsHelp')}</p>
@@ -829,20 +757,19 @@ title={t('tables.manageIndividualTables')}
 
         {activeTab === 'tables' && (
           <div>
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-bold text-slate-300 flex items-center gap-2">
-                {t('tables.title')}
-                <span className="text-xs bg-slate-700 rounded-full w-5 h-5 flex items-center justify-center" title={t('tables.manageIndividualTables')}>?</span>
-              </h3>
-              <button
-                onClick={() => { setEditingTable(undefined); setIsTableModalOpen(true); }}
-                className="btn btn-primary text-sm flex items-center gap-1"
-                title={t('tables.addNewTable')}
-              >
-                {t('tables.addTable')}
-                <span className="text-xs bg-slate-900 rounded-full w-4 h-4 flex items-center justify-center">+</span>
-              </button>
-            </div>
+            <PageHeader
+              title={t('tables.title')}
+              actions={
+                <button
+                  onClick={() => { setEditingTable(undefined); setIsTableModalOpen(true); }}
+                  className="btn btn-primary text-sm flex items-center gap-1"
+                  title={t('tables.addNewTable')}
+                >
+                  {t('tables.addTable')}
+                  <span className="text-xs bg-slate-900 rounded-full w-4 h-4 flex items-center justify-center">+</span>
+                </button>
+              }
+            />
             
             <div className="mb-4 p-3 bg-slate-800 rounded-md border border-slate-700 text-sm text-slate-300">
               <p className="mb-1">{t('tables.tablesMustBeAssigned')}</p>

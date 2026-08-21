@@ -1,5 +1,6 @@
 import express, { Request, Response } from 'express';
 import { authenticateToken } from '../middleware/auth';
+import { isAdminRole } from '../middleware/authorization';
 import { requireAdmin } from '../middleware/authorization';
 import * as receiptService from '../services/receiptService';
 import { getPDFPath, deletePDFFromStorage } from '../services/pdfService';
@@ -49,7 +50,7 @@ receiptsRouter.get('/pending', authenticateToken, async (req: Request, res: Resp
       return res.status(401).json({ error: t('auth.userNotFound') });
     }
 
-    const isAdmin = userRole === 'ADMIN' || userRole === 'Admin';
+    const isAdmin = isAdminRole(userRole);
 
     const receipts = await prisma.receipt.findMany({
       where: {
@@ -158,7 +159,7 @@ receiptsRouter.post('/:id/retry', authenticateToken, async (req: Request, res: R
       return res.status(401).json({ error: t('auth.userNotFound') });
     }
 
-    const isAdmin = userRole === 'ADMIN' || userRole === 'Admin';
+    const isAdmin = isAdminRole(userRole);
 
     const receipt = await receiptService.getReceiptById(Number(id));
 

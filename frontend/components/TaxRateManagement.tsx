@@ -7,6 +7,8 @@ import ConfirmationModal from './ConfirmationModal';
 import ErrorMessage from './ErrorMessage';
 import { getTaxRateLabel } from '../utils/taxRateUtils';
 import { useVirtualKeyboard } from './VirtualKeyboardContext';
+import { FormModal } from './ui/FormModal';
+import { FormField } from './ui/FormField';
 
 interface TaxRateModalProps {
   taxRate?: TaxRate;
@@ -130,107 +132,72 @@ const TaxRateModal: React.FC<TaxRateModalProps> = ({ taxRate, onClose, onSave })
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4">
-      <form onSubmit={handleSubmit} className="bg-slate-800 rounded-lg shadow-xl w-full max-w-md max-h-[90vh] flex flex-col border border-slate-700">
-        <div className="p-6 pb-4 border-b border-slate-700">
-          <h3 className="text-xl font-bold text-amber-400">
-            {taxRate ? t('taxRates.editTaxRate') : t('taxRates.addTaxRate')}
-          </h3>
-          <p className="text-sm text-slate-400">{t('taxRates.taxRateDescription')}</p>
-        </div>
-        <div className="p-6 space-y-4 overflow-y-auto">
-          {apiError && (
-            <ErrorMessage
-              message={apiError}
-              type="error"
-              onRetry={handleRetry}
-              onClear={handleClearForm}
-              showRetry={true}
-              showClear={true}
-            />
-          )}
-          <div>
-            <label className="block text-sm font-medium text-slate-300 mb-1">
-              {t('taxRates.name')}
-            </label>
-            <VKeyboardInput
-              k-type="full"
-              type="text"
-              placeholder={t('taxRates.namePlaceholder')}
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                if (errors.name) removeError('name');
-              }}
-              className={`w-full p-3 bg-slate-900 border rounded-md ${errors.name ? 'border-red-500' : 'border-slate-700'}`}
-              required
-              autoFocus
-            />
-            {errors.name && <p className="text-red-500 text-xs mt-1">{errors.name}</p>}
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-300 mb-1">
-              {t('taxRates.rate')}
-            </label>
-            <VKeyboardInput
-              k-type="numeric"
-              type="number"
-              placeholder={t('taxRates.ratePlaceholder')}
-              value={rate}
-              onChange={(e) => {
-                setRate(e.target.value as unknown as number);
-                if (errors.rate) removeError('rate');
-              }}
-              className={`w-full p-3 bg-slate-900 border rounded-md ${errors.rate ? 'border-red-500' : 'border-slate-700'}`}
-              required
-              min="0"
-              max="100"
-              step="0.01"
-            />
-            {errors.rate && <p className="text-red-500 text-xs mt-1">{errors.rate}</p>}
-            <p className="text-xs text-slate-500 mt-1">{t('taxRates.rateHint')}</p>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-300 mb-1">
-              {t('taxRates.description')}
-            </label>
-            <VKeyboardInput
-              k-type="full"
-              type="text"
-              placeholder={t('taxRates.descriptionPlaceholder')}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="w-full p-3 bg-slate-900 border border-slate-700 rounded-md"
-            />
-            <p className="text-xs text-slate-500 mt-1">{t('taxRates.descriptionHint')}</p>
-          </div>
-        </div>
-        <div className="flex justify-end gap-2 mt-auto p-6 pt-4 border-t border-slate-700">
-          <button
-            type="button"
-            onClick={() => { closeKeyboard(); onClose(); }}
-            className="btn btn-secondary"
-          >
-            {t('buttons.cancel', { ns: 'common' })}
-          </button>
-          <button
-            type="submit"
-            disabled={isSaving}
-            className={`btn btn-primary ${isSaving ? 'opacity-75 cursor-not-allowed' : ''}`}
-          >
-            {isSaving ? (
-              <span className="flex items-center">
-                <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                </svg>
-                {t('buttons.saving', { ns: 'common' })}
-              </span>
-            ) : t('taxRates.saveTaxRate')}
-          </button>
-        </div>
-      </form>
-    </div>
+    <FormModal
+      title={taxRate ? t('taxRates.editTaxRate') : t('taxRates.addTaxRate')}
+      onSubmit={handleSubmit}
+      onClose={() => { closeKeyboard(); onClose(); }}
+      submitting={isSaving}
+      submitLabel={t('taxRates.saveTaxRate')}
+    >
+      <p className="text-sm text-slate-400">{t('taxRates.taxRateDescription')}</p>
+      {apiError && (
+        <ErrorMessage
+          message={apiError}
+          type="error"
+          onRetry={handleRetry}
+          onClear={handleClearForm}
+          showRetry={true}
+          showClear={true}
+        />
+      )}
+      <FormField label={t('taxRates.name')} htmlFor="tax-rate-name" error={errors.name}>
+        <VKeyboardInput
+          id="tax-rate-name"
+          k-type="full"
+          type="text"
+          placeholder={t('taxRates.namePlaceholder')}
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            if (errors.name) removeError('name');
+          }}
+          className={`w-full p-3 bg-slate-900 border rounded-md ${errors.name ? 'border-red-500' : 'border-slate-700'}`}
+          required
+          autoFocus
+        />
+      </FormField>
+      <FormField label={t('taxRates.rate')} htmlFor="tax-rate-value" error={errors.rate}>
+        <VKeyboardInput
+          id="tax-rate-value"
+          k-type="numeric"
+          type="number"
+          placeholder={t('taxRates.ratePlaceholder')}
+          value={rate}
+          onChange={(e) => {
+            setRate(e.target.value as unknown as number);
+            if (errors.rate) removeError('rate');
+          }}
+          className={`w-full p-3 bg-slate-900 border rounded-md ${errors.rate ? 'border-red-500' : 'border-slate-700'}`}
+          required
+          min="0"
+          max="100"
+          step="0.01"
+        />
+        <p className="text-xs text-slate-500 mt-1">{t('taxRates.rateHint')}</p>
+      </FormField>
+      <FormField label={t('taxRates.description')} htmlFor="tax-rate-description">
+        <VKeyboardInput
+          id="tax-rate-description"
+          k-type="full"
+          type="text"
+          placeholder={t('taxRates.descriptionPlaceholder')}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          className="w-full p-3 bg-slate-900 border border-slate-700 rounded-md"
+        />
+        <p className="text-xs text-slate-500 mt-1">{t('taxRates.descriptionHint')}</p>
+      </FormField>
+    </FormModal>
   );
 };
 

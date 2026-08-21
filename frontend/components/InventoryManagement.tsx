@@ -4,6 +4,9 @@ import type { StockItem, StockAdjustment, User, Category, Product } from '@share
 import * as inventoryApi from '../services/inventoryService';
 import { StockAdjustmentHistory } from './StockAdjustmentHistory';
 import { VKeyboardInput } from './VKeyboardInput';
+import { FormModal } from './ui/FormModal';
+import { FormField } from './ui/FormField';
+import { PageHeader } from './ui/PageHeader';
 
 interface AdjustmentModalProps {
     stockItems: StockItem[];
@@ -52,40 +55,36 @@ const AdjustmentModal: React.FC<AdjustmentModalProps> = ({ stockItems, currentUs
     };
 
     return (
-        <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4">
-          <form onSubmit={handleSubmit} className="bg-slate-900 rounded-lg shadow-xl w-full max-w-xs sm:max-w-md p-6 border border-slate-700">
-            <h3 className="text-xl font-bold text-amber-400 mb-4">{t('inventoryManagement.newStockAdjustment')}</h3>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm text-slate-400">{t('inventoryManagement.stockItem')}</label>
-                <select value={stockItemId} onChange={e => setStockItemId(e.target.value)} className="w-full mt-1 p-3 bg-slate-800 border border-slate-700 rounded-md" required>
+        <FormModal
+            title={t('inventoryManagement.newStockAdjustment')}
+            onSubmit={handleSubmit}
+            onClose={onClose}
+            submitLabel={t('inventoryManagement.saveAdjustment')}
+        >
+            <FormField label={t('inventoryManagement.stockItem')}>
+                <select value={stockItemId} onChange={e => setStockItemId(e.target.value)} className="w-full p-3 bg-slate-800 border border-slate-700 rounded-md" required>
                     <option value="" disabled>{t('inventoryManagement.selectAnItem')}</option>
                     {stockItems.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
                 </select>
-              </div>
-              <div className="flex gap-2">
+            </FormField>
+            <div className="flex gap-2">
                 <div className="flex-grow">
-                    <label className="block text-sm text-slate-400">{t('inventoryManagement.quantity')}</label>
-                    <VKeyboardInput k-type="numeric" type="number" value={quantity} onChange={e => setQuantity(e.target.value === '' ? '' : parseFloat(e.target.value))} placeholder={t('inventoryManagement.quantityPlaceholder')} className="w-full mt-1 p-3 bg-slate-800 border border-slate-700 rounded-md" required />
+                    <FormField label={t('inventoryManagement.quantity')}>
+                        <VKeyboardInput k-type="numeric" type="number" value={quantity} onChange={e => setQuantity(e.target.value === '' ? '' : parseFloat(e.target.value))} placeholder={t('inventoryManagement.quantityPlaceholder')} className="w-full p-3 bg-slate-800 border border-slate-700 rounded-md" required />
+                    </FormField>
                 </div>
                 <div className="w-1/3">
-                    <label className="block text-sm text-slate-400">{t('inventoryManagement.unit')}</label>
-                    <select value={selectedUnitId} onChange={e => setSelectedUnitId(e.target.value)} disabled={!selectedItem} className="w-full mt-1 p-3 bg-slate-800 border border-slate-700 rounded-md disabled:opacity-50">
-                        {availableUnits.map(unit => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
-                    </select>
+                    <FormField label={t('inventoryManagement.unit')}>
+                        <select value={selectedUnitId} onChange={e => setSelectedUnitId(e.target.value)} disabled={!selectedItem} className="w-full p-3 bg-slate-800 border border-slate-700 rounded-md disabled:opacity-50">
+                            {availableUnits.map(unit => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
+                        </select>
+                    </FormField>
                 </div>
-              </div>
-               <div>
-                <label className="block text-sm text-slate-400">{t('inventoryManagement.reason')}</label>
-                <VKeyboardInput k-type="full" type="text" value={reason} onChange={e => setReason(e.target.value)} placeholder={t('inventoryManagement.reasonPlaceholder')} className="w-full mt-1 p-3 bg-slate-800 border border-slate-700 rounded-md" required />
-              </div>
             </div>
-            <div className="flex justify-end gap-2 mt-6 pt-4 border-t border-slate-700">
-              <button type="button" onClick={onClose} className="btn btn-secondary">{t('buttons.cancel')}</button>
-              <button type="submit" className="btn btn-primary">{t('inventoryManagement.saveAdjustment')}</button>
-            </div>
-          </form>
-        </div>
+            <FormField label={t('inventoryManagement.reason')}>
+                <VKeyboardInput k-type="full" type="text" value={reason} onChange={e => setReason(e.target.value)} placeholder={t('inventoryManagement.reasonPlaceholder')} className="w-full p-3 bg-slate-800 border border-slate-700 rounded-md" required />
+            </FormField>
+        </FormModal>
     );
 };
 
@@ -158,6 +157,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({ stockI
 
     return (
         <div className="flex flex-col h-full">
+            <PageHeader title={t('inventory.title', { ns: 'admin' })} />
             <div className="flex-shrink-0 space-y-4">
                 <div className="flex gap-2">
 <button onClick={() => setActiveTab('ingredients')} className={`btn min-h-11 ${activeTab === 'ingredients' ? 'btn-primary' : 'btn-secondary'}`}>

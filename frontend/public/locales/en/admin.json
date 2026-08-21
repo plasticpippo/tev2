@@ -26,7 +26,8 @@
     "costManagement": "Cost Management",
     "varianceReports": "Variance Reports",
     "inventoryCounts": "Inventory Counts",
-    "inventoryAudit": "Inventory Audit"
+    "inventoryAudit": "Inventory Audit",
+    "inventoryHub": "Inventory"
   },
   "header": {
     "loggedInAs": "Logged in as {{name}}",
@@ -187,7 +188,15 @@
     "noStockAdjustments": "No stock adjustments found.",
     "searchPlaceholder": "Search adjustments...",
     "searchResults": "{{count}} adjustment(s) found",
-    "noSearchResults": "No adjustments found matching your search"
+    "noSearchResults": "No adjustments found matching your search",
+    "tabs": {
+      "stock": "Stock",
+      "adjustments": "Adjustments",
+      "costs": "Costs",
+      "counts": "Counts",
+      "variance": "Variance",
+      "audit": "Audit"
+    }
   },
   "users": {
     "title": "User Management",
@@ -354,16 +363,16 @@
         "tip4": "Try keyboard shortcut Ctrl+M to quickly switch to rooms tab",
         "tip5": "Remember to assign tables to rooms after creating them"
       },
-"tables": {
-      "tip1": "Tables must be assigned to a room to appear in layout",
-      "tip2": "Use descriptive names for easy identification (VIP-1, Patio-2)",
-      "tip3": "Set appropriate status (Available, Occupied, Reserved)",
-      "tip4": "Try keyboard shortcut Ctrl+T to quickly switch to tables tab",
-      "tip5": "Update positions in bulk using layout editor"
+      "tables": {
+        "tip1": "Tables must be assigned to a room to appear in layout",
+        "tip2": "Use descriptive names for easy identification (VIP-1, Patio-2)",
+        "tip3": "Set appropriate status (Available, Occupied, Reserved)",
+        "tip4": "Try keyboard shortcut Ctrl+T to quickly switch to tables tab",
+        "tip5": "Update positions in bulk using layout editor"
+      }
     }
-  }
   },
-"settings": {
+  "settings": {
     "language": "Language",
     "languageDescription": "Select your preferred language for the admin panel.",
     "unknownError": "Unknown error",
@@ -659,9 +668,12 @@
       "validation": {
         "nameRequired": "Business name is required"
       }
+    },
+    "sections": {
+      "general": "General"
     }
   },
-"itemisedConsumption": {
+  "itemisedConsumption": {
     "title": "Itemised Consumption",
     "selectDateRange": "Select Date Range",
     "generate": "Generate Report",
@@ -718,7 +730,19 @@
     "noActivity": "No Activity",
     "allOpenTabs": "All Open Tabs",
     "noOpenTabs": "No open tabs across all tills.",
-    "on": "on"
+    "on": "on",
+    "kpis": {
+      "transactionsToday": "Transactions today",
+      "openTabs": "Open tabs",
+      "outOfStock": "Out of stock"
+    },
+    "actions": {
+      "dailyClosing": "Daily closing",
+      "newProduct": "New product",
+      "newUser": "New user",
+      "backup": "Backup",
+      "reports": "Reports"
+    }
   },
   "transactions": {
     "title": "Transactions",
@@ -821,7 +845,12 @@
     "totalSales": "Total Sales",
     "peakHour": "Peak Hour",
     "transactions": "transactions",
-    "difference": "Difference"
+    "difference": "Difference",
+    "tabs": {
+      "sales": "Sales",
+      "profit": "Profit",
+      "consumption": "Consumption"
+    }
   },
   "tabs": {
     "manageTabs": "Manage Tabs",
@@ -938,6 +967,7 @@
     "title": "Tax Rates",
     "addTaxRate": "Add Tax Rate",
     "editTaxRate": "Edit Tax Rate",
+    "saveTaxRate": "Save Tax Rate",
     "name": "Name",
     "namePlaceholder": "e.g., VAT Standard",
     "rate": "Rate (%)",
@@ -971,16 +1001,16 @@
       "title": "View Receipt",
       "button": "View Receipt"
     },
-"preview": {
-  "title": "Receipt Preview",
-  "button": "Preview & Issue",
-  "receipt": "Receipt",
-  "item": "Item",
-  "qty": "Qty",
-  "price": "Price",
-  "total": "Total",
-  "issueNote": "Review the receipt preview above. Click 'Issue Receipt' to generate the final receipt."
-},
+    "preview": {
+      "title": "Receipt Preview",
+      "button": "Preview & Issue",
+      "receipt": "Receipt",
+      "item": "Item",
+      "qty": "Qty",
+      "price": "Price",
+      "total": "Total",
+      "issueNote": "Review the receipt preview above. Click 'Issue Receipt' to generate the final receipt."
+    },
     "success": {
       "title": "Receipt Issued",
       "issued": "Receipt successfully issued!",
@@ -1057,62 +1087,62 @@
       "title": "Receipt Management"
     },
     "filters": {
-        "search": "Search",
-        "searchPlaceholder": "Receipt number or customer...",
-        "status": "Status",
-        "allStatuses": "All Statuses",
-        "generationStatus": "Generation",
-        "allGenerationStatuses": "All Generation Statuses",
-        "emailStatus": "Email Status",
-        "allEmailStatuses": "All Email Statuses",
-        "dateFrom": "From Date",
-        "dateTo": "To Date",
-        "customer": "Customer",
-        "customerPlaceholder": "Search customer...",
-        "clearCustomer": "Clear customer filter",
-        "allCustomers": "All Customers"
+      "search": "Search",
+      "searchPlaceholder": "Receipt number or customer...",
+      "status": "Status",
+      "allStatuses": "All Statuses",
+      "generationStatus": "Generation",
+      "allGenerationStatuses": "All Generation Statuses",
+      "emailStatus": "Email Status",
+      "allEmailStatuses": "All Email Statuses",
+      "dateFrom": "From Date",
+      "dateTo": "To Date",
+      "customer": "Customer",
+      "customerPlaceholder": "Search customer...",
+      "clearCustomer": "Clear customer filter",
+      "allCustomers": "All Customers"
     },
-  "generationStatus": {
-    "pending": "Pending",
-    "completed": "Completed",
-    "failed": "Failed"
-  },
-  "emailStatus": {
-    "pending": "Pending",
-    "processing": "Processing",
-    "sent": "Sent",
-    "failed": "Failed",
-    "notSent": "Not Sent"
-  },
-  "generation": {
-    "retry": "Retry Generation",
-    "confirmRetry": "Retry receipt generation? This will attempt to generate the receipt again.",
-    "retryFailed": "Failed to retry receipt generation. Please try again."
-  },
-  "table": {
-    "receiptNumber": "Receipt #",
-    "transactionId": "Transaction",
-    "customer": "Customer",
-    "status": "Status",
-    "generationStatus": "Generation",
-    "emailStatus": "Email",
-    "total": "Total",
-    "issuedDate": "Issued Date",
-    "actions": "Actions"
-  },
-  "status": {
-    "draft": "Draft",
-    "issued": "Issued",
-    "voided": "Voided",
-    "emailed": "Emailed"
-  },
+    "generationStatus": {
+      "pending": "Pending",
+      "completed": "Completed",
+      "failed": "Failed"
+    },
+    "emailStatus": {
+      "pending": "Pending",
+      "processing": "Processing",
+      "sent": "Sent",
+      "failed": "Failed",
+      "notSent": "Not Sent"
+    },
+    "generation": {
+      "retry": "Retry Generation",
+      "confirmRetry": "Retry receipt generation? This will attempt to generate the receipt again.",
+      "retryFailed": "Failed to retry receipt generation. Please try again."
+    },
+    "table": {
+      "receiptNumber": "Receipt #",
+      "transactionId": "Transaction",
+      "customer": "Customer",
+      "status": "Status",
+      "generationStatus": "Generation",
+      "emailStatus": "Email",
+      "total": "Total",
+      "issuedDate": "Issued Date",
+      "actions": "Actions"
+    },
+    "status": {
+      "draft": "Draft",
+      "issued": "Issued",
+      "voided": "Voided",
+      "emailed": "Emailed"
+    },
     "actions": {
-        "view": "View Details",
-        "download": "Download PDF",
-        "email": "Send Email",
-        "issue": "Issue Receipt",
-        "viewCustomer": "View Customer Details",
-        "resendEmail": "Resend Email"
+      "view": "View Details",
+      "download": "Download PDF",
+      "email": "Send Email",
+      "issue": "Issue Receipt",
+      "viewCustomer": "View Customer Details",
+      "resendEmail": "Resend Email"
     },
     "issue": {
       "confirm": "Issue this receipt? This action cannot be undone.",
@@ -1136,30 +1166,30 @@
       "page": "Page {{current}} of {{total}}"
     },
     "detail": {
-        "title": "Receipt {{number}}",
-        "transaction": "Transaction #{{id}}",
-        "business": "Business",
-        "customer": "Customer",
-        "vatNumber": "VAT Number",
-        "items": "Items",
-        "item": "Item",
-        "qty": "Qty",
-        "price": "Price",
-        "total": "Total",
-        "subtotal": "Subtotal",
-        "tax": "Tax",
-        "discount": "Discount",
-        "tip": "Tip",
-        "customerDeleted": "Customer record no longer available"
+      "title": "Receipt {{number}}",
+      "transaction": "Transaction #{{id}}",
+      "business": "Business",
+      "customer": "Customer",
+      "vatNumber": "VAT Number",
+      "items": "Items",
+      "item": "Item",
+      "qty": "Qty",
+      "price": "Price",
+      "total": "Total",
+      "subtotal": "Subtotal",
+      "tax": "Tax",
+      "discount": "Discount",
+      "tip": "Tip",
+      "customerDeleted": "Customer record no longer available"
     },
-"email": {
-    "success": "Email sent successfully"
-  },
+    "email": {
+      "success": "Email sent successfully"
+    },
     "loading": "Loading receipts...",
     "noReceipts": "No receipts found",
     "noCustomer": "No Customer",
     "statusBadge": {
-        "title": "{{count}} receipt(s) need attention"
+      "title": "{{count}} receipt(s) need attention"
     }
   },
   "customers": {
@@ -1213,6 +1243,7 @@
     },
     "detail": {
       "title": "Customer Details",
+      "id": "ID",
       "contactInfo": "Contact Information",
       "address": "Address",
       "noAddress": "No address provided",
@@ -1434,5 +1465,22 @@
     "deleting": "Deleting...",
     "remove": "Remove",
     "fileHint": "PNG, JPG, SVG. Max 2MB."
+  },
+  "nav": {
+    "sections": {
+      "overview": "Overview",
+      "sales": "Sales",
+      "reports": "Reports",
+      "inventory": "Inventory",
+      "catalog": "Catalog",
+      "people": "People",
+      "venue": "Venue",
+      "settings": "Settings"
+    }
+  },
+  "errors": {
+    "backup": {
+      "emailAndPasswordRequired": "Email and password are required"
+    }
   }
 }

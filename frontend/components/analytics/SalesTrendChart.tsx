@@ -1,7 +1,11 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import {
+  ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid,
+} from 'recharts';
 import type { Transaction } from '../@shared/types';
 import { formatCurrency } from '../../utils/formatting';
+import { CHART_THEME } from './chartTheme';
 
 interface SalesTrendChartProps {
     transactions: Transaction[];
@@ -58,29 +62,48 @@ export const SalesTrendChart: React.FC<SalesTrendChartProps> = ({ transactions, 
         }
     }, [transactions, dateRange, locale]);
 
-    const maxSales = Math.max(...trendData.map(d => d.total), 1);
     const dateRangeKey = dateRange === 'week' ? 'last7Days' : dateRange === 'month' ? 'last30Days' : 'last12Months';
     const title = t('salesTrendChart.title', { dateRange: t(`dateTime.${dateRangeKey}`) });
 
     return (
         <div className="bg-slate-800 p-6 rounded-lg">
             <h3 className="text-xl font-bold text-slate-300 mb-4">{title}</h3>
-            <div>
-                <div className="flex justify-between items-end h-64 space-x-1">
-                    {trendData.map((day, index) => (
-                        <div key={index} className="flex-1 h-full flex flex-col justify-end items-center group relative">
-                            <div className="absolute -top-6 bg-slate-900 border border-slate-600 text-xs rounded py-1 px-2 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10">
-                                {formatCurrency(day.total)}
-                            </div>
-                            <div
-                                className="w-full bg-sky-600 hover:bg-sky-500 rounded-t transition-all"
-                                style={{ height: `${(day.total / maxSales) * 100}%` }}
-                            ></div>
-                            <div className="text-xs text-slate-400 mt-1 text-center">{day.label}</div>
-                        </div>
-                    ))}
-                </div>
-                <div className="border-t border-slate-600 mt-2"></div>
+            <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={trendData} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
+                        <defs>
+                            <linearGradient id="salesTrendFill" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="5%" stopColor={CHART_THEME.accent} stopOpacity={0.4} />
+                                <stop offset="95%" stopColor={CHART_THEME.accent} stopOpacity={0.05} />
+                            </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.grid} />
+                        <XAxis
+                            dataKey="label"
+                            stroke={CHART_THEME.axisText}
+                            tick={{ fill: CHART_THEME.axisText, fontSize: 12 }}
+                            interval="preserveStartEnd"
+                            minTickGap={16}
+                        />
+                        <YAxis
+                            stroke={CHART_THEME.axisText}
+                            tick={{ fill: CHART_THEME.axisText, fontSize: 12 }}
+                            tickFormatter={(value: number) => formatCurrency(value)}
+                            width={70}
+                        />
+                        <Tooltip
+                            contentStyle={CHART_THEME.tooltipStyle}
+                            formatter={(value: number | string) => [formatCurrency(Number(value)), t('analytics.totalSales', { defaultValue: 'Total' })]}
+                        />
+                        <Area
+                            type="monotone"
+                            dataKey="total"
+                            stroke={CHART_THEME.accent}
+                            strokeWidth={2}
+                            fill="url(#salesTrendFill)"
+                        />
+                    </AreaChart>
+                </ResponsiveContainer>
             </div>
         </div>
     );

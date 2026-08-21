@@ -6,7 +6,7 @@ import { ProductGridLayout } from '../src/components/layout/ProductGridLayout';
 
 import { LoginScreen } from './LoginScreen';
 import { OrderPanel } from './OrderPanel';
-import { AdminPanel } from './AdminPanel';
+import { AdminPanel } from './admin/AdminPanel';
 import { EditLayoutButton } from '../src/components/EditLayoutButton';
 import { PaymentModal } from './PaymentModal';
 import { TabManager } from './TabManager';
@@ -103,13 +103,17 @@ export const MainPOSInterface: React.FC = () => {
           stockItems={appData.stockItems}
           stockAdjustments={appData.stockAdjustments}
           orderActivityLogs={appData.orderActivityLogs}
-          rooms={appData.rooms}
-          tables={appData.tables}
           taxRates={appData.taxRates}
           onDataUpdate={debouncedFetchData}
           assignedTillId={assignedTillId}
           onAssignDevice={handleAssignDevice}
-          onSwitchToPos={() => setIsAdminPanelOpen(false)}
+          onSwitchToPos={() => {
+            // Drop the admin-route hash so reloading stays in the POS.
+            if (window.location.hash.startsWith('#/')) {
+              window.history.replaceState(null, '', window.location.pathname + window.location.search);
+            }
+            setIsAdminPanelOpen(false);
+          }}
         />
         <VirtualKeyboard />
       </>

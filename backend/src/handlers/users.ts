@@ -4,6 +4,7 @@ import { prisma } from '../prisma';
 import type { User } from '../types';
 import { hashPassword, comparePassword } from '../utils/password';
 import { authenticateToken } from '../middleware/auth';
+import { isAdminRole } from '../middleware/authorization';
 import { requireAdmin } from '../middleware/authorization';
 import { sendCsrfToken, clearCsrfToken } from '../middleware/csrf';
 import { revokeToken, revokeAllUserTokens } from '../services/tokenBlacklistService';
@@ -124,7 +125,7 @@ usersRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =
     const targetUserId = Number(id);
     
     // Check if user is admin
-    const isAdmin = authenticatedUserRole === 'ADMIN' || authenticatedUserRole === 'Admin';
+    const isAdmin = isAdminRole(authenticatedUserRole);
     
     // Authorization check: user can only update their own profile unless they are admin
     // Non-admin users cannot change their own role or any other user's role
@@ -354,7 +355,7 @@ usersRouter.get('/:id/receipt-preference', authenticateToken, async (req: Reques
     const authenticatedUserId = Number(req.user?.id);
     const authenticatedUserRole = req.user?.role;
     const targetUserId = Number(id);
-    const isAdmin = authenticatedUserRole === 'ADMIN' || authenticatedUserRole === 'Admin';
+    const isAdmin = isAdminRole(authenticatedUserRole);
 
     if (!isAdmin && authenticatedUserId !== targetUserId) {
       return res.status(403).json({ error: t('errors.authorization.cannotAccessOtherUser') });
@@ -391,7 +392,7 @@ usersRouter.put('/:id/receipt-preference', authenticateToken, async (req: Reques
     const authenticatedUserId = Number(req.user?.id);
     const authenticatedUserRole = req.user?.role;
     const targetUserId = Number(id);
-    const isAdmin = authenticatedUserRole === 'ADMIN' || authenticatedUserRole === 'Admin';
+    const isAdmin = isAdminRole(authenticatedUserRole);
 
     if (!isAdmin && authenticatedUserId !== targetUserId) {
       return res.status(403).json({ error: t('errors.authorization.cannotModifyOtherUser') });

@@ -5,6 +5,10 @@ import type { StockItem, PurchasingUnit, Product } from '../shared/types';
 import * as inventoryApi from '../services/inventoryService';
 import { VKeyboardInput } from './VKeyboardInput';
 import ConfirmationModal from './ConfirmationModal';
+import { FormModal } from './ui/FormModal';
+import { FormField } from './ui/FormField';
+import { PageHeader } from './ui/PageHeader';
+import { DataTable, type Column } from './ui/DataTable';
 import { v4 as uuidv4 } from 'uuid';
 
 interface StockItemModalProps {
@@ -104,78 +108,93 @@ const StockItemModal: React.FC<StockItemModalProps> = ({ item, onClose, onSave, 
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4">
-      <form onSubmit={handleSubmit} className="bg-slate-900 rounded-lg shadow-xl w-full max-w-xs sm:max-w-lg max-h-[90vh] flex flex-col border border-slate-700">
-        <h3 className="text-xl font-bold text-amber-400 p-6 pb-0">{item ? t('stockItems.editStockItem') : t('stockItems.addStockItem')}</h3>
-        <div className="p-6 space-y-4 overflow-y-auto">
-          <div>
-            <label className="block text-sm text-slate-400">{t('stockItems.itemName')}</label>
-            <VKeyboardInput
-              k-type="full"
-              type="text"
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                if (errors.name) setErrors(prev => {
-                  const {[name]: _, ...rest} = prev;
-                  return rest;
-                });
-              }}
-              className={`w-full mt-1 p-3 bg-slate-800 border rounded-md ${errors.name ? 'border-red-500' : 'border-slate-700'}`}
-              required
-              autoFocus
-            />
-            {errors.name && <p className="text-red-500 text-xs mt-1">{errors.name}</p>}
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm text-slate-400">{t('stockItems.type')}</label>
-                <select value={type} onChange={e => setType(e.target.value as any)} className="w-full mt-1 p-3 bg-slate-800 border border-slate-700 rounded-md">
-                    <option value="Sellable Good">{t('stockItems.types.sellableGood')}</option>
-                    <option value="Ingredient">{t('stockItems.types.ingredient')}</option>
-                </select>
-              </div>
-               <div>
-                <label className="block text-sm text-slate-400">{t('stockItems.baseTrackingUnit')}</label>
-                <VKeyboardInput
-                  k-type="full"
-                  type="text"
-                  value={baseUnit}
-                  onChange={(e) => {
-                    setBaseUnit(e.target.value);
-                    if (errors.baseUnit) setErrors(prev => {
-                      const {[baseUnit]: _, ...rest} = prev;
-                      return rest;
-                    });
-                  }}
-                  placeholder={t('stockItems.unitPlaceholder')}
-                  className={`w-full mt-1 p-3 bg-slate-800 border rounded-md ${errors.baseUnit ? 'border-red-500' : 'border-slate-700'}`}
-                  required
-                />
-                {errors.baseUnit && <p className="text-red-500 text-xs mt-1">{errors.baseUnit}</p>}
-              </div>
-          </div>
-          {!item && (
-              <div>
-                <label className="block text-sm text-slate-400">{t('stockItems.initialQuantity')}</label>
-                <VKeyboardInput
-                  k-type="numeric"
-                  type="number"
-                  value={quantity === 0 ? '' : quantity}
-                  onChange={e => {
-                    const value = parseFloat(e.target.value) || 0;
-                    setQuantity(value);
-                    if (errors.quantity) setErrors(prev => {
-                      const {[quantity]: _, ...rest} = prev;
-                      return rest;
-                    });
-                  }}
-                  className={`w-full mt-1 p-3 bg-slate-800 border rounded-md ${errors.quantity ? 'border-red-500' : 'border-slate-700'}`}
-                  required
-                />
-                {errors.quantity && <p className="text-red-500 text-xs mt-1">{errors.quantity}</p>}
-              </div>
-          )}
+    <FormModal
+      title={item ? t('stockItems.editStockItem') : t('stockItems.addStockItem')}
+      onSubmit={handleSubmit}
+      onClose={onClose}
+      submitting={isSaving}
+      maxWidth="lg"
+      footer={
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} disabled={isSaving} className="bg-slate-600 hover:bg-slate-500 text-white font-bold py-2 px-4 min-h-11 rounded-md disabled:opacity-50 disabled:cursor-not-allowed">{t('stockItems.cancel')}</button>
+          <button type="submit" disabled={isSaving} className={`bg-amber-600 hover:bg-amber-500 text-white font-bold py-2 px-4 min-h-11 rounded-md ${isSaving ? 'opacity-75 cursor-not-allowed' : ''}`}>
+            {isSaving ? (
+              <span className="flex items-center">
+                <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                {t('stockItems.saving')}
+              </span>
+            ) : t('stockItems.save')}
+          </button>
+        </div>
+      }
+    >
+      <FormField label={t('stockItems.itemName')} htmlFor="stock-item-name" error={errors.name}>
+        <VKeyboardInput
+          id="stock-item-name"
+          k-type="full"
+          type="text"
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            if (errors.name) setErrors(prev => {
+              const {[name]: _, ...rest} = prev;
+              return rest;
+            });
+          }}
+          className={`w-full p-3 bg-slate-800 border rounded-md ${errors.name ? 'border-red-500' : 'border-slate-700'}`}
+          required
+          autoFocus
+        />
+      </FormField>
+      <div className="grid grid-cols-2 gap-4">
+        <FormField label={t('stockItems.type')} htmlFor="stock-item-type">
+          <select id="stock-item-type" value={type} onChange={e => setType(e.target.value as any)} className="w-full p-3 bg-slate-800 border border-slate-700 rounded-md">
+              <option value="Sellable Good">{t('stockItems.types.sellableGood')}</option>
+              <option value="Ingredient">{t('stockItems.types.ingredient')}</option>
+          </select>
+        </FormField>
+        <FormField label={t('stockItems.baseTrackingUnit')} htmlFor="stock-item-base-unit" error={errors.baseUnit}>
+          <VKeyboardInput
+            id="stock-item-base-unit"
+            k-type="full"
+            type="text"
+            value={baseUnit}
+            onChange={(e) => {
+              setBaseUnit(e.target.value);
+              if (errors.baseUnit) setErrors(prev => {
+                const {[baseUnit]: _, ...rest} = prev;
+                return rest;
+              });
+            }}
+            placeholder={t('stockItems.unitPlaceholder')}
+            className={`w-full p-3 bg-slate-800 border rounded-md ${errors.baseUnit ? 'border-red-500' : 'border-slate-700'}`}
+            required
+          />
+        </FormField>
+      </div>
+      {!item && (
+        <FormField label={t('stockItems.initialQuantity')} htmlFor="stock-item-quantity" error={errors.quantity}>
+          <VKeyboardInput
+            id="stock-item-quantity"
+            k-type="numeric"
+            type="number"
+            value={quantity === 0 ? '' : quantity}
+            onChange={e => {
+              const value = parseFloat(e.target.value) || 0;
+              setQuantity(value);
+              if (errors.quantity) setErrors(prev => {
+                const {[quantity]: _, ...rest} = prev;
+                return rest;
+              });
+            }}
+            className={`w-full p-3 bg-slate-800 border rounded-md ${errors.quantity ? 'border-red-500' : 'border-slate-700'}`}
+            required
+          />
+        </FormField>
+      )}
           
           <div className="border-t border-slate-700 pt-4">
               <h4 className="text-lg font-semibold text-slate-300 mb-2">{t('stockItems.purchasingUnits')}</h4>
@@ -224,24 +243,7 @@ const StockItemModal: React.FC<StockItemModalProps> = ({ item, onClose, onSave, 
               </div>
               <button type="button" onClick={handleAddPurchasingUnit} className="mt-3 w-full min-h-11 bg-sky-700 hover:bg-sky-600 text-white font-bold py-2 rounded-md text-sm">{t('stockItems.addPurchasingUnit')}</button>
           </div>
-
-        </div>
-        <div className="flex justify-end gap-2 mt-auto p-6 pt-4 border-t border-slate-700">
-<button type="button" onClick={onClose} className="bg-slate-600 hover:bg-slate-500 text-white font-bold py-2 px-4 min-h-11 rounded-md">{t('stockItems.cancel')}</button>
-<button type="submit" disabled={isSaving} className={`bg-amber-600 hover:bg-amber-500 text-white font-bold py-2 px-4 min-h-11 rounded-md ${isSaving ? 'opacity-75 cursor-not-allowed' : ''}`}>
-            {isSaving ? (
-              <span className="flex items-center">
-                <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                </svg>
-                {t('stockItems.saving')}
-              </span>
-            ) : t('stockItems.save')}
-          </button>
-        </div>
-      </form>
-    </div>
+    </FormModal>
   );
 };
 
@@ -323,16 +325,87 @@ export const StockItemManagement: React.FC<StockItemManagementProps> = ({ stockI
         }
     };
 
+  const columns: Column<StockItem>[] = [
+    {
+      key: 'name',
+      header: t('stockItems.itemName'),
+      mobileLabel: t('stockItems.itemName'),
+      render: (item) => <span className="font-semibold">{item.name}</span>,
+    },
+    {
+      key: 'type',
+      header: t('stockItems.type'),
+      mobileLabel: t('stockItems.type'),
+      render: (item) => <span className="text-slate-400">{item.type}</span>,
+    },
+    {
+      key: 'unit',
+      header: t('stockItems.baseTrackingUnit'),
+      hideOnMobile: true,
+      render: (item) => (
+        <span className="text-slate-400">{t('stockItems.trackedIn', { unit: item.baseUnit })}</span>
+      ),
+    },
+    {
+      key: 'quantity',
+      header: t('stockItems.currentStock'),
+      mobileLabel: t('stockItems.currentStock'),
+      render: (item) => (
+        <span className="text-lg font-bold text-amber-400">
+          {t('stockItems.inStockValue', { quantity: item.quantity, unit: item.baseUnit })}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: '',
+      className: 'text-right',
+      render: (item) => (
+        <div className="flex items-center gap-2 justify-end">
+          <button
+            onClick={() => { setEditingItem(item); setIsModalOpen(true); }}
+            className="bg-sky-600 hover:bg-sky-500 text-white font-bold py-1 px-3 text-sm rounded-md"
+          >
+            {t('stockItems.edit')}
+          </button>
+          <button
+            onClick={() => handleDeleteClick(item)}
+            disabled={isDeleting}
+            className={`font-bold py-1 px-3 text-sm rounded-md ${
+              isDeleting
+                ? 'bg-gray-500 cursor-not-allowed'
+                : 'bg-red-700 hover:bg-red-600 text-white'
+            }`}
+          >
+            {isDeleting ? (
+              <span className="flex items-center">
+                <svg className="animate-spin -ml-1 mr-1 h-3 w-3 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                {t('stockItems.deleting')}
+              </span>
+            ) : t('stockItems.delete')}
+          </button>
+        </div>
+      ),
+    },
+  ];
+
 return (
     <div className="h-full flex flex-col">
-      <div className="flex-shrink-0 flex justify-between items-center mb-4">
-        <h3 className="text-xl font-bold text-slate-300">{t('stockItems.stockItems')}</h3>
-        <button
-          onClick={() => { setEditingItem(undefined); setIsModalOpen(true); }}
-          className="bg-amber-600 hover:bg-amber-500 text-white font-bold py-2 px-4 min-h-11 rounded-md"
-        >
-          {t('stockItems.addStockItem')}
-        </button>
+      <div className="flex-shrink-0">
+        <PageHeader
+          title={t('stockItems.stockItems')}
+          actions={
+            <button
+              onClick={() => { setEditingItem(undefined); setIsModalOpen(true); }}
+              className="bg-amber-600 hover:bg-amber-500 text-white font-bold py-2 px-4 min-h-11 rounded-md"
+            >
+              {t('stockItems.addStockItem')}
+            </button>
+          }
+        />
       </div>
       
       {/* Search input */}
@@ -369,48 +442,13 @@ return (
         )}
       </div>
       
-      <div className="flex-grow space-y-2 overflow-y-auto pr-2">
-        {filteredItems.map(item => (
-          <div key={item.id} className="bg-slate-800 p-4 rounded-md flex justify-between items-center">
-            <div>
-              <p className="font-semibold">{item.name}</p>
-              <p className="text-sm text-slate-400">{item.type} ({t('stockItems.trackedIn', { unit: item.baseUnit })})</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-lg font-bold text-amber-400">{t('stockItems.inStockValue', { quantity: item.quantity, unit: item.baseUnit })}</span>
-              <button
-                onClick={() => { setEditingItem(item); setIsModalOpen(true); }}
-                className="bg-sky-600 hover:bg-sky-500 text-white font-bold py-1 px-3 text-sm rounded-md"
-              >
-                {t('stockItems.edit')}
-              </button>
-              <button
-                onClick={() => handleDeleteClick(item)}
-                disabled={isDeleting}
-                className={`font-bold py-1 px-3 text-sm rounded-md ${
-                  isDeleting
-                    ? 'bg-gray-500 cursor-not-allowed'
-                    : 'bg-red-700 hover:bg-red-600 text-white'
-                }`}
-              >
-                {isDeleting ? (
-                  <span className="flex items-center">
-                    <svg className="animate-spin -ml-1 mr-1 h-3 w-3 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                    </svg>
-                    {t('stockItems.deleting')}
-                  </span>
-                ) : t('stockItems.delete')}
-              </button>
-            </div>
-          </div>
-        ))}
-        {searchQuery.trim() && filteredItems.length === 0 && (
-          <div className="text-center py-8 text-slate-400">
-            {t('stockItems.noSearchResults')}
-          </div>
-        )}
+      <div className="flex-grow overflow-y-auto pr-2">
+        <DataTable
+          columns={columns}
+          rows={filteredItems}
+          rowKey={(item) => item.id}
+          emptyMessage={searchQuery.trim() ? t('stockItems.noSearchResults') : t('stockItems.noStockItems')}
+        />
       </div>
             {isModalOpen && (
                 <StockItemModal

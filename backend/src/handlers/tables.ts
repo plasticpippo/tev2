@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../prisma';
 import { authenticateToken } from '../middleware/auth';
+import { requireAdmin } from '../middleware/authorization';
 import { validateTableData, validateTableStatusUpdate, TABLE_STATUS } from '../utils/tableValidation';
 import { sanitizeName, SanitizationError } from '../utils/sanitization';
 import { logInfo, logError } from '../utils/logger';
@@ -64,7 +65,7 @@ router.get('/:id', authenticateToken, async (req: Request, res: Response) => {
 });
 
 // POST /api/tables - Create new table
-router.post('/', authenticateToken, async (req: Request, res: Response) => {
+router.post('/', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { name, roomId, x, y, width, height, status, capacity } = req.body;
@@ -130,7 +131,7 @@ router.post('/', authenticateToken, async (req: Request, res: Response) => {
 });
 
 // PUT /api/tables/:id - Update table
-router.put('/:id', authenticateToken, async (req: Request, res: Response) => {
+router.put('/:id', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
@@ -237,7 +238,7 @@ router.put('/:id', authenticateToken, async (req: Request, res: Response) => {
 });
 
 // DELETE /api/tables/:id - Delete table
-router.delete('/:id', authenticateToken, async (req: Request, res: Response) => {
+router.delete('/:id', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
@@ -279,7 +280,7 @@ router.delete('/:id', authenticateToken, async (req: Request, res: Response) => 
 });
 
 // PUT /api/tables/:id/position - Update only table position (for drag/drop)
-router.put('/:id/position', authenticateToken, async (req: Request, res: Response) => {
+router.put('/:id/position', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { id } = req.params;

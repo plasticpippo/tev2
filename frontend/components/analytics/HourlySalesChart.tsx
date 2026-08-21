@@ -1,9 +1,13 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { format } from 'date-fns';
+import {
+  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Cell,
+} from 'recharts';
 import type { Transaction, Settings } from '../../shared/types';
 import { formatCurrency } from '../../utils/formatting';
 import { getBusinessDayStart } from '../../utils/time';
+import { CHART_THEME } from './chartTheme';
 
 interface HourlyDataPoint {
   hour: string;
@@ -39,8 +43,34 @@ interface HourData {
   transactionCount: number;
 }
 
-export const HourlySalesChart: React.FC<HourlySalesChartProps> = ({ 
-  transactions, 
+interface HourlyTooltipProps {
+  active?: boolean;
+  payload?: Array<{ payload?: HourData }>;
+  label?: string;
+}
+
+const HourlyTooltipContent: React.FC<HourlyTooltipProps> = ({ active, payload, label }) => {
+  const { t } = useTranslation('admin');
+
+  if (!active || !payload || payload.length === 0) return null;
+  const entry = payload[0].payload;
+  if (!entry) return null;
+
+  return (
+    <div style={CHART_THEME.tooltipStyle} className="p-3 text-sm">
+      <p className="text-slate-300 font-medium mb-1">{label}</p>
+      <p className="text-white">
+        {t('analytics.totalSales')}: {formatCurrency(entry.total)}
+      </p>
+      <p className="text-slate-400">
+        {entry.transactionCount} {t('analytics.transactions')}
+      </p>
+    </div>
+  );
+};
+
+export const HourlySalesChart: React.FC<HourlySalesChartProps> = ({
+  transactions,
   settings,
   hourlyData: serverData,
   targetDate
@@ -56,11 +86,11 @@ export const HourlySalesChart: React.FC<HourlySalesChartProps> = ({
         transactionCount: h.transactionCount
       }));
     }
-    
+
     // Fallback to client-side calculation for backward compatibility
     const businessDayStart = getBusinessDayStart(settings);
     const startHour = businessDayStart.getHours();
-    
+
     const hours: HourData[] = Array.from({ length: 24 }, (_, i) => {
       const hour = (startHour + i) % 24;
       const label = `${hour.toString().padStart(2, '0')}:00`;
@@ -80,18 +110,16 @@ export const HourlySalesChart: React.FC<HourlySalesChartProps> = ({
     return hours;
   }, [transactions, settings, serverData]);
 
-  const maxSales = Math.max(...hourlyData.map(h => h.total), 1);
-  
   // Calculate summary from data
   const summary = useMemo(() => {
     if (serverData?.summary) {
       return serverData.summary;
     }
-    
+
     const totalSales = hourlyData.reduce((sum, h) => sum + h.total, 0);
     const totalTransactions = hourlyData.reduce((sum, h) => sum + h.transactionCount, 0);
     const peakHourData = hourlyData.reduce((max, h) => h.total > max.total ? h : max, hourlyData[0]);
-    
+
     return {
       totalSales,
       totalTransactions,
@@ -102,7 +130,7 @@ export const HourlySalesChart: React.FC<HourlySalesChartProps> = ({
   return (
     <div className="bg-slate-800 p-6 rounded-lg">
       {/* Title with date if specified */}
-      <div className="flex justify-between items-center mb-4">
+      <div className="flex flex-wrap gap-2 justify-between items-center mb-4">
         <h3 className="text-xl font-bold text-slate-300">
           {t('hourlySalesChart.title')}
           {targetDate && (
@@ -111,7 +139,7 @@ export const HourlySalesChart: React.FC<HourlySalesChartProps> = ({
             </span>
           )}
         </h3>
-        
+
         {/* Summary badges */}
         <div className="flex gap-4">
           <div className="text-right">
@@ -124,40 +152,39 @@ export const HourlySalesChart: React.FC<HourlySalesChartProps> = ({
           </div>
         </div>
       </div>
-      
+
       {/* Chart */}
-      <div>
-        <div className="flex justify-between items-end h-48 sm:h-56 md:h-64 space-x-1">
-          {hourlyData.map((hour, index) => (
-            <div
-              key={index}
-              className="flex-1 h-full flex flex-col justify-end items-center group relative"
-            >
-              {/* Tooltip */}
-              <div className="absolute -top-6 w-max bg-slate-900 border border-slate-600 text-white text-xs rounded py-1 px-2 pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity z-10">
-                <div>{hour.label}</div>
-                <div className="font-bold">{formatCurrency(hour.total)}</div>
-                <div className="text-slate-400">{hour.transactionCount} transactions</div>
-              </div>
-              
-              {/* Bar */}
-              <div
-                className={`w-full rounded-t transition-all duration-300 ${
-                  hour.label === summary.peakHour 
-                    ? 'bg-amber-500 hover:bg-amber-400' 
-                    : 'bg-sky-600 hover:bg-sky-500'
-                }`}
-                style={{ height: `${(hour.total / maxSales) * 100}%` }}
-              />
-              
-              {/* Hour label */}
-              <div className="text-xs text-slate-400 mt-1 text-center">
-                {hour.label.split(':')[0]}
-              </div>
-            </div>
-          ))}
-        </div>
-        <div className="border-t border-slate-600 mt-2" />
+      <div className="h-56 sm:h-64">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={hourlyData} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.grid} />
+            <XAxis
+              dataKey="label"
+              stroke={CHART_THEME.axisText}
+              tick={{ fill: CHART_THEME.axisText, fontSize: 12 }}
+              tickFormatter={(label: string) => label.split(':')[0]}
+              interval="preserveStartEnd"
+            />
+            <YAxis
+              stroke={CHART_THEME.axisText}
+              tick={{ fill: CHART_THEME.axisText, fontSize: 12 }}
+              tickFormatter={(value: number) => formatCurrency(value)}
+              width={70}
+            />
+            <Tooltip
+              cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }}
+              content={<HourlyTooltipContent />}
+            />
+            <Bar dataKey="total" radius={[4, 4, 0, 0]}>
+              {hourlyData.map((hour) => (
+                <Cell
+                  key={hour.label}
+                  fill={hour.label === summary.peakHour ? CHART_THEME.accent : CHART_THEME.secondary}
+                />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
       </div>
     </div>
   );

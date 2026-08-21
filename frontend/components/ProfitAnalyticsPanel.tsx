@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { format, subDays, startOfMonth, endOfMonth } from 'date-fns';
+import {
+  ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
+} from 'recharts';
 import { formatCurrency, formatCost } from '../utils/formatting';
 import { isAuthTokenReady } from '../services/apiBase';
 import {
@@ -8,6 +11,7 @@ import {
   type ProfitDashboardData,
   type ProfitSummary,
 } from '../services/costManagementService';
+import { CHART_THEME } from './analytics/chartTheme';
 
 type DateRange = 'today' | 'last7Days' | 'last30Days' | 'thisMonth' | 'custom';
 
@@ -39,13 +43,6 @@ const marginColor = (margin: number | null | undefined): string => {
   if (margin >= 60) return 'text-green-400';
   if (margin >= 30) return 'text-amber-400';
   return 'text-red-400';
-};
-
-const marginBgColor = (margin: number | null | undefined): string => {
-  if (margin === null || margin === undefined) return 'bg-slate-600';
-  if (margin >= 60) return 'bg-green-500';
-  if (margin >= 30) return 'bg-amber-500';
-  return 'bg-red-500';
 };
 
 const ChangeIndicator: React.FC<{ value: number | null | undefined; suffix?: string }> = ({
@@ -130,12 +127,6 @@ export const ProfitAnalyticsPanel: React.FC = () => {
   const categories = data?.byCategory ?? [];
   const products = data?.byProduct ?? [];
   const trend = data?.trend ?? [];
-
-  const maxTrendMargin = useMemo(() => {
-    if (trend.length === 0) return 100;
-    const max = Math.max(...trend.map((d) => d.marginPercent));
-    return Math.max(max, 1);
-  }, [trend]);
 
   const maxCategoryRevenue = useMemo(() => {
     if (categories.length === 0) return 1;
@@ -278,22 +269,58 @@ export const ProfitAnalyticsPanel: React.FC = () => {
               <h3 className="text-lg font-semibold text-slate-300 mb-4">
                 {t('profitAnalytics.marginTrend', 'Margin Trend')}
               </h3>
-              <div className="flex items-end gap-1 h-48">
-                {trend.map((d) => (
-                  <div key={d.date} className="flex-1 flex flex-col items-center min-w-0">
-                    <span className="text-xs text-slate-400 mb-1">
-                      {formatPercent(d.marginPercent)}
-                    </span>
-                    <div
-                      className={`w-full rounded-t ${marginBgColor(d.marginPercent)}`}
-                      style={{ height: `${Math.max((d.marginPercent / maxTrendMargin) * 100, 2)}%` }}
-                      title={`${format(new Date(d.date), 'dd MMM')}: ${formatPercent(d.marginPercent)} | Revenue: ${formatCurrency(d.revenue)}`}
+              <div className="h-56">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart data={trend} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.grid} />
+                    <XAxis
+                      dataKey="date"
+                      stroke={CHART_THEME.axisText}
+                      tick={{ fill: CHART_THEME.axisText, fontSize: 11 }}
+                      tickFormatter={(d: string) => format(new Date(d), 'dd')}
+                      interval="preserveStartEnd"
                     />
-                    <span className="text-xs text-slate-400 mt-1 truncate w-full text-center">
-                      {format(new Date(d.date), 'dd')}
-                    </span>
-                  </div>
-                ))}
+                    <YAxis
+                      yAxisId="margin"
+                      stroke={CHART_THEME.axisText}
+                      tick={{ fill: CHART_THEME.axisText, fontSize: 12 }}
+                      tickFormatter={(value: number) => `${value.toFixed(0)}%`}
+                      width={50}
+                    />
+                    <YAxis
+                      yAxisId="revenue"
+                      orientation="right"
+                      stroke={CHART_THEME.axisText}
+                      tick={{ fill: CHART_THEME.axisText, fontSize: 12 }}
+                      tickFormatter={(value: number) => formatCurrency(value)}
+                      width={70}
+                    />
+                    <Tooltip
+                      cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }}
+                      contentStyle={CHART_THEME.tooltipStyle}
+                      labelFormatter={(d: string) => format(new Date(d), 'dd MMM')}
+                      formatter={(value: number | string, _name: string, item: { dataKey?: string | number }) =>
+                        item.dataKey === 'marginPercent' ? formatPercent(Number(value)) : formatCurrency(Number(value))}
+                    />
+                    <Legend formatter={(value: string) => <span style={{ color: CHART_THEME.axisText }}>{value}</span>} />
+                    <Bar
+                      yAxisId="margin"
+                      name={t('profitAnalytics.marginPercent', 'Margin %')}
+                      dataKey="marginPercent"
+                      fill={CHART_THEME.accent}
+                      radius={[3, 3, 0, 0]}
+                    />
+                    <Line
+                      yAxisId="revenue"
+                      name={t('profitAnalytics.revenue', 'Rev')}
+                      type="monotone"
+                      dataKey="revenue"
+                      stroke={CHART_THEME.secondary}
+                      strokeWidth={2}
+                      dot={false}
+                    />
+                  </ComposedChart>
+                </ResponsiveContainer>
               </div>
             </div>
           )}

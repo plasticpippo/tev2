@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import type { Product, ProductVariant, Category, StockItem, TaxRate } from '../../shared/types';
 import * as productApi from '../services/productService';
 import { VKeyboardInput } from './VKeyboardInput';
@@ -9,6 +10,9 @@ import { themeColorOptions, getDefaultThemeColor } from '../utils/color';
 import { formatCurrency } from '../utils/formatting';
 import { getTaxRateLabel } from '../utils/taxRateUtils';
 import { useVirtualKeyboard } from './VirtualKeyboardContext';
+import { FormModal } from './ui/FormModal';
+import { FormField } from './ui/FormField';
+import { PageHeader } from './ui/PageHeader';
 
 interface VariantFormProps {
     variant: Partial<ProductVariant>;
@@ -54,7 +58,7 @@ const VariantForm: React.FC<VariantFormProps> = ({ variant, onUpdate, onRemove, 
                  </div>
                   <div>
                      <label className="block text-sm font-medium text-slate-400 mb-1">{t('products.price')}</label>
-                     <VKeyboardInput k-type="numeric" type="number" placeholder={t('products.pricePlaceholder')} value={variant.price ?? ''} onChange={e => onUpdate({ ...variant, price: parseFloat(e.target.value) || 0 })} className="w-full p-2 bg-slate-800 border border-slate-600 rounded-md" required />
+                     <VKeyboardInput k-type="numeric" type="number" step="0.01" placeholder={t('products.pricePlaceholder')} value={variant.price ?? ''} onChange={e => onUpdate({ ...variant, price: parseFloat(e.target.value) || 0 })} className="w-full p-2 bg-slate-800 border border-slate-600 rounded-md" required />
                   </div>
              </div>
               <div>
@@ -113,7 +117,7 @@ const VariantForm: React.FC<VariantFormProps> = ({ variant, onUpdate, onRemove, 
                             <select value={sc.stockItemId} onChange={e => handleUpdateConsumption(index, 'stockItemId', e.target.value)} className="flex-grow p-2 bg-slate-600 border border-slate-500 rounded-md text-sm">
                                 {stockItems.map(si => <option key={si.id} value={si.id}>{si.name}</option>)}
                             </select>
-                            <VKeyboardInput k-type="numeric" type="number" value={sc.quantity} onChange={e => handleUpdateConsumption(index, 'quantity', parseFloat(e.target.value) || 0)} placeholder={t('products.quantity')} className="w-24 p-2 bg-slate-600 border border-slate-500 rounded-md text-sm" />
+                            <VKeyboardInput k-type="numeric" type="number" step="0.01" value={sc.quantity} onChange={e => handleUpdateConsumption(index, 'quantity', parseFloat(e.target.value) || 0)} placeholder={t('products.quantity')} className="w-24 p-2 bg-slate-600 border border-slate-500 rounded-md text-sm" />
                             <span className="text-slate-400 text-sm w-12 text-center">{getBaseUnitForStockItem(sc.stockItemId)}</span>
                             <button type="button" onClick={() => handleRemoveConsumption(index)} className="btn btn-danger btn-sm">&times;</button>
                         </div>
@@ -253,74 +257,14 @@ const ProductModal: React.FC<ProductModalProps> = ({ product, categories, stockI
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4">
-      <form onSubmit={handleSubmit} noValidate className="bg-slate-800 rounded-lg shadow-xl w-full max-w-lg sm:max-w-2xl lg:max-w-4xl max-h-[90vh] flex flex-col border border-slate-700">
-        <div className="p-6 pb-4 border-b border-slate-700">
-            <h3 className="text-xl font-bold text-amber-400">{product ? t('products.editProduct') : t('products.addProduct')}</h3>
-            <p className="text-sm text-slate-400">{t('products.productDescription')}</p>
-        </div>
-        <div className="p-6 space-y-4 overflow-y-auto">
-            {apiError && (
-              <ErrorMessage
-                message={apiError}
-                type="error"
-                onRetry={handleRetry}
-                onClear={handleClearForm}
-                showRetry={true}
-                showClear={true}
-              />
-            )}
-            <div className="grid grid-cols-2 gap-4">
-                <div>
-                    <label className="block text-sm font-medium text-slate-300 mb-1">{t('products.productName')}</label>
-                    <VKeyboardInput
-                      k-type="full"
-                      type="text"
-                      placeholder={t('products.productNamePlaceholder')}
-                      value={name}
-                      onChange={(e) => {
-                        setName(e.target.value);
-                        if (errors.name) removeError('name');
-                      }}
-                      className={`w-full p-3 bg-slate-900 border rounded-md ${errors.name ? 'border-red-500' : 'border-slate-700'}`}
-                      required
-                      autoFocus
-                    />
-                    {errors.name && <p className="text-red-500 text-xs mt-1">{errors.name}</p>}
-                    <p className="text-xs text-slate-500 mt-1">{t('products.productNameHint')}</p>
-                </div>
-                <div>
-                    <label className="block text-sm font-medium text-slate-300 mb-1">{t('products.category')}</label>
-                    <select
-                      value={categoryId}
-                      onChange={e => {
-                        setCategoryId(Number(e.target.value));
-                        if (errors.category) removeError('category');
-                      }}
-                      className={`w-full p-3 bg-slate-900 border rounded-md ${errors.category ? 'border-red-500' : 'border-slate-700'}`}
-                      required
-                    >
-                        <option value="">{t('products.selectCategory')}</option>
-                        {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
-                    </select>
-                    {errors.category && <p className="text-red-500 text-xs mt-1">{errors.category}</p>}
-                </div>
-            </div>
-            <div className="space-y-4">
-                {variants.map((v, index) => (
-                    <VariantForm
-                      key={v.id || index}
-                      variant={v}
-                      onUpdate={(uv) => handleUpdateVariant(index, uv)}
-                      onRemove={() => handleRemoveVariant(index)}
-                      stockItems={stockItems}
-                      taxRates={taxRates}
-                    />
-                ))}
-            </div>
-            <button type="button" onClick={handleAddVariant} className="btn btn-primary w-full">+ {t('products.addVariant')}</button>
-        </div>
-        <div className="flex justify-end gap-2 mt-auto p-6 pt-4 border-t border-slate-700">
+    <FormModal
+      title={product ? t('products.editProduct') : t('products.addProduct')}
+      onSubmit={handleSubmit}
+      onClose={onClose}
+      submitting={isSaving}
+      maxWidth="lg"
+      footer={
+        <div className="flex justify-end gap-2">
           <button type="button" onClick={() => { closeKeyboard(); onClose(); }} className="btn btn-secondary">{t('buttons.cancel', { ns: 'common' })}</button>
           <button type="submit" disabled={isSaving} className={`btn btn-primary ${isSaving ? 'opacity-75 cursor-not-allowed' : ''}`}>
             {isSaving ? (
@@ -334,8 +278,65 @@ const ProductModal: React.FC<ProductModalProps> = ({ product, categories, stockI
             ) : t('products.saveProduct')}
           </button>
         </div>
-      </form>
-    </div>
+      }
+    >
+      <p className="text-sm text-slate-400">{t('products.productDescription')}</p>
+      {apiError && (
+        <ErrorMessage
+          message={apiError}
+          type="error"
+          onRetry={handleRetry}
+          onClear={handleClearForm}
+          showRetry={true}
+          showClear={true}
+        />
+      )}
+      <div className="grid grid-cols-2 gap-4">
+        <FormField label={t('products.productName')} error={errors.name}>
+          <VKeyboardInput
+            k-type="full"
+            type="text"
+            placeholder={t('products.productNamePlaceholder')}
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (errors.name) removeError('name');
+            }}
+            className={`w-full p-3 bg-slate-900 border rounded-md ${errors.name ? 'border-red-500' : 'border-slate-700'}`}
+            required
+            autoFocus
+          />
+          <p className="text-xs text-slate-500 mt-1">{t('products.productNameHint')}</p>
+        </FormField>
+        <FormField label={t('products.category')} error={errors.category}>
+          <select
+            value={categoryId}
+            onChange={e => {
+              setCategoryId(Number(e.target.value));
+              if (errors.category) removeError('category');
+            }}
+            className={`w-full p-3 bg-slate-900 border rounded-md ${errors.category ? 'border-red-500' : 'border-slate-700'}`}
+            required
+          >
+            <option value="">{t('products.selectCategory')}</option>
+            {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
+          </select>
+        </FormField>
+      </div>
+      <div className="space-y-4">
+        {variants.map((v, index) => (
+          <VariantForm
+            key={v.id || index}
+            variant={v}
+            onUpdate={(uv) => handleUpdateVariant(index, uv)}
+            onRemove={() => handleRemoveVariant(index)}
+            stockItems={stockItems}
+            taxRates={taxRates}
+          />
+        ))}
+      </div>
+      <button type="button" onClick={handleAddVariant} className="btn btn-primary w-full">+ {t('products.addVariant')}</button>
+    </FormModal>
   );
 };
 
@@ -349,6 +350,7 @@ interface ProductManagementProps {
 
 export const ProductManagement: React.FC<ProductManagementProps> = ({ products, categories, stockItems, taxRates = [], onDataUpdate }) => {
   const { t } = useTranslation('admin');
+  const [searchParams, setSearchParams] = useSearchParams();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | undefined>(undefined);
   const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
@@ -357,6 +359,15 @@ export const ProductManagement: React.FC<ProductManagementProps> = ({ products, 
   const [searchResults, setSearchResults] = useState<Product[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Quick-action deep link: /products?new=1 opens the create modal once
+  useEffect(() => {
+    if (searchParams.get('new') === '1') {
+      setEditingProduct(undefined);
+      setIsModalOpen(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams]);
 
   // Debounced search function
   const performSearch = useCallback(async (query: string) => {
@@ -446,15 +457,17 @@ export const ProductManagement: React.FC<ProductManagementProps> = ({ products, 
 
   return (
     <div className="h-full flex flex-col">
-      <div className="flex-shrink-0 flex justify-between items-center mb-4">
-        <h3 className="text-xl font-bold text-slate-300">{t('products.title')}</h3>
-        <button
-          onClick={() => { setEditingProduct(undefined); setIsModalOpen(true); }}
-          className="btn btn-primary"
-        >
-          {t('products.addProduct')}
-        </button>
-      </div>
+      <PageHeader
+        title={t('products.title')}
+        actions={
+          <button
+            onClick={() => { setEditingProduct(undefined); setIsModalOpen(true); }}
+            className="btn btn-primary"
+          >
+            {t('products.addProduct')}
+          </button>
+        }
+      />
       
       {/* Search input */}
       <div className="flex-shrink-0 mb-4">

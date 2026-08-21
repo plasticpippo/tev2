@@ -1,6 +1,10 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import {
+  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
+} from 'recharts';
 import { formatCurrency } from '../../utils/formatting';
+import { CHART_THEME } from './chartTheme';
 
 interface HourlyDataPoint {
   hour: string;
@@ -47,13 +51,16 @@ interface ComparisonChartProps {
 
 export const ComparisonChart: React.FC<ComparisonChartProps> = ({ data }) => {
   const { t } = useTranslation('admin');
-  
-  const maxSales = Math.max(
-    ...data.period1.hourlyData.map(h => h.total),
-    ...data.period2.hourlyData.map(h => h.total),
-    1
-  );
-  
+
+  const series = useMemo(() => {
+    return data.period1.hourlyData.map((hour1, index) => ({
+      hour: hour1.hour,
+      period1: hour1.total,
+      period2: data.period2.hourlyData[index]?.total ?? 0,
+      percentChange: data.comparison.hourlyDifferences[index]?.percentChange ?? 0,
+    }));
+  }, [data]);
+
   return (
     <div className="bg-slate-800 p-6 rounded-lg">
       {/* Summary Cards */}
@@ -77,18 +84,18 @@ export const ComparisonChart: React.FC<ComparisonChartProps> = ({ data }) => {
           </p>
         </div>
       </div>
-      
+
       {/* Difference Summary */}
       <div className={`p-4 rounded-lg mb-6 ${
-        data.comparison.summaryDifference.totalSalesDifference >= 0 
-          ? 'bg-green-900/30 border border-green-700' 
+        data.comparison.summaryDifference.totalSalesDifference >= 0
+          ? 'bg-green-900/30 border border-green-700'
           : 'bg-red-900/30 border border-red-700'
       }`}>
         <div className="flex justify-between items-center">
           <span className="text-slate-300">{t('analytics.difference')}</span>
           <span className={`text-xl font-bold ${
-            data.comparison.summaryDifference.totalSalesDifference >= 0 
-              ? 'text-green-400' 
+            data.comparison.summaryDifference.totalSalesDifference >= 0
+              ? 'text-green-400'
               : 'text-red-400'
           }`}>
             {data.comparison.summaryDifference.totalSalesDifference >= 0 ? '+' : ''}
@@ -98,55 +105,44 @@ export const ComparisonChart: React.FC<ComparisonChartProps> = ({ data }) => {
           </span>
         </div>
       </div>
-      
-      {/* Hourly Comparison Bars */}
+
+      {/* Hourly Comparison Chart */}
       <h3 className="text-xl font-bold text-slate-300 mb-4">{t('analytics.hourlyComparison')}</h3>
-      <div className="space-y-2">
-        {data.period1.hourlyData.map((hour1, index) => {
-          const hour2 = data.period2.hourlyData[index];
-          const diff = data.comparison.hourlyDifferences[index];
-          
-          return (
-            <div key={hour1.hour} className="flex items-center gap-4">
-              <span className="w-12 text-sm text-slate-400">{hour1.hour}</span>
-              
-              {/* Period 1 Bar */}
-              <div className="flex-1 h-6 bg-slate-700 rounded relative">
-                <div
-                  className="absolute left-0 top-0 h-full bg-sky-500 rounded transition-all"
-                  style={{ width: `${(hour1.total / maxSales) * 100}%` }}
-                />
-              </div>
-              
-              {/* Period 2 Bar */}
-              <div className="flex-1 h-6 bg-slate-700 rounded relative">
-                <div
-                  className="absolute left-0 top-0 h-full bg-amber-500 rounded transition-all"
-                  style={{ width: `${(hour2.total / maxSales) * 100}%` }}
-                />
-              </div>
-              
-              {/* Difference indicator */}
-              <span className={`w-20 text-right text-sm ${
-                diff.difference >= 0 ? 'text-green-400' : 'text-red-400'
-              }`}>
-                {diff.difference >= 0 ? '+' : ''}{diff.percentChange.toFixed(0)}%
-              </span>
-            </div>
-          );
-        })}
-      </div>
-      
-      {/* Legend */}
-      <div className="flex justify-center gap-6 mt-4 pt-4 border-t border-slate-600">
-        <div className="flex items-center gap-2">
-          <div className="w-4 h-4 bg-sky-500 rounded" />
-          <span className="text-sm text-slate-400">{data.period1.date}</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-4 h-4 bg-amber-500 rounded" />
-          <span className="text-sm text-slate-400">{data.period2.date}</span>
-        </div>
+      <div className="h-72">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={series} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.grid} />
+            <XAxis
+              dataKey="hour"
+              stroke={CHART_THEME.axisText}
+              tick={{ fill: CHART_THEME.axisText, fontSize: 11 }}
+              interval="preserveStartEnd"
+            />
+            <YAxis
+              stroke={CHART_THEME.axisText}
+              tick={{ fill: CHART_THEME.axisText, fontSize: 12 }}
+              tickFormatter={(value: number) => formatCurrency(value)}
+              width={70}
+            />
+            <Tooltip
+              cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }}
+              contentStyle={CHART_THEME.tooltipStyle}
+              formatter={(value: number | string) => formatCurrency(Number(value))}
+              labelFormatter={(label: string) => {
+                const entry = series.find((s) => s.hour === label);
+                // Skip the delta when there is no baseline hour to compare against.
+                if (!entry || entry.period2 === 0) return label;
+                const sign = entry.percentChange >= 0 ? '+' : '';
+                return `${label} (${sign}${entry.percentChange.toFixed(0)}%)`;
+              }}
+            />
+            <Legend
+              formatter={(value: string) => <span style={{ color: CHART_THEME.axisText }}>{value}</span>}
+            />
+            <Bar name={data.period1.date} dataKey="period1" fill="#0ea5e9" radius={[3, 3, 0, 0]} />
+            <Bar name={data.period2.date} dataKey="period2" fill={CHART_THEME.accent} radius={[3, 3, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
       </div>
     </div>
   );

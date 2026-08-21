@@ -1,6 +1,7 @@
 import express, { Request, Response } from 'express';
 import { z } from 'zod';
 import { authenticateToken } from '../middleware/auth';
+import { requireAdmin } from '../middleware/authorization';
 import * as customerService from '../services/customerService';
 import { prisma } from '../prisma';
 import { logError, logDataAccess } from '../utils/logger';
@@ -263,7 +264,7 @@ customersRouter.put('/:id', authenticateToken, async (req: Request, res: Respons
   }
 });
 
-customersRouter.delete('/:id', authenticateToken, async (req: Request, res: Response) => {
+customersRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { id } = req.params;

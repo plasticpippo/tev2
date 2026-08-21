@@ -25,7 +25,8 @@
     "profitAnalytics": "Analisi di Profitto",
     "costManagement": "Gestione Costi",
     "varianceReports": "Report Scostamento",
-    "inventoryCounts": "Conteggi Inventario"
+    "inventoryCounts": "Conteggi Inventario",
+    "inventoryHub": "Inventario"
   },
   "header": {
     "loggedInAs": "Connesso come {{name}}",
@@ -63,7 +64,19 @@
     "noActivity": "Nessuna Attività",
     "allOpenTabs": "Tutti i Conti Aperti",
     "noOpenTabs": "Nessun conto aperto su tutte le casse.",
-    "on": "su"
+    "on": "su",
+    "kpis": {
+      "transactionsToday": "Transazioni di oggi",
+      "openTabs": "Conti aperti",
+      "outOfStock": "Articoli esauriti"
+    },
+    "actions": {
+      "dailyClosing": "Chiusura giornaliera",
+      "newProduct": "Nuovo prodotto",
+      "newUser": "Nuovo utente",
+      "backup": "Backup",
+      "reports": "Report"
+    }
   },
   "products": {
     "title": "Gestione Prodotti",
@@ -219,7 +232,15 @@
     "noStockAdjustments": "Nessuna rettifica magazzino trovata.",
     "searchPlaceholder": "Cerca rettifiche...",
     "searchResults": "{{count}} rettifica/e trovata/e",
-    "noSearchResults": "Nessuna rettifica trovata corrispondente alla ricerca"
+    "noSearchResults": "Nessuna rettifica trovata corrispondente alla ricerca",
+    "tabs": {
+      "stock": "Giacenze",
+      "adjustments": "Rettifiche",
+      "costs": "Costi",
+      "counts": "Inventari",
+      "variance": "Scostamenti",
+      "audit": "Audit"
+    }
   },
   "users": {
     "title": "Gestione Utenti",
@@ -691,6 +712,9 @@
       "validation": {
         "nameRequired": "Il nome azienda è obbligatorio"
       }
+    },
+    "sections": {
+      "general": "Generali"
     }
   },
   "itemisedConsumption": {
@@ -820,7 +844,12 @@
     "totalSales": "Vendite Totali",
     "peakHour": "Ora di Picco",
     "transactions": "transazioni",
-    "difference": "Differenza"
+    "difference": "Differenza",
+    "tabs": {
+      "sales": "Vendite",
+      "profit": "Profitto",
+      "consumption": "Consumo"
+    }
   },
   "tabs": {
     "manageTabs": "Gestisci Conti",
@@ -937,6 +966,7 @@
     "title": "Aliquote IVA",
     "addTaxRate": "Aggiungi Aliquota",
     "editTaxRate": "Modifica Aliquota",
+    "saveTaxRate": "Salva aliquota",
     "name": "Nome",
     "namePlaceholder": "es., IVA Standard",
     "rate": "Aliquota (%)",
@@ -1212,6 +1242,7 @@
     },
     "detail": {
       "title": "Dettagli Cliente",
+      "id": "ID",
       "contactInfo": "Informazioni di Contatto",
       "address": "Indirizzo",
       "noAddress": "Nessun indirizzo fornito",
@@ -1433,5 +1464,22 @@
     "deleting": "Eliminazione...",
     "remove": "Rimuovi",
     "fileHint": "PNG, JPG, SVG. Max 2MB."
+  },
+  "nav": {
+    "sections": {
+      "overview": "Panoramica",
+      "sales": "Vendite",
+      "reports": "Report",
+      "inventory": "Inventario",
+      "catalog": "Catalogo",
+      "people": "Persone",
+      "venue": "Locale",
+      "settings": "Impostazioni"
+    }
+  },
+  "errors": {
+    "backup": {
+      "emailAndPasswordRequired": "Email e password sono obbligatorie"
+    }
   }
 }

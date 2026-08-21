@@ -1,0 +1,130 @@
+import request from 'supertest';
+import { app } from '../../index';
+import { prisma } from '../../prisma';
+import { SignJWT } from 'jose';
+import { initI18n } from '../../i18n';
+
+// Test utilities
+const JWT_SECRET = process.env.JWT_SECRET || 'test-secret-key-for-development-only';
+
+interface TestUser {
+  id: number;
+  username: string;
+  role: string;
+}
+
+async function generateTestToken(user: TestUser): Promise<string> {
+  const secret = new TextEncoder().encode(JWT_SECRET);
+  return new SignJWT({
+    id: user.id,
+    username: user.username,
+    role: user.role,
+  })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime('24h')
+    .sign(secret);
+}
+
+// Fixtures — ids far outside real data ranges so 403s fire in middleware
+// before any handler/DB access, keeping these tests side-effect-free.
+const adminUser: TestUser = { id: 900001, username: 'guard-admin', role: 'ADMIN' };
+const cashierUser: TestUser = { id: 900002, username: 'guard-cashier', role: 'CASHIER' };
+const dummyId = 999999;
+
+describe('Integration Tests: Admin guards on rooms/tables/customers writes', () => {
+  let adminToken: string;
+  let cashierToken: string;
+
+  beforeAll(async () => {
+    await initI18n();
+    adminToken = await generateTestToken(adminUser);
+    cashierToken = await generateTestToken(cashierUser);
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  const expectCashierForbidden = async (
+    method: 'post' | 'put' | 'delete' | 'patch',
+    url: string,
+    body?: Record<string, unknown>
+  ) => {
+    const cashierResponse = await request(app)[method](url)
+      .set('Authorization', `Bearer ${cashierToken}`)
+      .set('Content-Type', 'application/json')
+      .send(body ?? {});
+
+    // Control: the same request with an admin token must NOT be role-rejected
+    // (it may 400/404 because of the dummy id, but never 403), proving the
+    // cashier 403 comes from requireAdmin and not CSRF or something else.
+    const adminResponse = await request(app)[method](url)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Content-Type', 'application/json')
+      .send(body ?? {});
+
+    expect(cashierResponse.status).toBe(403);
+    expect(adminResponse.status).not.toBe(403);
+  };
+
+  describe('Rooms writes require admin', () => {
+    it('POST /api/rooms rejects cashier', async () => {
+      await expectCashierForbidden('post', '/api/rooms', { name: 'Should Not Exist' });
+    });
+
+    it('PUT /api/rooms/:id rejects cashier', async () => {
+      await expectCashierForbidden('put', `/api/rooms/${dummyId}`, { name: 'Nope' });
+    });
+
+    it('DELETE /api/rooms/:id rejects cashier', async () => {
+      await expectCashierForbidden('delete', `/api/rooms/${dummyId}`);
+    });
+  });
+
+  describe('Tables writes require admin', () => {
+    it('POST /api/tables rejects cashier', async () => {
+      await expectCashierForbidden('post', '/api/tables', { name: 'T-99', roomId: dummyId });
+    });
+
+    it('PUT /api/tables/:id rejects cashier', async () => {
+      await expectCashierForbidden('put', `/api/tables/${dummyId}`, { name: 'Nope' });
+    });
+
+    it('DELETE /api/tables/:id rejects cashier', async () => {
+      await expectCashierForbidden('delete', `/api/tables/${dummyId}`);
+    });
+
+    it('PUT /api/tables/:id/position rejects cashier', async () => {
+      await expectCashierForbidden('put', `/api/tables/${dummyId}/position`, { x: 0, y: 0 });
+    });
+  });
+
+  describe('Customer deletes require admin, cashier writes stay allowed', () => {
+    it('DELETE /api/customers/:id rejects cashier', async () => {
+      await expectCashierForbidden('delete', `/api/customers/${dummyId}`);
+    });
+
+    it('POST /api/customers is not role-rejected for cashier (checkout flow)', async () => {
+      const response = await request(app)
+        .post('/api/customers')
+        .set('Authorization', `Bearer ${cashierToken}`)
+        .set('Content-Type', 'application/json')
+        .send({});
+
+      // May be 400 (validation) but must never be a 403 role rejection
+      expect(response.status).not.toBe(403);
+    });
+
+    it('PATCH /api/customers/:id/toggle-status is not role-rejected for cashier', async () => {
+      const response = await request(app)
+        .patch(`/api/customers/${dummyId}/toggle-status`)
+        .set('Authorization', `Bearer ${cashierToken}`)
+        .set('Content-Type', 'application/json')
+        .send({});
+
+      // May be 404 (dummy id) but must never be a 403 role rejection
+      expect(response.status).not.toBe(403);
+    });
+  });
+});

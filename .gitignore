@@ -47,3 +47,9 @@ css-bugs/
 
 # Trivy scan reports (regenerated on each run; do not version)
 security/trivy-reports/
+
+# Tool/session artifacts (agent scans, GUI-test screenshots, audit dumps)
+.mimosa/
+.zcode/
+gui-test-screenshots/
+i18n-audit-results.json

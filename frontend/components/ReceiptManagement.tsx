@@ -1,11 +1,14 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import type { Receipt, ReceiptStatus, PaginatedResponse, Customer } from '@shared/types';
 import { formatCurrency, formatDate } from '../utils/formatting';
 import * as receiptService from '../services/receiptService';
 import type { EmailJob } from '../services/receiptService';
 import { DatePicker } from './analytics/DatePicker';
+import { FormModal } from './ui/FormModal';
+import { PageHeader } from './ui/PageHeader';
 
 type GenerationStatus = 'pending' | 'completed' | 'failed';
 
@@ -19,6 +22,7 @@ const GENERATION_STATUS_OPTIONS: GenerationStatus[] = ['pending', 'completed', '
 
 export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpdate, onNavigateToCustomer }) => {
     const { t } = useTranslation('admin');
+    const navigate = useNavigate();
 
     const [receipts, setReceipts] = useState<Receipt[]>([]);
     const [pagination, setPagination] = useState<PaginatedResponse<Receipt>['pagination']>({
@@ -160,6 +164,8 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
     const handleCustomerClick = (customerId: number) => {
         if (onNavigateToCustomer) {
             onNavigateToCustomer(customerId);
+        } else {
+            navigate('/customers');
         }
     };
   
@@ -308,7 +314,9 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
   
   return (
     <div className="h-full flex flex-col">
-      <h2 className="text-2xl font-bold text-slate-300 mb-4 flex-shrink-0">{t('receipts.management.title')}</h2>
+      <div className="flex-shrink-0">
+        <PageHeader title={t('receipts.management.title')} />
+      </div>
       
       <div className="bg-slate-800 p-4 rounded-lg mb-4 flex-shrink-0 space-y-4">
         <div className="flex flex-wrap gap-4">
@@ -752,7 +760,7 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
             emailResult={emailResult}
             issuingReceipt={issuingReceipt?.id === selectedReceipt.id}
             issueResult={issueResult}
-            onNavigateToCustomer={onNavigateToCustomer}
+            onNavigateToCustomer={handleCustomerClick}
             emailJobs={emailJobs}
             onResend={handleResendEmail}
             resending={false}
@@ -810,30 +818,77 @@ const ReceiptDetailModal: React.FC<ReceiptDetailModalProps> = ({
     };
   
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4">
-      <div className="bg-slate-900 rounded-lg shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col border border-slate-700">
-        <div className="flex-shrink-0 p-6 border-b border-slate-700">
-          <div className="flex justify-between items-start">
-            <div>
-              <h3 className="text-xl font-bold text-amber-400">
-                {t('receipts.detail.title', { number: receipt.receiptNumber })}
-              </h3>
-              <p className="text-sm text-slate-400 mt-1">
-                {t('receipts.detail.transaction', { id: receipt.transactionId })}
-              </p>
-            </div>
+    <FormModal
+      title={t('receipts.detail.title', { number: receipt.receiptNumber })}
+      onClose={onClose}
+      hideSubmit
+      maxWidth="lg"
+      footer={
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-md transition"
+          >
+            {t('buttons.close', { ns: 'common' })}
+          </button>
+          {receipt.status === 'draft' && (
             <button
-              onClick={onClose}
-              className="text-slate-400 hover:text-white transition"
+              type="button"
+              onClick={() => onIssue(receipt)}
+              disabled={issuingReceipt}
+              className="px-4 py-2 bg-amber-600 hover:bg-amber-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-md transition flex items-center gap-2"
             >
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
+              {issuingReceipt ? t('receipts.buttons.issuing') : t('receipts.buttons.issue')}
             </button>
-          </div>
+          )}
+          {receipt.status === 'issued' && (
+            <>
+              <button
+                type="button"
+                onClick={() => onDownload(receipt)}
+                className="px-4 py-2 bg-green-600 hover:bg-green-500 text-white rounded-md transition flex items-center gap-2"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                {t('receipts.buttons.download')}
+              </button>
+              <button
+                type="button"
+                onClick={() => onEmail(receipt)}
+                disabled={!receipt.customerSnapshot?.email || emailSending}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-md transition flex items-center gap-2"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                </svg>
+                {emailSending ? t('receipts.buttons.sending') : t('receipts.buttons.email')}
+              </button>
+              {emailJobs.some(j => j.status === 'failed') && (
+                <button
+                  type="button"
+                  onClick={() => onResend(receipt)}
+                  disabled={resending}
+                  className="px-4 py-2 bg-orange-600 hover:bg-orange-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-md transition flex items-center gap-2"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m0 0H9" />
+                  </svg>
+                  {resending ? t('receipts.buttons.resending') : t('receipts.buttons.resend')}
+                </button>
+              )}
+            </>
+          )}
         </div>
-        
-        <div className="flex-grow overflow-y-auto p-6 space-y-6">
+      }
+    >
+      <p className="text-sm text-slate-400">
+        {t('receipts.detail.transaction', { id: receipt.transactionId })}
+      </p>
           {receipt.businessSnapshot && (
             <div>
               <h4 className="text-sm font-medium text-slate-400 mb-2">{t('receipts.detail.business')}</h4>
@@ -1045,65 +1100,7 @@ const ReceiptDetailModal: React.FC<ReceiptDetailModalProps> = ({
           {issueResult.success ? t('receipts.issue.success') : issueResult.message}
         </div>
       )}
-    </div>
-
-    <div className="flex-shrink-0 p-4 border-t border-slate-700 flex justify-end gap-2">
-      <button
-        onClick={onClose}
-        className="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-md transition"
-      >
-        {t('buttons.close', { ns: 'common' })}
-      </button>
-      {receipt.status === 'draft' && (
-        <button
-          onClick={() => onIssue(receipt)}
-          disabled={issuingReceipt}
-          className="px-4 py-2 bg-amber-600 hover:bg-amber-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-md transition flex items-center gap-2"
-        >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          {issuingReceipt ? t('receipts.buttons.issuing') : t('receipts.buttons.issue')}
-        </button>
-      )}
-      {receipt.status === 'issued' && (
-            <>
-              <button
-                onClick={() => onDownload(receipt)}
-                className="px-4 py-2 bg-green-600 hover:bg-green-500 text-white rounded-md transition flex items-center gap-2"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                </svg>
-                {t('receipts.buttons.download')}
-              </button>
-              <button
-                onClick={() => onEmail(receipt)}
-                disabled={!receipt.customerSnapshot?.email || emailSending}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-md transition flex items-center gap-2"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                </svg>
-                {emailSending ? t('receipts.buttons.sending') : t('receipts.buttons.email')}
-              </button>
-              {emailJobs.some(j => j.status === 'failed') && (
-                <button
-                  onClick={() => onResend(receipt)}
-                  disabled={resending}
-                  className="px-4 py-2 bg-orange-600 hover:bg-orange-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-md transition flex items-center gap-2"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m0 0H9" />
-                  </svg>
-                  {resending ? t('receipts.buttons.resending') : t('receipts.buttons.resend')}
-                </button>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+    </FormModal>
   );
 };
 

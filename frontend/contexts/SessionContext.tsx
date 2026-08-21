@@ -18,6 +18,15 @@ interface SessionContextType {
 
 const SessionContext = createContext<SessionContextType | undefined>(undefined);
 
+// Silently drop an admin-route hash ("#/...") when leaving the admin panel, so a
+// reload afterwards boots into the POS instead of re-opening the admin panel.
+// replaceState fires no hashchange/popstate, so the unmounting HashRouter ignores it.
+const clearAdminHash = () => {
+  if (window.location.hash.startsWith('#/')) {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+};
+
 interface SessionProviderProps {
   children: React.ReactNode;
 }
@@ -39,7 +48,11 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({ children }) =>
     const savedTill = localStorage.getItem('assignedTillId');
     return savedTill ? parseInt(savedTill, 10) : null;
   });
-  const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
+  // Deep links: when the URL hash targets an admin route ("#/..."), boot straight
+  // into the admin panel; the hash is only consumed once the HashRouter mounts.
+  const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(
+    () => currentUser?.role === 'Admin' && window.location.hash.startsWith('#/')
+  );
 
   const handleLogin = async (user: User) => {
     setCurrentUser(user);
@@ -65,6 +78,7 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({ children }) =>
       setCurrentUser(null);
       // Clear stored user from localStorage using API service
       await api.logout();
+      clearAdminHash();
       setIsAdminPanelOpen(false);
     }
   };
@@ -88,6 +102,7 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({ children }) =>
     setCurrentUser(null);
     // Clear stored user from localStorage using API service
     api.logout();
+    clearAdminHash();
     setIsAdminPanelOpen(false);
  };
 

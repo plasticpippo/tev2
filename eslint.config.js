@@ -28,6 +28,8 @@ export default tseslint.config(
       // Standalone scripts and the static manual site are not part of the
       // bundled app; linting them is out of scope for dead-code prevention.
       '*.mjs',
+      // One-off GUI QA harness scripts and screenshot evidence.
+      'gui-test-screenshots/**',
       'compare-locales.js',
       'i18n-audit.mjs',
       'i18n-cleanup.mjs',

@@ -1,6 +1,7 @@
 import express, { Request, Response } from 'express';
 import { prisma } from '../prisma';
 import { authenticateToken } from '../middleware/auth';
+import { isAdminRole } from '../middleware/authorization';
 import { verifyLayoutOwnership } from '../middleware/authorization';
 import { writeLimiter } from '../middleware/rateLimiter';
 import { sanitizeName, SanitizationError } from '../utils/sanitization';
@@ -179,7 +180,7 @@ layoutsRouter.delete('/till/:tillId/category/:categoryId', authenticateToken, wr
     // If layouts exist, verify ownership
     if (existingLayout) {
       const isOwner = existingLayout.ownerId !== null && existingLayout.ownerId === userId;
-      const isAdmin = userRole === 'ADMIN' || userRole === 'Admin';
+      const isAdmin = isAdminRole(userRole);
       
       if (!isOwner && !isAdmin && existingLayout.ownerId !== null) {
         return res.status(403).json({ error: t('errors:layouts.accessDenied') });

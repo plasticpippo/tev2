@@ -4,6 +4,13 @@ import { VariantLayout, SharedLayout } from '@prisma/client';
 import '../types';
 
 /**
+ * Single source of truth for admin role checks.
+ * The role is a free string on User; both 'ADMIN' and 'Admin' spellings exist in the data.
+ */
+export const isAdminRole = (role: string | undefined): boolean =>
+  role === 'ADMIN' || role === 'Admin';
+
+/**
  * Middleware to check layout ownership
  * Checks both VariantLayout and SharedLayout (tries VariantLayout first, then SharedLayout)
  * Attaches the layout to req.layout if found and authorized
@@ -39,7 +46,7 @@ export const verifyLayoutOwnership = async (req: Request, res: Response, next: N
       // Check if user owns the variant layout or is admin
       // Note: ownerId can be null (unowned layouts are accessible to all authenticated users)
       const isOwner = variantLayout.ownerId !== null && variantLayout.ownerId === userId;
-      const isAdmin = userRole === 'ADMIN' || userRole === 'Admin';
+      const isAdmin = isAdminRole(userRole);
 
       if (!isOwner && !isAdmin && variantLayout.ownerId !== null) {
         return res.status(403).json({ error: t('errors.authorization.layoutAccessDenied') });
@@ -59,7 +66,7 @@ export const verifyLayoutOwnership = async (req: Request, res: Response, next: N
       // Check if user owns the shared layout or is admin
       // Note: ownerId can be null (unowned layouts are accessible to all authenticated users)
       const isOwner = sharedLayout.ownerId !== null && sharedLayout.ownerId === userId;
-      const isAdmin = userRole === 'ADMIN' || userRole === 'Admin';
+      const isAdmin = isAdminRole(userRole);
 
       if (!isOwner && !isAdmin && sharedLayout.ownerId !== null) {
         return res.status(403).json({ error: t('errors.authorization.layoutAccessDenied') });
@@ -92,7 +99,7 @@ export const requireAdmin = (req: Request, res: Response, next: NextFunction) =>
     }
 
     // Check if user is admin (support both 'ADMIN' and 'Admin' formats)
-    const isAdmin = userRole === 'ADMIN' || userRole === 'Admin';
+    const isAdmin = isAdminRole(userRole);
 
     if (!isAdmin) {
       return res.status(403).json({ error: t('errors.authorization.adminPrivilegesRequired') });

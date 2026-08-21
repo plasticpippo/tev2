@@ -4,6 +4,8 @@ import { formatCurrency, formatCost, formatDate } from '../utils/formatting';
 import * as costApi from '../services/costManagementService';
 import type { IngredientCostInfo, CostHistoryEntry, VariantCostSummary, VariantCostBreakdown } from '../services/costManagementService';
 import { VKeyboardInput } from './VKeyboardInput';
+import { FormModal } from './ui/FormModal';
+import { FormField } from './ui/FormField';
 
 interface CostManagementPanelProps {
   stockItems: any[];
@@ -67,62 +69,52 @@ const UpdateCostModal: React.FC<UpdateCostModalProps> = ({ ingredient, onClose, 
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4">
-      <form onSubmit={handleSubmit} className="bg-slate-900 rounded-lg shadow-xl w-full max-w-md p-6 border border-slate-700">
-        <h3 className="text-xl font-bold text-amber-400 mb-4">
-          {t('costManagement.updateCost')} - {ingredient.name}
-        </h3>
-        <div className="space-y-4">
-          <div>
-            <label className="block text-sm text-slate-400 mb-1">{t('costManagement.currentCost')}</label>
-            <p className="text-white font-semibold">{formatCost(ingredient.standardCost)} / {ingredient.baseUnit}</p>
-          </div>
-          <div>
-            <label className="block text-sm text-slate-400 mb-1">{t('costManagement.newCost')}</label>
-            <VKeyboardInput
-              k-type="numeric"
-              type="number"
-              step="0.000001"
-              min="0"
-              value={newCost}
-              onChange={e => setNewCost(e.target.value)}
-              placeholder={t('costManagement.newCostPlaceholder')}
-              className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded text-white"
-              required
-            />
-            <p className="text-xs text-slate-500 mt-1">{t('costManagement.costPrecisionInfo')}</p>
-          </div>
-          <div>
-            <label className="block text-sm text-slate-400 mb-1">{t('costManagement.reason')}</label>
-            <input
-              type="text"
-              value={reason}
-              onChange={e => setReason(e.target.value)}
-              className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded text-white"
-              required
-            />
-          </div>
-          <div>
-            <label className="block text-sm text-slate-400 mb-1">{t('costManagement.effectiveDate')}</label>
-            <input
-              type="date"
-              value={effectiveDate}
-              onChange={e => setEffectiveDate(e.target.value)}
-              className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded text-white"
-            />
-          </div>
-          {error && <p className="text-red-400 text-sm">{error}</p>}
-        </div>
-        <div className="flex justify-end gap-2 mt-6 pt-4 border-t border-slate-700">
-          <button type="button" onClick={onClose} className="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-md transition min-h-11">
-            {t('costManagement.cancel')}
-          </button>
-          <button type="submit" disabled={saving} className="bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 px-4 min-h-11 rounded-md transition disabled:opacity-50">
-            {saving ? t('costManagement.saving') : t('costManagement.updateCost')}
-          </button>
-        </div>
-      </form>
-    </div>
+    <FormModal
+      title={`${t('costManagement.updateCost')} - ${ingredient.name}`}
+      onSubmit={handleSubmit}
+      onClose={onClose}
+      submitting={saving}
+      submitLabel={t('costManagement.updateCost')}
+    >
+      <FormField label={t('costManagement.currentCost')}>
+        <p className="text-white font-semibold">{formatCost(ingredient.standardCost)} / {ingredient.baseUnit}</p>
+      </FormField>
+      <FormField label={t('costManagement.newCost')} htmlFor="new-cost">
+        <VKeyboardInput
+          id="new-cost"
+          k-type="numeric"
+          type="number"
+          step="0.000001"
+          min="0"
+          value={newCost}
+          onChange={e => setNewCost(e.target.value)}
+          placeholder={t('costManagement.newCostPlaceholder')}
+          className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded text-white"
+          required
+        />
+        <p className="text-xs text-slate-500 mt-1">{t('costManagement.costPrecisionInfo')}</p>
+      </FormField>
+      <FormField label={t('costManagement.reason')} htmlFor="cost-reason">
+        <input
+          id="cost-reason"
+          type="text"
+          value={reason}
+          onChange={e => setReason(e.target.value)}
+          className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded text-white"
+          required
+        />
+      </FormField>
+      <FormField label={t('costManagement.effectiveDate')} htmlFor="cost-effective-date">
+        <input
+          id="cost-effective-date"
+          type="date"
+          value={effectiveDate}
+          onChange={e => setEffectiveDate(e.target.value)}
+          className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded text-white"
+        />
+      </FormField>
+      {error && <p className="text-red-400 text-sm">{error}</p>}
+    </FormModal>
   );
 };
 
