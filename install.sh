@@ -223,7 +223,7 @@ env_write() {
     
     if grep -qE "^${key}=" "$env_file" 2>/dev/null; then
         local escaped_value
-        escaped_value=$(printf '%s' "$value" | sed 's/[&\\/]/\\&/g')
+        escaped_value=$(printf '%s' "$value" | sed 's/[&|\\/]/\\&/g')
         sed -i "s|^${key}=.*|${key}=${escaped_value}|" "$env_file"
     else
         echo "${key}=${value}" >> "$env_file"
@@ -326,22 +326,22 @@ detect_previous_installation() {
     # Signal 1: .version file exists
     if [[ -f ".version" ]]; then
         detection_log+="  .version file found\n"
-        ((signals++))
+        signals=$((signals + 1))
     fi
     
     # Signal 2: .env file exists with TEV2-specific keys
     if [[ -f ".env" ]]; then
         if grep -qE "^POSTGRES_DB=|^JWT_SECRET=|^URL=" .env 2>/dev/null; then
             detection_log+="  .env file with TEV2 configuration found\n"
-            ((signals++))
+            signals=$((signals + 1))
         fi
     fi
     
     # Signal 3: Docker containers from a previous run exist (running or stopped)
     if command -v docker &>/dev/null; then
-        if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qE 'assopos_(backend|frontend|nginx|backend_db)'; then
+        if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qE '(assopos|bar_pos)_(backend|frontend|nginx|backend_db)'; then
             detection_log+="  Existing TEV2 Docker containers detected\n"
-            ((signals++))
+            signals=$((signals + 1))
         fi
     fi
     
@@ -349,14 +349,14 @@ detect_previous_installation() {
     if command -v docker &>/dev/null; then
         if docker volume ls --format '{{.Name}}' 2>/dev/null | grep -q 'assopos_postgres_data\|postgres_data\|assopos'; then
             detection_log+="  Existing Docker data volumes detected\n"
-            ((signals++))
+            signals=$((signals + 1))
         fi
     fi
     
     # Signal 5: backups directory exists with files
     if [[ -d "$BACKUP_DIR" ]] && compgen -G "${BACKUP_DIR}/*.sql" >/dev/null 2>&1; then
         detection_log+="  Existing database backups found\n"
-        ((signals++))
+        signals=$((signals + 1))
     fi
     
     if [[ $signals -ge 2 ]]; then
@@ -400,9 +400,11 @@ detect_installed_version() {
         fi
     fi
     
-    # Pre-versioning installation: containers exist but no version info
+    # Pre-versioning installation: containers exist but no version info.
+    # Match both current (assopos_*) and legacy (bar_pos_*) container names
+    # so instances from before the AssoPOS rename are also detected.
     if command -v docker &>/dev/null; then
-        if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -q 'assopos_backend'; then
+        if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qE 'assopos_backend|bar_pos_backend'; then
             print_verbose "Pre-versioning installation detected (no version info available)"
             echo "0.0.0-pre"  # Signals: old install, version unknown
             return
@@ -428,7 +430,7 @@ preflight_checks() {
     local avail_gb=$((avail_kb / 1024 / 1024))
     if [[ $avail_gb -lt 2 ]]; then
         print_error "Insufficient disk space: ${avail_gb}GB available, need at least 2GB"
-        ((errors++))
+        errors=$((errors + 1))
     else
         print_verbose "Disk space: ${avail_gb}GB available"
     fi
@@ -438,7 +440,7 @@ preflight_checks() {
         if ! docker info &>/dev/null 2>&1; then
             print_error "Docker daemon is not running"
             print_info "Start Docker with: sudo systemctl start docker"
-            ((errors++))
+            errors=$((errors + 1))
         else
             print_verbose "Docker daemon is running"
         fi
@@ -456,13 +458,13 @@ preflight_checks() {
     # Verify VERSION file exists
     if [[ ! -f "VERSION" ]]; then
         print_error "VERSION file not found. Ensure you are in the TEV2 project root directory."
-        ((errors++))
+        errors=$((errors + 1))
     fi
     
     # Verify docker-compose.yml exists
     if [[ ! -f "docker-compose.yml" ]]; then
         print_error "docker-compose.yml not found. Ensure you are in the TEV2 project root directory."
-        ((errors++))
+        errors=$((errors + 1))
     fi
     
     if [[ $errors -gt 0 ]]; then
@@ -730,7 +732,7 @@ merge_env_variables() {
         if [[ -z "${existing_vars[$key]:-}" ]]; then
             echo "$key=$value" >> "$temp_file"
             print_info "  Adding new variable: $key"
-            ((new_vars++))
+            new_vars=$((new_vars + 1))
         fi
     done < "$example_file"
     
@@ -747,6 +749,20 @@ merge_env_variables() {
     
     # Preserve critical secrets from existing .env during upgrade
     preserve_existing_secrets
+    
+    # Refresh version tracking keys so container labels and build args
+    # reflect the release being installed (an older .env would otherwise
+    # keep the previously installed version forever)
+    local new_app_version new_build_date
+    new_app_version=$(get_new_version)
+    new_build_date=$(grep "^BUILD_DATE=" VERSION 2>/dev/null | cut -d'=' -f2- || true)
+    if [[ -n "$new_app_version" && "$new_app_version" != "unknown" ]]; then
+        env_write "$env_file" "APP_VERSION" "$new_app_version"
+        if [[ -n "$new_build_date" ]]; then
+            env_write "$env_file" "BUILD_DATE" "$new_build_date"
+        fi
+        print_verbose "Refreshed APP_VERSION/BUILD_DATE in .env to $new_app_version"
+    fi
     
     return 0
 }
@@ -805,21 +821,21 @@ validate_upgrade() {
     
     if ! is_service_running "backend"; then
         print_error "Backend container is not running"
-        ((errors++))
+        errors=$((errors + 1))
     else
         print_verbose "Backend container: running"
     fi
     
     if ! is_service_running "frontend"; then
         print_error "Frontend container is not running"
-        ((errors++))
+        errors=$((errors + 1))
     else
         print_verbose "Frontend container: running"
     fi
     
     if ! is_service_running "db"; then
         print_error "Database container is not running"
-        ((errors++))
+        errors=$((errors + 1))
     else
         print_verbose "Database container: running"
     fi
@@ -829,7 +845,7 @@ validate_upgrade() {
     local db_name=$(_get_db_name)
     if ! $dc compose exec -T db pg_isready -U "$db_user" -d "$db_name" > /dev/null 2>&1; then
         print_error "Database is not ready"
-        ((errors++))
+        errors=$((errors + 1))
     else
         print_verbose "Database connectivity: OK"
     fi
@@ -856,7 +872,7 @@ validate_upgrade() {
         "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NULL AND started_at IS NOT NULL;" 2>/dev/null | tr -d ' ')
     if [[ -n "$pending_count" && "$pending_count" -gt 0 ]]; then
         print_error "Found $pending_count unresolved migrations in the database"
-        ((errors++))
+        errors=$((errors + 1))
     else
         print_verbose "Database migrations: all resolved"
     fi
@@ -2424,7 +2440,28 @@ main() {
     _log_file "Detected installed version: $current_version"
     _log_file "Target version: $new_version"
     
-    if [[ "$current_version" != "0.0.0" && "$current_version" != "0.0.0-pre" ]]; then
+    # Pre-versioning installation (containers/data exist but no version info):
+    # route through the full upgrade flow so it gets a database backup, the
+    # env merge, and the version-gated data backfills (e.g. consumption
+    # ledger). The fresh-install path would skip all of those.
+    if [[ "$current_version" == "0.0.0-pre" ]]; then
+        print_warning "Pre-versioning installation detected (installed version unknown)."
+        print_info "It will be upgraded to $new_version, with a database backup taken first."
+        if [[ "$NON_INTERACTIVE" == "true" ]]; then
+            print_info "Non-interactive mode: proceeding with upgrade"
+            perform_upgrade "$current_version"
+            exit $?
+        fi
+        if confirm "Do you want to upgrade?" "y"; then
+            perform_upgrade "$current_version"
+            exit $?
+        else
+            print_info "Upgrade cancelled."
+            exit 0
+        fi
+    fi
+    
+    if [[ "$current_version" != "0.0.0" ]]; then
         if compare_versions "$current_version" "$new_version"; then
             print_info "Existing installation detected (version: $current_version)"
             print_info "New version available: $new_version"
