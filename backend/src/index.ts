@@ -10,6 +10,7 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import i18n, { initI18n } from './i18n';
 import { initializeScheduler, stopScheduler } from './services/businessDayScheduler';
 import { initializeEmailWorker, stopEmailWorker } from './services/emailQueueWorker';
+import { stopBackupJobReaper } from './handlers/backup';
 import dotenv from 'dotenv';
 import path from 'path';
 
@@ -295,6 +296,7 @@ const gracefulShutdown = () => {
   logInfo('Received shutdown signal, stopping services...');
   stopScheduler();
   stopEmailWorker();
+  stopBackupJobReaper();
   logInfo('Services stopped, exiting...');
   process.exit(0);
 };

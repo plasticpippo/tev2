@@ -12,6 +12,10 @@ import { decimalToNumber, multiplyCost } from '../utils/money';
 
 export const costManagementRouter = express.Router();
 
+// Bind req.t without assuming the i18n middleware ran (e.g. bare test apps):
+// fall back to echoing the key instead of throwing before the try block.
+const getT = (req: Request) => req.t?.bind(req) ?? ((key: string) => key);
+
 function getCostStatus(standardCost: Prisma.Decimal, lastCostUpdate: Date): string {
   if (decimalToNumber(standardCost) === 0) return 'pending';
   const now = new Date();
@@ -24,7 +28,7 @@ function getCostStatus(standardCost: Prisma.Decimal, lastCostUpdate: Date): stri
 
 // GET /api/cost-management/ingredients - List all ingredients with cost info
 costManagementRouter.get('/ingredients', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
+  const t = getT(req);
   try {
     const { search, category } = req.query;
 
@@ -64,7 +68,7 @@ costManagementRouter.get('/ingredients', authenticateToken, requireAdmin, async 
 
 // GET /api/cost-management/ingredients/:id - Get single ingredient with cost details
 costManagementRouter.get('/ingredients/:id', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
+  const t = getT(req);
   try {
     const { id } = req.params;
 
@@ -120,7 +124,7 @@ costManagementRouter.get('/ingredients/:id', authenticateToken, requireAdmin, as
 
 // POST /api/cost-management/ingredients/:id/cost - Update ingredient standard cost
 costManagementRouter.post('/ingredients/:id/cost', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
+  const t = getT(req);
   try {
     const { id } = req.params;
     const { cost, reason, effectiveDate, notes } = req.body;
@@ -162,7 +166,7 @@ costManagementRouter.post('/ingredients/:id/cost', authenticateToken, requireAdm
 
 // GET /api/cost-management/ingredients/:id/history - Get full cost history for ingredient
 costManagementRouter.get('/ingredients/:id/history', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
+  const t = getT(req);
   try {
     const { id } = req.params;
 
@@ -184,7 +188,7 @@ costManagementRouter.get('/ingredients/:id/history', authenticateToken, requireA
 
 // GET /api/cost-management/recent-changes - Get recent cost changes
 costManagementRouter.get('/recent-changes', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
+  const t = getT(req);
   try {
     const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : 20;
 
@@ -205,7 +209,7 @@ costManagementRouter.get('/recent-changes', authenticateToken, requireAdmin, asy
 
 // GET /api/cost-management/variants/:id/cost - Get variant cost breakdown
 costManagementRouter.get('/variants/:id/cost', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
+  const t = getT(req);
   try {
     const variantId = parseInt(req.params.id, 10);
 
@@ -231,7 +235,7 @@ costManagementRouter.get('/variants/:id/cost', authenticateToken, requireAdmin, 
 
 // POST /api/cost-management/variants/:id/recalculate - Recalculate variant cost
 costManagementRouter.post('/variants/:id/recalculate', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
+  const t = getT(req);
   try {
     const variantId = parseInt(req.params.id, 10);
 
@@ -257,7 +261,7 @@ costManagementRouter.post('/variants/:id/recalculate', authenticateToken, requir
 
 // GET /api/cost-management/variants/cost-summary - Get all variants with cost info
 costManagementRouter.get('/variants/cost-summary', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
+  const t = getT(req);
   try {
     const { status, productId } = req.query;
 
@@ -305,7 +309,7 @@ costManagementRouter.get('/variants/cost-summary', authenticateToken, requireAdm
 
 // POST /api/cost-management/bulk-recalculate - Recalculate all variant costs
 costManagementRouter.post('/bulk-recalculate', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
+  const t = getT(req);
   try {
     const result = await recalculateAllVariantCosts();
     res.json(result);
@@ -319,7 +323,7 @@ costManagementRouter.post('/bulk-recalculate', authenticateToken, requireAdmin, 
 
 // GET /api/cost-management/inventory-counts - List inventory counts
 costManagementRouter.get('/inventory-counts', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
+  const t = getT(req);
   try {
     const { status, fromDate, toDate } = req.query;
 
@@ -371,7 +375,7 @@ costManagementRouter.get('/inventory-counts', authenticateToken, requireAdmin, a
 
 // POST /api/cost-management/inventory-counts - Create inventory count
 costManagementRouter.post('/inventory-counts', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
+  const t = getT(req);
   try {
     const { countDate, countType, notes, items } = req.body;
     const userId = (req as any).user?.id;
@@ -458,7 +462,7 @@ costManagementRouter.post('/inventory-counts', authenticateToken, requireAdmin, 
 
 // GET /api/cost-management/inventory-counts/:id - Get single inventory count
 costManagementRouter.get('/inventory-counts/:id', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
+  const t = getT(req);
   try {
     const id = parseInt(req.params.id, 10);
 
@@ -496,7 +500,7 @@ costManagementRouter.get('/inventory-counts/:id', authenticateToken, requireAdmi
 
 // POST /api/cost-management/inventory-counts/:id/submit - Submit inventory count
 costManagementRouter.post('/inventory-counts/:id/submit', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
+  const t = getT(req);
   try {
     const id = parseInt(req.params.id, 10);
 
@@ -535,7 +539,7 @@ costManagementRouter.post('/inventory-counts/:id/submit', authenticateToken, req
 
 // POST /api/cost-management/inventory-counts/:id/approve - Approve inventory count
 costManagementRouter.post('/inventory-counts/:id/approve', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
+  const t = getT(req);
   try {
     const id = parseInt(req.params.id, 10);
     const userId = (req as any).user?.id;
@@ -607,7 +611,7 @@ costManagementRouter.post('/inventory-counts/:id/approve', authenticateToken, re
 
 // GET /api/cost-management/variance-reports - List variance reports
 costManagementRouter.get('/variance-reports', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
+  const t = getT(req);
   try {
     const page = req.query.page ? parseInt(req.query.page as string, 10) : 1;
     const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : 20;
@@ -634,7 +638,7 @@ costManagementRouter.get('/variance-reports', authenticateToken, requireAdmin, a
 
 // GET /api/cost-management/variance-reports/:id - Get single variance report
 costManagementRouter.get('/variance-reports/:id', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
+  const t = getT(req);
   try {
     const id = parseInt(req.params.id, 10);
 
@@ -660,7 +664,7 @@ costManagementRouter.get('/variance-reports/:id', authenticateToken, requireAdmi
 
 // POST /api/cost-management/variance-reports/generate - Generate variance report
 costManagementRouter.post('/variance-reports/generate', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
+  const t = getT(req);
   try {
     const { periodStart, periodEnd, beginningCountId, endingCountId } = req.body;
     const userId = (req as any).user?.id;
@@ -712,7 +716,7 @@ costManagementRouter.post('/variance-reports/generate', authenticateToken, requi
 
 // PATCH /api/cost-management/variance-reports/:id/status - Update variance report status
 costManagementRouter.patch('/variance-reports/:id/status', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
+  const t = getT(req);
   try {
     const id = parseInt(req.params.id, 10);
     const { status } = req.body;

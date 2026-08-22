@@ -44,13 +44,23 @@
 </head>
 <body>
   <div class="page-container">
-    {{> header}}
+    {{> header
+      phoneLabelKey="receipt.phone"
+      vatLabelKey="receipt.vatNumber"
+    }}
     
     <div class="content">
       {{{content}}}
     </div>
     
-    {{> footer}}
+    {{> footer
+      paymentMethodLabelKey="receipt.paymentMethod"
+      notesLabelKey="receipt.notes"
+      legalDisclaimerKey="receipt.legalDisclaimer"
+      thankYouKey="receipt.thankYou"
+      pageKey="receipt.page"
+      ofKey="receipt.of"
+    }}
   </div>
 </body>
 </html>

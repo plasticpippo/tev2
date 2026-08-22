@@ -51,7 +51,7 @@ const jobs = new Map<string, BackupJob>();
 
 const JOB_TTL_MS = 60 * 60 * 1000;
 
-setInterval(() => {
+const jobReaper = setInterval(() => {
   const now = Date.now();
   for (const [id, job] of jobs.entries()) {
     if ((job.status === 'success' || job.status === 'failed') && job.completedAt) {
@@ -62,6 +62,12 @@ setInterval(() => {
     }
   }
 }, 5 * 60 * 1000);
+// Don't let the reaper hold the event loop open (jest workers, scripts).
+jobReaper.unref();
+
+export function stopBackupJobReaper(): void {
+  clearInterval(jobReaper);
+}
 
 const generateJobId = (): string => {
   return `job_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;

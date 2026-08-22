@@ -871,43 +871,18 @@ const createLogger = (): winston.Logger => {
     }),
   ];
   
-  // File transport for all logs (with rotation)
-  transports.push(
-    new winston.transports.File({
-      filename: 'logs/error.log',
-      level: 'error',
-      maxsize: 5242880, // 5MB
-      maxFiles: 5,
-      format: winston.format.combine(
-        winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
-        winston.format.errors({ stack: true }),
-        redactFormat
-      ),
-    })
-  );
-  
-  transports.push(
-    new winston.transports.File({
-      filename: 'logs/combined.log',
-      level: logLevel,
-      maxsize: 5242880, // 5MB
-      maxFiles: 10,
-      format: winston.format.combine(
-        winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
-        winston.format.errors({ stack: true }),
-        redactFormat
-      ),
-    })
-  );
-  
-  // Debug log file (only if debug logging is enabled)
-  if (debugEnabled) {
+  // Skip file logging under jest (NODE_ENV=test): opening logs/*.log streams
+  // in every test worker causes open-handle noise and stray writes.
+  const fileLoggingEnabled = process.env.NODE_ENV !== 'test';
+
+  if (fileLoggingEnabled) {
+    // File transport for all logs (with rotation)
     transports.push(
       new winston.transports.File({
-        filename: 'logs/debug.log',
-        level: 'debug',
+        filename: 'logs/error.log',
+        level: 'error',
         maxsize: 5242880, // 5MB
-        maxFiles: 3,
+        maxFiles: 5,
         format: winston.format.combine(
           winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
           winston.format.errors({ stack: true }),
@@ -915,22 +890,53 @@ const createLogger = (): winston.Logger => {
         ),
       })
     );
+
+    transports.push(
+      new winston.transports.File({
+        filename: 'logs/combined.log',
+        level: logLevel,
+        maxsize: 5242880, // 5MB
+        maxFiles: 10,
+        format: winston.format.combine(
+          winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
+          winston.format.errors({ stack: true }),
+          redactFormat
+        ),
+      })
+    );
+
+    // Debug log file (only if debug logging is enabled)
+    if (debugEnabled) {
+      transports.push(
+        new winston.transports.File({
+          filename: 'logs/debug.log',
+          level: 'debug',
+          maxsize: 5242880, // 5MB
+          maxFiles: 3,
+          format: winston.format.combine(
+            winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
+            winston.format.errors({ stack: true }),
+            redactFormat
+          ),
+        })
+      );
+    }
+
+    // Audit log file (separate for security events)
+    transports.push(
+      new winston.transports.File({
+        filename: 'logs/audit.log',
+        level: 'info',
+        maxsize: 10485760, // 10MB
+        maxFiles: 20, // Keep more audit logs
+        format: winston.format.combine(
+          winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
+          winston.format.errors({ stack: true }),
+          auditFormat
+        ),
+      })
+    );
   }
-  
-  // Audit log file (separate for security events)
-  transports.push(
-    new winston.transports.File({
-      filename: 'logs/audit.log',
-      level: 'info',
-      maxsize: 10485760, // 10MB
-      maxFiles: 20, // Keep more audit logs
-      format: winston.format.combine(
-        winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
-        winston.format.errors({ stack: true }),
-        auditFormat
-      ),
-    })
-  );
   
   return winston.createLogger({
     level: logLevel,

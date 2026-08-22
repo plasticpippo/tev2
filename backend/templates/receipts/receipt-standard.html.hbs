@@ -162,7 +162,10 @@
 </head>
 <body>
   <div class="receipt-container">
-    {{> header}}
+    {{> header receipt.business
+      phoneLabelKey="receipt.phone"
+      vatLabelKey="receipt.vatNumber"
+    }}
     
     <div class="receipt-info">
       <p><strong>{{t 'receipt.number'}}:</strong> {{receipt.receiptNumber}}</p>
@@ -189,7 +192,14 @@
     </div>
     {{/if}}
     
-    {{> footer}}
+    {{> footer receipt
+      paymentMethodLabelKey="receipt.paymentMethod"
+      notesLabelKey="receipt.notes"
+      legalDisclaimerKey="receipt.legalDisclaimer"
+      thankYouKey="receipt.thankYou"
+      pageKey="receipt.page"
+      ofKey="receipt.of"
+    }}
   </div>
 </body>
 </html>

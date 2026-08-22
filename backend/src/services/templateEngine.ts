@@ -8,7 +8,6 @@ const INVOICES_DIR = process.env.INVOICE_TEMPLATE_PATH || path.join(__dirname, '
 const SHARED_DIR = process.env.SHARED_TEMPLATE_PATH || path.join(__dirname, '../../templates/shared');
 const templateCache: Map<string, HandlebarsTemplateDelegate> = new Map();
 const partialCache: Map<string, string> = new Map();
-const partialsLoaded = new Set<string>();
 
 const ALL_PARTIALS = [
 'items',
@@ -19,7 +18,15 @@ const ALL_PARTIALS = [
 'tax-breakdown',
 ];
 
-const INVOICE_PARTIALS = ['line-items', 'tax-breakdown', 'totals'];
+// Invoice partials are registered with an `invoice-` prefix: receipts define
+// partials under the same logical names, and Handlebars resolves partial names
+// from one global registry at render time — with shared names, whichever
+// family loaded last would hijack the other family's renders.
+const INVOICE_PARTIALS: Array<[name: string, registeredName: string]> = [
+  ['line-items', 'invoice-line-items'],
+  ['tax-breakdown', 'invoice-tax-breakdown'],
+  ['totals', 'invoice-totals'],
+];
 
 const SHARED_PARTIALS = ['header', 'footer'];
 
@@ -152,6 +159,7 @@ function registerHelpers(): void {
   });
 
 Handlebars.registerHelper('t', (key: string, options?: Handlebars.HelperOptions) => {
+  if (typeof key !== 'string' || !key) return '';
   const locale = getLocaleFromData(options?.data);
   let namespace = 'receipt';
   let translationKey = key;
@@ -187,21 +195,21 @@ Handlebars.registerHelper('concat', function(this: unknown, ...args: unknown[]):
 });
 }
 
-async function loadPartial(name: string, templateDir: string = TEMPLATES_DIR): Promise<string> {
+async function loadPartial(
+  name: string,
+  templateDir: string = TEMPLATES_DIR,
+  registeredName: string = name
+): Promise<string> {
   const cacheKey = `${templateDir}:${name}`;
   if (partialCache.has(cacheKey)) {
-    if (!partialsLoaded.has(cacheKey)) {
-      Handlebars.registerPartial(name, partialCache.get(cacheKey)!);
-      partialsLoaded.add(cacheKey);
-    }
+    Handlebars.registerPartial(registeredName, partialCache.get(cacheKey)!);
     return partialCache.get(cacheKey)!;
   }
 
   const partialPath = path.join(templateDir, 'partials', `${name}.html.hbs`);
   const content = await fs.readFile(partialPath, 'utf-8');
   partialCache.set(cacheKey, content);
-  Handlebars.registerPartial(name, content);
-  partialsLoaded.add(cacheKey);
+  Handlebars.registerPartial(registeredName, content);
   return content;
 }
 
@@ -210,7 +218,9 @@ async function loadAllPartials(templateDir: string = TEMPLATES_DIR): Promise<voi
 }
 
 async function loadInvoicePartials(): Promise<void> {
-  await Promise.all(INVOICE_PARTIALS.map(name => loadPartial(name, INVOICES_DIR)));
+  await Promise.all(
+    INVOICE_PARTIALS.map(([name, registeredName]) => loadPartial(name, INVOICES_DIR, registeredName))
+  );
 }
 
 async function loadSharedPartials(): Promise<void> {
@@ -220,12 +230,14 @@ async function loadSharedPartials(): Promise<void> {
 export async function loadTemplate(templateName: string): Promise<HandlebarsTemplateDelegate> {
   const cacheKey = templateName;
 
+  // Register on every call, not just cache miss, so this family's partials are
+  // the ones live on the Handlebars registry at render time.
+  await loadSharedPartials();
+  await loadAllPartials();
+
   if (templateCache.has(cacheKey)) {
     return templateCache.get(cacheKey)!;
   }
-
-  await loadSharedPartials();
-  await loadAllPartials();
 
   const templatePath = path.join(TEMPLATES_DIR, `${templateName}.html.hbs`);
   const templateContent = await fs.readFile(templatePath, 'utf-8');
@@ -238,12 +250,14 @@ export async function loadTemplate(templateName: string): Promise<HandlebarsTemp
 export async function loadInvoiceTemplate(templateName: string): Promise<HandlebarsTemplateDelegate> {
   const cacheKey = `invoice:${templateName}`;
 
+  // Register on every call, not just cache miss, so this family's partials are
+  // the ones live on the Handlebars registry at render time.
+  await loadSharedPartials();
+  await loadInvoicePartials();
+
   if (templateCache.has(cacheKey)) {
     return templateCache.get(cacheKey)!;
   }
-
-  await loadSharedPartials();
-  await loadInvoicePartials();
 
   const templatePath = path.join(INVOICES_DIR, `${templateName}.html.hbs`);
   const templateContent = await fs.readFile(templatePath, 'utf-8');
