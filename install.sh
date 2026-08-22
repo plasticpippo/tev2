@@ -866,10 +866,12 @@ validate_upgrade() {
         fi
     fi
     
-    # Verify migration status in the database
+    # Verify migration status in the database. || true keeps a psql failure
+    # (e.g. missing _prisma_migrations table) from aborting under set -e;
+    # the -n guard below treats empty output as "no unresolved migrations".
     local pending_count
     pending_count=$($dc compose exec -T db psql -U "$db_user" -d "$db_name" -t -c \
-        "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NULL AND started_at IS NOT NULL;" 2>/dev/null | tr -d ' ')
+        "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NULL AND started_at IS NOT NULL;" 2>/dev/null | tr -d ' ' || true)
     if [[ -n "$pending_count" && "$pending_count" -gt 0 ]]; then
         print_error "Found $pending_count unresolved migrations in the database"
         errors=$((errors + 1))
@@ -905,10 +907,12 @@ resolve_failed_migrations() {
         return 0
     fi
     
-    # Check for failed migrations in _prisma_migrations table
+    # Check for failed migrations in _prisma_migrations table.
+    # || true: psql fails when the table doesn't exist yet (fresh volume);
+    # without it set -e would abort the script instead of hitting the -z guard.
     local failed_count
     failed_count=$($dc compose exec -T db psql -U "$db_user" -d "$db_name" -t -c \
-        "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NULL AND started_at IS NOT NULL;" 2>/dev/null | tr -d ' ')
+        "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NULL AND started_at IS NOT NULL;" 2>/dev/null | tr -d ' ' || true)
     
     if [[ -z "$failed_count" ]]; then
         # Table might not exist yet (fresh install)
@@ -964,10 +968,12 @@ verify_migrations() {
     # Wait a moment for backend to fully initialize
     sleep 3
     
-    # Run prisma migrate status inside backend container
+    # Run prisma migrate status inside backend container. Capture the exit
+    # status via || so a non-zero prisma exit (pending/failed migrations)
+    # reaches the handling below instead of aborting under set -e.
     local migrate_status
-    migrate_status=$($dc compose exec -T backend npx prisma migrate status 2>&1)
-    local status_code=$?
+    local status_code=0
+    migrate_status=$($dc compose exec -T backend npx prisma migrate status 2>&1) || status_code=$?
     
     print_verbose "Migration status exit code: $status_code"
     print_verbose "Migration status output: $migrate_status"
