@@ -14,6 +14,7 @@ jest.mock('../../prisma', () => ({
 
 jest.mock('../../services/receiptNumberService', () => ({
   generateNextReceiptNumber: jest.fn().mockResolvedValue('R000001'),
+  generateNextReceiptNumberWithTx: jest.fn().mockResolvedValue('R000001'),
 }));
 
 jest.mock('../../services/receiptQueueService', () => ({
@@ -48,9 +49,27 @@ jest.mock('../../types/receipt', () => ({
 
 const mockedPrisma = prisma as unknown as DeepMockProxy<PrismaClient>;
 
+// The document lock wraps creation in prisma.$transaction; route the tx
+// client to the same deep mocks so tests configure a single set of mocks
+const mockDocumentLock = () => {
+  mockedPrisma.$transaction.mockImplementation(async (fn: any) =>
+    fn({
+      $executeRaw: mockedPrisma.$executeRaw,
+      receipt: {
+        findFirst: mockedPrisma.receipt.findFirst,
+        create: mockedPrisma.receipt.create,
+      },
+      invoice: {
+        findUnique: mockedPrisma.invoice.findUnique,
+      },
+    })
+  );
+};
+
 describe('paymentModalReceiptService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockDocumentLock();
   });
 
   // ============================================================================
@@ -79,22 +98,22 @@ describe('paymentModalReceiptService', () => {
       expect(result).toBe(false);
     });
 
-    it('should return false when settings do not exist', async () => {
+    it('should return true when settings do not exist (matches the schema default)', async () => {
       mockedPrisma.settings.findFirst.mockResolvedValue(null);
 
       const result = await canIssueReceiptFromPaymentModal();
 
-      expect(result).toBe(false);
+      expect(result).toBe(true);
     });
 
-    it('should return false when allowReceiptFromPaymentModal is undefined', async () => {
+    it('should return true when allowReceiptFromPaymentModal is undefined (matches the schema default)', async () => {
       mockedPrisma.settings.findFirst.mockResolvedValue({
         id: 1,
       } as any);
 
       const result = await canIssueReceiptFromPaymentModal();
 
-      expect(result).toBe(false);
+      expect(result).toBe(true);
     });
   });
 

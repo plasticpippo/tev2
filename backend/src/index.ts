@@ -10,6 +10,7 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import i18n, { initI18n } from './i18n';
 import { initializeScheduler, stopScheduler } from './services/businessDayScheduler';
 import { initializeEmailWorker, stopEmailWorker } from './services/emailQueueWorker';
+import { initializeGenerationWorker, stopGenerationWorker } from './services/generationQueueWorker';
 import { stopBackupJobReaper } from './handlers/backup';
 import dotenv from 'dotenv';
 import path from 'path';
@@ -276,6 +277,7 @@ const startServer = async () => {
     // Initialize business day scheduler for automatic closing
     initializeScheduler();
     initializeEmailWorker();
+    initializeGenerationWorker();
     
     const HOST = process.env.HOST || '0.0.0.0';
     
@@ -296,6 +298,7 @@ const gracefulShutdown = () => {
   logInfo('Received shutdown signal, stopping services...');
   stopScheduler();
   stopEmailWorker();
+  stopGenerationWorker();
   stopBackupJobReaper();
   logInfo('Services stopped, exiting...');
   process.exit(0);

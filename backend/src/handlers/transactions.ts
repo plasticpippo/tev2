@@ -68,8 +68,32 @@ transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADM
     }
 
   // Extract and validate idempotency key
-  const { idempotencyKey: rawIdempotencyKey, issueReceipt, ...paymentData } = req.body;
+  const { idempotencyKey: rawIdempotencyKey, issueReceipt, issueDocument, invoiceCustomerId, ...paymentData } = req.body;
   const idempotencyKey = validateIdempotencyKey(rawIdempotencyKey);
+
+  // issueDocument ('receipt' | 'invoice' | 'none') takes precedence over the
+  // legacy issueReceipt boolean; normalize to a single choice up front.
+  const documentChoice: 'receipt' | 'invoice' | 'none' =
+    issueDocument === 'receipt' || issueDocument === 'invoice' || issueDocument === 'none'
+      ? issueDocument
+      : issueReceipt
+        ? 'receipt'
+        : 'none';
+
+  if (documentChoice === 'invoice') {
+    if (!invoiceCustomerId || !Number.isInteger(invoiceCustomerId) || invoiceCustomerId <= 0) {
+      return res.status(400).json({ error: t('invoices.customerIdRequired') });
+    }
+
+    const customer = await prisma.customer.findFirst({
+      where: { id: invoiceCustomerId, deletedAt: null },
+      select: { id: true },
+    });
+
+    if (!customer) {
+      return res.status(400).json({ error: t('invoices.customerNotFound') });
+    }
+  }
 
   if (!idempotencyKey) {
     return res.status(400).json({ error: 'idempotencyKey is required and must be a valid string (8-128 alphanumeric characters, hyphens, or underscores)' });
@@ -499,10 +523,21 @@ if (ledgerRows.length > 0) {
   idempotentReplay: isDuplicate || undefined,
   });
 
-  // Handle receipt creation if requested
+  // Handle document (receipt or invoice) creation if requested
   let receiptResult: { id: number; number?: string; status: string; pdfUrl?: string } | undefined;
-  if (issueReceipt && !isDuplicate) {
+  let invoiceResult: { id: number; number?: string; status: string; pdfUrl?: string } | undefined;
+  let documentError: string | undefined;
+  if (documentChoice !== 'none' && !isDuplicate) {
   try {
+    if (documentChoice === 'invoice') {
+    const { createInvoiceFromPayment } = await import('../services/invoiceService');
+    const invoiceCreationResult = await createInvoiceFromPayment({
+    transactionId: transaction.id,
+    userId: authenticatedUserId,
+    customerId: invoiceCustomerId,
+    });
+    invoiceResult = invoiceCreationResult.invoice;
+    } else {
     const settings = await prisma.settings.findFirst();
     const issueMode = (settings?.receiptIssueMode || 'immediate') as 'immediate' | 'draft';
     const receiptCreationResult = await createReceiptFromPayment({
@@ -511,13 +546,17 @@ if (ledgerRows.length > 0) {
     issueMode,
     });
     receiptResult = receiptCreationResult.receipt;
-  } catch (receiptError) {
-    logError('Failed to create receipt from payment', {
+    }
+  } catch (error) {
+    logError('Failed to create document from payment', {
     correlationId,
     transactionId: transaction.id,
-    error: receiptError instanceof Error ? receiptError.message : 'Unknown error',
+    documentChoice,
+    error: error instanceof Error ? error.message : 'Unknown error',
     });
-    // Payment still succeeds, receipt creation failure is logged but not blocking
+    // Payment still succeeds; surface the failure so the client can tell the
+    // user the document was not issued
+    documentError = error instanceof Error ? error.message : 'Unknown error';
   }
   }
 
@@ -532,6 +571,8 @@ if (ledgerRows.length > 0) {
   total: decimalToNumber(transaction.total),
   discount: decimalToNumber(transaction.discount),
   receipt: receiptResult,
+  invoice: invoiceResult,
+  documentError,
   _meta: isDuplicate ? { idempotent: true } : undefined,
   });
     
@@ -957,12 +998,21 @@ transactionsRouter.get('/', authenticateToken, async (req: Request, res: Respons
             status: true,
             issuedAt: true
           }
+        },
+        invoices: {
+          select: {
+            id: true,
+            invoiceNumber: true,
+            status: true,
+            issuedAt: true
+          }
         }
       }
     });
     // Parse the items JSON string back to array and convert Decimal to number
-    const transactionsWithParsedItems = transactions.map((transaction: PrismaTransaction & { receipts?: { id: number; receiptNumber: string; status: string; issuedAt: Date | null }[] }) => {
+    const transactionsWithParsedItems = transactions.map((transaction: PrismaTransaction & { receipts?: { id: number; receiptNumber: string; status: string; issuedAt: Date | null }[]; invoices?: { id: number; invoiceNumber: string; status: string; issuedAt: Date | null }[] }) => {
       const receipt = transaction.receipts && transaction.receipts.length > 0 ? transaction.receipts[0] : null;
+      const invoice = transaction.invoices && transaction.invoices.length > 0 ? transaction.invoices[0] : null;
       return {
         ...transaction,
         subtotal: decimalToNumber(transaction.subtotal),
@@ -977,6 +1027,12 @@ transactionsRouter.get('/', authenticateToken, async (req: Request, res: Respons
           receiptNumber: receipt.receiptNumber,
           status: receipt.status,
           issuedAt: receipt.issuedAt?.toISOString() || null
+        } : null,
+        invoice: invoice ? {
+          id: invoice.id,
+          invoiceNumber: invoice.invoiceNumber,
+          status: invoice.status,
+          issuedAt: invoice.issuedAt?.toISOString() || null
         } : null
       };
     });

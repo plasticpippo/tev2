@@ -543,7 +543,8 @@
     "errorSavingTransaction": "Errore nel salvataggio della transazione",
     "errorFetchingTabs": "Errore nel caricamento dei tab",
     "errorSavingTab": "Errore nel salvataggio del tab",
-    "errorDeletingTab": "Errore nell'eliminazione del tab"
+    "errorDeletingTab": "Errore nell'eliminazione del tab",
+    "errorTransferringItems": "Errore durante il trasferimento degli articoli"
   },
   "settingService": {
     "errorFetchingSettings": "Errore nel caricamento delle impostazioni",
@@ -576,7 +577,14 @@
     "paymentSuccessReceiptQueued": "Pagamento completato! Ricevuta in coda per l'elaborazione.",
     "paymentSuccessReceiptDraft": "Pagamento completato! Ricevuta salvata come bozza.",
     "paymentSuccessReceiptError": "Pagamento completato, ma creazione ricevuta fallita. Controlla la lista ricevute.",
-    "contextError": "usePaymentContext deve essere utilizzato all'interno di un PaymentProvider"
+    "paymentSuccessWithDocument": "Pagamento completato! {{documentType}} {{documentNumber}}",
+    "documentTypeReceipt": "Ricevuta:",
+    "documentTypeInvoice": "Fattura:",
+    "paymentSuccessInvoiceQueued": "Pagamento completato! Fattura in coda per l'elaborazione.",
+    "paymentSuccessInvoiceDraft": "Pagamento completato! Fattura salvata come bozza.",
+    "paymentSuccessInvoiceError": "Pagamento completato, ma creazione fattura fallita. Controlla la lista fatture.",
+    "contextError": "usePaymentContext deve essere utilizzato all'interno di un PaymentProvider",
+    "documentDownloadFailed": "Il documento è stato emesso ma non è stato possibile scaricare il PDF"
   },
   "receiptService": {
     "errorFetchingCustomers": "Impossibile recuperare i clienti",
@@ -628,11 +636,23 @@
     "sharedLayoutLoaded": "Layout condiviso caricato con successo!",
     "failedToLoadSharedLayout": "Caricamento layout condiviso fallito: {{errorMessage}}"
   },
+  "tabs": {
+    "createFailed": "Impossibile creare il conto.",
+    "addFailed": "Impossibile aggiungere articoli al conto.",
+    "loadFailed": "Impossibile caricare il conto.",
+    "saveFailed": "Impossibile salvare il conto.",
+    "tabClosed": "Conto chiuso correttamente.",
+    "deleteFailed": "Impossibile eliminare il conto.",
+    "emptyTab": "Impossibile chiudere un conto che contiene articoli.",
+    "tabUpdated": "Conto aggiornato correttamente.",
+    "updateFailed": "Impossibile aggiornare il conto."
+  },
   "tableChecks": {
     "createFailed": "Impossibile creare il conto.",
     "updateFailed": "Impossibile aggiornare il conto.",
     "deleteFailed": "Impossibile eliminare il conto.",
     "checkClosed": "Conto chiuso correttamente.",
+    "checkUpdated": "Conto aggiornato correttamente.",
     "emptyCheck": "Impossibile chiudere un conto che contiene articoli.",
     "billRequested": "Conto richiesto correttamente.",
     "billRequestFailed": "Impossibile richiedere il conto."
@@ -641,5 +661,14 @@
     "placeholderTillName": "Cassa Sconosciuta",
     "itemFallbackName": "Articolo {{variantId}}",
     "orderSessionAssignTabFailed": "Impossibile aggiornare lo stato della sessione ordine durante l'assegnazione al tab"
+  },
+  "invoices": {
+    "createFailed": "Impossibile creare la fattura",
+    "updateFailed": "Impossibile aggiornare la fattura",
+    "issueFailed": "Impossibile emettere la fattura",
+    "voidFailed": "Impossibile annullare la fattura",
+    "retryFailed": "Impossibile riprovare la generazione della fattura",
+    "pdfRegenerateFailed": "Impossibile rigenerare il PDF della fattura",
+    "pdfRetrieveFailed": "Impossibile recuperare il PDF della fattura"
   }
 }

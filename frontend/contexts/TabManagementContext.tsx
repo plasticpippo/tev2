@@ -1,5 +1,6 @@
 import React, { createContext, useContext } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { OrderItem, Tab } from '@shared/types';
 import * as api from '../services/apiService';
 import { useToast } from './ToastContext';
 import { useSessionContext } from './SessionContext';
@@ -14,6 +15,8 @@ interface TabManagementContextType {
   handleLoadTab: (tabId: number) => Promise<void>;
   handleSaveTab: () => Promise<void>;
   handleCloseTab: (tabId: number) => Promise<void>;
+  // At-a-glance edit from the floor plan: rename + replace items in one PUT.
+  handleUpdateTab: (tabId: number, changes: { name: string; items: OrderItem[] }) => Promise<Tab | null>;
 }
 
 const TabManagementContext = createContext<TabManagementContextType | undefined>(undefined);
@@ -141,12 +144,56 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
     }
   };
   
+  // At-a-glance edit (rename + full item list replace), retrying once on an
+  // optimistic-lock conflict by refetching fresh versions. Tabs have no
+  // get-by-id service call, so the conflict retry refetches the whole list.
+  // The 409 duplicate-name error must NOT be retried — its message
+  // ("already exists" / "Esiste già") matches neither conflict variant.
+  const handleUpdateTab: TabManagementContextType['handleUpdateTab'] = async (tabId, changes) => {
+    const tab = appData.tabs.find(t => t.id === tabId);
+    if (!tab) return null;
+    const correctedItems = changes.items.map(item => ({
+      ...item,
+      name: item.name && item.name.trim() !== '' ? item.name : t('tabManagementContext.itemFallbackName', { variantId: item.variantId })
+    }));
+
+    const attempt = (base: Tab) =>
+      api.saveTab({ ...base, name: changes.name.trim(), items: correctedItems });
+
+    try {
+      let saved: Tab;
+      try {
+        saved = await attempt(tab);
+      } catch (error) {
+        const isConflict =
+          error instanceof Error && /conflict|modified by another|modificato da un altro/i.test(error.message);
+        if (!isConflict) throw error;
+        const fresh = (await api.getTabs()).find(t => t.id === tabId);
+        if (!fresh) throw error;
+        saved = await attempt(fresh);
+      }
+      // Keep a loaded cart in sync when the edited tab is the active one.
+      if (activeTab?.id === saved.id) {
+        setActiveTab(saved);
+        setOrderItems(saved.items.map(i => ({ ...i })));
+      }
+      addToast(t('tabs.tabUpdated'), 'success', 3000);
+      return saved;
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : t('tabs.updateFailed');
+      addToast(errorMessage, 'error', 5000);
+      console.error('Failed to update tab:', error);
+      return null;
+    }
+  };
+
   const value: TabManagementContextType = {
     handleCreateTab,
     handleAddToTab,
     handleLoadTab,
     handleSaveTab,
-    handleCloseTab
+    handleCloseTab,
+    handleUpdateTab
   };
 
   return (

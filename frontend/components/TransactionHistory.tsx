@@ -4,6 +4,7 @@ import type { Transaction, User, Till, Settings, Receipt, TransactionConsumption
 import { formatCurrency, formatDate } from '../utils/formatting';
 import { getBusinessDayStart } from '../utils/time';
 import { ReceiptGenerationModal } from './ReceiptGenerationModal';
+import { InvoiceGenerationModal } from './InvoiceGenerationModal';
 import { getAuthHeaders } from '../services/apiBase';
 import { voidTransaction, getTransactionConsumption } from '../services/transactionService';
 
@@ -33,6 +34,10 @@ export const TransactionHistory: React.FC<TransactionHistoryProps> = ({ transact
   // Receipt generation state
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [transactionForReceipt, setTransactionForReceipt] = useState<Transaction | null>(null);
+
+  // Invoice generation state
+  const [showInvoiceModal, setShowInvoiceModal] = useState(false);
+  const [transactionForInvoice, setTransactionForInvoice] = useState<Transaction | null>(null);
 
   // Void transaction state
   const [showVoidModal, setShowVoidModal] = useState(false);
@@ -139,6 +144,39 @@ export const TransactionHistory: React.FC<TransactionHistoryProps> = ({ transact
   const handleReceiptGenerated = (receipt: Receipt) => {
     // Optionally refresh data or show success message
     console.log('Receipt generated:', receipt.receiptNumber);
+  };
+
+  const handleGenerateInvoice = (transaction: Transaction) => {
+    setTransactionForInvoice(transaction);
+    setShowInvoiceModal(true);
+  };
+
+  const handleInvoiceGenerated = () => {
+    onDataUpdate?.();
+  };
+
+  const handleViewInvoice = async (transaction: Transaction) => {
+    if (!transaction.invoice) return;
+    try {
+      const response = await fetch(`${API_BASE}/api/invoices/${transaction.invoice.id}/pdf`, {
+        method: 'GET',
+        headers: getAuthHeaders(),
+        credentials: 'include'
+      });
+      if (response.ok) {
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        window.open(url, '_blank');
+      } else if (response.status === 401) {
+        console.error('Session expired. Please log in again.');
+        window.location.href = '/login';
+      } else {
+        const errorData = await response.json().catch(() => ({ error: t('transactions.errors.unknownError') }));
+        console.error('Failed to view invoice:', errorData.error);
+      }
+    } catch (error) {
+      console.error('Failed to view invoice:', error);
+    }
   };
 
   const handleViewReceipt = async (transaction: Transaction) => {
@@ -480,17 +518,42 @@ aria-pressed={dateRange === 'custom'}
       {t('receipts.view.button')}
     </button>
   )
-) : (
+) : selectedTransaction.invoice ? (
+  // Issued invoice - view PDF
   <button
-    onClick={() => handleGenerateReceipt(selectedTransaction)}
-    className="w-full bg-amber-500 hover:bg-amber-400 text-white font-bold py-2 px-4 rounded-md transition flex items-center justify-center gap-2"
-    aria-label={t('receipts.generate.title')}
+    onClick={() => handleViewInvoice(selectedTransaction)}
+    className="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-2 px-4 rounded-md transition flex items-center justify-center gap-2"
+    aria-label={t('invoices.view.button')}
   >
     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
     </svg>
-    {t('receipts.generate.button')}
+    {t('invoices.view.button')}
   </button>
+) : (
+  <div className="flex gap-2">
+    <button
+      onClick={() => handleGenerateReceipt(selectedTransaction)}
+      className="flex-1 bg-amber-500 hover:bg-amber-400 text-white font-bold py-2 px-4 rounded-md transition flex items-center justify-center gap-2"
+      aria-label={t('receipts.generate.button')}
+    >
+      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+      </svg>
+      {t('receipts.generate.button')}
+    </button>
+    <button
+      onClick={() => handleGenerateInvoice(selectedTransaction)}
+      className="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 px-4 rounded-md transition flex items-center justify-center gap-2"
+      aria-label={t('invoices.generate.button')}
+    >
+      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h4M7 2h7a2 2 0 012 2v0M7 2a2 2 0 00-2 2v16a2 2 0 002 2h10a2 2 0 002-2V9l-7-7H7z" />
+      </svg>
+      {t('invoices.generate.button')}
+    </button>
+  </div>
 )}
 </div>
 
@@ -523,6 +586,14 @@ aria-pressed={dateRange === 'custom'}
   onClose={() => setShowReceiptModal(false)}
   transaction={transactionForReceipt}
   onReceiptGenerated={handleReceiptGenerated}
+/>
+
+{/* Invoice Generation Modal */}
+<InvoiceGenerationModal
+  isOpen={showInvoiceModal}
+  onClose={() => setShowInvoiceModal(false)}
+  transaction={transactionForInvoice}
+  onInvoiceGenerated={handleInvoiceGenerated}
 />
 
 {/* Void Transaction Confirmation Modal */}

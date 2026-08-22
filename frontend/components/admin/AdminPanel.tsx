@@ -19,6 +19,7 @@ import * as settingApi from '../../services/settingService';
 
 const TransactionHistory = lazy(() => import('../TransactionHistory').then(m => ({ default: m.TransactionHistory })));
 const ReceiptManagement = lazy(() => import('../ReceiptManagement').then(m => ({ default: m.ReceiptManagement })));
+const InvoiceManagement = lazy(() => import('../InvoiceManagement').then(m => ({ default: m.InvoiceManagement })));
 const OrderActivityHistory = lazy(() => import('../OrderActivityHistory').then(m => ({ default: m.OrderActivityHistory })));
 const DailyClosingSummaryView = lazy(() => import('../DailyClosingSummaryView').then(m => ({ default: m.DailyClosingSummaryView })));
 const AnalyticsPanel = lazy(() => import('../AnalyticsPanel').then(m => ({ default: m.AnalyticsPanel })));
@@ -190,6 +191,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
                   <TransactionHistory transactions={transactions} users={users} tills={tills} settings={settings} onDataUpdate={onDataUpdate} />
                 } />
                 <Route path="/receipts" element={<ReceiptManagement onDataUpdate={onDataUpdate} />} />
+                <Route path="/invoices" element={<InvoiceManagement onDataUpdate={onDataUpdate} />} />
                 <Route path="/activity" element={<OrderActivityHistory logs={orderActivityLogs} />} />
                 <Route path="/daily-closings" element={<DailyClosingSummaryView currentUserRole={currentUser.role} />} />
                 <Route path="/analytics" element={<AnalyticsView />}>

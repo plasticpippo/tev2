@@ -46,5 +46,30 @@
     "emailQueued": "Receipt email has been queued for delivery",
     "messageTooLong": "Message must be 1000 characters or less",
     "auditFetchFailed": "Failed to fetch receipt audit log"
+  },
+  "invoices": {
+    "notFound": "Invoice not found",
+    "fetchFailed": "Failed to fetch invoices",
+    "createFailed": "Failed to create invoice",
+    "updateFailed": "Failed to update invoice",
+    "issueFailed": "Failed to issue invoice",
+    "voidFailed": "Failed to void invoice",
+    "alreadyExists": "An invoice already exists for this transaction",
+    "receiptAlreadyExists": "A receipt already exists for this transaction",
+    "onlyDraftCanBeIssued": "Only draft invoices can be issued",
+    "onlyIssuedCanBeVoided": "Only issued invoices can be voided",
+    "onlyDraftCanBeUpdated": "Only draft invoices can be updated",
+    "voidReasonRequired": "Void reason is required",
+    "canOnlyRetryGeneration": "Only failed or pending invoices can be retried",
+    "customerIdRequired": "A customer is required to issue an invoice",
+    "customerNotFound": "Customer not found",
+    "retryFailed": "Failed to retry invoice generation",
+    "invalidInput": "Invalid invoice data",
+    "pdfNotGenerated": "PDF has not been generated yet",
+    "pdfFileNotFound": "PDF file not found",
+    "pdfRetrieveFailed": "Failed to retrieve invoice PDF",
+    "pdfDownloadFailed": "Failed to download invoice PDF",
+    "pdfRegenerateFailed": "Failed to regenerate invoice PDF",
+    "cannotViewVoidedPdf": "Cannot view PDF for voided invoices"
   }
 }

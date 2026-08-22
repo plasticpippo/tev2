@@ -46,5 +46,30 @@
     "emailQueued": "L'email della ricevuta è stata accodata per l'invio",
     "messageTooLong": "Il messaggio deve essere di massimo 1000 caratteri",
     "auditFetchFailed": "Impossibile recuperare il registro di audit delle ricevute"
+  },
+  "invoices": {
+    "notFound": "Fattura non trovata",
+    "fetchFailed": "Impossibile recuperare le fatture",
+    "createFailed": "Impossibile creare la fattura",
+    "updateFailed": "Impossibile aggiornare la fattura",
+    "issueFailed": "Impossibile emettere la fattura",
+    "voidFailed": "Impossibile annullare la fattura",
+    "alreadyExists": "Esiste già una fattura per questa transazione",
+    "receiptAlreadyExists": "Esiste già una ricevuta per questa transazione",
+    "onlyDraftCanBeIssued": "Solo le fatture in bozza possono essere emesse",
+    "onlyIssuedCanBeVoided": "Solo le fatture emesse possono essere annullate",
+    "onlyDraftCanBeUpdated": "Solo le fatture in bozza possono essere aggiornate",
+    "voidReasonRequired": "Il motivo dell'annullamento è obbligatorio",
+    "canOnlyRetryGeneration": "Solo le fatture fallite o in sospeso possono essere riprovate",
+    "customerIdRequired": "È necessario un cliente per emettere una fattura",
+    "customerNotFound": "Cliente non trovato",
+    "retryFailed": "Impossibile riprovare la generazione della fattura",
+    "invalidInput": "Dati della fattura non validi",
+    "pdfNotGenerated": "Il PDF non è ancora stato generato",
+    "pdfFileNotFound": "File PDF non trovato",
+    "pdfRetrieveFailed": "Impossibile recuperare il PDF della fattura",
+    "pdfDownloadFailed": "Impossibile scaricare il PDF della fattura",
+    "pdfRegenerateFailed": "Impossibile rigenerare il PDF della fattura",
+    "cannotViewVoidedPdf": "Impossibile visualizzare il PDF delle fatture annullate"
   }
 }

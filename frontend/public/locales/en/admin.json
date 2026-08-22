@@ -10,6 +10,7 @@
     "analytics": "Analytics",
     "transactions": "Transactions",
     "receipts": "Receipts",
+    "invoices": "Invoices",
     "activity": "Activity Log",
     "dailyClosingSummary": "Daily Closing Summary",
     "products": "Products",
@@ -1177,6 +1178,95 @@
     "noCustomer": "No Customer",
     "statusBadge": {
       "title": "{{count}} receipt(s) need attention"
+    }
+  },
+  "invoices": {
+    "title": "Invoice Management",
+    "description": "Issue, download and void invoices (fatture)",
+    "loading": "Loading invoices...",
+    "empty": "No invoices found",
+    "filters": {
+      "number": "Invoice number",
+      "numberPlaceholder": "Search by number...",
+      "status": "Status",
+      "generationStatus": "Generation",
+      "all": "All",
+      "refresh": "Refresh"
+    },
+    "status": {
+      "draft": "Draft",
+      "issuing": "Issuing",
+      "issued": "Issued",
+      "voided": "Voided"
+    },
+    "generationStatus": {
+      "pending": "Pending",
+      "completed": "Completed",
+      "failed": "Failed"
+    },
+    "table": {
+      "number": "Number",
+      "customer": "Customer",
+      "total": "Total",
+      "status": "Status",
+      "issuedAt": "Issued",
+      "dueDate": "Due",
+      "generation": "Generation",
+      "actions": "Actions"
+    },
+    "actions": {
+      "issue": "Issue",
+      "issuing": "Issuing...",
+      "retry": "Retry",
+      "retrying": "Retrying...",
+      "download": "PDF",
+      "downloading": "Downloading...",
+      "void": "Void"
+    },
+    "pagination": {
+      "prev": "Previous",
+      "next": "Next",
+      "page": "Page {{page}} of {{total}}"
+    },
+    "errors": {
+      "fetchFailed": "Failed to load invoices",
+      "failedToIssue": "Failed to issue invoice",
+      "failedToRetry": "Failed to retry invoice generation",
+      "failedToDownload": "Failed to download invoice PDF",
+      "failedToVoid": "Failed to void invoice"
+    },
+    "void": {
+      "title": "Void invoice {{number}}",
+      "confirm": "Void invoice",
+      "reason": "Reason",
+      "reasonPlaceholder": "Enter the reason for voiding this invoice..."
+    },
+    "generate": {
+      "button": "Generate Invoice"
+    },
+    "view": {
+      "button": "View Invoice"
+    },
+    "modal": {
+      "title": "Generate Invoice",
+      "close": "Close",
+      "transaction": "Transaction",
+      "customer": "Customer",
+      "customerSearchPlaceholder": "Search customer by name...",
+      "searching": "Searching...",
+      "noResults": "No customers found. Create the customer first.",
+      "changeCustomer": "Change customer",
+      "notes": "Notes (optional)",
+      "notesPlaceholder": "Notes to print on the invoice...",
+      "customerRequired": "Select a customer to issue an invoice",
+      "createAndIssue": "Create & Issue",
+      "cancel": "Cancel",
+      "successTitle": "Invoice {{number}} issued",
+      "successNote": "The invoice has been issued successfully.",
+      "downloadPdf": "Download PDF",
+      "closeButton": "Done",
+      "issueFailed": "Failed to issue invoice",
+      "downloadFailed": "Failed to download PDF"
     }
   },
   "customers": {

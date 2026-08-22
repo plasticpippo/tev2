@@ -66,6 +66,7 @@ services:
       - JWT_SECRET=${JWT_SECRET}
       - URL=${URL}
       - PDF_STORAGE_PATH=./storage/receipts
+      - PDF_INVOICE_STORAGE_PATH=./storage/invoices
       - PDF_TEMPLATE_PATH=./templates/receipts
       - PDF_FONT_PATH=./assets/fonts
       - PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser

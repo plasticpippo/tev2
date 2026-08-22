@@ -171,7 +171,8 @@ receiptsRouter.post('/:id/retry', authenticateToken, async (req: Request, res: R
       return res.status(403).json({ error: t('auth.accessDenied') });
     }
 
-    if (receipt.generationStatus !== 'failed') {
+    // 'pending' entries may be stuck (e.g. queued while no worker was running)
+    if (receipt.generationStatus !== 'failed' && receipt.generationStatus !== 'pending') {
       return res.status(400).json({ error: t('receipts.canOnlyRetryFailed') });
     }
 
@@ -300,6 +301,59 @@ receiptsRouter.get('/transaction/:transactionId', authenticateToken, async (req:
       correlationId: (req as any).correlationId,
     });
     res.status(500).json({ error: t('receipts.fetchFailed') });
+  }
+});
+
+// GET /api/receipts/audit - Get audit logs across all receipts (Admin only)
+// NOTE: must be registered before GET /:id, otherwise "audit" is captured as :id
+receiptsRouter.get('/audit', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const {
+      receiptId,
+      action,
+      userId,
+      dateFrom,
+      dateTo,
+      page = '1',
+      limit = '50',
+    } = req.query;
+
+    const filters: any = {};
+
+    if (receiptId) {
+      filters.receiptId = Number(receiptId);
+    }
+
+    if (action) {
+      // Support comma-separated actions
+      const actions = String(action).split(',').map((a) => a.trim() as any);
+      filters.action = actions.length === 1 ? actions[0] : actions;
+    }
+
+    if (userId) {
+      filters.userId = Number(userId);
+    }
+
+    if (dateFrom) {
+      filters.dateFrom = new Date(String(dateFrom));
+    }
+
+    if (dateTo) {
+      filters.dateTo = new Date(String(dateTo));
+    }
+
+    const result = await listAuditLogs(filters, {
+      page: parseInt(String(page), 10) || 1,
+      limit: Math.min(parseInt(String(limit), 10) || 50, 100), // Max 100
+    });
+
+    res.json(result);
+  } catch (error) {
+    logError(error instanceof Error ? error : 'Error fetching audit logs', {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(500).json({ error: t('receipts.auditFetchFailed') });
   }
 });
 
@@ -920,58 +974,6 @@ receiptsRouter.get('/:id/audit', authenticateToken, async (req: Request, res: Re
     res.json(result);
   } catch (error) {
     logError(error instanceof Error ? error : 'Error fetching receipt audit logs', {
-      correlationId: (req as any).correlationId,
-    });
-    res.status(500).json({ error: t('receipts.auditFetchFailed') });
-  }
-});
-
-// GET /api/receipts/audit - Get audit logs across all receipts (Admin only)
-receiptsRouter.get('/audit', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
-  try {
-    const {
-      receiptId,
-      action,
-      userId,
-      dateFrom,
-      dateTo,
-      page = '1',
-      limit = '50',
-    } = req.query;
-
-    const filters: any = {};
-
-    if (receiptId) {
-      filters.receiptId = Number(receiptId);
-    }
-
-    if (action) {
-      // Support comma-separated actions
-      const actions = String(action).split(',').map((a) => a.trim() as any);
-      filters.action = actions.length === 1 ? actions[0] : actions;
-    }
-
-    if (userId) {
-      filters.userId = Number(userId);
-    }
-
-    if (dateFrom) {
-      filters.dateFrom = new Date(String(dateFrom));
-    }
-
-    if (dateTo) {
-      filters.dateTo = new Date(String(dateTo));
-    }
-
-    const result = await listAuditLogs(filters, {
-      page: parseInt(String(page), 10) || 1,
-      limit: Math.min(parseInt(String(limit), 10) || 50, 100), // Max 100
-    });
-
-    res.json(result);
-  } catch (error) {
-    logError(error instanceof Error ? error : 'Error fetching audit logs', {
       correlationId: (req as any).correlationId,
     });
     res.status(500).json({ error: t('receipts.auditFetchFailed') });

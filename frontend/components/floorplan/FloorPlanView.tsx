@@ -4,6 +4,7 @@ import type { Table, Room, TableCheck, Tab, OrderItem, TableStatus } from '@shar
 import { TableDetailPanel } from './TableDetailPanel';
 import { BarTabsView } from './BarTabsView';
 import { MoveItemsModal, type MoveSource } from './MoveItemsModal';
+import { EditItemsModal, type EditOrderSource } from './EditItemsModal';
 import { STATUS_COLOR } from './tableStatusStyles';
 import { updateTableStatus } from '../../services/tableService';
 import { useToast } from '../../contexts/ToastContext';
@@ -24,7 +25,8 @@ interface FloorPlanViewProps {
   currentUserRole: string;
   // Table-check operations, passed straight through from TableCheckContext.
   onCreateCheck: (tableId: string, name?: string) => Promise<void>;
-  onLoadCheck: (checkId: string) => Promise<void>;
+  // Returns null when the update failed (the context handler already toasted)
+  onUpdateCheck: (checkId: string, changes: { name: string; items: OrderItem[] }) => Promise<TableCheck | null>;
   onSaveCheck: () => Promise<void>;
   onAddToCheck: (checkId: string) => Promise<void>;
   onCloseCheck: (checkId: string) => Promise<void>;
@@ -40,6 +42,8 @@ interface FloorPlanViewProps {
   onPayTab: (tabId: number) => Promise<void>;
   onAddToTab: (tabId: number) => Promise<void>;
   onCloseTab: (tabId: number) => Promise<void>;
+  // Returns null when the update failed (the context handler already toasted)
+  onUpdateTab: (tabId: number, changes: { name: string; items: OrderItem[] }) => Promise<Tab | null>;
 }
 
 interface TableInfo {
@@ -53,9 +57,9 @@ const MIN_CHIP_SIZE = 56;
 
 export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
   tables, rooms, tableChecks, tabs, activeTableCheck, currentUserRole,
-  onCreateCheck, onLoadCheck, onSaveCheck, onAddToCheck, onCloseCheck, onRequestBill,
+  onCreateCheck, onUpdateCheck, onSaveCheck, onAddToCheck, onCloseCheck, onRequestBill,
   onPayCheck, onTransfer,
-  onCreateTab, onPayTab, onAddToTab, onCloseTab,
+  onCreateTab, onPayTab, onAddToTab, onCloseTab, onUpdateTab,
 }) => {
   const { t } = useTranslation(['pos', 'common']);
   const { addToast } = useToast();
@@ -66,6 +70,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
   const [, setTick] = useState(0);
   const [statusSheetTable, setStatusSheetTable] = useState<Table | null>(null);
   const [moveSource, setMoveSource] = useState<MoveSource | null>(null);
+  const [editSource, setEditSource] = useState<EditOrderSource | null>(null);
 
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressFired = useRef(false);
@@ -185,6 +190,22 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
     [tableChecks, moveSource]
   );
 
+  // ---- Edit-items modal (rename + touch-friendly item editing) ----
+  const handleEditSave = async (changes: { name: string; items: OrderItem[] }) => {
+    if (!editSource) return;
+    const src = editSource;
+    if (src.kind === 'tab') {
+      const saved = await onUpdateTab(src.id as number, changes);
+      // null = the context handler caught a failure (already toasted) —
+      // reject so the modal stays open and the user's edits are not lost
+      if (!saved) throw new Error('Tab update failed');
+    } else {
+      const saved = await onUpdateCheck(src.id as string, changes);
+      if (!saved) throw new Error('Check update failed');
+    }
+    setEditSource(null);
+  };
+
   return (
     <div className="flex flex-col lg:flex-row h-full w-full gap-4 min-h-0">
       {/* Floor plan canvas + section selector */}
@@ -232,6 +253,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
               onPayTab={onPayTab}
               onAddToTab={onAddToTab}
               onMoveTab={tab => openMove({ kind: 'tab', id: tab.id, name: tab.name, items: tab.items })}
+              onEditTab={tab => setEditSource({ kind: 'tab', id: tab.id, name: tab.name, items: tab.items })}
               onCloseTab={onCloseTab}
               onCreateTab={onCreateTab}
             />
@@ -331,7 +353,9 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
           activeTableCheck={activeTableCheck}
           currentUserRole={currentUserRole}
           onCreateCheck={onCreateCheck}
-          onLoadCheck={onLoadCheck}
+          onEditCheck={check =>
+            setEditSource({ kind: 'check', id: check.id, name: check.name, items: check.items })
+          }
           onSaveCheck={onSaveCheck}
           onAddToCheck={onAddToCheck}
           onCloseCheck={onCloseCheck}
@@ -389,6 +413,14 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
         tableChecks={moveModalChecks}
         tables={tables}
         onConfirm={handleMoveConfirm}
+      />
+
+      {/* Shared edit-items modal (rename + quantity editing, tabs and checks) */}
+      <EditItemsModal
+        isOpen={editSource !== null}
+        onClose={() => setEditSource(null)}
+        source={editSource}
+        onSave={handleEditSave}
       />
     </div>
   );

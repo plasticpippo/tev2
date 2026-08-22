@@ -53,6 +53,7 @@
     "processing": "Processing payment...",
     "processingShort": "Processing...",
     "processingWithReceipt": "Processing payment & receipt...",
+    "processingWithDocument": "Processing payment & document...",
     "success": "Payment successful!",
     "failed": "Payment failed",
     "tipAmount": "Tip Amount",
@@ -78,7 +79,18 @@
     "finalTotal": "Final Total",
     "complimentary": "Complimentary",
     "quickAdd": "Quick Add",
-    "issueReceipt": "Issue Receipt"
+    "issueReceipt": "Issue Receipt",
+    "issueDocument": "Document",
+    "documentNone": "None",
+    "documentReceipt": "Receipt",
+    "documentInvoice": "Invoice",
+    "invoiceCustomer": "Customer (required for invoice)",
+    "invoiceCustomerSearchPlaceholder": "Search customer by name...",
+    "invoiceCustomerSearching": "Searching...",
+    "invoiceCustomerNoResults": "No customers found. Create the customer first from the admin panel.",
+    "invoiceCustomerNoDetails": "No additional details",
+    "invoiceCustomerRequired": "Select a customer to issue an invoice",
+    "changeCustomer": "Change customer"
   },
   "order": {
     "newOrder": "New Order",
@@ -226,5 +238,18 @@
     "decrease": "Decrease quantity",
     "noItems": "No items to move.",
     "noDestinations": "No open orders to move to."
+  },
+  "editModal": {
+    "title": "Edit order",
+    "editing": "Editing",
+    "nameLabel": "Name",
+    "namePlaceholder": "Order name",
+    "itemsTitle": "Items",
+    "noItems": "No items yet.",
+    "increase": "Increase quantity",
+    "decrease": "Decrease quantity",
+    "remove": "Remove item",
+    "saveTotal": "Save · €{{total}}",
+    "nameRequired": "Name is required"
   }
 }

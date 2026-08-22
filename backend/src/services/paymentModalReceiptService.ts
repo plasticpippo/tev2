@@ -1,6 +1,7 @@
 import { prisma } from '../prisma';
 import { randomUUID } from 'crypto';
-import { generateNextReceiptNumber } from './receiptNumberService';
+import { generateNextReceiptNumberWithTx } from './receiptNumberService';
+import { withDocumentTransactionLock } from './documentLock';
 import { addToQueue } from './receiptQueueService';
 import { toReceiptDTO } from '../types/receipt';
 import { renderReceiptPDF, prepareReceiptTemplateData } from './receiptTemplateService';
@@ -28,7 +29,7 @@ interface ReceiptCreationResult {
 
 export async function canIssueReceiptFromPaymentModal(): Promise<boolean> {
   const settings = await prisma.settings.findFirst();
-  return settings?.allowReceiptFromPaymentModal ?? false;
+  return settings?.allowReceiptFromPaymentModal ?? true;
 }
 
 export async function getUserReceiptPreference(userId: number): Promise<'immediate' | 'draft' | null> {
@@ -60,21 +61,6 @@ export async function createReceiptFromPayment(
 
   if (!transaction) {
     throw new Error('Transaction not found');
-  }
-
-  const existingReceipt = await prisma.receipt.findFirst({
-    where: { transactionId },
-  });
-
-  if (existingReceipt) {
-    return {
-      receipt: {
-        id: existingReceipt.id,
-        number: existingReceipt.receiptNumber,
-        status: existingReceipt.status,
-        pdfUrl: existingReceipt.pdfPath ? `/api/receipts/${existingReceipt.id}/pdf` : undefined,
-      },
-    };
   }
 
   const settings = await prisma.settings.findFirst();
@@ -164,33 +150,94 @@ export async function createReceiptFromPayment(
     });
   });
 
-  if (issueMode === 'immediate') {
-    const receiptNumber = await generateNextReceiptNumber();
-
-    const receipt = await prisma.receipt.create({
-      data: {
-        receiptNumber,
-        transactionId,
-        status: 'issued',
-        businessSnapshot: businessSnapshot as any,
-        customerSnapshot: {},
-        subtotal: transaction.subtotal,
-        tax: transaction.tax,
-        taxBreakdown: taxBreakdown as any,
-        discount: transaction.discount,
-        discountReason: transaction.discountReason,
-        tip: transaction.tip,
-        total: transaction.total,
-        paymentMethod: transaction.paymentMethod,
-        itemsSnapshot: itemsSnapshot as any,
-        issuedBy: userId,
-        issuedAt: new Date(),
-        issuedFromPaymentModal: true,
-        generationStatus: 'pending',
-        version: 0,
-      },
+  const { receipt, preExisting } = await withDocumentTransactionLock(transactionId, async (tx) => {
+    const existingReceipt = await tx.receipt.findFirst({
+      where: { transactionId },
     });
 
+    if (existingReceipt) {
+      return { receipt: existingReceipt, preExisting: true };
+    }
+
+    // A sale can carry a receipt OR an invoice, never both
+    const existingInvoice = await tx.invoice.findUnique({
+      where: { transactionId },
+    });
+
+    if (existingInvoice) {
+      throw new Error('Invoice already exists for this transaction');
+    }
+
+    if (issueMode === 'immediate') {
+      const receiptNumber = await generateNextReceiptNumberWithTx(tx);
+
+      return {
+        preExisting: false,
+        receipt: await tx.receipt.create({
+          data: {
+            receiptNumber,
+            transactionId,
+            status: 'issued',
+            businessSnapshot: businessSnapshot as any,
+            customerSnapshot: {},
+            subtotal: transaction.subtotal,
+            tax: transaction.tax,
+            taxBreakdown: taxBreakdown as any,
+            discount: transaction.discount,
+            discountReason: transaction.discountReason,
+            tip: transaction.tip,
+            total: transaction.total,
+            paymentMethod: transaction.paymentMethod,
+            itemsSnapshot: itemsSnapshot as any,
+            issuedBy: userId,
+            issuedAt: new Date(),
+            issuedFromPaymentModal: true,
+            generationStatus: 'pending',
+            version: 0,
+          },
+        }),
+      };
+    }
+
+    return {
+      preExisting: false,
+      receipt: await tx.receipt.create({
+        data: {
+          receiptNumber: `DRAFT-${randomUUID()}`,
+          transactionId,
+          status: 'draft',
+          businessSnapshot: businessSnapshot as any,
+          customerSnapshot: {},
+          subtotal: transaction.subtotal,
+          tax: transaction.tax,
+          taxBreakdown: taxBreakdown as any,
+          discount: transaction.discount,
+          discountReason: transaction.discountReason,
+          tip: transaction.tip,
+          total: transaction.total,
+          paymentMethod: transaction.paymentMethod,
+          itemsSnapshot: itemsSnapshot as any,
+          issuedBy: userId,
+          issuedFromPaymentModal: true,
+          generationStatus: 'pending',
+          version: 0,
+        },
+      }),
+    };
+  });
+
+  if (preExisting) {
+    return {
+      receipt: {
+        id: receipt.id,
+        number: receipt.receiptNumber,
+        status: receipt.status,
+        pdfUrl: receipt.pdfPath ? `/api/receipts/${receipt.id}/pdf` : undefined,
+      },
+    };
+  }
+
+  if (issueMode === 'immediate') {
     try {
       const receiptDTO = toReceiptDTO(receipt);
       const templateData = prepareReceiptTemplateData(receiptDTO);
@@ -232,37 +279,14 @@ export async function createReceiptFromPayment(
         },
       };
     }
-  } else {
-    const receipt = await prisma.receipt.create({
-      data: {
-        receiptNumber: `DRAFT-${randomUUID()}`,
-        transactionId,
-        status: 'draft',
-        businessSnapshot: businessSnapshot as any,
-        customerSnapshot: {},
-        subtotal: transaction.subtotal,
-        tax: transaction.tax,
-        taxBreakdown: taxBreakdown as any,
-        discount: transaction.discount,
-        discountReason: transaction.discountReason,
-        tip: transaction.tip,
-        total: transaction.total,
-        paymentMethod: transaction.paymentMethod,
-        itemsSnapshot: itemsSnapshot as any,
-        issuedBy: userId,
-        issuedFromPaymentModal: true,
-        generationStatus: 'pending',
-        version: 0,
-      },
-    });
-
-    return {
-      receipt: {
-        id: receipt.id,
-        status: 'draft',
-      },
-    };
   }
+
+  return {
+    receipt: {
+      id: receipt.id,
+      status: 'draft',
+    },
+  };
 }
 
 async function triggerAutoEmail(

@@ -46,12 +46,14 @@ export const MainPOSInterface: React.FC = () => {
     handleLoadTab,
     handleCloseTab,
     handleSaveTab,
+    handleUpdateTab,
     handleCreateCheck,
     handleLoadCheck,
     handleSaveCheck,
     handleAddToCheck,
     handleCloseCheck,
     handleRequestBill,
+    handleUpdateCheck,
     handleTransfer,
     activeTableCheck,
     handleTillSelect,
@@ -164,7 +166,7 @@ export const MainPOSInterface: React.FC = () => {
       activeTableCheck={activeTableCheck}
       currentUserRole={currentUser.role}
       onCreateCheck={handleCreateCheck}
-      onLoadCheck={handleLoadCheck}
+      onUpdateCheck={handleUpdateCheck}
       onSaveCheck={handleSaveCheck}
       onAddToCheck={handleAddToCheck}
       onCloseCheck={handleCloseCheck}
@@ -175,6 +177,7 @@ export const MainPOSInterface: React.FC = () => {
       onPayTab={handlePayTab}
       onAddToTab={handleAddToTab}
       onCloseTab={handleCloseTab}
+      onUpdateTab={handleUpdateTab}
     />
   );
 

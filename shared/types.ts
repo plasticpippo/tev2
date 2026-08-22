@@ -107,8 +107,112 @@ export interface User {
 export interface TransactionReceiptInfo {
   id: number;
   receiptNumber: string;
+  /** Number as returned by the payment response (field name differs from the list DTO) */
+  number?: string;
   status: string;
   issuedAt: string | null;
+  pdfUrl?: string;
+}
+
+export interface TransactionInvoiceInfo {
+  id: number;
+  invoiceNumber: string;
+  status: string;
+  issuedAt: string | null;
+}
+
+/** Receipt/invoice info as returned in the process-payment response */
+export interface TransactionDocumentInfo {
+  id: number;
+  number: string;
+  status: string;
+  pdfUrl?: string;
+}
+
+/** Document to issue when confirming a payment */
+export type PaymentDocumentChoice = 'none' | 'receipt' | 'invoice';
+
+// ---------------------------------------------------------------------------
+// Invoices (fatture)
+// ---------------------------------------------------------------------------
+
+export type InvoiceStatus = 'draft' | 'issuing' | 'issued' | 'voided';
+
+export interface Invoice {
+  id: number;
+  invoiceNumber: string;
+  transactionId: number;
+  customerId: number | null;
+  status: InvoiceStatus;
+  businessSnapshot: Record<string, unknown>;
+  customerSnapshot: CustomerSnapshot | null;
+  subtotal: number;
+  tax: number;
+  taxBreakdown: TaxBreakdownItem[] | null;
+  discount: number;
+  discountReason: string | null;
+  tip: number;
+  total: number;
+  paymentMethod: string;
+  itemsSnapshot: ReceiptItemSnapshot[];
+  notes: string | null;
+  internalNotes: string | null;
+  dueDate: string | null;
+  pdfPath: string | null;
+  pdfGeneratedAt: string | null;
+  issuedAt: string | null;
+  issuedBy: number;
+  voidedAt: string | null;
+  voidReason: string | null;
+  voidedBy: number | null;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+  generationStatus: string;
+  generationError: string | null;
+  generationAttempts: number;
+  lastGenerationAttempt: string | null;
+}
+
+export interface CreateInvoiceInput {
+  transactionId: number;
+  customerId?: number | null;
+  dueDate?: string | null;
+  notes?: string | null;
+  internalNotes?: string | null;
+}
+
+export interface UpdateInvoiceInput {
+  customerId?: number | null;
+  dueDate?: string | null;
+  notes?: string | null;
+  internalNotes?: string | null;
+}
+
+export interface IssueInvoiceInput {
+  customerId?: number | null;
+  dueDate?: string | null;
+  notes?: string | null;
+}
+
+export interface VoidInvoiceInput {
+  reason: string;
+}
+
+export interface InvoiceListFilters {
+  invoiceNumber?: string;
+  transactionId?: number;
+  customerId?: number;
+  status?: string;
+  generationStatus?: string;
+  issuedAtFrom?: string;
+  issuedAtTo?: string;
+  createdAtFrom?: string;
+  createdAtTo?: string;
+  page?: number;
+  limit?: number;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
 }
 
 export interface Transaction {
@@ -128,6 +232,7 @@ export interface Transaction {
   tillName: string;
   createdAt: string;
   receipt?: TransactionReceiptInfo | null;
+  invoice?: TransactionInvoiceInfo | null;
   voidedAt?: string | null;
   voidReason?: string | null;
   voidedBy?: number | null;
@@ -536,13 +641,18 @@ export interface PaginatedResponse<T> {
     limit: number;
     totalItems: number;
     totalPages: number;
+    hasNextPage?: boolean;
+    hasPrevPage?: boolean;
   };
 }
 
 export interface CustomerListFilters {
   page?: number;
   limit?: number;
+  /** Used by the customers list endpoint (sent as pageSize) */
+  pageSize?: number;
   search?: string;
+  isActive?: boolean;
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
 }

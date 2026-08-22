@@ -80,9 +80,13 @@ EXPOSE 3001
 COPY backend/docker-entrypoint.sh /usr/local/bin/
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
-# Run as non-root user (node, uid 1000) for least privilege.
-# /app is the only writable path the app needs (Prisma client, locales, templates).
-RUN chown -R node:node /app
+# Pre-create writable data directories with node ownership.
+# The runtime volumes (storage_data, uploads_data) are mounted here; when a
+# named volume is first created empty, Docker copies the image content up with
+# its ownership — without this the mountpoint is created root-owned and the
+# app (running as node) gets EACCES writing PDFs/uploads.
+RUN mkdir -p storage/receipts storage/invoices uploads \
+    && chown -R node:node /app
 USER node
 
 # Container-level liveness probe (mirrors the docker-compose healthcheck)

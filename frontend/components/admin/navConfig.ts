@@ -3,6 +3,7 @@ import {
   DashboardIcon,
   TransactionsIcon,
   ReceiptsIcon,
+  InvoicesIcon,
   ActivityIcon,
   DailyClosingIcon,
   AnalyticsIcon,
@@ -41,6 +42,7 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { path: '/transactions', labelKey: 'navigation.transactions', icon: TransactionsIcon },
       { path: '/receipts', labelKey: 'navigation.receipts', icon: ReceiptsIcon, badge: ReceiptStatusBadge },
+      { path: '/invoices', labelKey: 'navigation.invoices', icon: InvoicesIcon },
       { path: '/activity', labelKey: 'navigation.activity', icon: ActivityIcon },
       { path: '/daily-closings', labelKey: 'navigation.dailyClosingSummary', icon: DailyClosingIcon },
     ],

@@ -4,8 +4,10 @@ import type { Table, TableCheck, OrderItem } from '@shared/types';
 
 // TableDetailPanel shows a single table's checks and the actions on them.
 // A free table offers one huge primary action ("Start order"); each open check
-// exposes Pay directly (load into cart + open the payment modal) plus the
-// secondary actions add-cart / request-bill / move.
+// exposes Pay directly (load into cart + open the payment modal), the
+// secondary actions add-cart / request-bill / move, and "Edit items" which
+// opens the shared EditItemsModal (rename + touch-friendly item editing)
+// instead of round-tripping through the cart.
 
 interface TableDetailPanelProps {
   table: Table | null;
@@ -13,7 +15,7 @@ interface TableDetailPanelProps {
   activeTableCheck: TableCheck | null;
   currentUserRole: string;
   onCreateCheck: (tableId: string, name?: string) => Promise<void>;
-  onLoadCheck: (checkId: string) => Promise<void>;
+  onEditCheck: (check: TableCheck) => void;
   onSaveCheck: () => Promise<void>;
   onAddToCheck: (checkId: string) => Promise<void>;
   onCloseCheck: (checkId: string) => Promise<void>;
@@ -39,7 +41,7 @@ function seatedMinutes(check: TableCheck): number {
 
 export const TableDetailPanel: React.FC<TableDetailPanelProps> = ({
   table, checks, activeTableCheck, currentUserRole,
-  onCreateCheck, onLoadCheck, onSaveCheck, onAddToCheck, onCloseCheck, onRequestBill,
+  onCreateCheck, onEditCheck, onSaveCheck, onAddToCheck, onCloseCheck, onRequestBill,
   onPayCheck, onRequestMove,
   onClose,
 }) => {
@@ -174,6 +176,12 @@ export const TableDetailPanel: React.FC<TableDetailPanelProps> = ({
                     {t('pos:floorPanel.move')}
                   </button>
                 )}
+                <button
+                  onClick={() => onEditCheck(check)}
+                  className="bg-sky-700 hover:bg-sky-600 text-white px-3 py-2 rounded-lg text-sm min-h-11"
+                >
+                  {t('pos:floorPanel.editItems')}
+                </button>
                 {check.items.length === 0 && isAdmin && (
                   <button
                     onClick={() => onCloseCheck(check.id)}
@@ -183,13 +191,6 @@ export const TableDetailPanel: React.FC<TableDetailPanelProps> = ({
                   </button>
                 )}
               </div>
-
-              <button
-                onClick={() => onLoadCheck(check.id)}
-                className="mt-2 text-xs text-sky-400 hover:text-sky-300 underline min-h-11 px-0 py-1"
-              >
-                {t('pos:floorPanel.editItems')}
-              </button>
             </div>
           );
         })}

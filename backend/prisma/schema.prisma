@@ -29,6 +29,8 @@ model User {
   issuedReceipts Receipt[] @relation("ReceiptIssuedBy")
   voidedReceipts Receipt[] @relation("ReceiptVoidedBy")
   receiptAuditLogs ReceiptAuditLog[]
+  issuedInvoices Invoice[] @relation("InvoiceIssuedBy")
+  voidedInvoices Invoice[] @relation("InvoiceVoidedBy")
   receiptFromPaymentDefault Boolean?
   
   // Profitability Analytics Relations
@@ -194,6 +196,7 @@ model Transaction {
 
   user User @relation(fields: [userId], references: [id])
   receipts Receipt[]
+  invoices Invoice[]
   transactionItems TransactionItem[]
   auditLogs TransactionAuditLog[]
   consumptionLedger StockConsumptionLedger[]
@@ -380,6 +383,15 @@ model Settings {
   receiptCurrentYear Int? @map("receipt_current_year")
   receiptCurrentNumber Int @default(0) @map("receipt_current_number")
 
+  // Invoice Configuration Fields
+  invoicePrefix String @default("F") @map("invoice_prefix")
+  invoiceNumberLength Int @default(4) @map("invoice_number_length")
+  invoiceStartNumber Int @default(1) @map("invoice_start_number")
+  invoiceSequenceYear Boolean @default(true) @map("invoice_sequence_year")
+  invoiceCurrentYear Int? @map("invoice_current_year")
+  invoiceCurrentNumber Int @default(0) @map("invoice_current_number")
+  invoicePaymentTermsDays Int @default(30) @map("invoice_payment_terms_days")
+
   // Email Configuration Fields
   emailSmtpHost String? @map("email_smtp_host")
   emailSmtpPort Int @default(587) @map("email_smtp_port")
@@ -391,7 +403,7 @@ model Settings {
   emailSmtpRejectUnauthorized Boolean @default(true) @map("email_smtp_reject_unauthorized")
   emailEnabled Boolean @default(false) @map("email_enabled")
 
-  allowReceiptFromPaymentModal Boolean @default(false) @map("allow_receipt_from_payment_modal")
+  allowReceiptFromPaymentModal Boolean @default(true) @map("allow_receipt_from_payment_modal")
   receiptIssueDefaultSelected Boolean @default(false) @map("receipt_issue_default_selected")
   receiptIssueMode String @default("immediate") @map("receipt_issue_mode")
   autoEmailReceipts Boolean @default(false) @map("auto_email_receipts")
@@ -509,6 +521,7 @@ model Customer {
   email String?
   phone String?
   vatNumber String? @map("vat_number")
+  fiscalCode String? @map("fiscal_code")
   address String?
   city String?
   postalCode String? @map("postal_code")
@@ -521,6 +534,7 @@ model Customer {
   createdBy Int @map("created_by")
   user User @relation(fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
   receipts Receipt[]
+  invoices Invoice[]
 
   @@index([name])
   @@index([phone])
@@ -563,6 +577,13 @@ enum ReceiptAuditAction {
   regenerate_pdf
   update
   retry
+}
+
+enum InvoiceStatus {
+  draft
+  issuing
+  issued
+  voided
 }
 
 model Receipt {
@@ -708,6 +729,86 @@ model ReceiptGenerationQueue {
 
   @@index([status, nextAttemptAt])
   @@map("receipt_generation_queue")
+}
+
+// A fattura issued for a sale. Mirrors Receipt (snapshots for legal immutability)
+// but with dueDate and no email automation. A transaction may have a receipt
+// OR an invoice, never both (enforced in invoiceService/receiptService, plus
+// the unique constraint below on the invoice side).
+model Invoice {
+  id Int @id @default(autoincrement())
+  invoiceNumber String @unique @map("invoice_number")
+  transactionId Int @unique @map("transaction_id")
+  customerId Int? @map("customer_id")
+  status InvoiceStatus @default(draft)
+
+  businessSnapshot Json @map("business_snapshot")
+  customerSnapshot Json? @map("customer_snapshot")
+
+  subtotal Decimal @db.Decimal(10, 2)
+  tax Decimal @db.Decimal(10, 2)
+  taxBreakdown Json? @map("tax_breakdown")
+  discount Decimal @default(0) @db.Decimal(10, 2)
+  discountReason String? @map("discount_reason")
+  tip Decimal @default(0) @db.Decimal(10, 2)
+  total Decimal @db.Decimal(10, 2)
+  paymentMethod String @map("payment_method")
+
+  itemsSnapshot Json @map("items_snapshot")
+
+  notes String?
+  internalNotes String? @map("internal_notes")
+
+  dueDate DateTime? @map("due_date")
+
+  pdfPath String? @map("pdf_path")
+  pdfGeneratedAt DateTime? @map("pdf_generated_at")
+
+  issuedAt DateTime? @map("issued_at")
+  issuedBy Int @map("issued_by")
+
+  voidedAt DateTime? @map("voided_at")
+  voidReason String? @map("void_reason")
+  voidedBy Int? @map("voided_by")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  version Int @default(0)
+
+  issuedFromPaymentModal Boolean @default(false) @map("issued_from_payment_modal")
+  generationStatus String @default("pending") @map("generation_status")
+  generationAttempts Int @default(0) @map("generation_attempts")
+  lastGenerationAttempt DateTime? @map("last_generation_attempt")
+  generationError String? @map("generation_error")
+
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  issuedByUser User @relation("InvoiceIssuedBy", fields: [issuedBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  voidedByUser User? @relation("InvoiceVoidedBy", fields: [voidedBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  generationQueue InvoiceGenerationQueue?
+
+  @@index([customerId])
+  @@index([status])
+  @@index([issuedAt])
+  @@index([createdAt])
+  @@map("invoices")
+}
+
+model InvoiceGenerationQueue {
+  id Int @id @default(autoincrement())
+  invoiceId Int @unique @map("invoice_id")
+  status String @default("pending")
+  attempts Int @default(0)
+  maxAttempts Int @default(5) @map("max_attempts")
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at")
+  lastError String? @db.Text @map("last_error")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
+  @@map("invoice_generation_queue")
 }
 
 // ============================================

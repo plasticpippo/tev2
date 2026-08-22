@@ -10,6 +10,7 @@
     "analytics": "Analisi",
     "transactions": "Transazioni",
     "receipts": "Scontrini",
+    "invoices": "Fatture",
     "activity": "Registro Attività",
     "dailyClosingSummary": "Riepilogo Chiusura Giornaliera",
     "products": "Prodotti",
@@ -1176,6 +1177,95 @@
     "noCustomer": "Nessun Cliente",
     "statusBadge": {
       "title": "{{count}} scontrino(i) richiedono attenzione"
+    }
+  },
+  "invoices": {
+    "title": "Gestione Fatture",
+    "description": "Emetti, scarica e annulla fatture",
+    "loading": "Caricamento fatture...",
+    "empty": "Nessuna fattura trovata",
+    "filters": {
+      "number": "Numero fattura",
+      "numberPlaceholder": "Cerca per numero...",
+      "status": "Stato",
+      "generationStatus": "Generazione",
+      "all": "Tutti",
+      "refresh": "Aggiorna"
+    },
+    "status": {
+      "draft": "Bozza",
+      "issuing": "Emissione",
+      "issued": "Emessa",
+      "voided": "Annullata"
+    },
+    "generationStatus": {
+      "pending": "In sospeso",
+      "completed": "Completata",
+      "failed": "Fallita"
+    },
+    "table": {
+      "number": "Numero",
+      "customer": "Cliente",
+      "total": "Totale",
+      "status": "Stato",
+      "issuedAt": "Emessa il",
+      "dueDate": "Scadenza",
+      "generation": "Generazione",
+      "actions": "Azioni"
+    },
+    "actions": {
+      "issue": "Emetti",
+      "issuing": "Emissione...",
+      "retry": "Riprova",
+      "retrying": "Riprovando...",
+      "download": "PDF",
+      "downloading": "Scaricamento...",
+      "void": "Annulla"
+    },
+    "pagination": {
+      "prev": "Precedente",
+      "next": "Successiva",
+      "page": "Pagina {{page}} di {{total}}"
+    },
+    "errors": {
+      "fetchFailed": "Impossibile caricare le fatture",
+      "failedToIssue": "Impossibile emettere la fattura",
+      "failedToRetry": "Impossibile riprovare la generazione della fattura",
+      "failedToDownload": "Impossibile scaricare il PDF della fattura",
+      "failedToVoid": "Impossibile annullare la fattura"
+    },
+    "void": {
+      "title": "Annulla fattura {{number}}",
+      "confirm": "Annulla fattura",
+      "reason": "Motivo",
+      "reasonPlaceholder": "Inserisci il motivo dell'annullamento..."
+    },
+    "generate": {
+      "button": "Genera Fattura"
+    },
+    "view": {
+      "button": "Visualizza Fattura"
+    },
+    "modal": {
+      "title": "Genera Fattura",
+      "close": "Chiudi",
+      "transaction": "Transazione",
+      "customer": "Cliente",
+      "customerSearchPlaceholder": "Cerca cliente per nome...",
+      "searching": "Ricerca in corso...",
+      "noResults": "Nessun cliente trovato. Crea prima il cliente.",
+      "changeCustomer": "Cambia cliente",
+      "notes": "Note (opzionale)",
+      "notesPlaceholder": "Note da stampare sulla fattura...",
+      "customerRequired": "Seleziona un cliente per emettere una fattura",
+      "createAndIssue": "Crea ed Emetti",
+      "cancel": "Annulla",
+      "successTitle": "Fattura {{number}} emessa",
+      "successNote": "La fattura è stata emessa con successo.",
+      "downloadPdf": "Scarica PDF",
+      "closeButton": "Fatto",
+      "issueFailed": "Impossibile emettere la fattura",
+      "downloadFailed": "Impossibile scaricare il PDF"
     }
   },
   "customers": {

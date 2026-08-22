@@ -14,6 +14,8 @@ import fs from 'fs/promises';
 import crypto from 'crypto';
 
 const STORAGE_PATH = process.env.PDF_STORAGE_PATH || path.join(__dirname, '../../storage/receipts');
+const INVOICE_STORAGE_PATH =
+  process.env.PDF_INVOICE_STORAGE_PATH || path.join(path.dirname(STORAGE_PATH), 'invoices');
 const CACHE_ENABLED = process.env.PDF_CACHE_ENABLED !== 'false';
 const CACHE_TTL = parseInt(process.env.PDF_CACHE_TTL || '3600', 10);
 
@@ -202,19 +204,18 @@ export async function generateReceiptPDF(receipt: ReceiptData): Promise<PDFGener
 }
 
 export async function generateInvoicePDF(invoice: InvoiceTemplateData): Promise<PDFGenerationResult> {
-  const invoiceStoragePath = process.env.INVOICE_STORAGE_PATH || path.join(__dirname, '../../storage/invoices');
-  
   const template = await loadInvoiceTemplate('invoice-main');
   const htmlContent = template(invoice as unknown as object);
-  
+
   const pdfBuffer = await generatePDF(htmlContent, INVOICE_PDF_OPTIONS);
 
-  const filename = `invoice-${invoice.invoice.invoiceNumber}-${crypto.randomUUID()}.pdf`;
+  // Invoice numbers may contain path separators (Italian "n/year" format) -
+  // sanitize so the number can't escape the storage directory
+  const safeNumber = invoice.invoice.invoiceNumber.replace(/[^a-zA-Z0-9._-]/g, '-');
+  const filename = `invoice-${safeNumber}-${crypto.randomUUID()}.pdf`;
 
-  await fs.mkdir(invoiceStoragePath, { recursive: true });
-  const filePath = path.join(invoiceStoragePath, filename);
-  await fs.writeFile(filePath, pdfBuffer);
-
+  // Like renderReceiptPDF: persisting the file is the caller's job
+  // (savePDFToStorage with kind 'invoice')
   return {
     buffer: pdfBuffer,
     filename,
@@ -223,22 +224,30 @@ export async function generateInvoicePDF(invoice: InvoiceTemplateData): Promise<
   };
 }
 
+export type PDFStorageKind = 'receipt' | 'invoice';
+
+function storagePathFor(kind: PDFStorageKind = 'receipt'): string {
+  return kind === 'invoice' ? INVOICE_STORAGE_PATH : STORAGE_PATH;
+}
+
 export async function savePDFToStorage(
   buffer: Buffer,
-  filename: string
+  filename: string,
+  kind: PDFStorageKind = 'receipt'
 ): Promise<string> {
-  await fs.mkdir(STORAGE_PATH, { recursive: true });
-  const filePath = path.join(STORAGE_PATH, filename);
+  const dir = storagePathFor(kind);
+  await fs.mkdir(dir, { recursive: true });
+  const filePath = path.join(dir, filename);
   await fs.writeFile(filePath, buffer);
   return filePath;
 }
 
-export async function getPDFPath(filename: string): Promise<string> {
-  return path.join(STORAGE_PATH, filename);
+export async function getPDFPath(filename: string, kind: PDFStorageKind = 'receipt'): Promise<string> {
+  return path.join(storagePathFor(kind), filename);
 }
 
-export async function deletePDFFromStorage(filename: string): Promise<void> {
-  const filePath = path.join(STORAGE_PATH, filename);
+export async function deletePDFFromStorage(filename: string, kind: PDFStorageKind = 'receipt'): Promise<void> {
+  const filePath = path.join(storagePathFor(kind), filename);
   try {
     await fs.unlink(filePath);
   } catch {
@@ -246,4 +255,4 @@ export async function deletePDFFromStorage(filename: string): Promise<void> {
   }
 }
 
-export { STORAGE_PATH };
+export { STORAGE_PATH, INVOICE_STORAGE_PATH };

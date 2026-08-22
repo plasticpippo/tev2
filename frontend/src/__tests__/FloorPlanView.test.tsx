@@ -21,6 +21,14 @@ vi.mock('../../services/tableService', () => ({
   updateTableStatus: (...args: unknown[]) => updateTableStatusMock(...args),
 }));
 
+// The edit-items modal's name field uses VKeyboardInput, which requires the
+// virtual keyboard provider; replace it with a plain input for tests.
+vi.mock('../../components/VKeyboardInput', () => ({
+  VKeyboardInput: React.forwardRef<HTMLInputElement, Record<string, unknown>>(
+    ({ 'k-type': _kType, ...props }, _ref) => <input {...props} />
+  ),
+}));
+
 // jsdom has no PointerEvent constructor and testing-library's pointer helpers
 // drop the coordinates, so dispatch hand-built events with props assigned.
 function firePointer(
@@ -94,7 +102,7 @@ const mkTab = (overrides: Partial<Tab>): Tab => ({
 
 const handlers = () => ({
   onCreateCheck: vi.fn().mockResolvedValue(undefined),
-  onLoadCheck: vi.fn().mockResolvedValue(undefined),
+  onUpdateCheck: vi.fn().mockResolvedValue(mkCheck({})),
   onSaveCheck: vi.fn().mockResolvedValue(undefined),
   onAddToCheck: vi.fn().mockResolvedValue(undefined),
   onCloseCheck: vi.fn().mockResolvedValue(undefined),
@@ -105,6 +113,7 @@ const handlers = () => ({
   onPayTab: vi.fn().mockResolvedValue(undefined),
   onAddToTab: vi.fn().mockResolvedValue(undefined),
   onCloseTab: vi.fn().mockResolvedValue(undefined),
+  onUpdateTab: vi.fn().mockResolvedValue(mkTab({})),
 });
 
 type Handlers = ReturnType<typeof handlers>;
@@ -209,6 +218,69 @@ describe('FloorPlanView', () => {
     // Creating a tab needs zero typing — the server auto-names it.
     fireEvent.click(screen.getByRole('button', { name: /Open New Tab/ }));
     expect(h.onCreateTab).toHaveBeenCalled();
+  });
+
+  it('opens the shared edit-items modal from a check card and saves the rename', async () => {
+    const check = mkCheck({ items: [mkItem(4, 2)] }); // €8.00
+    const h = handlers();
+    renderFloorPlan({ checks: [check] }, h);
+
+    await waitFor(() => {
+      expect(screen.getByTitle(/Table 2/)).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTitle(/Table 2/));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit items' }));
+
+    const nameInput = await screen.findByLabelText('Name');
+    fireEvent.change(nameInput, { target: { value: 'Terrace' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save · €8\.00/ }));
+
+    await waitFor(() => {
+      expect(h.onUpdateCheck).toHaveBeenCalledWith('c1', {
+        name: 'Terrace',
+        items: [expect.objectContaining({ id: check.items[0].id, quantity: 2 })],
+      });
+    });
+  });
+
+  it('opens the edit-items modal from a bar tab card and applies item edits', async () => {
+    const tab = mkTab({ items: [mkItem(3, 1)] }); // €3.00, +1 -> €6.00
+    const h = handlers();
+    renderFloorPlan({ tabs: [tab] }, h);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Bar · 1' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit items' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Increase quantity' }));
+    fireEvent.click(screen.getByRole('button', { name: /Save · €6\.00/ }));
+
+    await waitFor(() => {
+      expect(h.onUpdateTab).toHaveBeenCalledWith(7, {
+        name: 'Tab 7',
+        items: [expect.objectContaining({ id: tab.items[0].id, quantity: 2 })],
+      });
+    });
+  });
+
+  it('keeps the edit-items modal open (edits preserved) when the update fails', async () => {
+    const tab = mkTab({ items: [mkItem(3, 1)] });
+    const h = handlers();
+    h.onUpdateTab.mockResolvedValue(null); // context contract for "update failed"
+    renderFloorPlan({ tabs: [tab] }, h);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Bar · 1' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit items' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Increase quantity' }));
+    fireEvent.click(screen.getByRole('button', { name: /Save · €6\.00/ }));
+
+    await waitFor(() => {
+      expect(h.onUpdateTab).toHaveBeenCalled();
+    });
+    // Modal must still be open with the pending edits
+    expect(screen.getByRole('button', { name: /Save · €6\.00/ })).toBeInTheDocument();
+    expect(screen.getByText('2')).toBeInTheDocument();
   });
 
   it('long-presses a check-free table into the status sheet and reserves it', async () => {

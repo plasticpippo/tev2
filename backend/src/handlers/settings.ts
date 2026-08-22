@@ -102,7 +102,7 @@ email: {
         autoEmailReceipts: false
       },
       receiptFromPaymentModal: {
-        allowReceiptFromPaymentModal: false,
+        allowReceiptFromPaymentModal: true,
         receiptIssueDefaultSelected: false,
         receiptIssueMode: 'immediate'
       }
@@ -160,7 +160,7 @@ email: {
       autoEmailReceipts: settings.autoEmailReceipts
     },
     receiptFromPaymentModal: {
-      allowReceiptFromPaymentModal: settings.allowReceiptFromPaymentModal ?? false,
+      allowReceiptFromPaymentModal: settings.allowReceiptFromPaymentModal ?? true,
       receiptIssueDefaultSelected: settings.receiptIssueDefaultSelected ?? false,
       receiptIssueMode: (settings.receiptIssueMode ?? 'immediate') as 'immediate' | 'draft'
     }
@@ -408,7 +408,7 @@ emailSmtpSecure: email?.smtpSecure !== undefined ? email.smtpSecure : existingSe
 emailSmtpSecure: email?.smtpSecure ?? false,
       emailEnabled: email?.enabled ?? false,
       autoEmailReceipts: email?.autoEmailReceipts ?? false,
-      allowReceiptFromPaymentModal: receiptFromPaymentModal?.allowReceiptFromPaymentModal ?? false,
+      allowReceiptFromPaymentModal: receiptFromPaymentModal?.allowReceiptFromPaymentModal ?? true,
       receiptIssueDefaultSelected: receiptFromPaymentModal?.receiptIssueDefaultSelected ?? false,
       receiptIssueMode: receiptFromPaymentModal?.receiptIssueMode ?? 'immediate',
       },
@@ -470,7 +470,7 @@ email: {
       autoEmailReceipts: settings.autoEmailReceipts
     },
     receiptFromPaymentModal: {
-      allowReceiptFromPaymentModal: settings.allowReceiptFromPaymentModal ?? false,
+      allowReceiptFromPaymentModal: settings.allowReceiptFromPaymentModal ?? true,
       receiptIssueDefaultSelected: settings.receiptIssueDefaultSelected ?? false,
       receiptIssueMode: (settings.receiptIssueMode ?? 'immediate') as 'immediate' | 'draft'
     }

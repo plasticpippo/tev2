@@ -577,7 +577,14 @@
     "paymentSuccessReceiptQueued": "Payment successful! Receipt queued for processing.",
     "paymentSuccessReceiptDraft": "Payment successful! Receipt saved as draft.",
     "paymentSuccessReceiptError": "Payment successful, but receipt creation failed. Please check receipts list.",
-    "contextError": "usePaymentContext must be used within a PaymentProvider"
+    "paymentSuccessWithDocument": "Payment successful! {{documentType}} {{documentNumber}}",
+    "documentTypeReceipt": "Receipt:",
+    "documentTypeInvoice": "Invoice:",
+    "paymentSuccessInvoiceQueued": "Payment successful! Invoice queued for processing.",
+    "paymentSuccessInvoiceDraft": "Payment successful! Invoice saved as draft.",
+    "paymentSuccessInvoiceError": "Payment successful, but invoice creation failed. Please check invoices list.",
+    "contextError": "usePaymentContext must be used within a PaymentProvider",
+    "documentDownloadFailed": "The document was issued but its PDF could not be downloaded"
   },
   "receiptService": {
     "errorFetchingCustomers": "Failed to fetch customers",
@@ -636,13 +643,16 @@
     "saveFailed": "Failed to save tab.",
     "tabClosed": "Tab closed successfully.",
     "deleteFailed": "Failed to delete tab.",
-    "emptyTab": "Cannot close a tab that has items."
+    "emptyTab": "Cannot close a tab that has items.",
+    "tabUpdated": "Tab updated successfully.",
+    "updateFailed": "Failed to update tab."
   },
   "tableChecks": {
     "createFailed": "Failed to create check.",
     "updateFailed": "Failed to update check.",
     "deleteFailed": "Failed to delete check.",
     "checkClosed": "Check closed successfully.",
+    "checkUpdated": "Check updated successfully.",
     "emptyCheck": "Cannot close a check that has items.",
     "billRequested": "Bill requested successfully.",
     "billRequestFailed": "Failed to request bill."
@@ -651,5 +661,14 @@
     "placeholderTillName": "Unknown Till",
     "itemFallbackName": "Item {{variantId}}",
     "orderSessionAssignTabFailed": "Failed to update order session status when assigning to tab"
+  },
+  "invoices": {
+    "createFailed": "Failed to create invoice",
+    "updateFailed": "Failed to update invoice",
+    "issueFailed": "Failed to issue invoice",
+    "voidFailed": "Failed to void invoice",
+    "retryFailed": "Failed to retry invoice generation",
+    "pdfRegenerateFailed": "Failed to regenerate invoice PDF",
+    "pdfRetrieveFailed": "Failed to retrieve invoice PDF"
   }
 }

@@ -13,10 +13,10 @@ const hasKey = (obj: unknown, dottedPath: string): boolean => {
 };
 
 describe('navConfig', () => {
-  it('defines exactly 8 sections with 14 total destinations', () => {
+  it('defines exactly 8 sections with 15 total destinations', () => {
     expect(NAV_SECTIONS).toHaveLength(8);
     const itemCount = NAV_SECTIONS.reduce((sum, section) => sum + section.items.length, 0);
-    expect(itemCount).toBe(14);
+    expect(itemCount).toBe(15);
   });
 
   it('has unique paths across all sections', () => {

@@ -19,13 +19,14 @@ import {
 } from '../types/receipt';
 import { Prisma } from '@prisma/client';
 import { generateNextReceiptNumberWithTx } from './receiptNumberService';
+import { withDocumentTransactionLock } from './documentLock';
 import { renderReceiptPDF, prepareReceiptTemplateData } from './receiptTemplateService';
 import { savePDFToStorage, deletePDFFromStorage } from './pdfService';
 import { getLogoUrl } from './logoUploadService';
 import { renderEmailHtml, renderEmailText } from './emailTemplateService';
 import { addMoney, subtractMoney, multiplyMoney, divideMoney, roundMoney } from '../utils/money';
 
-async function getBusinessSnapshot(): Promise<BusinessSnapshot> {
+export async function getBusinessSnapshot(): Promise<BusinessSnapshot> {
   const settings = await prisma.settings.findFirst();
 
   if (!settings) {
@@ -88,7 +89,7 @@ async function getCustomerSnapshot(customerId: number): Promise<CustomerSnapshot
   };
 }
 
-function calculateTaxBreakdown(items: any, taxMode: 'inclusive' | 'exclusive' | 'none' = 'exclusive'): TaxBreakdownItem[] | null {
+export function calculateTaxBreakdown(items: any, taxMode: 'inclusive' | 'exclusive' | 'none' = 'exclusive'): TaxBreakdownItem[] | null {
   const parsedItems = typeof items === 'string' ? JSON.parse(items) : items;
   const breakdown: Map<string, TaxBreakdownItem> = new Map();
 
@@ -140,7 +141,7 @@ function isReceiptItem(item: unknown): item is ReceiptItemSnapshot {
     'name' in item && 'price' in item && 'quantity' in item;
 }
 
-function transformItemsSnapshot(items: unknown): ReceiptItemSnapshot[] {
+export function transformItemsSnapshot(items: unknown): ReceiptItemSnapshot[] {
   const parsedItems = typeof items === 'string' ? JSON.parse(items) : items;
   if (!Array.isArray(parsedItems)) {
     return [];
@@ -189,14 +190,6 @@ export async function createReceiptFromTransaction(
     throw new Error('Transaction not found');
   }
 
-  const existingReceipt = await prisma.receipt.findFirst({
-    where: { transactionId },
-  });
-
-  if (existingReceipt) {
-    throw new Error('Receipt already exists for this transaction');
-  }
-
   const settings = await prisma.settings.findFirst();
   const taxMode = (settings?.taxMode || 'exclusive') as 'inclusive' | 'exclusive' | 'none';
 
@@ -205,30 +198,49 @@ export async function createReceiptFromTransaction(
   const itemsSnapshot = transformItemsSnapshot(transaction.items);
   const taxBreakdown = calculateTaxBreakdown(transaction.items, taxMode);
 
-  const receipt = await prisma.receipt.create({
-    data: {
-      receiptNumber: `DRAFT-${randomUUID()}`,
-      transactionId,
-      customerId: input.customerId ?? null,
-      status: 'draft',
-      businessSnapshot: businessSnapshot as unknown as Prisma.InputJsonValue,
-      customerSnapshot: customerSnapshot === null ? Prisma.DbNull : customerSnapshot as unknown as Prisma.InputJsonValue,
-      subtotal: transaction.subtotal,
-      tax: transaction.tax,
-      taxBreakdown: taxBreakdown === null ? Prisma.DbNull : taxBreakdown as unknown as Prisma.InputJsonValue,
-      discount: transaction.discount,
-      discountReason: transaction.discountReason,
-      tip: transaction.tip,
-      total: transaction.total,
-      paymentMethod: transaction.paymentMethod,
-      itemsSnapshot: itemsSnapshot as unknown as Prisma.InputJsonValue,
-      notes: input.notes ?? null,
-      internalNotes: input.internalNotes ?? null,
-      issuedBy: userId,
-      version: 0,
-    },
+  const receipt = await withDocumentTransactionLock(transactionId, async (tx) => {
+    const existingReceipt = await tx.receipt.findFirst({
+      where: { transactionId },
+    });
+
+    if (existingReceipt) {
+      throw new Error('Receipt already exists for this transaction');
+    }
+
+    // A sale can carry a receipt OR an invoice, never both
+    const existingInvoice = await tx.invoice.findUnique({
+      where: { transactionId },
+    });
+
+    if (existingInvoice) {
+      throw new Error('Invoice already exists for this transaction');
+    }
+
+    return tx.receipt.create({
+      data: {
+        receiptNumber: `DRAFT-${randomUUID()}`,
+        transactionId,
+        customerId: input.customerId ?? null,
+        status: 'draft',
+        businessSnapshot: businessSnapshot as unknown as Prisma.InputJsonValue,
+        customerSnapshot: customerSnapshot === null ? Prisma.DbNull : customerSnapshot as unknown as Prisma.InputJsonValue,
+        subtotal: transaction.subtotal,
+        tax: transaction.tax,
+        taxBreakdown: taxBreakdown === null ? Prisma.DbNull : taxBreakdown as unknown as Prisma.InputJsonValue,
+        discount: transaction.discount,
+        discountReason: transaction.discountReason,
+        tip: transaction.tip,
+        total: transaction.total,
+        paymentMethod: transaction.paymentMethod,
+        itemsSnapshot: itemsSnapshot as unknown as Prisma.InputJsonValue,
+        notes: input.notes ?? null,
+        internalNotes: input.internalNotes ?? null,
+        issuedBy: userId,
+        version: 0,
+      },
+    });
   });
-  
+
   return toReceiptDTO(receipt);
 }
 

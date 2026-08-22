@@ -53,6 +53,7 @@
     "processing": "Elaborazione pagamento...",
     "processingShort": "Elaborazione...",
     "processingWithReceipt": "Elaborazione pagamento e ricevuta...",
+    "processingWithDocument": "Elaborazione pagamento e documento...",
     "success": "Pagamento riuscito!",
     "failed": "Pagamento non riuscito",
     "tipAmount": "Importo Mancia",
@@ -78,7 +79,18 @@
     "finalTotal": "Totale Finale",
     "complimentary": "Omaggio",
     "quickAdd": "Aggiunta Rapida",
-    "issueReceipt": "Emetti Scontrino"
+    "issueReceipt": "Emetti Scontrino",
+    "issueDocument": "Documento",
+    "documentNone": "Nessuno",
+    "documentReceipt": "Ricevuta",
+    "documentInvoice": "Fattura",
+    "invoiceCustomer": "Cliente (obbligatorio per fattura)",
+    "invoiceCustomerSearchPlaceholder": "Cerca cliente per nome...",
+    "invoiceCustomerSearching": "Ricerca in corso...",
+    "invoiceCustomerNoResults": "Nessun cliente trovato. Crea prima il cliente dal pannello admin.",
+    "invoiceCustomerNoDetails": "Nessun dettaglio aggiuntivo",
+    "invoiceCustomerRequired": "Seleziona un cliente per emettere una fattura",
+    "changeCustomer": "Cambia cliente"
   },
   "order": {
     "newOrder": "Nuovo Ordine",
@@ -226,5 +238,18 @@
     "decrease": "Diminuisci quantità",
     "noItems": "Nessun articolo da spostare.",
     "noDestinations": "Nessun ordine aperto di destinazione."
+  },
+  "editModal": {
+    "title": "Modifica ordine",
+    "editing": "Stai modificando",
+    "nameLabel": "Nome",
+    "namePlaceholder": "Nome ordine",
+    "itemsTitle": "Articoli",
+    "noItems": "Nessun articolo.",
+    "increase": "Aumenta quantità",
+    "decrease": "Diminuisci quantità",
+    "remove": "Rimuovi articolo",
+    "saveTotal": "Salva · €{{total}}",
+    "nameRequired": "Il nome è obbligatorio"
   }
 }

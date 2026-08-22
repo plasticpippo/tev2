@@ -2,16 +2,20 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Tab } from '@shared/types';
 
-// BarTabsView renders the "Bar" pseudo-room of the floor plan: one card per
-// open bar tab, with the exact same anatomy and actions as a table check card
-// (Pay / Add items / Move / Close) so tabs and checks read as one concept —
-// "open orders". Creating a tab needs zero typing (the server auto-names it).
+// BarTabsView renders the "Bar" pseudo-room of the floor plan: one full-width
+// row per open bar tab (a vertical list keeps names and buttons readable even
+// with many tabs), with the exact same anatomy and actions as a table check
+// card (Pay / Add items / Move / Edit items / Close) so tabs and checks read
+// as one concept — "open orders". Creating a tab needs zero typing (the
+// server auto-names it); "Edit items" opens the shared EditItemsModal for
+// at-a-glance item adjustments and renaming.
 
 interface BarTabsViewProps {
   tabs: Tab[];
   onPayTab: (tabId: number) => Promise<void>;
   onAddToTab: (tabId: number) => Promise<void>;
   onMoveTab: (tab: Tab) => void;
+  onEditTab: (tab: Tab) => void;
   onCloseTab: (tabId: number) => Promise<void>;
   onCreateTab: () => Promise<void>;
 }
@@ -25,7 +29,7 @@ function minutesSince(iso: string): number {
 }
 
 export const BarTabsView: React.FC<BarTabsViewProps> = ({
-  tabs, onPayTab, onAddToTab, onMoveTab, onCloseTab, onCreateTab,
+  tabs, onPayTab, onAddToTab, onMoveTab, onEditTab, onCloseTab, onCreateTab,
 }) => {
   const { t } = useTranslation(['pos', 'common']);
 
@@ -42,7 +46,7 @@ export const BarTabsView: React.FC<BarTabsViewProps> = ({
       {tabs.length === 0 ? (
         <p className="text-slate-400 text-center py-10">{t('pos:floorPlan.noOpenTabs')}</p>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+        <div className="flex flex-col gap-3">
           {tabs.map(tab => {
             const total = tabTotal(tab.items);
             return (
@@ -80,6 +84,12 @@ export const BarTabsView: React.FC<BarTabsViewProps> = ({
                       {t('pos:floorPanel.move')}
                     </button>
                   )}
+                  <button
+                    onClick={() => onEditTab(tab)}
+                    className="bg-sky-700 hover:bg-sky-600 text-white px-3 py-2 rounded-lg text-sm min-h-11"
+                  >
+                    {t('pos:floorPanel.editItems')}
+                  </button>
                   {tab.items.length === 0 && (
                     <button
                       onClick={() => onCloseTab(tab.id)}

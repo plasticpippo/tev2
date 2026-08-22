@@ -31,6 +31,8 @@ interface TableCheckContextType {
     destination: { kind: 'check' | 'tab'; id?: string | number; newName?: string },
     itemsToMove: OrderItem[]
   ) => Promise<void>;
+  // At-a-glance edit from the floor plan: rename + replace items in one PUT.
+  handleUpdateCheck: (checkId: string, changes: { name: string; items: OrderItem[] }) => Promise<TableCheck | null>;
 }
 
 const TableCheckContext = createContext<TableCheckContextType | undefined>(undefined);
@@ -89,19 +91,21 @@ export const TableCheckProvider: React.FC<TableCheckProviderProps> = ({ children
 
   // Save a check, retrying once on an optimistic-lock conflict (HTTP 409) by
   // refetching the latest version and re-applying the transform. Returns the
-  // saved check (with the new version) or throws.
+  // saved check (with the new version) or throws. The conflict message comes
+  // from the backend already translated, so match both English and Italian.
   const saveCheckWithRetry = async (
     base: TableCheck,
-    transformItems: (currentItems: OrderItem[]) => OrderItem[]
+    apply: (current: TableCheck) => TableCheck
   ): Promise<TableCheck> => {
     const attempt = async (check: TableCheck): Promise<TableCheck> =>
-      api.saveTableCheck({ ...check, items: transformItems(check.items) });
+      api.saveTableCheck(apply(check));
 
     try {
       return await attempt(base);
     } catch (error) {
       // A 409 means the cached version was stale. Refetch and retry once.
-      const isConflict = error instanceof Error && /conflict|modified by another/i.test(error.message);
+      const isConflict =
+        error instanceof Error && /conflict|modified by another|modificato da un altro/i.test(error.message);
       if (!isConflict) throw error;
       const fresh = await api.getTableCheck(base.id);
       return await attempt(fresh);
@@ -112,12 +116,13 @@ export const TableCheckProvider: React.FC<TableCheckProviderProps> = ({ children
     if (!activeTableCheck) return;
 
     try {
-      const saved = await saveCheckWithRetry(activeTableCheck, () =>
-        orderItems.map(item => ({
+      const saved = await saveCheckWithRetry(activeTableCheck, (current) => ({
+        ...current,
+        items: orderItems.map(item => ({
           ...item,
           name: item.name && item.name.trim() !== '' ? item.name : t('tabManagementContext.itemFallbackName', { variantId: item.variantId })
         }))
-      );
+      }));
       setActiveTableCheck(saved); // keep local version in sync with the server
       clearOrder(false);
     } catch (error) {
@@ -151,7 +156,10 @@ export const TableCheckProvider: React.FC<TableCheckProviderProps> = ({ children
     }));
 
     try {
-      const saved = await saveCheckWithRetry(check, (current) => mergeItems(current, correctedOrderItems));
+      const saved = await saveCheckWithRetry(check, (current) => ({
+        ...current,
+        items: mergeItems(current.items, correctedOrderItems)
+      }));
       if (activeTableCheck?.id === saved.id) {
         setActiveTableCheck(saved); // keep local version in sync with the server
       }
@@ -221,6 +229,35 @@ export const TableCheckProvider: React.FC<TableCheckProviderProps> = ({ children
     }
   };
 
+  const handleUpdateCheck: TableCheckContextType['handleUpdateCheck'] = async (checkId, changes) => {
+    const check = appData.tableChecks.find(c => c.id === checkId);
+    if (!check) return null;
+    const correctedItems = changes.items.map(item => ({
+      ...item,
+      name: item.name && item.name.trim() !== '' ? item.name : t('tabManagementContext.itemFallbackName', { variantId: item.variantId })
+    }));
+
+    try {
+      const saved = await saveCheckWithRetry(check, (current) => ({
+        ...current,
+        name: changes.name.trim(),
+        items: correctedItems
+      }));
+      // Keep a loaded cart in sync when the edited check is the active one.
+      if (activeTableCheck?.id === saved.id) {
+        setActiveTableCheck(saved);
+        setOrderItems(saved.items.map(i => ({ ...i })));
+      }
+      addToast(t('tableChecks.checkUpdated'), 'success', 3000);
+      return saved;
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : t('tableChecks.updateFailed');
+      addToast(errorMessage, 'error', 5000);
+      console.error('Failed to update table check:', error);
+      return null;
+    }
+  };
+
   const value: TableCheckContextType = {
     handleCreateCheck,
     handleLoadCheck,
@@ -229,6 +266,7 @@ export const TableCheckProvider: React.FC<TableCheckProviderProps> = ({ children
     handleCloseCheck,
     handleRequestBill,
     handleTransfer,
+    handleUpdateCheck,
   };
 
   return (

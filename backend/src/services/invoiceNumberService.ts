@@ -1,0 +1,88 @@
+import { prisma } from '../prisma';
+import { Settings } from '@prisma/client';
+
+type TransactionClient = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+// Distinct from RECEIPT_NUMBER_LOCK_ID (12345) so the two sequences never block each other
+const INVOICE_NUMBER_LOCK_ID = 12346;
+
+/**
+ * Formats an invoice number. When year sequencing is enabled the number
+ * carries the year segment, per Italian convention (e.g. "F12/2026").
+ */
+function formatInvoiceNumber(
+  prefix: string,
+  number: number,
+  length: number,
+  includeYear: boolean,
+  year: number
+): string {
+  const paddedNumber = number.toString().padStart(length, '0');
+  return includeYear ? `${prefix}${paddedNumber}/${year}` : `${prefix}${paddedNumber}`;
+}
+
+function getCurrentYear(): number {
+  return new Date().getFullYear();
+}
+
+async function generateNextInvoiceNumberInternal(tx: TransactionClient): Promise<string> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${INVOICE_NUMBER_LOCK_ID})`;
+
+  const settings = await tx.settings.findFirst();
+
+  if (!settings) {
+    throw new Error('Settings not found');
+  }
+
+  const currentYear = getCurrentYear();
+  let nextNumber: number;
+  let updateData: Partial<Settings>;
+  const yearReset = settings.invoiceCurrentYear !== currentYear;
+
+  if (settings.invoiceSequenceYear) {
+    if (yearReset) {
+      nextNumber = settings.invoiceStartNumber;
+      updateData = {
+        invoiceCurrentYear: currentYear,
+        invoiceCurrentNumber: nextNumber,
+      };
+    } else {
+      nextNumber = settings.invoiceCurrentNumber + 1;
+      updateData = {
+        invoiceCurrentNumber: nextNumber,
+      };
+    }
+  } else {
+    nextNumber = settings.invoiceCurrentNumber + 1;
+    updateData = {
+      invoiceCurrentNumber: nextNumber,
+    };
+
+    if (yearReset) {
+      updateData.invoiceCurrentYear = currentYear;
+    }
+  }
+
+  await tx.settings.update({
+    where: { id: settings.id },
+    data: updateData,
+  });
+
+  return formatInvoiceNumber(
+    settings.invoicePrefix,
+    nextNumber,
+    settings.invoiceNumberLength,
+    settings.invoiceSequenceYear,
+    currentYear
+  );
+}
+
+export async function generateNextInvoiceNumber(): Promise<string> {
+  return await prisma.$transaction(async (tx) => {
+    return generateNextInvoiceNumberInternal(tx);
+  });
+}
+
+export async function generateNextInvoiceNumberWithTx(tx: TransactionClient): Promise<string> {
+  return await generateNextInvoiceNumberInternal(tx);
+}

@@ -1,5 +1,5 @@
 import { makeApiRequest, apiUrl, getAuthHeaders, notifyUpdates } from './apiBase';
-import type { Transaction, Tab, TransactionConsumption, InventoryAuditResult } from '../../shared/types';
+import type { Transaction, Tab, TransactionConsumption, InventoryAuditResult, TransactionDocumentInfo } from '../../shared/types';
 import i18n from '../src/i18n';
 
 // Transactions
@@ -176,15 +176,28 @@ export interface ProcessPaymentData {
   activeTableCheckId?: string;
   idempotencyKey: string;
   issueReceipt?: boolean;
+  /** Preferred document flow: 'receipt' | 'invoice' | 'none'. Overrides issueReceipt when set. */
+  issueDocument?: 'receipt' | 'invoice' | 'none';
+  /** Required when issuing an invoice from the payment modal */
+  invoiceCustomerId?: number;
 }
 
 // Helper to delay execution for retry backoff
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+// Response of POST /api/transactions/process-payment: the transaction plus
+// whichever fiscal document was issued alongside it
+export interface ProcessPaymentResponse extends Transaction {
+  receipt?: TransactionDocumentInfo;
+  invoice?: TransactionDocumentInfo;
+  /** Set when the payment succeeded but receipt/invoice issuance failed */
+  documentError?: string;
+}
+
 export const processPayment = async (
 	paymentData: ProcessPaymentData,
 	maxRetries: number = 3
-): Promise<Transaction> => {
+): Promise<ProcessPaymentResponse> => {
 	let lastError: Error | null = null;
 
 	for (let attempt = 0; attempt <= maxRetries; attempt++) {

@@ -77,6 +77,7 @@ interface AppContextType {
   handleLoadTab: (tabId: number) => Promise<void>;
   handleSaveTab: () => Promise<void>;
   handleCloseTab: (tabId: number) => Promise<void>;
+  handleUpdateTab: (tabId: number, changes: { name: string; items: OrderItem[] }) => Promise<Tab | null>;
   // Table check (table-service) handlers — parallel to the tab handlers above.
   handleCreateCheck: (tableId: string, name?: string) => Promise<void>;
   handleLoadCheck: (checkId: string) => Promise<void>;
@@ -84,6 +85,7 @@ interface AppContextType {
   handleAddToCheck: (checkId: string) => Promise<void>;
   handleCloseCheck: (checkId: string) => Promise<void>;
   handleRequestBill: (checkId: string) => Promise<void>;
+  handleUpdateCheck: (checkId: string, changes: { name: string; items: OrderItem[] }) => Promise<TableCheck | null>;
   handleTransfer: (
     source: { kind: 'check' | 'tab'; id: string | number },
     destination: { kind: 'check' | 'tab'; id?: string | number; newName?: string },
@@ -164,6 +166,7 @@ export const useAppContext = () => {
     handleLoadTab: tabManagementContext.handleLoadTab,
     handleSaveTab: tabManagementContext.handleSaveTab,
     handleCloseTab: tabManagementContext.handleCloseTab,
+    handleUpdateTab: tabManagementContext.handleUpdateTab,
     handleCreateCheck: tableCheckContext.handleCreateCheck,
     handleLoadCheck: tableCheckContext.handleLoadCheck,
     handleSaveCheck: tableCheckContext.handleSaveCheck,
@@ -171,6 +174,7 @@ export const useAppContext = () => {
     handleCloseCheck: tableCheckContext.handleCloseCheck,
     handleRequestBill: tableCheckContext.handleRequestBill,
     handleTransfer: tableCheckContext.handleTransfer,
+    handleUpdateCheck: tableCheckContext.handleUpdateCheck,
     fetchData: globalDataContext.fetchData,
     debouncedFetchData: globalDataContext.debouncedFetchData
   };
