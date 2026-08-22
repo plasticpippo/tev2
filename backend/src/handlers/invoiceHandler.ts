@@ -2,8 +2,9 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import fs from 'fs/promises';
 import { authenticateToken } from '../middleware/auth';
-import { requireAdmin, isAdminRole } from '../middleware/authorization';
+import { requireAdmin, isAdminRole, requireRole } from '../middleware/authorization';
 import { logError } from '../utils/logger';
+import { sanitizeFilename } from '../utils/sanitization';
 import * as invoiceService from '../services/invoiceService';
 import { resetInvoiceQueueForRetry } from '../services/invoiceQueueService';
 import { regenerateInvoicePdf } from '../services/invoiceService';
@@ -57,8 +58,8 @@ const INVOICE_STATUSES = ['draft', 'issuing', 'issued', 'voided'];
 const GENERATION_STATUSES = ['pending', 'processing', 'completed', 'failed'];
 const MAX_PAGE_SIZE = 100;
 
-// POST /api/invoices - Create draft invoice from a transaction (any authenticated user)
-invoicesRouter.post('/', authenticateToken, async (req: Request, res: Response) => {
+// POST /api/invoices - Create draft invoice from a transaction (Admin or Cashier)
+invoicesRouter.post('/', authenticateToken, requireRole(['ADMIN', 'CASHIER']), async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const userId = req.user?.id;
@@ -275,8 +276,8 @@ invoicesRouter.put('/:id', authenticateToken, async (req: Request, res: Response
   }
 });
 
-// POST /api/invoices/:id/issue - Issue a draft invoice (any authenticated user)
-invoicesRouter.post('/:id/issue', authenticateToken, async (req: Request, res: Response) => {
+// POST /api/invoices/:id/issue - Issue a draft invoice (Admin or Cashier)
+invoicesRouter.post('/:id/issue', authenticateToken, requireRole(['ADMIN', 'CASHIER']), async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const id = parseIdParam(req.params.id);
@@ -380,7 +381,7 @@ invoicesRouter.get('/:id/pdf', authenticateToken, async (req: Request, res: Resp
       try {
         await fs.access(filePath);
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `inline; filename="${invoice.invoiceNumber.replace(/\//g, '-')}.pdf"`);
+        res.setHeader('Content-Disposition', `inline; filename="${sanitizeFilename(invoice.invoiceNumber)}.pdf"`);
         const fileBuffer = await fs.readFile(filePath);
         return res.send(fileBuffer);
       } catch {
@@ -394,7 +395,7 @@ invoicesRouter.get('/:id/pdf', authenticateToken, async (req: Request, res: Resp
     await invoiceService.updateInvoicePdfPath(id, pdfResult.filename, pdfResult.generatedAt);
 
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `inline; filename="${invoice.invoiceNumber.replace(/\//g, '-')}.pdf"`);
+    res.setHeader('Content-Disposition', `inline; filename="${sanitizeFilename(invoice.invoiceNumber)}.pdf"`);
     return res.send(pdfResult.buffer);
   } catch (error) {
     logError(error instanceof Error ? error : 'Error retrieving invoice PDF', {
@@ -431,7 +432,7 @@ invoicesRouter.get('/:id/download', authenticateToken, async (req: Request, res:
     }
 
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="invoice-${invoice.invoiceNumber.replace(/\//g, '-')}.pdf"`);
+    res.setHeader('Content-Disposition', `attachment; filename="invoice-${sanitizeFilename(invoice.invoiceNumber)}.pdf"`);
 
     const fileBuffer = await fs.readFile(filePath);
     res.send(fileBuffer);
@@ -443,8 +444,8 @@ invoicesRouter.get('/:id/download', authenticateToken, async (req: Request, res:
   }
 });
 
-// POST /api/invoices/:id/regenerate-pdf - Regenerate invoice PDF
-invoicesRouter.post('/:id/regenerate-pdf', authenticateToken, async (req: Request, res: Response) => {
+// POST /api/invoices/:id/regenerate-pdf - Regenerate invoice PDF (Admin or Cashier)
+invoicesRouter.post('/:id/regenerate-pdf', authenticateToken, requireRole(['ADMIN', 'CASHIER']), async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const id = parseIdParam(req.params.id);

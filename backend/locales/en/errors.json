@@ -238,6 +238,7 @@
     "invalidReceiptStartNumber": "Invalid receipt start number. Must be at least 1.",
     "invalidTaxMode": "Invalid tax mode. Must be 'inclusive', 'exclusive', or 'none'.",
     "invalidReceiptIssueMode": "Invalid receipt issue mode. Must be 'immediate' or 'draft'.",
+    "invalidReceiptPrefix": "Invalid receipt prefix. Must be 1-16 characters (letters, numbers, dashes, underscores).",
     "invalidInvoicePrefix": "Invalid invoice prefix. Must be 1-16 characters (letters, numbers, dashes, underscores).",
     "invalidInvoiceNumberLength": "Invalid invoice number length. Must be between 1 and 20.",
     "invalidInvoiceStartNumber": "Invalid invoice start number. Must be at least 1.",
@@ -399,7 +400,8 @@
   },
   "rateLimiter": {
     "writeLimitExceeded": "Too many write operations, please try again later.",
-    "rateLimitExceeded": "Too many requests, please try again later."
+    "rateLimitExceeded": "Too many requests, please try again later.",
+    "tooManyAuthAttempts": "Too many authentication attempts, please try again later."
   },
   "taxRates": {
     "fetchFailed": "Failed to fetch tax rates",
@@ -431,6 +433,7 @@
     "insufficientStock": "Insufficient stock for item {{itemName}}. Available: {{available}}, Requested: {{requested}}",
     "orderSessionConflict": "CONFLICT: Order session was modified by another transaction",
     "paymentConflict": "Payment conflict detected. Please retry.",
+    "receiptFromPaymentModalDisabled": "Issuing documents from the payment modal is disabled in settings.",
     "dataReconciliationFailed": "Data reconciliation failed",
     "voidReasonRequired": "Void reason is required",
     "notFoundCode": "NOT_FOUND",

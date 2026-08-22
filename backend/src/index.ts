@@ -156,14 +156,8 @@ const generalRateLimit = rateLimit({
   legacyHeaders: false,
 });
 
-// More restrictive rate limit for authentication endpoints
-rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 20, // limit each IP to 20 auth requests per windowMs
-  message: 'Too many authentication attempts from this IP, please try again later.',
-  standardHeaders: true,
-  legacyHeaders: false,
-});
+// More restrictive rate limit for authentication endpoints is defined in
+// middleware/rateLimiter.ts (authRateLimiter) and mounted on the login route
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '3001', 10);

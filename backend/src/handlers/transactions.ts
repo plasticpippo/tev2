@@ -58,11 +58,13 @@ transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADM
   const correlationId = (req as any).correlationId;
 
   try {
-    // Get settings to determine tax mode
+    // Get settings to determine tax mode and document-issuance permission
     let taxMode: 'inclusive' | 'exclusive' | 'none' = 'exclusive';
+    let allowReceiptFromPaymentModal = true;
     try {
       const settings = await prisma.settings.findFirst();
       taxMode = (settings?.taxMode || 'exclusive') as 'inclusive' | 'exclusive' | 'none';
+      allowReceiptFromPaymentModal = settings?.allowReceiptFromPaymentModal ?? true;
     } catch (_settingsError) {
       logError('Failed to fetch settings for tax mode', { correlationId });
     }
@@ -82,6 +84,14 @@ transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADM
       : issueReceipt
         ? 'receipt'
         : 'none';
+
+  // The admin on/off switch for issuing documents (receipt or invoice) from
+  // the payment modal must also hold server-side: the frontend hides the
+  // whole document section when it is off, and any API client bypassing that
+  // must be rejected the same way
+  if (documentChoice !== 'none' && !allowReceiptFromPaymentModal) {
+    return res.status(403).json({ error: t('errors:transactions.receiptFromPaymentModalDisabled') });
+  }
 
   if (documentChoice === 'invoice') {
     if (!invoiceCustomerId || !Number.isInteger(invoiceCustomerId) || invoiceCustomerId <= 0) {

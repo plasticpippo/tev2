@@ -30,16 +30,19 @@ async function generateTestToken(user: TestUser): Promise<string> {
 // before any handler/DB access, keeping these tests side-effect-free.
 const adminUser: TestUser = { id: 900001, username: 'guard-admin', role: 'ADMIN' };
 const cashierUser: TestUser = { id: 900002, username: 'guard-cashier', role: 'CASHIER' };
+const waiterUser: TestUser = { id: 900003, username: 'guard-waiter', role: 'WAITER' };
 const dummyId = 999999;
 
 describe('Integration Tests: Admin guards on rooms/tables/customers writes', () => {
   let adminToken: string;
   let cashierToken: string;
+  let waiterToken: string;
 
   beforeAll(async () => {
     await initI18n();
     adminToken = await generateTestToken(adminUser);
     cashierToken = await generateTestToken(cashierUser);
+    waiterToken = await generateTestToken(waiterUser);
   });
 
   afterAll(async () => {
@@ -125,6 +128,49 @@ describe('Integration Tests: Admin guards on rooms/tables/customers writes', () 
 
       // May be 404 (dummy id) but must never be a 403 role rejection
       expect(response.status).not.toBe(403);
+    });
+  });
+
+  describe('Invoice document endpoints require Admin or Cashier', () => {
+    const expectWaiterForbidden = async (
+      url: string,
+      body?: Record<string, unknown>
+    ) => {
+      const waiterResponse = await request(app)
+        .post(url)
+        .set('Authorization', `Bearer ${waiterToken}`)
+        .set('Content-Type', 'application/json')
+        .send(body ?? {});
+
+      expect(waiterResponse.status).toBe(403);
+
+      // Controls: admin and cashier pass the role guard (they may fail with
+      // 400/404 because of the dummy id, but never 403)
+      const adminResponse = await request(app)
+        .post(url)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .set('Content-Type', 'application/json')
+        .send(body ?? {});
+      expect(adminResponse.status).not.toBe(403);
+
+      const cashierResponse = await request(app)
+        .post(url)
+        .set('Authorization', `Bearer ${cashierToken}`)
+        .set('Content-Type', 'application/json')
+        .send(body ?? {});
+      expect(cashierResponse.status).not.toBe(403);
+    };
+
+    it('POST /api/invoices rejects unprivileged roles', async () => {
+      await expectWaiterForbidden('/api/invoices', { transactionId: dummyId });
+    });
+
+    it('POST /api/invoices/:id/issue rejects unprivileged roles', async () => {
+      await expectWaiterForbidden(`/api/invoices/${dummyId}/issue`, {});
+    });
+
+    it('POST /api/invoices/:id/regenerate-pdf rejects unprivileged roles', async () => {
+      await expectWaiterForbidden(`/api/invoices/${dummyId}/regenerate-pdf`, {});
     });
   });
 });

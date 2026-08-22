@@ -7,6 +7,11 @@ import {
 } from '../services/pdfService';
 import { loadTemplate } from '../services/templateEngine';
 import { initI18n } from '../i18n';
+import { sanitizeFilename } from '../utils/sanitization';
+import fs from 'fs';
+import fsp from 'fs/promises';
+import path from 'path';
+import os from 'os';
 
 describe('pdfService', () => {
   beforeAll(async () => {
@@ -234,5 +239,77 @@ describe('pdfService', () => {
       expect(pdfBuffer).toBeDefined();
       expect(pdfBuffer.length).toBeGreaterThan(500);
     }, 30000);
+  });
+
+  describe('sanitizeFilename', () => {
+    it('neutralizes path separators and traversal segments', () => {
+      expect(sanitizeFilename('x/../../evil')).toBe('x-..-..-evil');
+      expect(sanitizeFilename('a\\b')).toBe('a-b');
+    });
+
+    it('neutralizes characters usable for HTTP header injection', () => {
+      expect(sanitizeFilename('a"b\\c\rd\ne')).toBe('a-b-c-d-e');
+    });
+
+    it('keeps filename-safe characters untouched', () => {
+      expect(sanitizeFilename('Receipt_2026-08-22.12-00-00')).toBe('Receipt_2026-08-22.12-00-00');
+    });
+
+    it('is idempotent', () => {
+      expect(sanitizeFilename(sanitizeFilename('a/b"c'))).toBe(sanitizeFilename('a/b"c'));
+    });
+
+    it('returns an empty string for non-string input', () => {
+      expect(sanitizeFilename(undefined as unknown as string)).toBe('');
+    });
+  });
+
+  describe('PDF storage path containment', () => {
+    let tmpRoot: string;
+    let storageDir: string;
+    let freshPdfService: typeof import('../services/pdfService');
+
+    beforeAll(() => {
+      tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tev2-pdf-storage-'));
+      storageDir = path.join(tmpRoot, 'receipts');
+      process.env.PDF_STORAGE_PATH = storageDir;
+      // Re-import so the freshly loaded module resolves the temp storage dir
+      jest.resetModules();
+      freshPdfService = require('../services/pdfService');
+    });
+
+    afterAll(async () => {
+      delete process.env.PDF_STORAGE_PATH;
+      await fsp.rm(tmpRoot, { recursive: true, force: true });
+    });
+
+    it('keeps a traversal filename inside the storage directory', async () => {
+      const writtenPath = await freshPdfService.savePDFToStorage(
+        Buffer.from('%PDF-test'),
+        'receipt-x/../../evil.pdf'
+      );
+
+      expect(path.dirname(writtenPath)).toBe(storageDir);
+      // The sanitized name may still contain literal ".." characters, but the
+      // containment proof is that nothing was written outside the storage dir
+      expect(await fsp.readdir(tmpRoot)).toEqual(['receipts']);
+      const files = await fsp.readdir(storageDir);
+      expect(files).toEqual(['receipt-x-..-..-evil.pdf']);
+    });
+
+    it('reads and deletes through the same sanitized path', async () => {
+      const headerInjectionName = 'receipt-"quoted"\r\n.pdf';
+      const writtenPath = await freshPdfService.savePDFToStorage(
+        Buffer.from('%PDF-test'),
+        headerInjectionName
+      );
+      const readPath = await freshPdfService.getPDFPath(headerInjectionName);
+
+      expect(readPath).toBe(writtenPath);
+      await expect(fsp.access(readPath)).resolves.toBeUndefined();
+
+      await freshPdfService.deletePDFFromStorage(headerInjectionName);
+      await expect(fsp.access(readPath)).rejects.toThrow();
+    });
   });
 });

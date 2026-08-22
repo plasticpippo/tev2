@@ -334,6 +334,12 @@ settingsRouter.put('/', authenticateToken, requireAdmin, async (req: Request, re
 
     // Validate receipt configuration
     if (receipt) {
+      // The prefix flows into PDF filenames and Content-Disposition headers,
+      // so restrict it to a strictly filename-safe character set
+      if (!/^[A-Za-z0-9_-]{1,16}$/.test(receipt.prefix)) {
+        res.status(400).json({ error: t('errors:settings.invalidReceiptPrefix') });
+        return;
+      }
       if (receipt.numberLength < 1 || receipt.numberLength > 20) {
         res.status(400).json({ error: t('errors:settings.invalidReceiptNumberLength') });
         return;

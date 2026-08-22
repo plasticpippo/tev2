@@ -6,6 +6,7 @@ import * as receiptService from '../services/receiptService';
 import { resetQueueForRetry, addToQueue } from '../services/receiptQueueService';
 import { getPDFPath, deletePDFFromStorage } from '../services/pdfService';
 import { logError, logInfo, logDataAccess } from '../utils/logger';
+import { sanitizeFilename } from '../utils/sanitization';
 import fs from 'fs/promises';
 import { z } from 'zod';
 
@@ -630,7 +631,7 @@ receiptsRouter.get('/:id/pdf', authenticateToken, async (req: Request, res: Resp
         await fs.access(filePath);
         // Send the existing PDF file
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `inline; filename="${receipt.receiptNumber}.pdf"`);
+        res.setHeader('Content-Disposition', `inline; filename="${sanitizeFilename(receipt.receiptNumber)}.pdf"`);
         const fileBuffer = await fs.readFile(filePath);
         return res.send(fileBuffer);
       } catch {
@@ -654,7 +655,7 @@ receiptsRouter.get('/:id/pdf', authenticateToken, async (req: Request, res: Resp
 
     // Send the generated PDF
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `inline; filename="${receipt.receiptNumber}.pdf"`);
+    res.setHeader('Content-Disposition', `inline; filename="${sanitizeFilename(receipt.receiptNumber)}.pdf"`);
     return res.send(pdfResult.buffer);
   } catch (error) {
     logError(error instanceof Error ? error : 'Error retrieving PDF', {
@@ -690,7 +691,7 @@ receiptsRouter.get('/:id/download', authenticateToken, async (req: Request, res:
 
     // Send the PDF file as download
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="receipt-${receipt.receiptNumber}.pdf"`);
+    res.setHeader('Content-Disposition', `attachment; filename="receipt-${sanitizeFilename(receipt.receiptNumber)}.pdf"`);
     
     const fileBuffer = await fs.readFile(filePath);
     res.send(fileBuffer);

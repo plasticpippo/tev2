@@ -238,6 +238,7 @@
     "invalidReceiptStartNumber": "Numero iniziale ricevuta non valido. Deve essere almeno 1.",
     "invalidTaxMode": "Modalità tassazione non valida. Deve essere 'inclusive', 'exclusive' o 'none'.",
     "invalidReceiptIssueMode": "Modalità emissione ricevuta non valida. Deve essere 'immediate' o 'draft'.",
+    "invalidReceiptPrefix": "Prefisso ricevuta non valido. Deve essere di 1-16 caratteri (lettere, numeri, trattini, trattini bassi).",
     "invalidInvoicePrefix": "Prefisso fattura non valido. Deve essere di 1-16 caratteri (lettere, numeri, trattini, trattini bassi).",
     "invalidInvoiceNumberLength": "Lunghezza numero fattura non valida. Deve essere compresa tra 1 e 20.",
     "invalidInvoiceStartNumber": "Numero iniziale fattura non valido. Deve essere almeno 1.",
@@ -399,7 +400,8 @@
   },
   "rateLimiter": {
     "writeLimitExceeded": "Troppe operazioni di scrittura, riprova più tardi.",
-    "rateLimitExceeded": "Troppe richieste, riprova più tardi."
+    "rateLimitExceeded": "Troppe richieste, riprova più tardi.",
+    "tooManyAuthAttempts": "Troppi tentativi di autenticazione, riprova più tardi."
   },
   "taxRates": {
     "fetchFailed": "Impossibile recuperare le aliquote IVA",
@@ -431,6 +433,7 @@
     "insufficientStock": "Scorte insufficienti per {{itemName}}. Disponibile: {{available}}, Richiesto: {{requested}}",
     "orderSessionConflict": "CONFLITTO: La sessione ordine è stata modificata da un'altra transazione",
     "paymentConflict": "Conflitto di pagamento rilevato. Riprova.",
+    "receiptFromPaymentModalDisabled": "L'emissione di documenti dal modal di pagamento è disabilitata nelle impostazioni.",
     "dataReconciliationFailed": "Riconciliazione dati fallita",
     "voidReasonRequired": "Il motivo di annullamento è obbligatorio",
     "notFoundCode": "NOT_FOUND",

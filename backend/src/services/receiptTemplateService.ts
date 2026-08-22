@@ -1,5 +1,6 @@
 import { loadTemplate } from './templateEngine';
 import { generatePDF } from './pdfService';
+import { sanitizeFilename } from '../utils/sanitization';
 import {
   ReceiptTemplateData,
   prepareReceiptTemplateData,
@@ -51,7 +52,8 @@ export async function renderReceiptPDF(
   });
 
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-').substring(0, 19);
-  const filename = `receipt-${templateData.receipt.receiptNumber}-${timestamp}.pdf`;
+  // The receipt number embeds the admin-controlled prefix - keep it filename-safe
+  const filename = `receipt-${sanitizeFilename(templateData.receipt.receiptNumber)}-${timestamp}.pdf`;
 
   return {
     buffer: pdfBuffer,

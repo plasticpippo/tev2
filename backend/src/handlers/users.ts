@@ -7,6 +7,7 @@ import { authenticateToken } from '../middleware/auth';
 import { isAdminRole } from '../middleware/authorization';
 import { requireAdmin } from '../middleware/authorization';
 import { sendCsrfToken, clearCsrfToken } from '../middleware/csrf';
+import { authRateLimiter } from '../middleware/rateLimiter';
 import { revokeToken, revokeAllUserTokens } from '../services/tokenBlacklistService';
 import { validateJwtSecret } from '../utils/jwtSecretValidation';
 import { logError, logAuthEvent, logDataAccess, logAuditEvent } from '../utils/logger';
@@ -228,7 +229,7 @@ usersRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request,
 });
 
 // POST /api/users/login - Login endpoint
-usersRouter.post('/login', async (req: Request, res: Response) => {
+usersRouter.post('/login', authRateLimiter, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { username, password } = req.body;

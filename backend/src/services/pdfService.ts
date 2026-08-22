@@ -12,6 +12,7 @@ import {
 import path from 'path';
 import fs from 'fs/promises';
 import crypto from 'crypto';
+import { sanitizeFilename } from '../utils/sanitization';
 
 const STORAGE_PATH = process.env.PDF_STORAGE_PATH || path.join(__dirname, '../../storage/receipts');
 const INVOICE_STORAGE_PATH =
@@ -200,7 +201,7 @@ export async function generateReceiptPDF(receipt: ReceiptData): Promise<PDFGener
 
   // Receipt numbers may contain characters that are unsafe in filenames
   // (e.g. a prefix with separators) - sanitize like the invoice path
-  const safeNumber = receipt.receipt.receiptNumber.replace(/[^a-zA-Z0-9._-]/g, '-');
+  const safeNumber = sanitizeFilename(receipt.receipt.receiptNumber);
   const filename = `receipt-${safeNumber}-${crypto.randomUUID()}.pdf`;
 
   // Like renderReceiptPDF: persisting the file is the caller's job
@@ -221,7 +222,7 @@ export async function generateInvoicePDF(invoice: InvoiceTemplateData): Promise<
 
   // Invoice numbers may contain path separators (Italian "n/year" format) -
   // sanitize so the number can't escape the storage directory
-  const safeNumber = invoice.invoice.invoiceNumber.replace(/[^a-zA-Z0-9._-]/g, '-');
+  const safeNumber = sanitizeFilename(invoice.invoice.invoiceNumber);
   const filename = `invoice-${safeNumber}-${crypto.randomUUID()}.pdf`;
 
   // Like renderReceiptPDF: persisting the file is the caller's job
@@ -247,17 +248,19 @@ export async function savePDFToStorage(
 ): Promise<string> {
   const dir = storagePathFor(kind);
   await fs.mkdir(dir, { recursive: true });
-  const filePath = path.join(dir, filename);
+  // Filenames are built from document numbers that may embed admin-controlled
+  // prefixes - sanitize so the name can never escape the storage directory
+  const filePath = path.join(dir, sanitizeFilename(filename));
   await fs.writeFile(filePath, buffer);
   return filePath;
 }
 
 export async function getPDFPath(filename: string, kind: PDFStorageKind = 'receipt'): Promise<string> {
-  return path.join(storagePathFor(kind), filename);
+  return path.join(storagePathFor(kind), sanitizeFilename(filename));
 }
 
 export async function deletePDFFromStorage(filename: string, kind: PDFStorageKind = 'receipt'): Promise<void> {
-  const filePath = path.join(storagePathFor(kind), filename);
+  const filePath = path.join(storagePathFor(kind), sanitizeFilename(filename));
   try {
     await fs.unlink(filePath);
   } catch {

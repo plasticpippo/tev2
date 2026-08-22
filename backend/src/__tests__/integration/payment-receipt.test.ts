@@ -632,4 +632,82 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
       expect(response.body.data).toBeDefined();
     });
   });
+
+  // ============================================================================
+  // Test: allowReceiptFromPaymentModal = false is enforced server-side
+  // ============================================================================
+  describe('Receipt from payment modal disabled by settings', () => {
+    beforeAll(async () => {
+      await prisma.settings.update({
+        where: { id: 1 },
+        data: { allowReceiptFromPaymentModal: false },
+      });
+    });
+
+    afterAll(async () => {
+      // Restore the suite-wide default (flag enabled) for other describes
+      await prisma.settings.update({
+        where: { id: 1 },
+        data: { allowReceiptFromPaymentModal: true },
+      });
+    });
+
+    it('rejects issueDocument: receipt with 403 and creates nothing', async () => {
+      const transactionCountBefore = await prisma.transaction.count({
+        where: { userId: adminUser.id },
+      });
+      const receiptCountBefore = await prisma.receipt.count();
+
+      const response = await request(app)
+        .post('/api/transactions/process-payment')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .set('Content-Type', 'application/json')
+        .send({
+          ...validPaymentPayload,
+          issueDocument: 'receipt',
+          idempotencyKey: 'payrec-modal-disabled-receipt',
+        });
+
+      expect(response.status).toBe(403);
+      expect(response.body.error).toBeDefined();
+
+      const transactionCountAfter = await prisma.transaction.count({
+        where: { userId: adminUser.id },
+      });
+      expect(transactionCountAfter).toBe(transactionCountBefore);
+      expect(await prisma.receipt.count()).toBe(receiptCountBefore);
+    });
+
+    it('rejects issueDocument: invoice with 403', async () => {
+      const response = await request(app)
+        .post('/api/transactions/process-payment')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .set('Content-Type', 'application/json')
+        .send({
+          ...validPaymentPayload,
+          issueDocument: 'invoice',
+          idempotencyKey: 'payrec-modal-disabled-invoice',
+        });
+
+      // The gate fires before invoice customer validation, so no customer
+      // fixture is needed
+      expect(response.status).toBe(403);
+      expect(response.body.error).toBeDefined();
+    });
+
+    it('still processes payments that request no document', async () => {
+      const response = await request(app)
+        .post('/api/transactions/process-payment')
+        .set('Authorization', `Bearer ${cashierToken}`)
+        .set('Content-Type', 'application/json')
+        .send({
+          ...validPaymentPayload,
+          idempotencyKey: 'payrec-modal-disabled-none',
+        });
+
+      expect(response.status).toBe(201);
+      expect(response.body.receipt).toBeUndefined();
+      expect(response.body.invoice).toBeUndefined();
+    });
+  });
 });

@@ -160,11 +160,35 @@ export function sanitizeString(input: string, maxLength?: number): string {
   // Trim whitespace
   sanitized = sanitized.trim();
 
-  // Check max length if specified
+  // Check max length if provided
   if (maxLength !== undefined && sanitized.length > maxLength) {
     throw new SanitizationError(`Input must not exceed ${maxLength} characters`);
   }
 
   return sanitized;
+}
+
+// Only characters safe in filenames on every supported filesystem AND inert
+// inside HTTP header values (no quotes, backslash, CR/LF, path separators)
+const FILENAME_SAFE_REGEX = /[^a-zA-Z0-9._-]/g;
+
+/**
+ * Coerces a string into a filename-safe token by replacing every character
+ * outside [a-zA-Z0-9._-] with a dash.
+ *
+ * Used on values that flow into PDF storage paths (preventing path traversal
+ * via e.g. a receipt prefix) and into Content-Disposition headers (preventing
+ * header injection). Idempotent: sanitizing an already-sanitized value is a
+ * no-op, so write/read/delete paths stay consistent.
+ *
+ * @param input - The string to sanitize
+ * @returns Sanitized string safe for filenames and HTTP headers
+ */
+export function sanitizeFilename(input: string): string {
+  if (typeof input !== 'string') {
+    return '';
+  }
+
+  return input.replace(FILENAME_SAFE_REGEX, '-');
 }
 
