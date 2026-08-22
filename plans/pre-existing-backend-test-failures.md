@@ -1,5 +1,12 @@
 # Pre-existing backend test failures & hangs — investigation report
 
+> **Addendum 2026-08-22:** further investigation + the fix plan live in
+> `plans/fix-backend-test-failures.md` (it corrects two claims here —
+> `emailTemplateService.ts` is still live code, and `pdfService.test.ts` already
+> calls `closeBrowser()` — and adds 4 newly found issues, including a receipts/
+> invoices Handlebars partial-name collision).
+
+
 **Date:** 2026-08-22
 **Scope:** `backend/` Jest suites that fail or hang independently of the Tables UX
 Simplification work (all findings verified to exist identically on the unmodified

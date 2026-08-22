@@ -1,8 +1,31 @@
 import request from 'supertest';
 import { app } from '../../index';
 import { prisma } from '../../prisma';
+import { closeBrowser } from '../../services/pdfService';
 import { SignJWT } from 'jose';
 import { initI18n } from '../../i18n';
+
+/**
+ * DB integration suite — requires a reachable PostgreSQL per DATABASE_URL.
+ *
+ * - Skipped unless BACKEND_DB_INTEGRATION=1 (backend: `npm run test:integration`),
+ *   so a plain `npx jest` stays green and terminating without a database.
+ * - For host runs, docker-compose.override.yml exposes the compose db on
+ *   localhost:5432; override DATABASE_URL accordingly (backend/.env points at
+ *   the in-Docker hostname `postgres`, which is unreachable from the host).
+ * - WARNING: mutates the target database (settings id=1, tills, transactions,
+ *   receipts). Never point it at a database you care about.
+ */
+const dbIntegrationEnabled = process.env.BACKEND_DB_INTEGRATION === '1';
+const describeDbIntegration = dbIntegrationEnabled ? describe : describe.skip;
+if (!dbIntegrationEnabled) {
+  // eslint-disable-next-line no-console
+  console.warn(
+    '[payment-receipt] Skipping DB integration suite. ' +
+      'Run `npm run test:integration` (sets BACKEND_DB_INTEGRATION=1) with a reachable ' +
+      'PostgreSQL per DATABASE_URL to include it.'
+  );
+}
 
 // Test utilities
 const JWT_SECRET = process.env.JWT_SECRET || 'test-secret-key-for-development-only';
@@ -32,8 +55,10 @@ const cashierUser: TestUser = { id: 2, username: 'cashier', role: 'CASHIER' };
 
 const validPaymentPayload = {
   items: [
-    { name: 'Espresso', quantity: 2, price: 1.5, taxRateName: 'Standard', taxRatePercent: 22 },
-    { name: 'Cappuccino', quantity: 1, price: 2.0, taxRateName: 'Standard', taxRatePercent: 22 },
+    // process-payment requires id/productId/variantId per item and recalculates
+    // tax from effectiveTaxRate (fraction, not percent) — must match tax below.
+    { id: 1, productId: 1, variantId: 1, name: 'Espresso', quantity: 2, price: 1.5, effectiveTaxRate: 0.22 },
+    { id: 2, productId: 2, variantId: 2, name: 'Cappuccino', quantity: 1, price: 2.0, effectiveTaxRate: 0.22 },
   ],
   subtotal: 5.0,
   tax: 1.1,
@@ -41,13 +66,43 @@ const validPaymentPayload = {
   total: 6.1,
   paymentMethod: 'card',
   tillId: 1,
+  // process-payment verifies tillName matches the till row created below.
+  tillName: 'Test Till',
 };
 
-describe('Integration Tests: Payment with Receipt Flow', () => {
+describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
   let adminToken: string;
   let cashierToken: string;
+  let dbAvailable = false;
 
   beforeAll(async () => {
+    // Fail fast when the DB is unreachable instead of letting the Prisma
+    // engine retry the connection forever (which hangs the jest worker).
+    let probeTimer: NodeJS.Timeout | undefined;
+    const probeTimeout = new Promise<never>((_, reject) => {
+      probeTimer = setTimeout(() => reject(new Error(
+        `Database not reachable at DATABASE_URL=${process.env.DATABASE_URL ?? '(unset)'} within 8s. ` +
+          'Start the compose db (docker-compose.override.yml exposes localhost:5432) ' +
+          'or point DATABASE_URL at a running PostgreSQL.'
+      )), 8000);
+    });
+    const probe = prisma.$queryRaw`SELECT 1`;
+    // If the engine error arrives after the race already settled, don't leave
+    // an unhandled rejection behind.
+    probe.catch(() => {});
+    try {
+      await Promise.race([probe, probeTimeout]);
+      dbAvailable = true;
+    } catch (err) {
+      await prisma.$disconnect().catch(() => {});
+      throw new Error(
+        `DB integration probe failed: ${err instanceof Error ? err.message : err}. ` +
+          `DATABASE_URL=${process.env.DATABASE_URL ?? '(unset)'} — see the suite header for setup instructions.`
+      );
+    } finally {
+      clearTimeout(probeTimer);
+    }
+
     await initI18n();
     adminToken = await generateTestToken(adminUser);
     cashierToken = await generateTestToken(cashierUser);
@@ -78,9 +133,42 @@ describe('Integration Tests: Payment with Receipt Flow', () => {
       update: { name: 'Test Till' },
       create: { id: 1, name: 'Test Till' },
     });
-  });
+
+    // The JWT test tokens reference users 1/2; Transaction.userId has an FK to
+    // them, so they must exist (no seed runs in this database).
+    await prisma.user.upsert({
+      where: { id: adminUser.id },
+      update: {},
+      create: {
+        id: adminUser.id,
+        username: adminUser.username,
+        password: 'test-password',
+        role: 'ADMIN',
+        name: 'Admin Test',
+      },
+    });
+    await prisma.user.upsert({
+      where: { id: cashierUser.id },
+      update: {},
+      create: {
+        id: cashierUser.id,
+        username: cashierUser.username,
+        password: 'test-password',
+        role: 'CASHIER',
+        name: 'Cashier Test',
+      },
+    });
+  }, 15000);
 
   afterAll(async () => {
+    // The payment flow generates real receipt PDFs through the app, which
+    // launches the shared puppeteer singleton — close it so the worker exits.
+    await closeBrowser().catch(() => {});
+    if (!dbAvailable) {
+      // beforeAll failed (DB unreachable) — cleanup queries would hang too.
+      await prisma.$disconnect().catch(() => {});
+      return;
+    }
     // Clean up test data
     await prisma.receipt.deleteMany({
       where: { issuedBy: { in: [adminUser.id, cashierUser.id] } },
@@ -103,6 +191,7 @@ describe('Integration Tests: Payment with Receipt Flow', () => {
         .send({
           ...validPaymentPayload,
           issueReceipt: true,
+          idempotencyKey: 'payrec-admin-issue-true',
         });
 
       expect(response.status).toBe(201);
@@ -119,6 +208,7 @@ describe('Integration Tests: Payment with Receipt Flow', () => {
         .send({
           ...validPaymentPayload,
           issueReceipt: true,
+          idempotencyKey: 'payrec-cashier-issue-true',
         });
 
       expect(response.status).toBe(201);
@@ -140,6 +230,7 @@ describe('Integration Tests: Payment with Receipt Flow', () => {
         .send({
           ...validPaymentPayload,
           issueReceipt: false,
+          idempotencyKey: 'payrec-admin-issue-false',
         });
 
       expect(response.status).toBe(201);
@@ -151,7 +242,10 @@ describe('Integration Tests: Payment with Receipt Flow', () => {
         .post('/api/transactions/process-payment')
         .set('Authorization', `Bearer ${cashierToken}`)
         .set('Content-Type', 'application/json')
-        .send(validPaymentPayload);
+        .send({
+          ...validPaymentPayload,
+          idempotencyKey: 'payrec-cashier-no-issue',
+        });
 
       expect(response.status).toBe(201);
       expect(response.body.receipt).toBeUndefined();
@@ -163,6 +257,7 @@ describe('Integration Tests: Payment with Receipt Flow', () => {
   // ============================================================================
   describe('Immediate mode receipt issuance', () => {
     beforeAll(async () => {
+      if (!dbAvailable) return;
       // Set receipt issue mode to immediate
       await prisma.settings.update({
         where: { id: 1 },
@@ -178,6 +273,7 @@ describe('Integration Tests: Payment with Receipt Flow', () => {
         .send({
           ...validPaymentPayload,
           issueReceipt: true,
+          idempotencyKey: 'payrec-immediate-mode',
         });
 
       expect(response.status).toBe(201);
@@ -191,6 +287,7 @@ describe('Integration Tests: Payment with Receipt Flow', () => {
   // ============================================================================
   describe('Draft mode receipt issuance', () => {
     beforeAll(async () => {
+      if (!dbAvailable) return;
       // Set receipt issue mode to draft
       await prisma.settings.update({
         where: { id: 1 },
@@ -206,6 +303,7 @@ describe('Integration Tests: Payment with Receipt Flow', () => {
         .send({
           ...validPaymentPayload,
           issueReceipt: true,
+          idempotencyKey: 'payrec-draft-mode',
         });
 
       expect(response.status).toBe(201);
@@ -214,6 +312,7 @@ describe('Integration Tests: Payment with Receipt Flow', () => {
     });
 
     afterAll(async () => {
+      if (!dbAvailable) return;
       // Reset to immediate mode for other tests
       await prisma.settings.update({
         where: { id: 1 },
@@ -236,6 +335,7 @@ describe('Integration Tests: Payment with Receipt Flow', () => {
         .send({
           ...validPaymentPayload,
           issueReceipt: true,
+          idempotencyKey: 'payrec-receipt-failure',
         });
 
       // Payment should succeed (201) even if receipt creation has issues
@@ -309,10 +409,13 @@ describe('Integration Tests: Payment with Receipt Flow', () => {
           items: [{ name: 'Test Item', quantity: 1, price: 10 }],
           subtotal: 10,
           tax: 0,
+          tip: 0,
           total: 10,
           paymentMethod: 'cash',
           userId: testUser.id,
+          userName: testUser.name,
           tillId: 1,
+          tillName: 'Test Till',
           status: 'completed',
         } as any,
       });
@@ -385,10 +488,13 @@ describe('Integration Tests: Payment with Receipt Flow', () => {
           items: [{ name: 'Test Item', quantity: 1, price: 10 }],
           subtotal: 10,
           tax: 0,
+          tip: 0,
           total: 10,
           paymentMethod: 'cash',
           userId: testUser.id,
+          userName: testUser.name,
           tillId: 1,
+          tillName: 'Test Till',
           status: 'completed',
         } as any,
       });
@@ -444,10 +550,13 @@ describe('Integration Tests: Payment with Receipt Flow', () => {
           items: [{ name: 'Test Item', quantity: 1, price: 10 }],
           subtotal: 10,
           tax: 0,
+          tip: 0,
           total: 10,
           paymentMethod: 'cash',
           userId: otherUser.id,
+          userName: otherUser.name,
           tillId: 1,
+          tillName: 'Test Till',
           status: 'completed',
         } as any,
       });

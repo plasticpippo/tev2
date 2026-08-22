@@ -5,11 +5,18 @@ import {
   renderVoidedReceiptPDF,
   prepareReceiptTemplateData,
 } from '../services/receiptTemplateService';
+import { closeBrowser } from '../services/pdfService';
 import { initI18n } from '../i18n';
 
 describe('receiptTemplateService', () => {
   beforeAll(async () => {
     await initI18n();
+  });
+
+  afterAll(async () => {
+    // The PDF tests launch the shared puppeteer singleton; release it so the
+    // jest worker can exit.
+    await closeBrowser();
   });
 
   describe('prepareReceiptTemplateData', () => {

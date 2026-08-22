@@ -81,6 +81,11 @@ const mockedUpdateVarianceReportStatus = updateVarianceReportStatus as jest.Mock
 function createApp() {
   const app = express();
   app.use(express.json());
+  // Mirror the i18n middleware from src/index.ts: handlers bind req.t.
+  app.use((req: any, _res: any, next: any) => {
+    req.t = (key: string) => key;
+    next();
+  });
   app.use('/api/cost-management', costManagementRouter);
   return app;
 }

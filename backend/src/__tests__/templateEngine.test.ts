@@ -5,6 +5,7 @@ import {
   formatNumber,
   truncate,
   loadTemplate,
+  loadInvoiceTemplate,
   clearTemplateCache,
 } from '../services/templateEngine';
 import { initI18n, getI18n } from '../i18n';
@@ -288,7 +289,7 @@ describe('templateEngine', () => {
           paymentMethod: 'cash',
           notes: null,
         },
-        locale: 'en',
+        locale: 'it',
         currency: 'EUR',
       };
 
@@ -327,7 +328,7 @@ describe('templateEngine', () => {
           paymentMethod: 'cash',
           notes: null,
         },
-        locale: 'en',
+        locale: 'it',
         currency: 'EUR',
       };
 
@@ -534,6 +535,96 @@ describe('templateEngine', () => {
 
       expect(html).toContain('Receipt');
       expect(html).toContain('Thank you');
+    });
+  });
+
+  describe('partial isolation between template families', () => {
+    it('renders receipts with receipt partials after an invoice template was loaded', async () => {
+      // Receipts and invoices would otherwise share partial names (line-items,
+      // tax-breakdown, totals) on one global Handlebars registry; Handlebars
+      // resolves partials at render time, so rendering a cached receipt
+      // template after an invoice load must still use the receipt partials.
+      const receiptTemplate = await loadTemplate('receipt-main');
+      const invoiceTemplate = await loadInvoiceTemplate('invoice-main');
+
+      const html = receiptTemplate({
+        locale: 'en',
+        currency: 'EUR',
+        receipt: {
+          receiptNumber: 'R000009',
+          status: 'issued',
+          issuedAt: new Date('2026-04-01T12:00:00Z'),
+          business: {
+            name: 'Test Cafe',
+            address: null,
+            city: null,
+            postalCode: null,
+            country: null,
+            phone: null,
+            email: null,
+            vatNumber: null,
+          },
+          customer: null,
+          items: [
+            { name: 'Espresso', quantity: 2, price: 1.5, taxRateName: 'Standard', taxRatePercent: 22 },
+          ],
+          subtotal: 3,
+          tax: 0.66,
+          taxBreakdown: null,
+          discount: 0,
+          discountReason: null,
+          tip: 0,
+          total: 3.66,
+          paymentMethod: 'cash',
+          notes: null,
+        },
+      });
+
+      expect(html).toContain('Espresso');
+      expect(html).toContain('3,66');
+      expect(html).not.toContain('NaN');
+      expect(html).not.toContain('Inv Item');
+
+      // And the reverse direction: a cached invoice template rendered after a
+      // receipt load must still use the invoice partials.
+      const invoiceHtml = invoiceTemplate({
+        locale: 'en',
+        invoice: {
+          invoiceNumber: 'INV-001',
+          issueDate: '2026-04-06',
+          dueDate: null,
+          status: 'sent',
+          business: {
+            name: 'Inv Business',
+            address: null,
+            city: null,
+            postalCode: null,
+            country: null,
+            phone: null,
+            email: null,
+            vatNumber: null,
+            logoPath: null,
+          },
+          customer: null,
+          items: [
+            { name: 'Inv Item', quantity: 1, price: 100, total: 100, taxRateName: 'Standard', taxRatePercent: 22 },
+          ],
+          subtotal: 100,
+          tax: 22,
+          taxBreakdown: null,
+          discount: 0,
+          discountReason: null,
+          total: 122,
+          paymentMethod: 'Bank Transfer',
+          notes: null,
+          legalText: null,
+          paymentInstructions: null,
+        },
+      });
+
+      expect(invoiceHtml).toContain('Inv Item');
+      expect(invoiceHtml).not.toContain('NaN');
+      expect(invoiceHtml).not.toContain('Espresso');
     });
   });
 });

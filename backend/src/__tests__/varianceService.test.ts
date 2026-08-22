@@ -24,6 +24,9 @@ jest.mock('../prisma', () => {
     stockConsumption: {
       findMany: jest.fn(),
     },
+    stockConsumptionLedger: {
+      findMany: jest.fn(),
+    },
     stockItem: {
       findMany: jest.fn(),
     },
@@ -258,6 +261,10 @@ describe('varianceService', () => {
           quantity: 3,
           stockItem: { id: 'uuid-1', name: 'Vodka', standardCost: new Decimal(10) },
         },
+      ] as any);
+      // Consumption ledger rows: theoretical usage source (2 sold × 3 per recipe = 6)
+      mockPrisma.stockConsumptionLedger.findMany.mockResolvedValue([
+        { stockItemId: 'uuid-1', quantity: 6 },
       ] as any);
       // Stock item data
       mockPrisma.stockItem.findMany.mockResolvedValue([
