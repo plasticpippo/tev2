@@ -119,29 +119,38 @@ export const GlobalDataProvider: React.FC<GlobalDataProviderProps> = ({ children
         api.getTaxRates()
       ]);
 
-      const serviceNames = [
-        'products', 'categories', 'users', 'tills', 'settings', 'transactions', 'tabs',
-        'stockItems', 'stockAdjustments', 'orderActivityLogs', 'rooms', 'tables', 'tableChecks', 'taxRates'
-      ];
-
       const failures: string[] = [];
 
-      // Extract successful results, using empty arrays as fallback for failed services
-      const [
-        products, categories, users, tills, settings, transactions, tabs,
-        stockItems, stockAdjustments, orderActivityLogs, rooms, tables, tableChecks, taxRates
-      ] = results.map((result, index) => {
+      // Extract successful results, using empty arrays as fallback for failed services.
+      // Typed per-slot (Promise.allSettled keeps tuple positions; .map would not).
+      function unwrap<T>(result: PromiseSettledResult<T>, fallback: T, serviceName: string): T {
         if (result.status === 'fulfilled') {
           return result.value;
-        } else {
-          // Log the failure and track which service failed
-          const serviceName = serviceNames[index];
-          console.error(`Failed to load ${serviceName}:`, result.reason);
-          failures.push(serviceName);
-          // Return appropriate default based on data type
-          return index === 4 ? null : []; // settings is null, others are empty arrays
         }
-      });
+        console.error(`Failed to load ${serviceName}:`, result.reason);
+        failures.push(serviceName);
+        return fallback;
+      }
+
+      const [
+        productsResult, categoriesResult, usersResult, tillsResult, settingsResult, transactionsResult, tabsResult,
+        stockItemsResult, stockAdjustmentsResult, orderActivityLogsResult, roomsResult, tablesResult, tableChecksResult, taxRatesResult
+      ] = results;
+
+      const products = unwrap(productsResult, [] as Product[], 'products');
+      const categories = unwrap(categoriesResult, [] as Category[], 'categories');
+      const users = unwrap(usersResult, [] as User[], 'users');
+      const tills = unwrap(tillsResult, [] as Till[], 'tills');
+      const settings = unwrap(settingsResult, null as Settings | null, 'settings');
+      const transactions = unwrap(transactionsResult, [] as Transaction[], 'transactions');
+      const tabs = unwrap(tabsResult, [] as Tab[], 'tabs');
+      const stockItems = unwrap(stockItemsResult, [] as StockItem[], 'stockItems');
+      const stockAdjustments = unwrap(stockAdjustmentsResult, [] as StockAdjustment[], 'stockAdjustments');
+      const orderActivityLogs = unwrap(orderActivityLogsResult, [] as OrderActivityLog[], 'orderActivityLogs');
+      const rooms = unwrap(roomsResult, [] as Room[], 'rooms');
+      const tables = unwrap(tablesResult, [] as Table[], 'tables');
+      const tableChecks = unwrap(tableChecksResult, [] as TableCheck[], 'tableChecks');
+      const taxRates = unwrap(taxRatesResult, [] as TaxRate[], 'taxRates');
 
       setAppData({
         products, categories, users, tills, settings, transactions, tabs,

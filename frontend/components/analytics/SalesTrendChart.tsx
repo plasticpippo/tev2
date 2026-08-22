@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid,
 } from 'recharts';
-import type { Transaction } from '../@shared/types';
+import type { Transaction } from '@shared/types';
 import { formatCurrency } from '../../utils/formatting';
 import { CHART_THEME } from './chartTheme';
 

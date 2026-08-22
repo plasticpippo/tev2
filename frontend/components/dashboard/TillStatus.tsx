@@ -2,7 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Transaction, User, Till, Settings } from '../@shared/types';
+import type { Transaction, User, Till, Settings } from '@shared/types';
 import { addMoney, roundMoney, formatMoney, getSafe } from '../../utils/money';
 import { getBusinessDayStart, isWithinBusinessDay } from '../../utils/time';
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Category, Product } from '../../shared/types';
+import type { Category, Product } from '@shared/types';
 
 interface AdvancedFilterProps {
   categories: Category[];

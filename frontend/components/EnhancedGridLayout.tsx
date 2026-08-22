@@ -219,45 +219,6 @@ const EnhancedGridLayout: React.FC<EnhancedGridLayoutProps> = ({
     saveToHistory('resize', [id], beforeState, afterState);
   }, [layout, onUpdateLayout, disabled, saveToHistory, deepCopyLayout]);
 
-  // Handle adding a new item to the grid
-  const _handleAddItem = useCallback((item: Omit<EnhancedGridItemData, 'id' | 'x' | 'y'>, x: number, y: number) => {
-    if (disabled) return;
-
-    // Capture state BEFORE mutation
-    const beforeState = deepCopyLayout(layout);
-
-    const newItem: EnhancedGridItemData = {
-      ...item,
-      id: `item-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-      x: Math.max(0, x),
-      y: Math.max(0, y),
-    };
-
-    const updatedItems = [...layout.gridItems, newItem];
-    const updatedLayout = { ...layout, gridItems: updatedItems };
-    onUpdateLayout(updatedLayout);
-
-    // Capture state AFTER mutation
-    const afterState = deepCopyLayout(updatedLayout);
-    saveToHistory('add', [newItem.id], beforeState, afterState);
-  }, [layout, onUpdateLayout, disabled, saveToHistory, deepCopyLayout]);
-
-  // Handle removing an item from the grid
-  const _handleRemoveItem = useCallback((id: string) => {
-    if (disabled) return;
-
-    // Capture state BEFORE mutation
-    const beforeState = deepCopyLayout(layout);
-
-    const updatedItems = layout.gridItems.filter(item => item.id !== id);
-    const updatedLayout = { ...layout, gridItems: updatedItems };
-    onUpdateLayout(updatedLayout);
-
-    // Capture state AFTER mutation
-    const afterState = deepCopyLayout(updatedLayout);
-    saveToHistory('remove', [id], beforeState, afterState);
-  }, [layout, onUpdateLayout, disabled, saveToHistory, deepCopyLayout]);
-
   // Handle keyboard shortcuts
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (!enableKeyboardNavigation) return;

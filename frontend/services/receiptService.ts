@@ -137,7 +137,7 @@ export const getReceipts = async (filters?: ReceiptListFilters): Promise<Paginat
       data: result.receipts || [],
       pagination: {
         page: result.pagination?.page || 1,
-        pageSize: result.pagination?.limit || 20,
+        limit: result.pagination?.limit || 20,
         totalItems: result.pagination?.totalCount || 0,
         totalPages: result.pagination?.totalPages || 0,
         hasNextPage: result.pagination?.hasNextPage || false,

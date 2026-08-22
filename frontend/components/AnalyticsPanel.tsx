@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { format, subDays } from 'date-fns';
-import type { Transaction, Product, Category, Settings } from '../shared/types';
+import type { Transaction, Product, Category, Settings } from '@shared/types';
 import { getBusinessDayStart } from '../utils/time';
 import { getAuthHeaders, isAuthTokenReady } from '../services/apiBase';
 
@@ -211,12 +211,12 @@ className={`text-center px-4 py-2 min-h-11 text-sm font-semibold rounded-md tran
 </button>
 );
 
-  const handlePrimaryDateChange = (date: Date) => {
-    setSelectedDate(date);
+  const handlePrimaryDateChange = (date: Date | null) => {
+    if (date) setSelectedDate(date);
   };
 
-  const handleComparisonDateChange = (date: Date) => {
-    setComparisonDate(date);
+  const handleComparisonDateChange = (date: Date | null) => {
+    if (date) setComparisonDate(date);
   };
 
   return (

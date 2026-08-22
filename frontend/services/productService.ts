@@ -97,7 +97,8 @@ export const getCategoriesWithSystem = async (): Promise<Category[]> => {
   }
 };
 
-export const saveCategory = async (category: Omit<Category, 'id'> & { id?: number }): Promise<Category> => {
+// `sortOrder` defaults server-side (max existing + 1) when omitted on create.
+export const saveCategory = async (category: Omit<Category, 'id' | 'sortOrder'> & { id?: number; sortOrder?: number }): Promise<Category> => {
   try {
     const method = category.id ? 'PUT' : 'POST';
     const url = category.id ? apiUrl(`/api/categories/${category.id}`) : apiUrl('/api/categories');

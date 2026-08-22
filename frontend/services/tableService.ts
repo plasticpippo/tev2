@@ -73,7 +73,15 @@ export const getTables = async (): Promise<Table[]> => {
   }
 };
 
-export const saveTable = async (tableData: Omit<Table, 'id' | 'createdAt' | 'updatedAt' | 'room' | 'tabs'> & { id?: string }): Promise<Table> => {
+// Payload for creating/updating a table. `status` and `version` are owned by
+// the backend on create (POST /api/tables) and only sent on updates.
+export type TableSaveInput = Omit<Table, 'id' | 'createdAt' | 'updatedAt' | 'room' | 'tabs' | 'checks' | 'status' | 'version'> & {
+  id?: string;
+  status?: Table['status'];
+  version?: number;
+};
+
+export const saveTable = async (tableData: TableSaveInput): Promise<Table> => {
   try {
     const method = tableData.id ? 'PUT' : 'POST';
     const url = tableData.id ? apiUrl(`/api/tables/${tableData.id}`) : apiUrl('/api/tables');

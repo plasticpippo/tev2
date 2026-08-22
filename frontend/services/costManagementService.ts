@@ -28,7 +28,11 @@ export interface CostHistoryEntry {
 
 export interface VariantCostSummary {
   id: number;
+  /** Alias present in some payload variants; the API normally uses `id` */
+  variantId?: number;
   name: string;
+  /** Alias present in some payload variants; the API normally uses `name` */
+  variantName?: string;
   price: number;
   theoreticalCost: number | null;
   currentMargin: number | null;
@@ -36,7 +40,7 @@ export interface VariantCostSummary {
   lastCostCalc: string | null;
   productId: number;
   productName: string;
-  categoryName: string;
+  categoryName: string | null;
 }
 
 export interface VariantCostBreakdown {

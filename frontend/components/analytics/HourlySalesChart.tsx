@@ -4,7 +4,7 @@ import { format } from 'date-fns';
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Cell,
 } from 'recharts';
-import type { Transaction, Settings } from '../../shared/types';
+import type { Transaction, Settings } from '@shared/types';
 import { formatCurrency } from '../../utils/formatting';
 import { getBusinessDayStart } from '../../utils/time';
 import { CHART_THEME } from './chartTheme';

@@ -136,7 +136,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
     pressTimer.current = null;
   };
 
-  const startPress = (table: Table, checks: TableCheck[]) => (e: React.PointerEvent) => {
+  const startPress = (table: Table, checks: TableCheck[]) => (_e: React.PointerEvent) => {
     if (checks.length > 0) return; // only check-free tables
     cancelPress();
     pressTimer.current = setTimeout(() => {

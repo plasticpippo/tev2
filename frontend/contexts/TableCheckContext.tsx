@@ -217,7 +217,7 @@ export const TableCheckProvider: React.FC<TableCheckProviderProps> = ({ children
     // create it; the name is optional (server auto-numbers when omitted).
     const destinationPayload =
       destination.kind === 'tab' && !destination.id
-        ? { kind: 'tab' as const, newName: destination.newName, tillId: assignedTillId, tillName: currentTillName }
+        ? { kind: 'tab' as const, newName: destination.newName, tillId: assignedTillId ?? undefined, tillName: currentTillName }
         : { kind: destination.kind, id: destination.id };
 
     try {

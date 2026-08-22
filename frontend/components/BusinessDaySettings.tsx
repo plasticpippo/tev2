@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Settings } from '../shared/types';
+import type { Settings } from '@shared/types';
 import ConfirmationModal from './ConfirmationModal';
 import { getAuthHeaders } from '../services/apiBase';
 import { createDailyClosing } from '../services/dailyClosingService';

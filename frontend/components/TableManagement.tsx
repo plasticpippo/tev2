@@ -59,7 +59,7 @@ const RoomModal: React.FC<RoomModalProps> = ({ room, onClose, onSave }) => {
       if (room) {
         await updateRoom(room.id, { name: sanitizedName, description: description || undefined });
       } else {
-        await addRoom({ name: sanitizedName, description: description || undefined, tables: [] });
+        await addRoom({ name: sanitizedName, description: description || undefined });
       }
       onSave();
     } catch (err) {

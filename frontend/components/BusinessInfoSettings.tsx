@@ -4,7 +4,8 @@ import type { BusinessSettings } from '@shared/types';
 import { LogoUploader } from './LogoUploader';
 
 interface BusinessInfoSettingsProps {
-  settings: BusinessSettings;
+  /** The business block is optional in Settings — fields default to '' when absent */
+  settings?: BusinessSettings;
   onUpdate: (settings: BusinessSettings) => void;
 }
 

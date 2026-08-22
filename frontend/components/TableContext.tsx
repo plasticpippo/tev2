@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Room, Table } from '../../shared/types';
 import { useToast } from '../contexts/ToastContext';
 import { useSessionContext } from '../contexts/SessionContext';
-import { getRooms, saveRoom, deleteRoom as deleteRoomService, getTables, saveTable, deleteTable as deleteTableService, updateTablePosition as updateTablePositionService } from '../services/tableService';
+import { getRooms, saveRoom, deleteRoom as deleteRoomService, getTables, saveTable, deleteTable as deleteTableService, updateTablePosition as updateTablePositionService, TableSaveInput } from '../services/tableService';
 import { isAuthTokenReady } from '../services/apiBase';
 
 // The layout editor has a single edit toggle; 'view' is read-only.
@@ -30,8 +30,8 @@ interface TableContextType {
   addRoom: (room: Omit<Room, 'id' | 'createdAt' | 'updatedAt' | 'tables'>) => Promise<Room>;
   updateRoom: (id: string, room: Partial<Omit<Room, 'id' | 'createdAt' | 'updatedAt' | 'tables'>>) => Promise<Room>;
   deleteRoom: (id: string) => Promise<void>;
-  addTable: (table: Omit<Table, 'id' | 'createdAt' | 'updatedAt' | 'room' | 'tabs' | 'checks'>) => Promise<Table>;
-  updateTable: (id: string, table: Partial<Omit<Table, 'id' | 'createdAt' | 'updatedAt' | 'room' | 'tabs' | 'checks'>>) => Promise<Table>;
+  addTable: (table: TableSaveInput) => Promise<Table>;
+  updateTable: (id: string, table: Partial<TableSaveInput>) => Promise<Table>;
   deleteTable: (id: string) => Promise<void>;
   updateTablePosition: (id: string, x: number, y: number) => Promise<void>;
   refreshData: () => Promise<void>;
@@ -179,7 +179,7 @@ export const TableProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [addToast, selectedRoomId, t]);
 
   // Add a new table
-  const addTable = useCallback(async (tableData: Omit<Table, 'id' | 'createdAt' | 'updatedAt' | 'room' | 'tabs' | 'checks'>) => {
+  const addTable = useCallback(async (tableData: TableSaveInput) => {
     try {
       setIsSavingTable(true);
       const newTable = await saveTable(tableData);
@@ -198,10 +198,10 @@ export const TableProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [addToast, t]);
 
   // Update a table
-  const updateTable = useCallback(async (id: string, tableData: Partial<Omit<Table, 'id' | 'createdAt' | 'updatedAt' | 'room' | 'tabs' | 'checks'>>) => {
+  const updateTable = useCallback(async (id: string, tableData: Partial<TableSaveInput>) => {
     try {
       setIsSavingTable(true);
-      const updatedTable = await saveTable({ ...tableData, id } as Omit<Table, 'id' | 'createdAt' | 'updatedAt' | 'room' | 'tabs' | 'checks'> & { id?: string });
+      const updatedTable = await saveTable({ ...tableData, id } as TableSaveInput);
       setTables(prev => prev.map(table => table.id === id ? updatedTable : table));
       addToast(t('tableContext.tableUpdated'), 'success');
       return updatedTable;

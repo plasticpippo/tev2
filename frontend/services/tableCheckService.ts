@@ -1,5 +1,5 @@
 import { apiUrl, getAuthHeaders, notifyUpdates } from './apiBase';
-import type { TableCheck } from '../shared/types';
+import type { TableCheck } from '@shared/types';
 import i18n from '../src/i18n';
 
 // Table checks are the first-class open orders attached to a restaurant table.
@@ -49,7 +49,7 @@ export const getTableCheck = async (checkId: string): Promise<TableCheck> => {
 
 // Create (no id) or update (with id) a table check.
 export const saveTableCheck = async (
-  checkData: Omit<TableCheck, 'id' | 'createdAt' | 'updatedAt' | 'version'> & {
+  checkData: Omit<TableCheck, 'id' | 'createdAt' | 'updatedAt' | 'version' | 'name'> & {
     id?: string;
     version?: number;
     name?: string;

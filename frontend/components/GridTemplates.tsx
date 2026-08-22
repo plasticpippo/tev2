@@ -1,6 +1,23 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ProductGridLayout, ProductVariant, Product } from '../../shared/types';
+import type { ProductVariant, Product } from '@shared/types';
+
+// Local layout shape used by the preset templates (no shared type exists for this yet)
+interface GridLayoutItem {
+  id: string;
+  variantId: number;
+  productId: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+interface ProductGridLayout {
+  columns: number;
+  gridItems: GridLayoutItem[];
+  version: number;
+}
 
 // Define preset templates
 export interface GridTemplate {

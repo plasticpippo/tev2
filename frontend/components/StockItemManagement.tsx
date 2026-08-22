@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 // Fix: Import the 'Product' type to resolve type errors in prop definitions.
-import type { StockItem, PurchasingUnit, Product } from '../shared/types';
+import type { StockItem, PurchasingUnit, Product } from '@shared/types';
 import * as inventoryApi from '../services/inventoryService';
 import { VKeyboardInput } from './VKeyboardInput';
 import ConfirmationModal from './ConfirmationModal';

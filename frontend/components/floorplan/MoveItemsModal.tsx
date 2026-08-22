@@ -95,6 +95,8 @@ export const MoveItemsModal: React.FC<MoveItemsModalProps> = ({
 
   const handleConfirm = async () => {
     if (disableReason()) return;
+    // disableReason() already rejects a missing destination; this narrows it for TS
+    if (!destination) return;
 
     const itemsToMove: OrderItem[] = [];
     Object.entries(quantities).forEach(([orderItemId, quantity]) => {

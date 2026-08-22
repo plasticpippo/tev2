@@ -76,7 +76,7 @@ export const CustomerSelectionModal: React.FC<CustomerSelectionModalProps> = ({
           }
         })
       );
-      const validCustomers = results.filter((c): c is CustomerWithCount => c !== null);
+      const validCustomers = results.filter((c): c is Customer & { receiptCount: number } => c !== null);
       setRecentCustomers(validCustomers);
     } catch (error) {
       console.error('Error fetching recent customers:', error);

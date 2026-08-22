@@ -77,9 +77,9 @@ if (typeof IntersectionObserver === 'undefined') {
   globalThis.IntersectionObserver = class IntersectionObserver {
     private callback: IntersectionObserverCallback;
     private targets: Set<Element>;
-    private root: Element | Document | null;
-    private rootMargin: string;
-    private thresholds: number[];
+    readonly root: Element | Document | null;
+    readonly rootMargin: string;
+    readonly thresholds: number[];
 
     constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
       this.callback = callback;
@@ -106,6 +106,10 @@ if (typeof IntersectionObserver === 'undefined') {
 
     disconnect() {
       this.targets.clear();
+    }
+
+    takeRecords(): IntersectionObserverEntry[] {
+      return [];
     }
 
     private checkIntersection() {
@@ -143,7 +147,9 @@ if (typeof IntersectionObserver === 'undefined') {
 
 // 3. String.prototype.replaceAll polyfill (missing in older browsers)
 if (!String.prototype.replaceAll) {
-  String.prototype.replaceAll = function(search: string | RegExp, replacement: string): string {
+  // Params typed `any` so the shim satisfies both lib overloads (string and replacer-function)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  String.prototype.replaceAll = function (this: String, search: any, replacement: any): string {
     if (typeof search === 'string') {
       return this.split(search).join(replacement);
     }
@@ -174,20 +180,24 @@ if (!Object.fromEntries) {
 
 // 6. Array.prototype.flat polyfill (missing in older browsers)
 if (!Array.prototype.flat) {
-  Array.prototype.flat = function<T>(this: T[], depth: number = 1): T[] {
-    const flatten = (arr: T[], d: number): any[] => {
+  const flatImpl = function (this: any[], depth: number = 1): any[] {
+    const flatten = (arr: any[], d: number): any[] => {
       return d > 0
-        ? arr.reduce((acc: any[], val: T) => acc.concat(Array.isArray(val) ? flatten(val, d - 1) : val), [])
+        ? arr.reduce((acc: any[], val: any) => acc.concat(Array.isArray(val) ? flatten(val, d - 1) : val), [])
         : arr.slice();
     };
     return flatten(this, depth);
   };
+  Array.prototype.flat = flatImpl as unknown as typeof Array.prototype.flat;
 }
 
 // 7. Array.prototype.flatMap polyfill (missing in older browsers)
 if (!Array.prototype.flatMap) {
-  Array.prototype.flatMap = function<T, U>(this: T[], callback: (value: T, index: number, array: T[]) => U | U[], thisArg?: any): U[] {
-    return this.map(callback, thisArg).flat();
+  Array.prototype.flatMap = function<T, U>(this: T[], callback: (value: T, index: number, array: T[]) => U | U[], _thisArg?: any): U[] {
+    return this.reduce<U[]>((acc, value, index) => {
+      const result = callback(value, index, this);
+      return acc.concat(result);
+    }, []);
   };
 }
 
@@ -309,7 +319,7 @@ if (!String.prototype.startsWith) {
 
 // 16. String.prototype.endsWith polyfill
 if (!String.prototype.endsWith) {
-  String.prototype.endsWith = function(search: string, this_len: number = this.length): boolean {
+  String.prototype.endsWith = function(this: String, search: string, this_len: number = this.length): boolean {
     if (this_len === undefined || this_len > this.length) {
       this_len = this.length;
     }

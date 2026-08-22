@@ -2,7 +2,7 @@
   "compilerOptions": {
     "target": "ES2015",
     "useDefineForClassFields": true,
-    "lib": ["ES2015", "DOM", "DOM.Iterable"],
+    "lib": ["ES2021", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "skipLibCheck": true,
 
@@ -28,7 +28,18 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "../shared", "utils"],
+  "include": [
+    "src",
+    "../shared",
+    "utils",
+    "components",
+    "contexts",
+    "services",
+    "hooks",
+    "index.tsx",
+    "App.tsx",
+    "polyfills.ts"
+  ],
   "exclude": ["src/__tests__", "src/test", "src/mocks"],
   "references": [{"path": "./tsconfig.node.json"}]
 }

@@ -332,7 +332,7 @@ const DateRangeButton: React.FC<{range: typeof dateRange, label: string}> = ({ra
                                             <p className="text-sm text-slate-300">
                                                 {/* Fix: Use a type guard to ensure `log.details` is treated as a string, resolving a TypeScript error where an array of objects could not be rendered. */}
                                                 {log.action === 'Order Cleared' 
-                                                    ? t('performanceReport.clearedOrderWith', { count: Array.isArray(log.details) ? log.details.reduce((s,i)=>s+i.quantity,0) : '?' }) 
+                                                    ? t('performanceReport.clearedOrderWith', { count: Array.isArray(log.details) ? log.details.reduce((s: number, i: OrderItem) => s + i.quantity, 0) : '?' }) 
                                                     : (typeof log.details === 'string' ? log.details : null)
                                                 }
                                             </p>

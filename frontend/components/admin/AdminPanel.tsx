@@ -236,7 +236,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
                 <Route path="/settings" element={<SettingsView />}>
                   <Route index element={<Navigate to="general" replace />} />
                   <Route path="general" element={
-                    <GeneralSettingsView business={settings.business ?? {}} onBusinessInfoUpdate={handleBusinessInfoUpdate} />
+                    <GeneralSettingsView business={settings.business} onBusinessInfoUpdate={handleBusinessInfoUpdate} />
                   } />
                   <Route path="business-day" element={
                     <BusinessDaySettings settings={settings.businessDay} onUpdate={handleBusinessDayUpdate} />

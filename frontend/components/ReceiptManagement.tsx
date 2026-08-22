@@ -27,7 +27,7 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
     const [receipts, setReceipts] = useState<Receipt[]>([]);
     const [pagination, setPagination] = useState<PaginatedResponse<Receipt>['pagination']>({
         page: 1,
-        pageSize: 20,
+        limit: 20,
         totalItems: 0,
         totalPages: 0,
         hasNextPage: false,
@@ -64,7 +64,7 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
 
         const result = await receiptService.getReceipts({
             page: pagination.page,
-            pageSize: pagination.pageSize,
+            pageSize: pagination.limit,
             status: statusFilter === 'all' ? undefined : statusFilter,
             generationStatus: generationStatusFilter === 'all' ? undefined : generationStatusFilter,
             search: search || undefined,
@@ -80,7 +80,7 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
             setPagination(result.pagination);
         }
         setLoading(false);
-    }, [pagination.page, pagination.pageSize, statusFilter, generationStatusFilter, search, customerFilter?.id, dateFrom, dateTo]);
+    }, [pagination.page, pagination.limit, statusFilter, generationStatusFilter, search, customerFilter?.id, dateFrom, dateTo]);
 
     const searchCustomers = useCallback(async (searchTerm: string) => {
         if (searchTerm.length < 2) {
@@ -294,7 +294,7 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
   };
 
   const handleResendEmail = async (receipt: Receipt) => {
-    const email = (receipt as any).customerSnapshot?.email || (receipt as any).emailRecipient;
+    const email = receipt.customerSnapshot?.email || receipt.emailRecipient;
     if (!email) {
       setError(t('receipts.errors.noEmail'));
       return;
@@ -554,13 +554,13 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
                             #{receipt.transactionId}
                         </td>
                         <td className="px-4 py-3 text-sm">
-                            {receipt.customerId && receipt.customer ? (
+                            {receipt.customerId && receipt.customerSnapshot ? (
                                 <button
                                     onClick={() => handleCustomerClick(receipt.customerId!)}
                                     className="text-amber-400 hover:text-amber-300 hover:underline text-left"
                                     title={t('receipts.actions.viewCustomer')}
                                 >
-                                    {receipt.customer.name}
+                                    {receipt.customerSnapshot.name}
                                 </button>
                             ) : receipt.customerSnapshot?.name ? (
                                 <span className="text-slate-300">{receipt.customerSnapshot.name}</span>
@@ -575,26 +575,26 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
-                        {(receipt as any).generationStatus === 'pending' && (
+                        {receipt.generationStatus === 'pending' && (
                           <>
                             <svg className="w-4 h-4 animate-spin text-yellow-500" fill="none" viewBox="0 0 24 24">
                               <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                               <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 2.198.803 4.212 2.14 5.77l1.86-2.479z"></path>
                             </svg>
-                            <span className={`px-2 py-1 rounded text-xs font-medium ${getGenerationStatusBadgeClass((receipt as any).generationStatus)}`}>
-                              {t(`receipts.generationStatus.${(receipt as any).generationStatus}`)}
+                            <span className={`px-2 py-1 rounded text-xs font-medium ${getGenerationStatusBadgeClass(receipt.generationStatus)}`}>
+                              {t(`receipts.generationStatus.${receipt.generationStatus}`)}
                             </span>
                           </>
                         )}
-                        {(receipt as any).generationStatus === 'completed' && (
-                          <span className={`px-2 py-1 rounded text-xs font-medium ${getGenerationStatusBadgeClass((receipt as any).generationStatus)}`}>
-                            {t(`receipts.generationStatus.${(receipt as any).generationStatus}`)}
+                        {receipt.generationStatus === 'completed' && (
+                          <span className={`px-2 py-1 rounded text-xs font-medium ${getGenerationStatusBadgeClass(receipt.generationStatus)}`}>
+                            {t(`receipts.generationStatus.${receipt.generationStatus}`)}
                           </span>
                         )}
-                        {(receipt as any).generationStatus === 'failed' && (
+                        {receipt.generationStatus === 'failed' && (
                           <>
-                            <span className={`px-2 py-1 rounded text-xs font-medium ${getGenerationStatusBadgeClass((receipt as any).generationStatus)}`}>
-                              {t(`receipts.generationStatus.${(receipt as any).generationStatus}`)}
+                            <span className={`px-2 py-1 rounded text-xs font-medium ${getGenerationStatusBadgeClass(receipt.generationStatus)}`}>
+                              {t(`receipts.generationStatus.${receipt.generationStatus}`)}
                             </span>
                             <button
                               onClick={() => handleRetryGeneration(receipt)}
@@ -615,7 +615,7 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
                             </button>
                           </>
                         )}
-                        {!(receipt as any).generationStatus && (
+                        {!receipt.generationStatus && (
                           <span className="px-2 py-1 rounded text-xs font-medium bg-slate-100 text-slate-800">
                             {t('receipts.generationStatus.completed')}
                           </span>
@@ -623,12 +623,12 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
                       </div>
                     </td>
                     <td className="px-4 py-3">
-                      {(receipt as any).emailStatus ? (
+                      {receipt.emailStatus ? (
                         <div className="flex items-center gap-2">
-                          <span className={`px-2 py-1 rounded text-xs font-medium ${getEmailStatusBadgeClass((receipt as any).emailStatus)}`}>
-                            {t(`receipts.emailStatus.${(receipt as any).emailStatus}`, (receipt as any).emailStatus)}
+                          <span className={`px-2 py-1 rounded text-xs font-medium ${getEmailStatusBadgeClass(receipt.emailStatus)}`}>
+                            {t(`receipts.emailStatus.${receipt.emailStatus}`)}
                           </span>
-                          {(receipt as any).emailStatus === 'failed' && (
+                          {receipt.emailStatus === 'failed' && (
                             <button
                               onClick={() => handleResendEmail(receipt)}
                               className="p-1 bg-red-600 hover:bg-red-500 rounded transition"
@@ -697,7 +697,7 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                                   </svg>
                                 </button>
-                                {(receipt as any).emailStatus === 'failed' && (receipt.customerSnapshot?.email || (receipt as any).emailRecipient) && (
+                                {receipt.emailStatus === 'failed' && (receipt.customerSnapshot?.email || receipt.emailRecipient) && (
                                   <button
                                     onClick={() => handleResendEmail(receipt)}
                                     className="p-1.5 bg-orange-600 hover:bg-orange-500 rounded transition"
@@ -914,28 +914,28 @@ const ReceiptDetailModal: React.FC<ReceiptDetailModalProps> = ({
             </div>
           )}
           
-            {receipt.customerId && receipt.customer ? (
+            {receipt.customerId && receipt.customerSnapshot ? (
                 <div>
                     <h4 className="text-sm font-medium text-slate-400 mb-2">{t('receipts.detail.customer')}</h4>
                     <div className="bg-slate-800 rounded-md p-4">
-                        <p className="font-semibold text-white">{receipt.customer.name}</p>
-                        {receipt.customer.email && (
-                            <p className="text-sm text-slate-300">{receipt.customer.email}</p>
+                        <p className="font-semibold text-white">{receipt.customerSnapshot.name}</p>
+                        {receipt.customerSnapshot.email && (
+                            <p className="text-sm text-slate-300">{receipt.customerSnapshot.email}</p>
                         )}
-                        {receipt.customer.phone && (
-                            <p className="text-sm text-slate-300">{receipt.customer.phone}</p>
+                        {receipt.customerSnapshot.phone && (
+                            <p className="text-sm text-slate-300">{receipt.customerSnapshot.phone}</p>
                         )}
-                        {receipt.customer.address && (
-                            <p className="text-sm text-slate-300">{receipt.customer.address}</p>
+                        {receipt.customerSnapshot.address && (
+                            <p className="text-sm text-slate-300">{receipt.customerSnapshot.address}</p>
                         )}
-                        {receipt.customer.city && (
+                        {receipt.customerSnapshot.city && (
                             <p className="text-sm text-slate-300">
-                                {receipt.customer.postalCode} {receipt.customer.city}
+                                {receipt.customerSnapshot.postalCode} {receipt.customerSnapshot.city}
                             </p>
                         )}
-                        {receipt.customer.vatNumber && (
+                        {receipt.customerSnapshot.vatNumber && (
                             <p className="text-sm text-slate-400 mt-2">
-                                {t('receipts.detail.vatNumber')}: {receipt.customer.vatNumber}
+                                {t('receipts.detail.vatNumber')}: {receipt.customerSnapshot.vatNumber}
                             </p>
                         )}
                         {onNavigateToCustomer && (

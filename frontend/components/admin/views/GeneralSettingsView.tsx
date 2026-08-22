@@ -5,7 +5,7 @@ import { LanguageSettings } from '../../LanguageSettings';
 import { BusinessInfoSettings } from '../../BusinessInfoSettings';
 
 interface GeneralSettingsViewProps {
-  business: BusinessSettings;
+  business?: BusinessSettings;
   onBusinessInfoUpdate: (settings: BusinessSettings) => void;
 }
 

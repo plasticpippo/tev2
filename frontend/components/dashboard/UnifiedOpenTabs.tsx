@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Tab } from '../@shared/types';
+import type { Tab } from '@shared/types';
 import { formatCurrency } from '../../utils/formatting';
 import { useGlobalDataContext } from '../../contexts/GlobalDataContext';
 

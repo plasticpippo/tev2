@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Transaction, Product, Category } from '../../shared/types';
+import type { Transaction, Product, Category } from '@shared/types';
 import { formatCurrency } from '../../utils/formatting';
 import { AdvancedFilter } from './AdvancedFilter';
 import { ProductPerformanceTable } from './ProductPerformanceTable';

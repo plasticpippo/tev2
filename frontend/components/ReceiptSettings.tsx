@@ -1,14 +1,23 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Settings } from '../shared/types';
+import type { Settings } from '@shared/types';
 
 interface ReceiptSettingsProps {
   settings: Settings['receiptFromPaymentModal'];
-  onUpdate: (receiptSettings: Settings['receiptFromPaymentModal']) => void;
+  onUpdate: (receiptSettings: NonNullable<Settings['receiptFromPaymentModal']>) => void;
 }
 
-export const ReceiptSettings: React.FC<ReceiptSettingsProps> = ({ settings, onUpdate }) => {
+export const ReceiptSettings: React.FC<ReceiptSettingsProps> = ({ settings: rawSettings, onUpdate }) => {
   const { t } = useTranslation('admin');
+
+  // The settings block is optional on Settings — fall back to the DB defaults
+  // (schema.prisma: allowed by default, immediate issue mode).
+  const settings: NonNullable<Settings['receiptFromPaymentModal']> = {
+    allowReceiptFromPaymentModal: true,
+    receiptIssueDefaultSelected: false,
+    receiptIssueMode: 'immediate',
+    ...rawSettings,
+  };
 
   const handleToggleChange = (field: 'allowReceiptFromPaymentModal' | 'receiptIssueDefaultSelected', value: boolean) => {
     onUpdate({

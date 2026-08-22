@@ -1,5 +1,5 @@
 import { makeApiRequest, apiUrl, getAuthHeaders, notifyUpdates } from './apiBase';
-import type { Transaction, Tab, TransactionConsumption, InventoryAuditResult, TransactionDocumentInfo } from '../../shared/types';
+import type { Transaction, Tab, OrderItem, TransactionConsumption, InventoryAuditResult, TransactionDocumentInfo } from '../../shared/types';
 import i18n from '../src/i18n';
 
 // Transactions
@@ -66,7 +66,8 @@ export const getTabs = async (): Promise<Tab[]> => {
 };
 
 // name is optional on create: the server auto-numbers nameless tabs ("Tab N").
-export const saveTab = async (tabData: Omit<Tab, 'id' | 'name'> & { id?: number; name?: string }): Promise<Tab> => {
+// `version` is assigned server-side on create and used for optimistic locking on update.
+export const saveTab = async (tabData: Omit<Tab, 'id' | 'name' | 'version'> & { id?: number; name?: string; version?: number }): Promise<Tab> => {
   try {
     const method = tabData.id ? 'PUT' : 'POST';
     const url = tabData.id ? apiUrl(`/api/tabs/${tabData.id}`) : apiUrl('/api/tabs');
@@ -186,8 +187,10 @@ export interface ProcessPaymentData {
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 // Response of POST /api/transactions/process-payment: the transaction plus
-// whichever fiscal document was issued alongside it
-export interface ProcessPaymentResponse extends Transaction {
+// whichever fiscal document was issued alongside it. The document summaries use
+// TransactionDocumentInfo (not Transaction.receipt/invoice) — that is the shape
+// the endpoint returns.
+export interface ProcessPaymentResponse extends Omit<Transaction, 'receipt' | 'invoice'> {
   receipt?: TransactionDocumentInfo;
   invoice?: TransactionDocumentInfo;
   /** Set when the payment succeeded but receipt/invoice issuance failed */

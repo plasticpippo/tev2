@@ -81,6 +81,9 @@ export interface ProductVariant {
     quantity: number;
   }[];
   themeColor: ThemeColor;
+  taxRateId?: number | null;
+  /** Resolved tax rate, included by the products endpoints */
+  taxRate?: TaxRate | null;
 }
 
 export interface Product {
@@ -124,7 +127,8 @@ export interface TransactionInvoiceInfo {
 /** Receipt/invoice info as returned in the process-payment response */
 export interface TransactionDocumentInfo {
   id: number;
-  number: string;
+  /** Number as returned by the payment response; absent for draft/queued documents */
+  number?: string;
   status: string;
   pdfUrl?: string;
 }
@@ -244,6 +248,8 @@ export interface Transaction {
 
 export interface TaxSettings {
   mode: 'inclusive' | 'exclusive' | 'none';
+  defaultTaxRateId?: number | null;
+  defaultTaxRate?: TaxRate | null;
 }
 
 export interface TaxRate {
@@ -364,6 +370,8 @@ export interface OrderActivityLog {
   id: number;
   action: 'Item Removed' | 'Order Cleared';
   details: string | OrderItem[];
+  /** Not currently sent by the API — reserved for transaction-linked logs */
+  transactionId?: number | null;
   userId: number;
   userName: string;
   createdAt: string;
@@ -494,6 +502,12 @@ export interface Customer {
   postalCode: string | null;
   country: string | null;
   vatNumber: string | null;
+  notes: string | null;
+  isActive: boolean;
+  createdBy: {
+    id: number;
+    name: string;
+  };
   createdAt: string;
   updatedAt: string;
 }
@@ -507,10 +521,12 @@ export interface CreateCustomerInput {
   postalCode?: string | null;
   country?: string | null;
   vatNumber?: string | null;
+  notes?: string | null;
 }
 
 export interface UpdateCustomerInput extends CreateCustomerInput {
   id: number;
+  isActive?: boolean;
 }
 
 export interface TaxBreakdownItem {
@@ -521,10 +537,15 @@ export interface TaxBreakdownItem {
 }
 
 export interface ReceiptItemSnapshot {
+  id: number;
+  variantId: number;
+  productId: number;
   name: string;
-  quantity: number;
   price: number;
-  taxRatePercent: number;
+  quantity: number;
+  taxRateId?: number;
+  taxRateName?: string;
+  taxRatePercent?: number;
 }
 
 export interface BusinessSnapshot {
@@ -550,62 +571,68 @@ export interface CustomerSnapshot {
   vatNumber: string | null;
 }
 
+/**
+ * Receipt as returned by the API (flat DTO — mirrors backend ReceiptResponseDTO).
+ * Money fields are top-level; the customer is referenced by customerId/customerSnapshot.
+ */
 export interface Receipt {
   id: number;
   receiptNumber: string;
-  status: ReceiptStatus;
-  emailStatus: EmailStatus | null;
-  issuedAt: string | null;
-  emailedAt: string | null;
   transactionId: number;
-  transaction: {
-    id: number;
-    items: OrderItem[];
-    subtotal: number;
-    tax: number;
-    tip: number;
-    total: number;
-    discount: number;
-    discountReason: string | null;
-    paymentMethod: string;
-    userName: string;
-    tillName: string;
-    createdAt: string;
-  };
-  customer: Customer | null;
-  customerSnapshot: CustomerSnapshot | null;
+  customerId: number | null;
+  status: ReceiptStatus;
   businessSnapshot: BusinessSnapshot | null;
-  taxBreakdown: TaxBreakdownItem[];
-  itemSnapshot: ReceiptItemSnapshot[];
-  pdfPath: string | null;
-  pdfGeneratedAt: string | null;
+  customerSnapshot: CustomerSnapshot | null;
+  subtotal: number;
+  tax: number;
+  taxBreakdown: TaxBreakdownItem[] | null;
+  discount: number;
+  discountReason: string | null;
+  tip: number;
+  total: number;
+  paymentMethod: string;
+  itemsSnapshot: ReceiptItemSnapshot[];
   notes: string | null;
   internalNotes: string | null;
-  issuedById: number | null;
-  voidedByReceiptId: number | null;
-  voidingReceiptId: number | null;
-  version: number;
+  pdfPath: string | null;
+  pdfGeneratedAt: string | null;
+  issuedAt: string | null;
+  issuedBy: number;
+  emailedAt: string | null;
+  emailRecipient: string | null;
+  emailStatus: EmailStatus | null;
+  emailAttempts: number;
+  voidedAt: string | null;
+  voidReason: string | null;
+  voidedBy: number | null;
   createdAt: string;
   updatedAt: string;
+  version: number;
+  generationStatus: string;
+  generationError: string | null;
+  generationAttempts: number;
+  lastGenerationAttempt: string | null;
 }
 
 export interface CreateReceiptInput {
   transactionId: number;
   customerId?: number | null;
-  notes?: string;
-  internalNotes?: string;
+  notes?: string | null;
+  internalNotes?: string | null;
 }
 
 export interface UpdateReceiptInput {
   customerId?: number | null;
-  notes?: string;
-  internalNotes?: string;
+  notes?: string | null;
+  internalNotes?: string | null;
 }
 
 export interface IssueReceiptInput {
   customerId?: number | null;
-  notes?: string;
-  internalNotes?: string;
+  notes?: string | null;
+  internalNotes?: string | null;
+  /** Sent by the payment modal; currently informational (backend issues PDF by default) */
+  generatePdf?: boolean;
 }
 
 export interface VoidReceiptInput {
@@ -619,13 +646,24 @@ export interface SendReceiptEmailInput {
 
 export interface ReceiptListFilters {
   page?: number;
+  /** Page size — the service maps this to the API's `limit` param */
+  pageSize?: number;
   limit?: number;
   search?: string;
   status?: ReceiptStatus;
   emailStatus?: EmailStatus;
   customerId?: number;
-  fromDate?: string;
-  toDate?: string;
+  transactionId?: number;
+  receiptNumber?: string;
+  generationStatus?: string;
+  /** Mapped by the service to the API's `issuedAtFrom` param */
+  startDate?: string;
+  /** Mapped by the service to the API's `issuedAtTo` param */
+  endDate?: string;
+  issuedAtFrom?: string;
+  issuedAtTo?: string;
+  createdAtFrom?: string;
+  createdAtTo?: string;
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
 }
