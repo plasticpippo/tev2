@@ -90,6 +90,15 @@ settingsRouter.get('/', authenticateToken, async (req: Request, res: Response) =
           currentYear: null,
           currentNumber: 0
         },
+        invoice: {
+          prefix: 'F',
+          numberLength: 4,
+          startNumber: 1,
+          sequenceYear: true,
+          currentYear: null,
+          currentNumber: 0,
+          paymentTermsDays: 30
+        },
 email: {
         smtpHost: null,
         smtpPort: 587,
@@ -147,6 +156,15 @@ email: {
         sequenceYear: settings.receiptSequenceYear,
         currentYear: settings.receiptCurrentYear,
         currentNumber: settings.receiptCurrentNumber
+      },
+      invoice: {
+        prefix: settings.invoicePrefix,
+        numberLength: settings.invoiceNumberLength,
+        startNumber: settings.invoiceStartNumber,
+        sequenceYear: settings.invoiceSequenceYear,
+        currentYear: settings.invoiceCurrentYear,
+        currentNumber: settings.invoiceCurrentNumber,
+        paymentTermsDays: settings.invoicePaymentTermsDays
       },
 email: {
       smtpHost: settings.emailSmtpHost,
@@ -269,7 +287,7 @@ settingsRouter.delete('/logo', authenticateToken, requireAdmin, async (req: Requ
 settingsRouter.put('/', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const { tax, businessDay, business, receipt, email, receiptFromPaymentModal } = req.body as Settings;
+    const { tax, businessDay, business, receipt, invoice, email, receiptFromPaymentModal } = req.body as Settings;
 
     const validTaxModes = ['inclusive', 'exclusive', 'none'];
     if (tax?.mode !== undefined && !validTaxModes.includes(tax.mode)) {
@@ -326,6 +344,26 @@ settingsRouter.put('/', authenticateToken, requireAdmin, async (req: Request, re
       }
     }
 
+    // Validate invoice configuration
+    if (invoice) {
+      if (!/^[A-Za-z0-9_-]{1,16}$/.test(invoice.prefix)) {
+        res.status(400).json({ error: t('errors:settings.invalidInvoicePrefix') });
+        return;
+      }
+      if (invoice.numberLength < 1 || invoice.numberLength > 20) {
+        res.status(400).json({ error: t('errors:settings.invalidInvoiceNumberLength') });
+        return;
+      }
+      if (invoice.startNumber < 1) {
+        res.status(400).json({ error: t('errors:settings.invalidInvoiceStartNumber') });
+        return;
+      }
+      if (invoice.paymentTermsDays < 0 || invoice.paymentTermsDays > 365) {
+        res.status(400).json({ error: t('errors:settings.invalidInvoicePaymentTermsDays') });
+        return;
+      }
+    }
+
     // Get the first settings record or create one if it doesn't exist
     const existingSettings = await prisma.settings.findFirst();
 
@@ -357,6 +395,13 @@ settingsRouter.put('/', authenticateToken, requireAdmin, async (req: Request, re
           receiptSequenceYear: receipt?.sequenceYear !== undefined ? receipt.sequenceYear : existingSettings.receiptSequenceYear,
           receiptCurrentYear: receipt?.currentYear !== undefined ? receipt.currentYear : existingSettings.receiptCurrentYear,
           receiptCurrentNumber: receipt?.currentNumber !== undefined ? receipt.currentNumber : existingSettings.receiptCurrentNumber,
+          invoicePrefix: invoice?.prefix !== undefined ? invoice.prefix : existingSettings.invoicePrefix,
+          invoiceNumberLength: invoice?.numberLength !== undefined ? invoice.numberLength : existingSettings.invoiceNumberLength,
+          invoiceStartNumber: invoice?.startNumber !== undefined ? invoice.startNumber : existingSettings.invoiceStartNumber,
+          invoiceSequenceYear: invoice?.sequenceYear !== undefined ? invoice.sequenceYear : existingSettings.invoiceSequenceYear,
+          invoiceCurrentYear: invoice?.currentYear !== undefined ? invoice.currentYear : existingSettings.invoiceCurrentYear,
+          invoiceCurrentNumber: invoice?.currentNumber !== undefined ? invoice.currentNumber : existingSettings.invoiceCurrentNumber,
+          invoicePaymentTermsDays: invoice?.paymentTermsDays !== undefined ? invoice.paymentTermsDays : existingSettings.invoicePaymentTermsDays,
           emailSmtpHost: email?.smtpHost !== undefined ? email.smtpHost : existingSettings.emailSmtpHost,
           emailSmtpPort: email?.smtpPort !== undefined ? email.smtpPort : existingSettings.emailSmtpPort,
           emailSmtpUser: email?.smtpUser !== undefined ? email.smtpUser : existingSettings.emailSmtpUser,
@@ -399,6 +444,13 @@ emailSmtpSecure: email?.smtpSecure !== undefined ? email.smtpSecure : existingSe
           receiptSequenceYear: receipt?.sequenceYear ?? false,
           receiptCurrentYear: receipt?.currentYear ?? null,
           receiptCurrentNumber: receipt?.currentNumber ?? 0,
+          invoicePrefix: invoice?.prefix ?? 'F',
+          invoiceNumberLength: invoice?.numberLength ?? 4,
+          invoiceStartNumber: invoice?.startNumber ?? 1,
+          invoiceSequenceYear: invoice?.sequenceYear ?? true,
+          invoiceCurrentYear: invoice?.currentYear ?? null,
+          invoiceCurrentNumber: invoice?.currentNumber ?? 0,
+          invoicePaymentTermsDays: invoice?.paymentTermsDays ?? 30,
           emailSmtpHost: email?.smtpHost ?? null,
           emailSmtpPort: email?.smtpPort ?? 587,
           emailSmtpUser: email?.smtpUser ?? null,
@@ -457,6 +509,15 @@ emailSmtpSecure: email?.smtpSecure ?? false,
         sequenceYear: settings.receiptSequenceYear,
         currentYear: settings.receiptCurrentYear,
         currentNumber: settings.receiptCurrentNumber
+      },
+      invoice: {
+        prefix: settings.invoicePrefix,
+        numberLength: settings.invoiceNumberLength,
+        startNumber: settings.invoiceStartNumber,
+        sequenceYear: settings.invoiceSequenceYear,
+        currentYear: settings.invoiceCurrentYear,
+        currentNumber: settings.invoiceCurrentNumber,
+        paymentTermsDays: settings.invoicePaymentTermsDays
       },
 email: {
       smtpHost: settings.emailSmtpHost,

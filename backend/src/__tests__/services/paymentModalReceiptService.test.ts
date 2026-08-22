@@ -456,6 +456,83 @@ describe('paymentModalReceiptService', () => {
       expect(result.receipt.status).toBe('draft');
     });
 
+    it('should keep tax rate names containing hyphens intact in the tax breakdown', async () => {
+      // Regression: the old local breakdown encoded name+percent into a
+      // "name-percent" string key and split it back on '-', truncating names
+      // like "IVA-10" and NaN-ing the percent
+      const transactionWithHyphenRate = {
+        ...mockTransaction,
+        items: JSON.stringify([
+          { name: 'Panino', quantity: 1, price: 10, taxRateName: 'IVA-10', taxRatePercent: 10 },
+        ]),
+      };
+
+      const createdReceipt = {
+        id: 1,
+        receiptNumber: 'R000001',
+        status: 'draft',
+        issuedFromPaymentModal: true,
+        generationStatus: 'pending',
+      };
+
+      mockedPrisma.transaction.findUnique.mockResolvedValue(transactionWithHyphenRate as any);
+      mockedPrisma.receipt.findFirst.mockResolvedValue(null);
+      mockedPrisma.settings.findFirst.mockResolvedValue(mockSettings as any);
+      mockedPrisma.receipt.create.mockResolvedValue(createdReceipt as any);
+
+      await createReceiptFromPayment({
+        transactionId: 1,
+        userId: 1,
+        issueMode: 'draft',
+      });
+
+      expect(mockedPrisma.receipt.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          taxBreakdown: [
+            expect.objectContaining({ rateName: 'IVA-10', ratePercent: 10 }),
+          ],
+        }),
+      });
+    });
+
+    it('should treat an explicit 0% tax rate as 0, not the 22% default', async () => {
+      // Regression: `effectiveTaxRate || 0.22` turned exempt (0%) items into
+      // 22% on the printed fiscal receipt while the transaction tax was 0
+      const transactionWithExemptItem = {
+        ...mockTransaction,
+        items: JSON.stringify([
+          { name: 'Bottled water', quantity: 2, price: 1, effectiveTaxRate: 0 },
+        ]),
+      };
+
+      const createdReceipt = {
+        id: 1,
+        receiptNumber: 'R000001',
+        status: 'draft',
+        issuedFromPaymentModal: true,
+        generationStatus: 'pending',
+      };
+
+      mockedPrisma.transaction.findUnique.mockResolvedValue(transactionWithExemptItem as any);
+      mockedPrisma.receipt.findFirst.mockResolvedValue(null);
+      mockedPrisma.settings.findFirst.mockResolvedValue(mockSettings as any);
+      mockedPrisma.receipt.create.mockResolvedValue(createdReceipt as any);
+
+      await createReceiptFromPayment({
+        transactionId: 1,
+        userId: 1,
+        issueMode: 'draft',
+      });
+
+      expect(mockedPrisma.receipt.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          taxBreakdown: [
+            expect.objectContaining({ ratePercent: 0, taxAmount: 0 }),
+          ],
+        }),
+      });
+    });
+
     it('should handle existing receipt without pdfPath', async () => {
       const existingReceipt = {
         id: 10,

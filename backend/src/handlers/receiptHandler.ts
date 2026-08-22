@@ -3,6 +3,7 @@ import { authenticateToken } from '../middleware/auth';
 import { isAdminRole } from '../middleware/authorization';
 import { requireAdmin } from '../middleware/authorization';
 import * as receiptService from '../services/receiptService';
+import { resetQueueForRetry, addToQueue } from '../services/receiptQueueService';
 import { getPDFPath, deletePDFFromStorage } from '../services/pdfService';
 import { logError, logInfo, logDataAccess } from '../utils/logger';
 import fs from 'fs/promises';
@@ -176,12 +177,21 @@ receiptsRouter.post('/:id/retry', authenticateToken, async (req: Request, res: R
       return res.status(400).json({ error: t('receipts.canOnlyRetryFailed') });
     }
 
-    await prisma.receiptGenerationQueue.updateMany({
-      where: { receiptId: Number(id) },
-      data: {
-        status: 'pending',
-        nextAttemptAt: new Date(),
-      },
+    // Re-queue without stomping in-flight rows; resets the backoff ladder
+    const resetCount = await resetQueueForRetry(Number(id));
+
+    if (resetCount === 0) {
+      // No queue row (e.g. stuck before ever being queued) - create one
+      // so the worker picks the receipt up. generationStatus is already
+      // narrowed to pending/failed by the guard above.
+      await addToQueue(Number(id));
+    }
+
+    // Keep the receipt itself in sync with the re-queued entry (and the
+    // audit entry below, which already reports 'pending')
+    await prisma.receipt.update({
+      where: { id: Number(id) },
+      data: { generationStatus: 'pending' },
     });
 
     const updatedReceipt = await receiptService.getReceiptById(Number(id));
@@ -709,25 +719,6 @@ receiptsRouter.post('/:id/regenerate-pdf', authenticateToken, async (req: Reques
 
     const oldPdfPath = receipt.pdfPath;
 
-    // Delete old PDF if exists
-    if (receipt.pdfPath) {
-      try {
-        await deletePDFFromStorage(receipt.pdfPath);
-        logInfo(`PDF deleted for regenerating receipt ${receipt.id}`, {
-          receiptId: receipt.id,
-          receiptNumber: receipt.receiptNumber,
-          pdfPath: receipt.pdfPath,
-        });
-      } catch (error) {
-        logError(`Failed to delete PDF on regenerate: ${receipt.pdfPath}`, {
-          receiptId: receipt.id,
-          receiptNumber: receipt.receiptNumber,
-          pdfPath: receipt.pdfPath,
-          error: error instanceof Error ? error.message : 'Unknown error',
-        });
-      }
-    }
-
     // Generate new PDF - fetch full receipt data with items
     const fullReceipt = await receiptService.getReceiptById(Number(id));
     if (!fullReceipt) {
@@ -746,6 +737,26 @@ receiptsRouter.post('/:id/regenerate-pdf', authenticateToken, async (req: Reques
 
     // Update receipt with new PDF path
     const updatedReceipt = await receiptService.updateReceiptPdfPath(Number(id), pdfResult.filename, new Date());
+
+    // Only delete the old file once the new one is rendered, saved and
+    // recorded - a failed render above leaves the old PDF intact
+    if (oldPdfPath && oldPdfPath !== pdfResult.filename) {
+      try {
+        await deletePDFFromStorage(oldPdfPath);
+        logInfo(`PDF deleted for regenerated receipt ${receipt.id}`, {
+          receiptId: receipt.id,
+          receiptNumber: receipt.receiptNumber,
+          pdfPath: oldPdfPath,
+        });
+      } catch (error) {
+        logError(`Failed to delete old PDF on regenerate: ${oldPdfPath}`, {
+          receiptId: receipt.id,
+          receiptNumber: receipt.receiptNumber,
+          pdfPath: oldPdfPath,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        });
+      }
+    }
 
     // Audit logging
     const auditContext = extractAuditContext(req);

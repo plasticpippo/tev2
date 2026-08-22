@@ -1,4 +1,5 @@
 import { prisma } from '../prisma';
+import { logInfo } from '../utils/logger';
 
 const BACKOFF_DELAYS = [
   1 * 60 * 1000,
@@ -7,6 +8,10 @@ const BACKOFF_DELAYS = [
   60 * 60 * 1000,
   6 * 60 * 60 * 1000,
 ];
+
+// Rows still 'processing' after this long are assumed orphaned by a crash or
+// restart (updatedAt doubles as the lease clock - it is bumped on every claim)
+const STALE_PROCESSING_MS = 10 * 60 * 1000;
 
 export interface InvoiceGenerationQueueEntry {
   id: number;
@@ -63,20 +68,67 @@ export async function getNextPendingInvoice(): Promise<InvoiceGenerationQueueEnt
 }
 
 export async function markInvoiceProcessing(queueId: number): Promise<InvoiceGenerationQueueEntry | null> {
-  const queueEntry = await prisma.invoiceGenerationQueue.findUnique({
-    where: { id: queueId },
-  });
-
-  if (!queueEntry) {
-    return null;
-  }
-
-  return prisma.invoiceGenerationQueue.update({
-    where: { id: queueId },
+  // Atomic claim: the status guard means only one caller can flip a pending
+  // row to 'processing' - a concurrent claim (or a row already completed by
+  // another path) loses and gets null
+  const claim = await prisma.invoiceGenerationQueue.updateMany({
+    where: { id: queueId, status: 'pending' },
     data: {
       status: 'processing',
     },
   });
+
+  if (claim.count === 0) {
+    return null;
+  }
+
+  return prisma.invoiceGenerationQueue.findUnique({
+    where: { id: queueId },
+  });
+}
+
+/**
+ * Re-queues an invoice's entry for a manual retry. Only touches rows that are
+ * not currently being processed, and resets the backoff ladder so a retried
+ * entry gets the full attempt budget again.
+ */
+export async function resetInvoiceQueueForRetry(invoiceId: number): Promise<number> {
+  const result = await prisma.invoiceGenerationQueue.updateMany({
+    where: { invoiceId, status: { in: ['pending', 'failed'] } },
+    data: {
+      status: 'pending',
+      nextAttemptAt: new Date(),
+      attempts: 0,
+      lastError: null,
+    },
+  });
+
+  return result.count;
+}
+
+/**
+ * Returns rows stuck in 'processing' (e.g. by a crash mid-batch) back to
+ * 'pending' so the worker picks them up again.
+ */
+export async function reclaimStuckInvoiceProcessing(): Promise<number> {
+  const cutoff = new Date(Date.now() - STALE_PROCESSING_MS);
+
+  const result = await prisma.invoiceGenerationQueue.updateMany({
+    where: {
+      status: 'processing',
+      updatedAt: { lt: cutoff },
+    },
+    data: {
+      status: 'pending',
+      nextAttemptAt: new Date(),
+    },
+  });
+
+  if (result.count > 0) {
+    logInfo(`Reclaimed ${result.count} stuck invoice generation queue entr${result.count === 1 ? 'y' : 'ies'}`);
+  }
+
+  return result.count;
 }
 
 export async function markInvoiceCompleted(queueId: number): Promise<InvoiceGenerationQueueEntry | null> {

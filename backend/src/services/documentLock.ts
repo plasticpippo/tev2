@@ -18,8 +18,10 @@ export async function withDocumentTransactionLock<T>(
   transactionId: number,
   fn: (tx: TransactionClient) => Promise<T>
 ): Promise<T> {
+  // Explicit timeout: under contention the advisory-lock wait can exceed
+  // Prisma's 5 s interactive-transaction default and turn into spurious 500s
   return await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DOCUMENT_TRANSACTION_LOCK_NAMESPACE}::int, ${transactionId}::int)`;
     return fn(tx);
-  });
+  }, { timeout: 20_000, maxWait: 10_000 });
 }

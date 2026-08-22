@@ -68,46 +68,79 @@ router.get('/health/pdfs', async (req, res) => {
       10
     );
 
-    const receiptsWithPDF = await prisma.receipt.count({
-      where: {
-        status: 'issued',
-        pdfPath: { not: null },
-      },
-    });
+    // Invoice PDFs live in a sibling directory of the receipts storage
+    // (mirrors pdfService's path resolution)
+    const invoiceStoragePath =
+      process.env.PDF_INVOICE_STORAGE_PATH || path.join(path.dirname(STORAGE_PATH), 'invoices');
 
-    const pdfFiles = await fs.readdir(STORAGE_PATH);
-    const pdfFileCount = pdfFiles.filter(f => f.endsWith('.pdf')).length;
+    const checkStorage = async (
+      model: 'receipt' | 'invoice',
+      storagePath: string
+    ) => {
+      const count = model === 'receipt'
+        ? await prisma.receipt.count({
+            where: { status: 'issued', pdfPath: { not: null } },
+          })
+        : await prisma.invoice.count({
+            where: { status: 'issued', pdfPath: { not: null } },
+          });
 
-    const recentReceipts = await prisma.receipt.findMany({
-      where: {
-        status: 'issued',
-        pdfPath: { not: null },
-        issuedAt: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
-      },
-      select: {
-        id: true,
-        receiptNumber: true,
-        pdfPath: true,
-        issuedAt: true,
-      },
-      take: 100,
-      orderBy: { issuedAt: 'desc' },
-    });
-
-    // Check file existence in parallel for better performance
-    const fileChecks = recentReceipts.map(async (receipt) => {
-      if (!receipt.pdfPath) return true;
-      const fullPath = path.join(STORAGE_PATH, receipt.pdfPath);
+      let pdfFileCount = 0;
       try {
-        await fs.access(fullPath, fs.constants.R_OK);
-        return true;
+        const files = await fs.readdir(storagePath);
+        pdfFileCount = files.filter(f => f.endsWith('.pdf')).length;
       } catch {
-        return false;
+        // Directory may not exist yet
       }
-    });
 
-    const checkResults = await Promise.all(fileChecks);
-    const missingPDFCount = checkResults.filter(result => !result).length;
+      const recent = model === 'receipt'
+        ? await prisma.receipt.findMany({
+            where: {
+              status: 'issued',
+              pdfPath: { not: null },
+              issuedAt: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+            },
+            select: { id: true, pdfPath: true },
+            take: 100,
+            orderBy: { issuedAt: 'desc' },
+          })
+        : await prisma.invoice.findMany({
+            where: {
+              status: 'issued',
+              pdfPath: { not: null },
+              issuedAt: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+            },
+            select: { id: true, pdfPath: true },
+            take: 100,
+            orderBy: { issuedAt: 'desc' },
+          });
+
+      // Check file existence in parallel for better performance
+      const fileChecks = recent.map(async (doc) => {
+        if (!doc.pdfPath) return true;
+        const fullPath = path.join(storagePath, doc.pdfPath);
+        try {
+          await fs.access(fullPath, fs.constants.R_OK);
+          return true;
+        } catch {
+          return false;
+        }
+      });
+
+      const checkResults = await Promise.all(fileChecks);
+      const missingCount = checkResults.filter(result => !result).length;
+
+      return { withPDF: count, pdfFileCount, missingCount };
+    };
+
+    const receiptsCheck = await checkStorage('receipt', STORAGE_PATH);
+    const invoicesCheck = await checkStorage('invoice', invoiceStoragePath);
+
+    const { receiptsWithPDF, pdfFileCount, missingPDFCount } = {
+      receiptsWithPDF: receiptsCheck.withPDF,
+      pdfFileCount: receiptsCheck.pdfFileCount,
+      missingPDFCount: receiptsCheck.missingCount,
+    };
 
     const health = {
       status: 'OK' as const,
@@ -115,6 +148,11 @@ router.get('/health/pdfs', async (req, res) => {
       pdfFileCount,
       missingPDFCount,
       missingPDFPercentage: receiptsWithPDF > 0 ? (missingPDFCount / receiptsWithPDF * 100).toFixed(2) : 0,
+      invoices: {
+        invoicesWithPDF: invoicesCheck.withPDF,
+        pdfFileCount: invoicesCheck.pdfFileCount,
+        missingPDFCount: invoicesCheck.missingCount,
+      },
       timestamp: new Date().toISOString(),
     };
 

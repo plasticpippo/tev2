@@ -480,6 +480,18 @@ export async function issueInvoice(
   const dueDate = input?.dueDate ?? invoice.dueDate ?? await computeDueDate(issuedAt);
 
   const updatedInvoice = await prisma.$transaction(async (tx) => {
+    // Claim the invoice atomically: the status guard makes a concurrent
+    // double-issue fail here instead of both allocating a fiscal number
+    const claim = await tx.invoice.updateMany({
+      where: { id, status: 'draft' },
+      data: { status: 'issuing' },
+    });
+
+    if (claim.count === 0) {
+      throw new Error('Only draft invoices can be issued');
+    }
+
+    // Number is allocated only after the claim, so the race loser burns none
     const invoiceNumber = await generateNextInvoiceNumberWithTx(tx);
 
     return tx.invoice.update({
@@ -500,7 +512,7 @@ export async function issueInvoice(
         version: { increment: 1 },
       },
     });
-  });
+  }, { timeout: 20_000, maxWait: 10_000 });
 
   try {
     const invoiceDTO = toInvoiceDTO(updatedInvoice);
@@ -533,6 +545,8 @@ export async function issueInvoice(
           status: 'draft',
           issuedAt: null,
           invoiceNumber: `DRAFT-${randomUUID()}`,
+          dueDate: null,
+          generationStatus: 'pending',
         },
       });
     } catch (rollbackError) {
@@ -574,6 +588,9 @@ export async function voidInvoice(
       voidedAt: new Date(),
       voidReason: input.reason.trim(),
       voidedBy: userId,
+      // The PDF file is deleted below - don't leave a dangling pointer in the DTO
+      pdfPath: null,
+      pdfGeneratedAt: null,
       version: { increment: 1 },
     },
   });
@@ -635,18 +652,24 @@ export async function regenerateInvoicePdf(id: number): Promise<InvoiceResponseD
     throw new Error('Cannot regenerate PDF for voided invoice');
   }
 
-  if (invoice.pdfPath) {
-    try {
-      await deletePDFFromStorage(invoice.pdfPath, 'invoice');
-    } catch {
-      // File may already be gone
-    }
-  }
+  const oldPdfPath = invoice.pdfPath;
 
+  // Render and persist the new PDF before touching the old one, so a failed
+  // render leaves the invoice pointing at a file that still exists
   const invoiceDTO = toInvoiceDTO(invoice);
   const templateData = prepareInvoiceTemplateData(invoiceDTO);
   const pdfResult = await generateInvoicePDF(templateData);
   await savePDFToStorage(pdfResult.buffer, pdfResult.filename, 'invoice');
 
-  return updateInvoicePdfPath(id, pdfResult.filename, pdfResult.generatedAt);
+  const updatedInvoice = await updateInvoicePdfPath(id, pdfResult.filename, pdfResult.generatedAt);
+
+  if (oldPdfPath && oldPdfPath !== pdfResult.filename) {
+    try {
+      await deletePDFFromStorage(oldPdfPath, 'invoice');
+    } catch {
+      // File may already be gone
+    }
+  }
+
+  return updatedInvoice;
 }

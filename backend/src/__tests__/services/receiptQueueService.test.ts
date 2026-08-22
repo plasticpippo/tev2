@@ -6,6 +6,8 @@ import {
   markProcessing,
   markCompleted,
   markFailed,
+  resetQueueForRetry,
+  reclaimStuckProcessing,
 } from '../../services/receiptQueueService';
 import { prisma } from '../../prisma';
 
@@ -142,11 +144,11 @@ describe('receiptQueueService', () => {
   // markProcessing tests
   // ============================================================================
   describe('markProcessing', () => {
-    it('should mark queue entry as processing', async () => {
+    it('should atomically claim a pending queue entry as processing', async () => {
       const mockQueueEntry = {
         id: 1,
         receiptId: 1,
-        status: 'pending',
+        status: 'processing',
         attempts: 0,
         maxAttempts: 5,
         nextAttemptAt: new Date(),
@@ -155,30 +157,90 @@ describe('receiptQueueService', () => {
         updatedAt: new Date(),
       };
 
-      const mockUpdatedEntry = {
-        ...mockQueueEntry,
-        status: 'processing',
-      };
-
+      mockedPrisma.receiptGenerationQueue.updateMany.mockResolvedValue({ count: 1 });
       mockedPrisma.receiptGenerationQueue.findUnique.mockResolvedValue(mockQueueEntry as any);
-      mockedPrisma.receiptGenerationQueue.update.mockResolvedValue(mockUpdatedEntry as any);
 
       const result = await markProcessing(1);
 
-      expect(result).toEqual(mockUpdatedEntry);
-      expect(mockedPrisma.receiptGenerationQueue.update).toHaveBeenCalledWith({
-        where: { id: 1 },
+      expect(result).toEqual(mockQueueEntry);
+      expect(mockedPrisma.receiptGenerationQueue.updateMany).toHaveBeenCalledWith({
+        where: { id: 1, status: 'pending' },
         data: { status: 'processing' },
+      });
+      expect(mockedPrisma.receiptGenerationQueue.findUnique).toHaveBeenCalledWith({
+        where: { id: 1 },
       });
     });
 
-    it('should return null when queue entry does not exist', async () => {
-      mockedPrisma.receiptGenerationQueue.findUnique.mockResolvedValue(null);
+    it('should return null when the claim loses the race (count 0)', async () => {
+      mockedPrisma.receiptGenerationQueue.updateMany.mockResolvedValue({ count: 0 });
 
-      const result = await markProcessing(999);
+      const result = await markProcessing(1);
 
       expect(result).toBeNull();
-      expect(mockedPrisma.receiptGenerationQueue.update).not.toHaveBeenCalled();
+      expect(mockedPrisma.receiptGenerationQueue.findUnique).not.toHaveBeenCalled();
+    });
+  });
+
+  // ============================================================================
+  // resetQueueForRetry tests (manual retry endpoint)
+  // ============================================================================
+  describe('resetQueueForRetry', () => {
+    it('should re-queue only pending/failed entries and reset the backoff ladder', async () => {
+      mockedPrisma.receiptGenerationQueue.updateMany.mockResolvedValue({ count: 1 });
+
+      const count = await resetQueueForRetry(1);
+
+      expect(count).toBe(1);
+      expect(mockedPrisma.receiptGenerationQueue.updateMany).toHaveBeenCalledWith({
+        where: { receiptId: 1, status: { in: ['pending', 'failed'] } },
+        data: {
+          status: 'pending',
+          nextAttemptAt: expect.any(Date),
+          attempts: 0,
+          lastError: null,
+        },
+      });
+    });
+
+    it('should report zero rows when only a processing entry exists', async () => {
+      mockedPrisma.receiptGenerationQueue.updateMany.mockResolvedValue({ count: 0 });
+
+      const count = await resetQueueForRetry(1);
+
+      expect(count).toBe(0);
+    });
+  });
+
+  // ============================================================================
+  // reclaimStuckProcessing tests
+  // ============================================================================
+  describe('reclaimStuckProcessing', () => {
+    it('should return stale processing rows to pending', async () => {
+      mockedPrisma.receiptGenerationQueue.updateMany.mockResolvedValue({ count: 2 });
+
+      const count = await reclaimStuckProcessing();
+
+      expect(count).toBe(2);
+      const call = mockedPrisma.receiptGenerationQueue.updateMany.mock.calls[0][0] as any;
+      expect(call.where.status).toBe('processing');
+      expect(call.where.updatedAt.lt).toBeInstanceOf(Date);
+      // Lease threshold: rows older than ~10 minutes are reclaimed
+      const cutoffAge = Date.now() - call.where.updatedAt.lt.getTime();
+      expect(cutoffAge).toBeGreaterThanOrEqual(9 * 60 * 1000);
+      expect(cutoffAge).toBeLessThanOrEqual(11 * 60 * 1000);
+      expect(call.data).toEqual({
+        status: 'pending',
+        nextAttemptAt: expect.any(Date),
+      });
+    });
+
+    it('should report zero when nothing is stuck', async () => {
+      mockedPrisma.receiptGenerationQueue.updateMany.mockResolvedValue({ count: 0 });
+
+      const count = await reclaimStuckProcessing();
+
+      expect(count).toBe(0);
     });
   });
 

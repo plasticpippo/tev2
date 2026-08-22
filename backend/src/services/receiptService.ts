@@ -95,7 +95,9 @@ export function calculateTaxBreakdown(items: any, taxMode: 'inclusive' | 'exclus
 
   for (const item of parsedItems) {
     const taxRateName = item.taxRateName || 'Standard';
-    const taxRatePercent = item.taxRatePercent ?? Math.round((item.effectiveTaxRate || 0.22) * 100);
+    // Default to 22% only when the rate is missing entirely; an explicit 0%
+    // (exempt) must survive as 0, not fall back to the default
+    const taxRatePercent = item.taxRatePercent ?? Math.round((item.effectiveTaxRate ?? 0.22) * 100);
     const effectiveTaxRate = taxRatePercent / 100;
     const key = `${taxRateName}-${taxRatePercent}`;
 
@@ -387,9 +389,21 @@ export async function issueDraftReceipt(
   }
 
   const updatedReceipt = await prisma.$transaction(async (tx) => {
+    // Claim the receipt atomically: the status guard makes a concurrent
+    // double-issue fail here instead of both allocating a fiscal number
+    const claim = await tx.receipt.updateMany({
+      where: { id, status: 'draft' },
+      data: { status: 'issuing' },
+    });
+
+    if (claim.count === 0) {
+      throw new Error('Only draft receipts can be issued');
+    }
+
+    // Number is allocated only after the claim, so the race loser burns none
     const receiptNumber = await generateNextReceiptNumberWithTx(tx);
 
-    const updatedReceipt = await tx.receipt.update({
+    return tx.receipt.update({
       where: { id },
       data: {
         receiptNumber,
@@ -402,9 +416,7 @@ export async function issueDraftReceipt(
         version: { increment: 1 },
       },
     });
-
-    return updatedReceipt;
-  });
+  }, { timeout: 20_000, maxWait: 10_000 });
 
   try {
     const receiptDTO = toReceiptDTO(updatedReceipt);
@@ -418,6 +430,7 @@ export async function issueDraftReceipt(
         pdfPath: pdfResult.filename,
         pdfGeneratedAt: pdfResult.generatedAt,
         status: 'issued',
+        generationStatus: 'completed',
         version: { increment: 1 },
       },
     });
@@ -435,6 +448,7 @@ export async function issueDraftReceipt(
           status: 'draft',
           issuedAt: null,
           receiptNumber: `DRAFT-${randomUUID()}`,
+          generationStatus: 'pending',
         },
       });
     } catch (rollbackError) {
@@ -519,10 +533,13 @@ export async function voidReceipt(
       voidedAt: new Date(),
       voidReason: input.reason.trim(),
       voidedBy: userId,
+      // The PDF file is deleted below - don't leave a dangling pointer in the DTO
+      pdfPath: null,
+      pdfGeneratedAt: null,
       version: { increment: 1 },
     },
   });
-  
+
   // Clean up PDF file when voiding (optional - can be kept for archival)
   if (receipt.pdfPath) {
     try {
@@ -587,11 +604,20 @@ export async function updateReceiptPdfPath(
   pdfPath: string,
   pdfGeneratedAt: Date
 ): Promise<ReceiptResponseDTO> {
+  const current = await prisma.receipt.findUnique({
+    where: { id },
+    select: { status: true },
+  });
+
   const receipt = await prisma.receipt.update({
     where: { id },
     data: {
       pdfPath,
       pdfGeneratedAt,
+      generationStatus: 'completed',
+      // Heal receipts stuck in 'issuing' by a crash between number
+      // allocation and PDF completion
+      ...(current?.status === 'issuing' ? { status: 'issued' as const } : {}),
     },
   });
 

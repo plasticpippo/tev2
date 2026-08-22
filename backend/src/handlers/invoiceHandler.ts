@@ -1,11 +1,11 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import fs from 'fs/promises';
-import { prisma } from '../prisma';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin, isAdminRole } from '../middleware/authorization';
 import { logError } from '../utils/logger';
 import * as invoiceService from '../services/invoiceService';
+import { resetInvoiceQueueForRetry } from '../services/invoiceQueueService';
 import { regenerateInvoicePdf } from '../services/invoiceService';
 import { getPDFPath, savePDFToStorage } from '../services/pdfService';
 import { prepareInvoiceTemplateData, generateInvoicePDF } from '../services/invoiceTemplateService';
@@ -499,20 +499,19 @@ invoicesRouter.post('/:id/retry', authenticateToken, async (req: Request, res: R
       return res.status(400).json({ error: t('invoices.canOnlyRetryGeneration') });
     }
 
-    await prisma.invoiceGenerationQueue.updateMany({
-      where: { invoiceId: id },
-      data: {
-        status: 'pending',
-        nextAttemptAt: new Date(),
-      },
-    });
+    // Re-queue without stomping in-flight rows; resets the backoff ladder
+    const resetCount = await resetInvoiceQueueForRetry(id);
 
     // No queue row yet (e.g. stuck before ever being queued) - create one
-    const updatedInvoice = await invoiceService.getInvoiceById(id);
-    if (updatedInvoice && updatedInvoice.generationStatus !== 'completed') {
-      const { addInvoiceToQueue } = await import('../services/invoiceQueueService');
-      await addInvoiceToQueue(id);
+    if (resetCount === 0) {
+      const existingInvoice = await invoiceService.getInvoiceById(id);
+      if (existingInvoice && existingInvoice.generationStatus !== 'completed') {
+        const { addInvoiceToQueue } = await import('../services/invoiceQueueService');
+        await addInvoiceToQueue(id);
+      }
     }
+
+    const updatedInvoice = await invoiceService.getInvoiceById(id);
 
     res.json({ data: updatedInvoice });
   } catch (error) {

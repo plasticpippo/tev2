@@ -68,8 +68,11 @@ transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADM
     }
 
   // Extract and validate idempotency key
-  const { idempotencyKey: rawIdempotencyKey, issueReceipt, issueDocument, invoiceCustomerId, ...paymentData } = req.body;
+  const { idempotencyKey: rawIdempotencyKey, issueReceipt, issueDocument, invoiceCustomerId, customerEmail: rawCustomerEmail, ...paymentData } = req.body;
   const idempotencyKey = validateIdempotencyKey(rawIdempotencyKey);
+
+  // Optional email for auto-sending the receipt issued from the payment modal
+  const customerEmail = typeof rawCustomerEmail === 'string' ? rawCustomerEmail.trim() : undefined;
 
   // issueDocument ('receipt' | 'invoice' | 'none') takes precedence over the
   // legacy issueReceipt boolean; normalize to a single choice up front.
@@ -544,6 +547,7 @@ if (ledgerRows.length > 0) {
     transactionId: transaction.id,
     userId: authenticatedUserId,
     issueMode,
+    customerEmail,
     });
     receiptResult = receiptCreationResult.receipt;
     }
@@ -558,6 +562,47 @@ if (ledgerRows.length > 0) {
     // user the document was not issued
     documentError = error instanceof Error ? error.message : 'Unknown error';
   }
+  }
+
+  // A replayed request must still tell the client which document the
+  // original call created, otherwise the client cannot recover the reference
+  if (documentChoice !== 'none' && isDuplicate) {
+    try {
+      const [existingReceipt, existingInvoice] = await Promise.all([
+        prisma.receipt.findFirst({
+          where: { transactionId: transaction.id },
+          select: { id: true, receiptNumber: true, status: true, pdfPath: true },
+        }),
+        prisma.invoice.findUnique({
+          where: { transactionId: transaction.id },
+          select: { id: true, invoiceNumber: true, status: true, pdfPath: true },
+        }),
+      ]);
+
+      if (existingReceipt) {
+        receiptResult = {
+          id: existingReceipt.id,
+          number: existingReceipt.receiptNumber,
+          status: existingReceipt.status,
+          pdfUrl: existingReceipt.pdfPath ? `/api/receipts/${existingReceipt.id}/pdf` : undefined,
+        };
+      }
+
+      if (existingInvoice) {
+        invoiceResult = {
+          id: existingInvoice.id,
+          number: existingInvoice.invoiceNumber,
+          status: existingInvoice.status,
+          pdfUrl: existingInvoice.pdfPath ? `/api/invoices/${existingInvoice.id}/pdf` : undefined,
+        };
+      }
+    } catch (error) {
+      logError('Failed to look up existing document on idempotent replay', {
+        correlationId,
+        transactionId: transaction.id,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+    }
   }
 
   // Return the transaction with converted decimals

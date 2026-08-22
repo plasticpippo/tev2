@@ -1,3 +1,5 @@
+import { multiplyMoney } from '../utils/money';
+
 export interface ReceiptTemplateBusiness {
   name: string;
   address: string | null;
@@ -132,7 +134,7 @@ export function prepareReceiptTemplateData(receipt: {
     name: item.name,
     quantity: item.quantity,
     price: Number(item.price),
-    total: Number(item.price) * item.quantity,
+    total: multiplyMoney(Number(item.price), item.quantity),
     taxRateId: item.taxRateId,
     taxRateName: item.taxRateName,
     taxRatePercent: item.taxRatePercent,

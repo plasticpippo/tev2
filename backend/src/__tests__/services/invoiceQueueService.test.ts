@@ -1,0 +1,135 @@
+import { mockDeep, DeepMockProxy } from 'jest-mock-extended';
+import { PrismaClient } from '@prisma/client';
+import {
+  addInvoiceToQueue,
+  markInvoiceProcessing,
+  resetInvoiceQueueForRetry,
+  reclaimStuckInvoiceProcessing,
+} from '../../services/invoiceQueueService';
+import { prisma } from '../../prisma';
+
+// Mock the prisma module
+jest.mock('../../prisma', () => ({
+  prisma: mockDeep<PrismaClient>(),
+}));
+
+const mockedPrisma = prisma as unknown as DeepMockProxy<PrismaClient>;
+
+describe('invoiceQueueService', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  describe('addInvoiceToQueue', () => {
+    it('should enqueue an invoice when it exists and is not queued', async () => {
+      mockedPrisma.invoice.findUnique.mockResolvedValue({ id: 1, status: 'issued' } as any);
+      mockedPrisma.invoiceGenerationQueue.findUnique.mockResolvedValue(null);
+      mockedPrisma.invoiceGenerationQueue.create.mockResolvedValue({
+        id: 1,
+        invoiceId: 1,
+        status: 'pending',
+      } as any);
+
+      const result = await addInvoiceToQueue(1);
+
+      expect(result).toMatchObject({ invoiceId: 1, status: 'pending' });
+      expect(mockedPrisma.invoiceGenerationQueue.create).toHaveBeenCalledWith({
+        data: {
+          invoiceId: 1,
+          status: 'pending',
+          nextAttemptAt: expect.any(Date),
+        },
+      });
+    });
+
+    it('should throw when the invoice does not exist', async () => {
+      mockedPrisma.invoice.findUnique.mockResolvedValue(null);
+
+      await expect(addInvoiceToQueue(999)).rejects.toThrow('Invoice not found');
+    });
+  });
+
+  describe('markInvoiceProcessing', () => {
+    it('should atomically claim a pending queue entry as processing', async () => {
+      const mockQueueEntry = {
+        id: 1,
+        invoiceId: 1,
+        status: 'processing',
+        attempts: 0,
+        maxAttempts: 5,
+        nextAttemptAt: new Date(),
+        lastError: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+
+      mockedPrisma.invoiceGenerationQueue.updateMany.mockResolvedValue({ count: 1 });
+      mockedPrisma.invoiceGenerationQueue.findUnique.mockResolvedValue(mockQueueEntry as any);
+
+      const result = await markInvoiceProcessing(1);
+
+      expect(result).toEqual(mockQueueEntry);
+      expect(mockedPrisma.invoiceGenerationQueue.updateMany).toHaveBeenCalledWith({
+        where: { id: 1, status: 'pending' },
+        data: { status: 'processing' },
+      });
+    });
+
+    it('should return null when the claim loses the race (count 0)', async () => {
+      mockedPrisma.invoiceGenerationQueue.updateMany.mockResolvedValue({ count: 0 });
+
+      const result = await markInvoiceProcessing(1);
+
+      expect(result).toBeNull();
+      expect(mockedPrisma.invoiceGenerationQueue.findUnique).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('resetInvoiceQueueForRetry', () => {
+    it('should re-queue only pending/failed entries and reset the backoff ladder', async () => {
+      mockedPrisma.invoiceGenerationQueue.updateMany.mockResolvedValue({ count: 1 });
+
+      const count = await resetInvoiceQueueForRetry(1);
+
+      expect(count).toBe(1);
+      expect(mockedPrisma.invoiceGenerationQueue.updateMany).toHaveBeenCalledWith({
+        where: { invoiceId: 1, status: { in: ['pending', 'failed'] } },
+        data: {
+          status: 'pending',
+          nextAttemptAt: expect.any(Date),
+          attempts: 0,
+          lastError: null,
+        },
+      });
+    });
+
+    it('should report zero rows when only a processing entry exists', async () => {
+      mockedPrisma.invoiceGenerationQueue.updateMany.mockResolvedValue({ count: 0 });
+
+      const count = await resetInvoiceQueueForRetry(1);
+
+      expect(count).toBe(0);
+    });
+  });
+
+  describe('reclaimStuckInvoiceProcessing', () => {
+    it('should return stale processing rows to pending', async () => {
+      mockedPrisma.invoiceGenerationQueue.updateMany.mockResolvedValue({ count: 1 });
+
+      const count = await reclaimStuckInvoiceProcessing();
+
+      expect(count).toBe(1);
+      const call = mockedPrisma.invoiceGenerationQueue.updateMany.mock.calls[0][0] as any;
+      expect(call.where.status).toBe('processing');
+      expect(call.where.updatedAt.lt).toBeInstanceOf(Date);
+      // Lease threshold: rows older than ~10 minutes are reclaimed
+      const cutoffAge = Date.now() - call.where.updatedAt.lt.getTime();
+      expect(cutoffAge).toBeGreaterThanOrEqual(9 * 60 * 1000);
+      expect(cutoffAge).toBeLessThanOrEqual(11 * 60 * 1000);
+      expect(call.data).toEqual({
+        status: 'pending',
+        nextAttemptAt: expect.any(Date),
+      });
+    });
+  });
+});

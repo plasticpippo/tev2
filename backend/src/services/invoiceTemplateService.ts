@@ -1,6 +1,7 @@
 import { generateInvoicePDF } from './pdfService';
 import { InvoiceTemplateData, INVOICE_PDF_OPTIONS } from '../types/pdf';
 import type { InvoiceResponseDTO } from '../types/invoice';
+import { multiplyMoney } from '../utils/money';
 
 type TemplateStatus = InvoiceTemplateData['invoice']['status'];
 
@@ -45,7 +46,7 @@ export function prepareInvoiceTemplateData(
     name: item.name,
     quantity: item.quantity,
     price: Number(item.price),
-    total: Number(item.price) * item.quantity,
+    total: multiplyMoney(Number(item.price), item.quantity),
     taxRateName: item.taxRateName,
     taxRatePercent: item.taxRatePercent,
   }));

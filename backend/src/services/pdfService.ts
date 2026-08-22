@@ -45,13 +45,22 @@ async function getBrowser(): Promise<Browser> {
     executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
   });
 
-  browserInstance = await browserLaunchPromise;
-  browserLaunchPromise = null;
+  // Clear the promise even when launch rejects, otherwise every later call
+  // would return the same rejected promise and PDF generation stays broken
+  // until the process restarts
+  try {
+    browserInstance = await browserLaunchPromise;
+  } finally {
+    browserLaunchPromise = null;
+  }
 
   return browserInstance!;
 }
 
 export async function closeBrowser(): Promise<void> {
+  // Also drop a pending (possibly rejected) launch so the next caller
+  // starts a fresh launch instead of reusing it
+  browserLaunchPromise = null;
   if (browserInstance) {
     await browserInstance.close();
     browserInstance = null;
@@ -189,12 +198,13 @@ export async function generateReceiptPDF(receipt: ReceiptData): Promise<PDFGener
     false
   );
 
-  const filename = `receipt-${receipt.receipt.receiptNumber}-${crypto.randomUUID()}.pdf`;
+  // Receipt numbers may contain characters that are unsafe in filenames
+  // (e.g. a prefix with separators) - sanitize like the invoice path
+  const safeNumber = receipt.receipt.receiptNumber.replace(/[^a-zA-Z0-9._-]/g, '-');
+  const filename = `receipt-${safeNumber}-${crypto.randomUUID()}.pdf`;
 
-  await fs.mkdir(STORAGE_PATH, { recursive: true });
-  const filePath = path.join(STORAGE_PATH, filename);
-  await fs.writeFile(filePath, pdfBuffer);
-
+  // Like renderReceiptPDF: persisting the file is the caller's job
+  // (savePDFToStorage with kind 'receipt')
   return {
     buffer: pdfBuffer,
     filename,

@@ -5,12 +5,13 @@ import {
   createInvoiceFromTransaction,
   issueInvoice,
   updateInvoicePdfPath,
+  regenerateInvoicePdf,
 } from '../../services/invoiceService';
 import { prisma } from '../../prisma';
 import { addInvoiceToQueue } from '../../services/invoiceQueueService';
 import { generateNextInvoiceNumber } from '../../services/invoiceNumberService';
 import { generateInvoicePDF } from '../../services/invoiceTemplateService';
-import { savePDFToStorage } from '../../services/pdfService';
+import { savePDFToStorage, deletePDFFromStorage } from '../../services/pdfService';
 
 jest.mock('../../prisma', () => ({
   prisma: mockDeep<PrismaClient>(),
@@ -295,7 +296,10 @@ describe('invoiceService', () => {
 
       const issuing = mockCreatedInvoice({ status: 'issuing', invoiceNumber: 'F0002/2026' });
       mockedPrisma.$transaction.mockImplementation(async (fn: any) => fn({
-        invoice: { update: jest.fn().mockResolvedValue(issuing) },
+        invoice: {
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+          update: jest.fn().mockResolvedValue(issuing),
+        },
       }));
 
       mockedPrisma.invoice.update.mockResolvedValue(
@@ -306,6 +310,93 @@ describe('invoiceService', () => {
 
       expect(invoice.status).toBe('issued');
       expect(invoice.invoiceNumber).toBe('F0002/2026');
+    });
+
+    it('claims the invoice atomically before allocating a number', async () => {
+      // Regression (2.4): the status guard makes a concurrent double-issue
+      // fail before either a number is burned or the row is updated
+      const { generateNextInvoiceNumberWithTx } = require('../../services/invoiceNumberService');
+      const draft = mockCreatedInvoice({
+        status: 'draft',
+        invoiceNumber: 'DRAFT-abc',
+        issuedAt: null,
+      });
+      mockedPrisma.invoice.findUnique.mockResolvedValue(draft as any);
+
+      const txUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
+      const txUpdate = jest.fn().mockResolvedValue(
+        mockCreatedInvoice({ status: 'issuing', invoiceNumber: 'F0002/2026' })
+      );
+      mockedPrisma.$transaction.mockImplementation(async (fn: any) => fn({
+        invoice: { updateMany: txUpdateMany, update: txUpdate },
+      }));
+      mockedPrisma.invoice.update.mockResolvedValue(
+        mockCreatedInvoice({ status: 'issued', invoiceNumber: 'F0002/2026', pdfPath: 'p.pdf' }) as any
+      );
+
+      await issueInvoice(1, 2);
+
+      expect(txUpdateMany).toHaveBeenCalledWith({
+        where: { id: 1, status: 'draft' },
+        data: { status: 'issuing' },
+      });
+      expect(generateNextInvoiceNumberWithTx).toHaveBeenCalled();
+    });
+
+    it('aborts without allocating a number when the claim loses the race', async () => {
+      const { generateNextInvoiceNumberWithTx } = require('../../services/invoiceNumberService');
+      const draft = mockCreatedInvoice({
+        status: 'draft',
+        invoiceNumber: 'DRAFT-abc',
+        issuedAt: null,
+      });
+      mockedPrisma.invoice.findUnique.mockResolvedValue(draft as any);
+
+      const txUpdateMany = jest.fn().mockResolvedValue({ count: 0 });
+      const txUpdate = jest.fn();
+      mockedPrisma.$transaction.mockImplementation(async (fn: any) => fn({
+        invoice: { updateMany: txUpdateMany, update: txUpdate },
+      }));
+
+      await expect(issueInvoice(1, 2)).rejects.toThrow('Only draft invoices can be issued');
+
+      expect(generateNextInvoiceNumberWithTx).not.toHaveBeenCalled();
+      expect(txUpdate).not.toHaveBeenCalled();
+    });
+
+    it('rolls back to draft resetting dueDate and generationStatus on PDF failure', async () => {
+      // Regression (2.12d): the rollback previously left dueDate and
+      // generationStatus at their mid-issue values
+      (generateInvoicePDF as jest.Mock).mockRejectedValueOnce(new Error('pdf boom'));
+
+      const draft = mockCreatedInvoice({
+        status: 'draft',
+        invoiceNumber: 'DRAFT-abc',
+        issuedAt: null,
+      });
+      mockedPrisma.invoice.findUnique.mockResolvedValue(draft as any);
+
+      mockedPrisma.$transaction.mockImplementation(async (fn: any) => fn({
+        invoice: {
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+          update: jest.fn().mockResolvedValue(
+            mockCreatedInvoice({ status: 'issuing', invoiceNumber: 'F0002/2026' })
+          ),
+        },
+      }));
+      mockedPrisma.invoice.update.mockResolvedValue(draft as any);
+
+      await expect(issueInvoice(1, 2)).rejects.toThrow('Invoice issuance failed');
+
+      expect(mockedPrisma.invoice.update).toHaveBeenCalledWith({
+        where: { id: 1 },
+        data: expect.objectContaining({
+          status: 'draft',
+          issuedAt: null,
+          dueDate: null,
+          generationStatus: 'pending',
+        }),
+      });
     });
 
     it('throws when the invoice is not a draft', async () => {
@@ -344,6 +435,43 @@ describe('invoiceService', () => {
         expect.objectContaining({
           data: expect.not.objectContaining({ status: expect.anything() }),
         })
+      );
+    });
+  });
+
+  describe('regenerateInvoicePdf', () => {
+    it('keeps the old PDF intact when rendering the new one fails', async () => {
+      // Regression (2.9): the old file used to be deleted first, leaving the
+      // invoice pointing at a missing file when the render threw
+      (generateInvoicePDF as jest.Mock).mockRejectedValueOnce(new Error('render boom'));
+
+      mockedPrisma.invoice.findUnique.mockResolvedValue(
+        mockCreatedInvoice({ pdfPath: 'invoice-old.pdf' }) as any
+      );
+
+      await expect(regenerateInvoicePdf(1)).rejects.toThrow('render boom');
+
+      expect(deletePDFFromStorage).not.toHaveBeenCalled();
+      expect(mockedPrisma.invoice.update).not.toHaveBeenCalled();
+    });
+
+    it('deletes the old file only after the new one is saved and recorded', async () => {
+      // First call: full invoice row inside regenerateInvoicePdf;
+      // second call: status-only read inside updateInvoicePdfPath
+      mockedPrisma.invoice.findUnique
+        .mockResolvedValueOnce(mockCreatedInvoice({ pdfPath: 'invoice-old.pdf' }) as any)
+        .mockResolvedValue({ status: 'issued' } as any);
+      mockedPrisma.invoice.update.mockResolvedValue(
+        mockCreatedInvoice({ pdfPath: 'invoice-F0001-2026-abc.pdf' }) as any
+      );
+
+      await regenerateInvoicePdf(1);
+
+      expect(savePDFToStorage).toHaveBeenCalled();
+      expect(mockedPrisma.invoice.update).toHaveBeenCalled();
+      expect(deletePDFFromStorage).toHaveBeenCalledWith('invoice-old.pdf', 'invoice');
+      expect(mockedPrisma.invoice.update.mock.invocationCallOrder[0]).toBeLessThan(
+        (deletePDFFromStorage as jest.Mock).mock.invocationCallOrder[0]
       );
     });
   });

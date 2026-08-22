@@ -5,12 +5,14 @@ import {
   markProcessing,
   markCompleted,
   markFailed,
+  reclaimStuckProcessing,
 } from './receiptQueueService';
 import {
   getNextPendingInvoice,
   markInvoiceProcessing,
   markInvoiceCompleted,
   markInvoiceFailed,
+  reclaimStuckInvoiceProcessing,
 } from './invoiceQueueService';
 import * as receiptService from './receiptService';
 import * as invoiceService from './invoiceService';
@@ -23,22 +25,30 @@ const POLL_INTERVAL = '*/30 * * * * *';
 
 let scheduledJob: ScheduledTask | null = null;
 let isProcessing = false;
+let inFlightBatch: Promise<void> | null = null;
 
 export function initializeGenerationWorker(): void {
   logInfo('Initializing document generation queue worker...');
 
-  scheduledJob = cron.schedule(POLL_INTERVAL, async () => {
-    await processQueue();
+  scheduledJob = cron.schedule(POLL_INTERVAL, () => {
+    // Track the batch so shutdown can drain it
+    inFlightBatch = processQueue();
   });
 
   logInfo('Document generation queue worker initialized (polling every 30 seconds)');
 }
 
-export function stopGenerationWorker(): void {
+export async function stopGenerationWorker(): Promise<void> {
   if (scheduledJob) {
     scheduledJob.stop();
     scheduledJob = null;
     logInfo('Document generation queue worker stopped');
+  }
+
+  // Drain any in-flight batch so a shutdown never strands a row mid-generation
+  if (inFlightBatch) {
+    await inFlightBatch;
+    inFlightBatch = null;
   }
 }
 
@@ -50,6 +60,10 @@ async function processQueue(): Promise<void> {
   isProcessing = true;
 
   try {
+    // Recover rows orphaned in 'processing' by a crash or restart
+    await reclaimStuckProcessing();
+    await reclaimStuckInvoiceProcessing();
+
     for (let processed = 0; processed < BATCH_SIZE; processed++) {
       const entry = await getNextPending();
       if (!entry) {
@@ -75,7 +89,12 @@ async function processQueue(): Promise<void> {
 }
 
 async function processReceiptEntry(queueId: number, receiptId: number): Promise<void> {
-  await markProcessing(queueId);
+  const claimed = await markProcessing(queueId);
+
+  if (!claimed) {
+    // Another worker/path claimed or completed the entry first
+    return;
+  }
 
   try {
     const receipt = await receiptService.getReceiptById(receiptId);
@@ -108,7 +127,12 @@ async function processReceiptEntry(queueId: number, receiptId: number): Promise<
 }
 
 async function processInvoiceEntry(queueId: number, invoiceId: number): Promise<void> {
-  await markInvoiceProcessing(queueId);
+  const claimed = await markInvoiceProcessing(queueId);
+
+  if (!claimed) {
+    // Another worker/path claimed or completed the entry first
+    return;
+  }
 
   try {
     const invoice = await invoiceService.getInvoiceById(invoiceId);

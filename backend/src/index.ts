@@ -2,8 +2,9 @@ import express, { Request, Response } from 'express';
 import cors, { CorsOptions } from 'cors';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
+import { Server } from 'http';
 import { router } from './router';
-import { initPrisma, checkDatabaseHealth } from './prisma';
+import { initPrisma, checkDatabaseHealth, closePrisma } from './prisma';
 import { validateJwtSecret } from './utils/jwtSecretValidation';
 import { correlationIdMiddleware, requestLoggerMiddleware, logInfo, logError } from './utils/logger';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
@@ -11,6 +12,7 @@ import i18n, { initI18n } from './i18n';
 import { initializeScheduler, stopScheduler } from './services/businessDayScheduler';
 import { initializeEmailWorker, stopEmailWorker } from './services/emailQueueWorker';
 import { initializeGenerationWorker, stopGenerationWorker } from './services/generationQueueWorker';
+import { closeBrowser } from './services/pdfService';
 import { stopBackupJobReaper } from './handlers/backup';
 import dotenv from 'dotenv';
 import path from 'path';
@@ -165,6 +167,7 @@ rateLimit({
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '3001', 10);
+let server: Server | null = null;
 
 // Add correlation ID middleware - MUST be first to track all requests
 app.use(correlationIdMiddleware);
@@ -280,8 +283,8 @@ const startServer = async () => {
     initializeGenerationWorker();
     
     const HOST = process.env.HOST || '0.0.0.0';
-    
-    app.listen(PORT, HOST, () => {
+
+    server = app.listen(PORT, HOST, () => {
       console.log(`Server is running on ${HOST}:${PORT}`);
       console.log(`Health check: http://${HOST}:${PORT}/health`);
       console.log(`API base: http://${HOST}:${PORT}/api`);
@@ -294,18 +297,58 @@ const startServer = async () => {
 };
 
 // Graceful shutdown handling
-const gracefulShutdown = () => {
+const WORKER_DRAIN_TIMEOUT_MS = 10_000;
+const SERVER_CLOSE_TIMEOUT_MS = 5_000;
+
+const gracefulShutdown = async (): Promise<void> => {
   logInfo('Received shutdown signal, stopping services...');
   stopScheduler();
   stopEmailWorker();
-  stopGenerationWorker();
   stopBackupJobReaper();
+
+  // Drain the in-flight generation batch (bounded) so no queue row is
+  // stranded in 'processing'
+  try {
+    await Promise.race([
+      stopGenerationWorker(),
+      new Promise((resolve) => setTimeout(resolve, WORKER_DRAIN_TIMEOUT_MS)),
+    ]);
+  } catch (error) {
+    logError(error instanceof Error ? error : 'Error draining generation worker on shutdown');
+  }
+
+  // Stop accepting new connections and wait for in-flight requests
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, SERVER_CLOSE_TIMEOUT_MS);
+    if (server) {
+      server.close(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    } else {
+      clearTimeout(timer);
+      resolve();
+    }
+  });
+
+  try {
+    await closeBrowser();
+  } catch {
+    // Browser may already be gone
+  }
+
+  try {
+    await closePrisma();
+  } catch {
+    // Already disconnected
+  }
+
   logInfo('Services stopped, exiting...');
   process.exit(0);
 };
 
-process.on('SIGTERM', gracefulShutdown);
-process.on('SIGINT', gracefulShutdown);
+process.on('SIGTERM', () => { void gracefulShutdown(); });
+process.on('SIGINT', () => { void gracefulShutdown(); });
 
 if (require.main === module) {
   startServer();

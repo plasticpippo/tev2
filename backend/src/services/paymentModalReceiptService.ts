@@ -7,9 +7,8 @@ import { toReceiptDTO } from '../types/receipt';
 import { renderReceiptPDF, prepareReceiptTemplateData } from './receiptTemplateService';
 import { savePDFToStorage } from './pdfService';
 import { getLogoUrl } from './logoUploadService';
-import { sendReceiptEmail } from './receiptService';
+import { sendReceiptEmail, calculateTaxBreakdown } from './receiptService';
 import { logInfo, logError } from '../utils/logger';
-import { addMoney, subtractMoney, multiplyMoney, divideMoney, roundMoney } from '../utils/money';
 
 interface CreateReceiptFromPaymentOptions {
   transactionId: number;
@@ -101,54 +100,15 @@ export async function createReceiptFromPayment(
     quantity: item.quantity,
     taxRateId: item.taxRateId,
     taxRateName: item.taxRateName || 'Standard',
-    taxRatePercent: item.taxRatePercent ?? Math.round((item.effectiveTaxRate || 0.22) * 100),
+    // Default to 22% only when the rate is missing entirely; an explicit 0%
+    // (exempt) must survive as 0, not fall back to the default
+    taxRatePercent: item.taxRatePercent ?? Math.round((item.effectiveTaxRate ?? 0.22) * 100),
   }));
 
-  const taxBreakdown: any[] = [];
-  const taxMap = new Map<string, { taxableAmount: number; taxAmount: number }>();
-
-  for (const item of items) {
-    const taxRateName = item.taxRateName || 'Standard';
-    const taxRatePercent = item.taxRatePercent ?? Math.round((item.effectiveTaxRate || 0.22) * 100);
-    const effectiveTaxRate = taxRatePercent / 100;
-    const key = `${taxRateName}-${taxRatePercent}`;
-
-    const itemTotal = multiplyMoney(Number(item.price), item.quantity);
-    let taxableAmount: number;
-    let taxAmount: number;
-
-    if (taxMode === 'inclusive' && effectiveTaxRate > 0) {
-      taxableAmount = divideMoney(itemTotal, 1 + effectiveTaxRate);
-      taxAmount = subtractMoney(itemTotal, taxableAmount);
-    } else if (taxMode === 'exclusive' && effectiveTaxRate > 0) {
-      taxableAmount = itemTotal;
-      taxAmount = multiplyMoney(taxableAmount, effectiveTaxRate);
-    } else {
-      taxableAmount = itemTotal;
-      taxAmount = 0;
-    }
-
-    taxableAmount = roundMoney(taxableAmount);
-    taxAmount = roundMoney(taxAmount);
-
-    const existing = taxMap.get(key);
-    if (existing) {
-      existing.taxableAmount = addMoney(existing.taxableAmount, taxableAmount);
-      existing.taxAmount = addMoney(existing.taxAmount, taxAmount);
-    } else {
-      taxMap.set(key, { taxableAmount, taxAmount });
-    }
-  }
-
-  taxMap.forEach((value, key) => {
-    const [name, percentStr] = key.split('-');
-    taxBreakdown.push({
-      rateName: name,
-      ratePercent: parseInt(percentStr, 10),
-      taxableAmount: roundMoney(value.taxableAmount),
-      taxAmount: roundMoney(value.taxAmount),
-    });
-  });
+  // Shared with the draft-receipt path - keeps rate names containing '-' intact
+  // (the previous local copy encoded name+percent into a string key and split
+  // it back apart, corrupting names like "IVA-10")
+  const taxBreakdown = calculateTaxBreakdown(items, taxMode) ?? [];
 
   const { receipt, preExisting } = await withDocumentTransactionLock(transactionId, async (tx) => {
     const existingReceipt = await tx.receipt.findFirst({

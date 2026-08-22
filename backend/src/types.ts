@@ -200,6 +200,19 @@ export interface EmailConfig {
 }
 
 /**
+ * InvoiceConfig - extracted from Settings for backend use
+ */
+export interface InvoiceConfig {
+  prefix: string;
+  numberLength: number;
+  startNumber: number;
+  sequenceYear: boolean;
+  currentYear: number | null;
+  currentNumber: number;
+  paymentTermsDays: number;
+}
+
+/**
  * Backend Settings
  * Backend extracts sub-objects into their own interfaces and makes them required
  */
@@ -213,6 +226,7 @@ export interface Settings {
   };
   business: BusinessSettings;
   receipt: ReceiptConfig;
+  invoice?: InvoiceConfig;
   email: EmailConfig;
   receiptFromPaymentModal: {
     allowReceiptFromPaymentModal: boolean;
