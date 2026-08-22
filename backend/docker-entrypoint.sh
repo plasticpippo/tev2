@@ -11,30 +11,31 @@ log() { echo "${GREEN}[INFO]${NC} $1"; }
 log_warn() { echo "${YELLOW}[WARN]${NC} $1"; }
 log_error() { echo "${RED}[ERROR]${NC} $1"; }
 
+# Prisma's DATABASE_URL carries driver-specific query params (connection_limit,
+# pool_timeout) that libpq rejects; psql needs the bare connection URI.
+PSQL_URL="${DATABASE_URL%%\?*}"
+
 # Function to check and resolve failed migrations
 resolve_failed_migrations() {
     log "Checking for failed migrations..."
-    
-    # Get list of failed migrations from _prisma_migrations table
-    # Using prisma db execute to run raw SQL
-    FAILED_MIGRATIONS=$(npx prisma db execute --stdin <<'EOF' 2>/dev/null || echo ""
-SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NULL AND started_at IS NOT NULL;
-EOF
-)
-    
+
+    # Get list of failed migrations from _prisma_migrations table.
+    # psql is used because `prisma db execute` never prints query results.
+    # Output is empty when the table doesn't exist yet (fresh install) or on
+    # connection failure - both mean "nothing to resolve".
+    FAILED_MIGRATIONS=$(psql "$PSQL_URL" -tA -c 'SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NULL AND started_at IS NOT NULL;' 2>/dev/null || echo "")
+
     if [ -n "$FAILED_MIGRATIONS" ]; then
         log_warn "Found failed migrations:"
         echo "$FAILED_MIGRATIONS"
-        
+
         # Mark failed migrations as rolled back by deleting them from the table
         # This allows Prisma to retry them
         log_warn "Marking failed migrations as rolled back..."
-        
-        npx prisma db execute --stdin <<'EOF'
-DELETE FROM "_prisma_migrations" WHERE finished_at IS NULL AND started_at IS NOT NULL;
-EOF
-        
-        if [ $? -eq 0 ]; then
+
+        # The direct `if` guard (instead of checking $? afterwards) keeps
+        # set -e from aborting the script on a failed DELETE
+        if psql "$PSQL_URL" -c 'DELETE FROM "_prisma_migrations" WHERE finished_at IS NULL AND started_at IS NOT NULL;' 2>/dev/null; then
             log "Failed migrations have been marked as rolled back"
         else
             log_error "Failed to resolve failed migrations"
@@ -43,27 +44,32 @@ EOF
     else
         log "No failed migrations found"
     fi
-    
+
     return 0
 }
 
 # Function to run migrations with proper error handling
 run_migrations() {
     log "Running database migrations..."
-    
-    # First, resolve any failed migrations from previous attempts
-    resolve_failed_migrations
-    
-    # Run migrations
-    npx prisma migrate deploy 2>&1
-    
-    local exit_code=$?
-    if [ $exit_code -ne 0 ]; then
+
+    # First, resolve any failed migrations from previous attempts.
+    # Guarded so a cleanup failure warns and continues instead of letting
+    # set -e abort the script before the migrate guard below.
+    if ! resolve_failed_migrations; then
+        log_warn "Continuing despite failed-migration cleanup failure"
+    fi
+
+    # Run migrations. The || capture keeps set -e from aborting here so the
+    # exit-code check (and the restart-loop guard) below stays reachable.
+    exit_code=0
+    npx prisma migrate deploy 2>&1 || exit_code=$?
+
+    if [ "$exit_code" -ne 0 ]; then
         log_error "Migration failed with exit code: $exit_code"
         log_error "Container will sleep to prevent restart loops. Fix the migration and rebuild."
         sleep infinity
     fi
-    
+
     log "Migrations completed successfully"
     return 0
 }
