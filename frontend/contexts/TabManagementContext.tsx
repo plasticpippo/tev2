@@ -12,7 +12,10 @@ interface TabManagementContextType {
   // it ("Tab N"), so opening a tab never requires typing.
   handleCreateTab: (name?: string) => Promise<void>;
   handleAddToTab: (tabId: number) => Promise<void>;
-  handleLoadTab: (tabId: number) => Promise<void>;
+  // Load a tab into the cart. Returns false (with a user-visible toast) when
+  // the tab is missing from the local data, has no items, or its session could
+  // not be persisted — callers must not open the payment modal in those cases.
+  handleLoadTab: (tabId: number) => Promise<boolean>;
   handleSaveTab: () => Promise<void>;
   handleCloseTab: (tabId: number) => Promise<void>;
   // At-a-glance edit from the floor plan: rename + replace items in one PUT.
@@ -88,26 +91,46 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
   
   const handleLoadTab = async (tabId: number) => {
     const tab = appData.tabs.find(t => t.id === tabId);
-    if (tab) {
-      // Fix items without names when loading a tab
-      const correctedItems = tab.items.map(item => ({
-        ...item,
-        name: item.name && item.name.trim() !== '' ? item.name : t('tabManagementContext.itemFallbackName', { variantId: item.variantId })
-      }));
-      setOrderItems(correctedItems);
-      setActiveTab(tab);
-      setActiveTableCheck(null); // mutual exclusion: loading a tab clears any active check
-
-      // Immediately persist the order session so the backend has an active
-      // session with the tab items. Without this the autosave debounce (500ms)
-      // leaves a window where the backend has no matching session, causing
-      // payment processing to fail with a 500 error.
-      try {
-        await api.saveOrderSession(correctedItems);
-      } catch (error) {
-        console.error('Failed to save order session for loaded tab:', error);
+    if (!tab) {
+      addToast(t('tabs.loadFailed'), 'error', 5000);
+      return false;
+    }
+    if (tab.items.length === 0) {
+      addToast(t('tabManagementContext.loadEmpty'), 'info', 5000);
+      return false;
+    }
+    // Loading replaces the current cart — confirm when it holds items that do
+    // not belong to this tab instead of discarding them silently.
+    if (orderItems.length > 0 && activeTab?.id !== tabId) {
+      if (!window.confirm(t('tabManagementContext.loadConfirmReplace'))) {
+        return false;
       }
     }
+    // Fix items without names when loading a tab; sanitize the tax rate so a
+    // NaN/undefined value can't poison the payment totals (mirrors the
+    // session-restore path in OrderContext).
+    const correctedItems = tab.items.map(item => ({
+      ...item,
+      name: item.name && item.name.trim() !== '' ? item.name : t('tabManagementContext.itemFallbackName', { variantId: item.variantId }),
+      effectiveTaxRate: Number(item.effectiveTaxRate) || 0,
+    }));
+
+    // Immediately persist the order session so the backend has an active
+    // session with the tab items. Without this the autosave debounce (500ms)
+    // leaves a window where the backend has no matching session, causing
+    // payment processing to fail with a 500 error. Persist before mutating the
+    // cart so a failed save replaces nothing.
+    try {
+      await api.saveOrderSession(correctedItems);
+    } catch (error) {
+      console.error('Failed to save order session for loaded tab:', error);
+      addToast(t('orderContext.sessionSaveFailed'), 'error', 5000);
+      return false;
+    }
+    setOrderItems(correctedItems);
+    setActiveTab(tab);
+    setActiveTableCheck(null); // mutual exclusion: loading a tab clears any active check
+    return true;
   };
   
   const handleSaveTab = async () => {

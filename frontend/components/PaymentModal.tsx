@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import type { OrderItem, TaxSettings, Settings, Customer, PaymentDocumentChoice } from '../../shared/types';
 import { formatCurrency } from '../utils/formatting';
 import { useSessionContext } from '../contexts/SessionContext';
-import { isMoneyValid, roundMoney, addMoney, subtractMoney, multiplyMoney, divideMoney } from '../utils/money';
+import { roundMoney, addMoney, subtractMoney } from '../utils/money';
+import { computeOrderTotals } from '../utils/orderTotals';
 import { generateIdempotencyKey } from '../utils/idempotency';
 import { getCustomers, searchCustomers } from '../services/receiptService';
 
@@ -55,6 +56,16 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, ord
     setCustomerResults([]);
   }, [isOpen, allowReceiptFromPaymentModal, receiptIssueDefaultSelected]);
 
+  // The modal stays mounted (renders null while closed), so tip/discount from
+  // the previous order would silently carry over — reset them on every open.
+  useEffect(() => {
+    if (isOpen) {
+      setTip(0);
+      setDiscount(0);
+      setDiscountReason('');
+    }
+  }, [isOpen]);
+
   const invoiceCustomerRequired = documentChoice === 'invoice' && !selectedCustomer;
 
   // Load an initial customer list when the invoice option is picked, then search as the user types
@@ -90,46 +101,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, ord
     };
   }, [documentChoice, customerQuery]);
 
-  const { subtotal, tax } = useMemo(() => {
-    let subtotal = 0;
-    let tax = 0;
-
-    // Filter out invalid items (Issue #24)
-    const validItems = orderItems.filter(item =>
-        item.price >= 0 && item.quantity > 0 && isMoneyValid(item.price) && isMoneyValid(item.quantity)
-    );
-
-    if (taxSettings.mode === 'none') {
-        subtotal = validItems.reduce((sum, item) => addMoney(sum, multiplyMoney(item.price, item.quantity)), 0);
-        return { subtotal, tax: 0 };
-    }
-
-    validItems.forEach(item => {
-        // Validate effectiveTaxRate (Issue #8)
-        const taxRate = isMoneyValid(item.effectiveTaxRate) && item.effectiveTaxRate >= 0 ? item.effectiveTaxRate : 0;
-
-        const itemTotal = multiplyMoney(item.price, item.quantity);
-        if (taxSettings.mode === 'inclusive') {
-            // In inclusive mode, extract pre-tax price from unit price first
-            // then multiply by quantity - this matches backend calculation
-            // IMPORTANT: Round the pre-tax unit price to 2 decimal places before
-            // multiplying by quantity to follow Italian VAT rounding rules (IVA)
-            const preTaxUnitPrice = roundMoney(divideMoney(item.price, addMoney(1, taxRate)));
-            const itemSubtotal = multiplyMoney(preTaxUnitPrice, item.quantity);
-            subtotal = addMoney(subtotal, itemSubtotal);
-            tax = addMoney(tax, subtractMoney(itemTotal, itemSubtotal));
-        } else if (taxSettings.mode === 'exclusive') {
-            // exclusive mode: tax is calculated on top of item price
-            subtotal = addMoney(subtotal, itemTotal);
-            tax = addMoney(tax, multiplyMoney(itemTotal, taxRate));
-        } else {
-            // 'none' mode - no tax, just add item total to subtotal
-            subtotal = addMoney(subtotal, itemTotal);
-        }
-    });
-
-    return { subtotal, tax };
-  }, [orderItems, taxSettings]);
+  const { subtotal, tax } = useMemo(
+    () => computeOrderTotals(orderItems, taxSettings),
+    [orderItems, taxSettings]
+  );
 
   if (!isOpen) return null;
 

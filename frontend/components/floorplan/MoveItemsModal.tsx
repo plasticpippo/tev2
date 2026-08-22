@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Tab, Table, TableCheck, OrderItem } from '@shared/types';
+import { addMoney, multiplyMoney } from '../../utils/money';
 import { VKeyboardInput } from '../VKeyboardInput';
 
 // MoveItemsModal is the single "move items between open orders" dialog. It
@@ -122,7 +123,7 @@ export const MoveItemsModal: React.FC<MoveItemsModalProps> = ({
 
   const checkTileLabel = (check: TableCheck): string => {
     const tableName = tables.find(tb => tb.id === check.tableId)?.name;
-    const total = check.items.reduce((s, i) => s + i.price * i.quantity, 0);
+    const total = check.items.reduce((s, i) => addMoney(s, multiplyMoney(i.price, i.quantity)), 0);
     return [tableName, check.name].filter(Boolean).join(' · ') + ` · €${total.toFixed(0)}`;
   };
 

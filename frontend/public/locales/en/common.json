@@ -134,6 +134,7 @@
   "app": {
     "title": "AssoPOS",
     "loading": "Loading POS...",
+    "settingsLoadFailed": "Failed to load settings. The POS cannot operate without them.",
     "version": "Version"
   },
   "tableContext": {
@@ -640,6 +641,8 @@
     "createFailed": "Failed to create tab.",
     "addFailed": "Failed to add items to tab.",
     "loadFailed": "Failed to load tab.",
+    "loadEmpty": "This tab has no items to pay.",
+    "loadConfirmReplace": "The current order will be replaced by this tab's items. Continue?",
     "saveFailed": "Failed to save tab.",
     "tabClosed": "Tab closed successfully.",
     "deleteFailed": "Failed to delete tab.",
@@ -651,6 +654,9 @@
     "createFailed": "Failed to create check.",
     "updateFailed": "Failed to update check.",
     "deleteFailed": "Failed to delete check.",
+    "loadFailed": "Check not found. It may have been closed or deleted on another terminal.",
+    "loadEmpty": "This check has no items to pay.",
+    "loadConfirmReplace": "The current order will be replaced by this check's items. Continue?",
     "checkClosed": "Check closed successfully.",
     "checkUpdated": "Check updated successfully.",
     "emptyCheck": "Cannot close a check that has items.",
@@ -661,6 +667,9 @@
     "placeholderTillName": "Unknown Till",
     "itemFallbackName": "Item {{variantId}}",
     "orderSessionAssignTabFailed": "Failed to update order session status when assigning to tab"
+  },
+  "orderContext": {
+    "sessionSaveFailed": "Failed to save the order session. Please try again."
   },
   "invoices": {
     "createFailed": "Failed to create invoice",

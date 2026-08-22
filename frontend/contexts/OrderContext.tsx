@@ -5,6 +5,7 @@ import type { OrderItem, Product, ProductVariant, TableCheck, Tab } from '../../
 import * as api from '../services/apiService';
 import { useSessionContext } from './SessionContext';
 import { useGlobalDataContext } from './GlobalDataContext';
+import { useToast } from './ToastContext';
 import { getEffectiveTaxRate } from '../utils/taxRateUtils';
 
 interface OrderContextType {
@@ -43,6 +44,7 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
 
   const { currentUser } = useSessionContext();
   const { appData } = useGlobalDataContext();
+  const { addToast } = useToast();
 
   // Helper function to resolve the effective tax rate for a variant
   // Priority: variant.taxRate → settings.defaultTaxRate → 0
@@ -55,13 +57,20 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
 
   // Load order session when user logs in
   useEffect(() => {
+    // Ignore stale responses: if the user changed while the GET was in flight,
+    // its old items must not clobber the current cart (e.g. a check just
+    // loaded for payment — the 500ms autosave would then persist the old
+    // items back over it).
+    let cancelled = false;
+
     const loadOrderSession = async () => {
       if (currentUser) {
         setIsLoadingOrderSession(true);
         isInitialLoadRef.current = true;
-        
+
       try {
         const session = await api.getOrderSession();
+        if (cancelled) return;
         if (session && session.items) {
           lastLoadedSessionIdRef.current = session.id || null;
           const sanitizedItems = session.items.map(item => ({
@@ -75,21 +84,24 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
           }));
           setOrderItems(sanitizedItems);
           } else {
-            // No session found, clear the ref
-            lastLoadedSessionIdRef.current = null;
-            setOrderItems([]);
-          }
+          // No session found, clear the ref
+          lastLoadedSessionIdRef.current = null;
+          setOrderItems([]);
+        }
         } catch (error) {
+          if (cancelled) return;
           console.error(t('orderContext.failedToLoadSession'), error);
           lastLoadedSessionIdRef.current = null;
           setOrderItems([]);
         } finally {
-          setIsLoadingOrderSession(false);
-          // Use a small timeout to ensure the state update has been processed
-          // before allowing saves to proceed
-          setTimeout(() => {
-            isInitialLoadRef.current = false;
-          }, 50);
+          if (!cancelled) {
+            setIsLoadingOrderSession(false);
+            // Use a small timeout to ensure the state update has been processed
+            // before allowing saves to proceed
+            setTimeout(() => {
+              isInitialLoadRef.current = false;
+            }, 50);
+          }
         }
       } else {
         // If no user is logged in, ensure order items are cleared
@@ -100,6 +112,7 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
     };
 
     loadOrderSession();
+    return () => { cancelled = true; };
   }, [currentUser]);
 
   // Save order session whenever orderItems change (with debounce)
@@ -112,12 +125,19 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
     // Only save if we have actual order items
     if (orderItems && orderItems.length > 0) {
       const saveSession = async () => {
-        const result = await api.saveOrderSession(orderItems);
-        if (result && result.id) {
-          // Update the last loaded session ID to match the saved session
-          lastLoadedSessionIdRef.current = result.id;
-        } else {
-          console.warn(t('orderContext.sessionSaveFailed'));
+        try {
+          const result = await api.saveOrderSession(orderItems);
+          if (result && result.id) {
+            // Update the last loaded session ID to match the saved session
+            lastLoadedSessionIdRef.current = result.id;
+          } else {
+            console.warn(t('orderContext.sessionSaveFailed'));
+          }
+        } catch (error) {
+          // A silently stale server session makes later payments fail with a
+          // 500 — tell the user instead of leaving an unhandled rejection.
+          console.error(t('orderContext.sessionSaveFailed'), error);
+          addToast(t('orderContext.sessionSaveFailed'), 'error', 5000);
         }
       };
 

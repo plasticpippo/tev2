@@ -7,6 +7,7 @@ import { MoveItemsModal, type MoveSource } from './MoveItemsModal';
 import { EditItemsModal, type EditOrderSource } from './EditItemsModal';
 import { STATUS_COLOR } from './tableStatusStyles';
 import { updateTableStatus } from '../../services/tableService';
+import { addMoney, multiplyMoney } from '../../utils/money';
 import { useToast } from '../../contexts/ToastContext';
 import { useUIStateContext } from '../../contexts/UIStateContext';
 
@@ -115,7 +116,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
       if (c.status === 'paid') return;
       const info = map.get(c.tableId) ?? { checks: [], total: 0, oldestCreatedAt: null, billRequested: false };
       info.checks.push(c);
-      info.total += c.items.reduce((s, i) => s + i.price * i.quantity, 0);
+      info.total = addMoney(info.total, c.items.reduce((s, i) => addMoney(s, multiplyMoney(i.price, i.quantity)), 0));
       if (!info.oldestCreatedAt || new Date(c.createdAt).getTime() < new Date(info.oldestCreatedAt).getTime()) {
         info.oldestCreatedAt = c.createdAt;
       }

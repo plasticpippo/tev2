@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Tab } from '@shared/types';
+import { addMoney, multiplyMoney } from '../../utils/money';
 
 // BarTabsView renders the "Bar" pseudo-room of the floor plan: one full-width
 // row per open bar tab (a vertical list keeps names and buttons readable even
@@ -21,7 +22,7 @@ interface BarTabsViewProps {
 }
 
 function tabTotal(items: Tab['items']): number {
-  return items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  return items.reduce((sum, i) => addMoney(sum, multiplyMoney(i.price, i.quantity)), 0);
 }
 
 function minutesSince(iso: string): number {

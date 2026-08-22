@@ -2,6 +2,7 @@ import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Transaction, User, Till, Settings, Receipt, TransactionConsumption } from '../../shared/types';
 import { formatCurrency, formatDate } from '../utils/formatting';
+import { addMoney, multiplyMoney } from '../utils/money';
 import { getBusinessDayStart } from '../utils/time';
 import { ReceiptGenerationModal } from './ReceiptGenerationModal';
 import { InvoiceGenerationModal } from './InvoiceGenerationModal';
@@ -108,7 +109,7 @@ export const TransactionHistory: React.FC<TransactionHistoryProps> = ({ transact
   const totalFilteredSales = useMemo(() => {
     return filteredTransactions
       .filter(t => t.status !== 'voided')
-      .reduce((sum, t) => sum + t.total, 0);
+      .reduce((sum, t) => addMoney(sum, t.total), 0);
   }, [filteredTransactions]);
 
   // Load consumption data when transaction is selected
@@ -423,7 +424,7 @@ aria-pressed={dateRange === 'custom'}
                                 {selectedTransaction.items.map((item, index) => (
                                     <div key={index} className="flex justify-between text-sm">
                                         <span>{item.quantity} x {item.name}</span>
-                                        <span>{formatCurrency(item.price * item.quantity)}</span>
+                                        <span>{formatCurrency(multiplyMoney(item.price, item.quantity))}</span>
                                     </div>
                                 ))}
                             </div>

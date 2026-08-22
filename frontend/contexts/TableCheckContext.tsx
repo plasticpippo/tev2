@@ -15,8 +15,12 @@ import { useGlobalDataContext } from './GlobalDataContext';
 interface TableCheckContextType {
   // Create a new open check on a table; loads it into the cart as activeTableCheck.
   handleCreateCheck: (tableId: string, name?: string) => Promise<void>;
-  // Load an existing check into the cart (mirrors "Load Tab").
-  handleLoadCheck: (checkId: string) => Promise<void>;
+  // Load an existing check into the cart (mirrors "Load Tab"). Returns false
+  // (with a user-visible toast) when the check is missing from the local data
+  // (closed on another terminal, deleted after a transfer), has no items, or
+  // its session could not be persisted — callers must not open the payment
+  // modal in those cases.
+  handleLoadCheck: (checkId: string) => Promise<boolean>;
   // Persist the current cart contents into the active check (mirrors "Save Tab").
   handleSaveCheck: () => Promise<void>;
   // Add the current cart items into an existing check (mirrors "Add to Tab").
@@ -71,22 +75,44 @@ export const TableCheckProvider: React.FC<TableCheckProviderProps> = ({ children
 
   const handleLoadCheck = async (checkId: string) => {
     const check = appData.tableChecks.find(c => c.id === checkId);
-    if (!check) return;
-    // Fix items without names when loading a check
+    if (!check) {
+      addToast(t('tableChecks.loadFailed'), 'error', 5000);
+      return false;
+    }
+    if (check.items.length === 0) {
+      addToast(t('tableChecks.loadEmpty'), 'info', 5000);
+      return false;
+    }
+    // Loading replaces the current cart — confirm when it holds items that do
+    // not belong to this check instead of discarding them silently.
+    if (orderItems.length > 0 && activeTableCheck?.id !== checkId) {
+      if (!window.confirm(t('tableChecks.loadConfirmReplace'))) {
+        return false;
+      }
+    }
+    // Fix items without names when loading a check; sanitize the tax rate so a
+    // NaN/undefined value can't poison the payment totals (mirrors the
+    // session-restore path in OrderContext).
     const correctedItems = check.items.map(item => ({
       ...item,
-      name: item.name && item.name.trim() !== '' ? item.name : t('tabManagementContext.itemFallbackName', { variantId: item.variantId })
+      name: item.name && item.name.trim() !== '' ? item.name : t('tabManagementContext.itemFallbackName', { variantId: item.variantId }),
+      effectiveTaxRate: Number(item.effectiveTaxRate) || 0,
     }));
-    setOrderItems(correctedItems);
-    setActiveTableCheck(check);
-    setActiveTab(null); // mutual exclusion: loading a check clears any active tab
 
-    // Persist immediately so the order session matches (same rationale as Load Tab).
+    // Persist immediately so the order session matches (same rationale as Load Tab)
+    // — and before mutating the cart, so a failed save replaces nothing. The
+    // backend rejects the payment with a 500 when no matching session exists.
     try {
       await api.saveOrderSession(correctedItems);
     } catch (error) {
       console.error('Failed to save order session for loaded check:', error);
+      addToast(t('orderContext.sessionSaveFailed'), 'error', 5000);
+      return false;
     }
+    setOrderItems(correctedItems);
+    setActiveTableCheck(check);
+    setActiveTab(null); // mutual exclusion: loading a check clears any active tab
+    return true;
   };
 
   // Save a check, retrying once on an optimistic-lock conflict (HTTP 409) by

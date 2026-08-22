@@ -74,13 +74,13 @@ interface AppContextType {
   handleConfirmPayment: (paymentMethod: string, tip: number, discount: number, discountReason: string, idempotencyKey: string, issueReceipt?: boolean) => Promise<void>;
   handleCreateTab: (name?: string) => Promise<void>;
   handleAddToTab: (tabId: number) => Promise<void>;
-  handleLoadTab: (tabId: number) => Promise<void>;
+  handleLoadTab: (tabId: number) => Promise<boolean>;
   handleSaveTab: () => Promise<void>;
   handleCloseTab: (tabId: number) => Promise<void>;
   handleUpdateTab: (tabId: number, changes: { name: string; items: OrderItem[] }) => Promise<Tab | null>;
   // Table check (table-service) handlers — parallel to the tab handlers above.
   handleCreateCheck: (tableId: string, name?: string) => Promise<void>;
-  handleLoadCheck: (checkId: string) => Promise<void>;
+  handleLoadCheck: (checkId: string) => Promise<boolean>;
   handleSaveCheck: () => Promise<void>;
   handleAddToCheck: (checkId: string) => Promise<void>;
   handleCloseCheck: (checkId: string) => Promise<void>;

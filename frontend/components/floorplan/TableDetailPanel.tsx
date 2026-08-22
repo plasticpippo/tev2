@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Table, TableCheck, OrderItem } from '@shared/types';
+import { addMoney, multiplyMoney } from '../../utils/money';
 
 // TableDetailPanel shows a single table's checks and the actions on them.
 // A free table offers one huge primary action ("Start order"); each open check
@@ -32,7 +33,7 @@ const STATUS_BADGE: Record<TableCheck['status'], string> = {
 };
 
 function checkTotal(items: OrderItem[]): number {
-  return items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  return items.reduce((sum, i) => addMoney(sum, multiplyMoney(i.price, i.quantity)), 0);
 }
 
 function seatedMinutes(check: TableCheck): number {

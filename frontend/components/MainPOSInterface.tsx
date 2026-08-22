@@ -58,6 +58,7 @@ export const MainPOSInterface: React.FC = () => {
     activeTableCheck,
     handleTillSelect,
     handleLogin,
+    fetchData,
     debouncedFetchData,
     handleAssignDevice,
     makableVariantIds
@@ -66,13 +67,15 @@ export const MainPOSInterface: React.FC = () => {
   // Paying a check/tab = load it into the cart (which the payment engine
   // already knows how to settle atomically via activeTableCheckId/activeTabId)
   // and open the payment modal. Everything needed is already in AppContext.
+  // The loaders toast on failure (missing/empty check or tab, session save
+  // error) — opening a €0.00 modal over the wrong cart is the bug this guards.
   const handlePayCheck = async (checkId: string) => {
-    await handleLoadCheck(checkId);
+    if (!(await handleLoadCheck(checkId))) return;
     setIsPaymentModalOpen(true);
   };
 
   const handlePayTab = async (tabId: number) => {
-    await handleLoadTab(tabId);
+    if (!(await handleLoadTab(tabId))) return;
     setIsPaymentModalOpen(true);
   };
 
@@ -90,9 +93,32 @@ export const MainPOSInterface: React.FC = () => {
   };
 
   // --- RENDER LOGIC ---
-  // Check if essential data is loaded (settings is required)
-  if (isLoading || !appData.settings) {
+  if (isLoading) {
     return <div className="bg-slate-900 text-white w-screen h-dvh flex items-center justify-center">{t('common:app.loading')}</div>;
+  }
+
+  // Settings failed to load: without them the POS cannot charge correctly, and
+  // this screen would sit on "Loading POS…" forever. Offer recovery instead.
+  if (!appData.settings) {
+    return (
+      <div className="bg-slate-900 text-white w-screen h-dvh flex flex-col items-center justify-center gap-4 p-4 text-center">
+        <p className="text-red-400 text-lg font-semibold" role="alert">{t('common:app.settingsLoadFailed')}</p>
+        <div className="flex gap-3">
+          <button
+            onClick={() => fetchData()}
+            className="bg-amber-600 hover:bg-amber-500 text-white font-bold py-3 px-6 rounded-md transition"
+          >
+            {t('common:buttons.retry')}
+          </button>
+          <button
+            onClick={handleLogout}
+            className="bg-slate-700 hover:bg-slate-600 text-white font-bold py-3 px-6 rounded-md transition"
+          >
+            {t('common:buttons.logout')}
+          </button>
+        </div>
+      </div>
+    );
   }
 
   if (!assignedTillId && currentUser?.role === 'Admin') {

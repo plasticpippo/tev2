@@ -134,6 +134,7 @@
   "app": {
     "title": "AssoPOS",
     "loading": "Caricamento POS...",
+    "settingsLoadFailed": "Impossibile caricare le impostazioni. Il POS non può funzionare senza.",
     "version": "Versione"
   },
   "tableContext": {
@@ -640,6 +641,8 @@
     "createFailed": "Impossibile creare il conto.",
     "addFailed": "Impossibile aggiungere articoli al conto.",
     "loadFailed": "Impossibile caricare il conto.",
+    "loadEmpty": "Questo conto non ha articoli da pagare.",
+    "loadConfirmReplace": "L'ordine corrente verrà sostituito dagli articoli di questo conto. Continuare?",
     "saveFailed": "Impossibile salvare il conto.",
     "tabClosed": "Conto chiuso correttamente.",
     "deleteFailed": "Impossibile eliminare il conto.",
@@ -651,6 +654,9 @@
     "createFailed": "Impossibile creare il conto.",
     "updateFailed": "Impossibile aggiornare il conto.",
     "deleteFailed": "Impossibile eliminare il conto.",
+    "loadFailed": "Conto non trovato. Potrebbe essere stato chiuso o eliminato su un altro terminale.",
+    "loadEmpty": "Questo conto non ha articoli da pagare.",
+    "loadConfirmReplace": "L'ordine corrente verrà sostituito dagli articoli di questo conto. Continuare?",
     "checkClosed": "Conto chiuso correttamente.",
     "checkUpdated": "Conto aggiornato correttamente.",
     "emptyCheck": "Impossibile chiudere un conto che contiene articoli.",
@@ -661,6 +667,9 @@
     "placeholderTillName": "Cassa Sconosciuta",
     "itemFallbackName": "Articolo {{variantId}}",
     "orderSessionAssignTabFailed": "Impossibile aggiornare lo stato della sessione ordine durante l'assegnazione al tab"
+  },
+  "orderContext": {
+    "sessionSaveFailed": "Impossibile salvare la sessione dell'ordine. Riprova."
   },
   "invoices": {
     "createFailed": "Impossibile creare la fattura",
