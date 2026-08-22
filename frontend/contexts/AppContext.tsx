@@ -3,7 +3,8 @@ import type {
   User, Product, Category, OrderItem, ProductVariant, Settings,
   Transaction, Tab, Till, StockItem, StockAdjustment, OrderActivityLog,
   Room, Table, TableCheck, TaxRate
-} from '../../shared/types';
+} from '@shared/types';
+import type { FloorPlanSection, PosView } from './UIStateContext';
 import { useSessionContext } from './SessionContext';
 import { useGlobalDataContext } from './GlobalDataContext';
 import { useOrderContext } from './OrderContext';
@@ -50,15 +51,13 @@ interface AppContextType {
   activeTab: Tab | null;
   setActiveTab: React.Dispatch<React.SetStateAction<Tab | null>>;
 
- // Modal State
+ // Modal & surface State
  isPaymentModalOpen: boolean;
   setIsPaymentModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  isTabsModalOpen: boolean;
-  setIsTabsModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  isTransferModalOpen: boolean;
-  setIsTransferModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  transferSourceTab: Tab | null;
-  setTransferSourceTab: React.Dispatch<React.SetStateAction<Tab | null>>;
+  posView: PosView;
+  setPosView: React.Dispatch<React.SetStateAction<PosView>>;
+  floorPlanSection: FloorPlanSection;
+  setFloorPlanSection: React.Dispatch<React.SetStateAction<FloorPlanSection>>;
 
   // Computed Values
   makableVariantIds: Set<number>;
@@ -73,16 +72,11 @@ interface AppContextType {
   handleUpdateQuantity: (orderItemId: string, newQuantity: number) => void;
   clearOrder: (logActivity?: boolean) => void;
   handleConfirmPayment: (paymentMethod: string, tip: number, discount: number, discountReason: string, idempotencyKey: string, issueReceipt?: boolean) => Promise<void>;
-  handleCreateTab: (name: string) => Promise<void>;
+  handleCreateTab: (name?: string) => Promise<void>;
   handleAddToTab: (tabId: number) => Promise<void>;
-  handleLoadTab: (tabId: number) => void;
+  handleLoadTab: (tabId: number) => Promise<void>;
   handleSaveTab: () => Promise<void>;
   handleCloseTab: (tabId: number) => Promise<void>;
-  handleOpenTransfer: (tabId: number) => void;
-  handleConfirmMove: (
-    destination: { type: 'existing', id: number } | { type: 'new', name: string },
-    itemsToMove: OrderItem[]
-  ) => Promise<void>;
   // Table check (table-service) handlers — parallel to the tab handlers above.
   handleCreateCheck: (tableId: string, name?: string) => Promise<void>;
   handleLoadCheck: (checkId: string) => Promise<void>;
@@ -144,15 +138,13 @@ export const useAppContext = () => {
     setActiveTab: orderContext.setActiveTab,
     activeTableCheck: orderContext.activeTableCheck,
 
-    // Modal State
+    // Modal & surface State
     isPaymentModalOpen: uiStateContext.isPaymentModalOpen,
     setIsPaymentModalOpen: uiStateContext.setIsPaymentModalOpen,
-    isTabsModalOpen: uiStateContext.isTabsModalOpen,
-    setIsTabsModalOpen: uiStateContext.setIsTabsModalOpen,
-    isTransferModalOpen: uiStateContext.isTransferModalOpen,
-    setIsTransferModalOpen: uiStateContext.setIsTransferModalOpen,
-    transferSourceTab: uiStateContext.transferSourceTab,
-    setTransferSourceTab: uiStateContext.setTransferSourceTab,
+    posView: uiStateContext.posView,
+    setPosView: uiStateContext.setPosView,
+    floorPlanSection: uiStateContext.floorPlanSection,
+    setFloorPlanSection: uiStateContext.setFloorPlanSection,
 
     // Computed Values
     makableVariantIds: globalDataContext.makableVariantIds,
@@ -172,8 +164,6 @@ export const useAppContext = () => {
     handleLoadTab: tabManagementContext.handleLoadTab,
     handleSaveTab: tabManagementContext.handleSaveTab,
     handleCloseTab: tabManagementContext.handleCloseTab,
-    handleOpenTransfer: tabManagementContext.handleOpenTransfer,
-    handleConfirmMove: tabManagementContext.handleConfirmMove,
     handleCreateCheck: tableCheckContext.handleCreateCheck,
     handleLoadCheck: tableCheckContext.handleLoadCheck,
     handleSaveCheck: tableCheckContext.handleSaveCheck,

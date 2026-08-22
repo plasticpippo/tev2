@@ -205,8 +205,10 @@ export const TableCheckProvider: React.FC<TableCheckProviderProps> = ({ children
       name: item.name && item.name.trim() !== '' ? item.name : t('tabManagementContext.itemFallbackName', { variantId: item.variantId })
     }));
 
+    // A new-tab destination (no id) carries the till info so the server can
+    // create it; the name is optional (server auto-numbers when omitted).
     const destinationPayload =
-      destination.kind === 'tab' && destination.newName
+      destination.kind === 'tab' && !destination.id
         ? { kind: 'tab' as const, newName: destination.newName, tillId: assignedTillId, tillName: currentTillName }
         : { kind: destination.kind, id: destination.id };
 

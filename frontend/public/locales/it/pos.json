@@ -45,16 +45,16 @@
   },
   "payment": {
     "title": "Completa Pagamento",
-"selectMethod": "Seleziona Metodo di Pagamento",
-"cash": "Contanti",
-"card": "Carta",
-"payWithCash": "Paga in CONTANTI",
-"payWithCard": "Paga con CARTA",
+    "selectMethod": "Seleziona Metodo di Pagamento",
+    "cash": "Contanti",
+    "card": "Carta",
+    "payWithCash": "Paga in CONTANTI",
+    "payWithCard": "Paga con CARTA",
     "processing": "Elaborazione pagamento...",
     "processingShort": "Elaborazione...",
     "processingWithReceipt": "Elaborazione pagamento e ricevuta...",
-"success": "Pagamento riuscito!",
-"failed": "Pagamento non riuscito",
+    "success": "Pagamento riuscito!",
+    "failed": "Pagamento non riuscito",
     "tipAmount": "Importo Mancia",
     "increaseTip": "Aumenta mancia",
     "decreaseTip": "Diminuisci mancia",
@@ -76,10 +76,10 @@
     "decreaseDiscount": "Diminuisci sconto",
     "maxDiscount": "Max: {{max}}",
     "finalTotal": "Totale Finale",
-"complimentary": "Omaggio",
-"quickAdd": "Aggiunta Rapida",
-"issueReceipt": "Emetti Scontrino"
-},
+    "complimentary": "Omaggio",
+    "quickAdd": "Aggiunta Rapida",
+    "issueReceipt": "Emetti Scontrino"
+  },
   "order": {
     "newOrder": "Nuovo Ordine",
     "currentOrder": "Ordine Corrente",
@@ -115,7 +115,15 @@
     "billRequested": "Conto Richiesto",
     "checkCount_one": "{{count}} conto",
     "checkCount_other": "{{count}} conti",
-    "checkCount_zero": "Nessun conto"
+    "checkCount_zero": "Nessun conto",
+    "barTabs": "Bar",
+    "openNewTab": "Apri Nuovo Conto",
+    "noOpenTabs": "Nessun conto aperto.",
+    "reserve": "Prenota",
+    "markUnavailable": "Metti Fuori Servizio",
+    "markAvailable": "Rendi Disponibile",
+    "longPressHint": "Tieni premuto su un tavolo libero per prenotarlo o metterlo fuori servizio.",
+    "statusUpdateFailed": "Aggiornamento dello stato del tavolo non riuscito."
   },
   "floorPanel": {
     "selectTableHint": "Seleziona un tavolo per visualizzare e gestire i suoi conti.",
@@ -135,39 +143,18 @@
       "open": "Aperto",
       "bill_requested": "Conto",
       "paid": "Pagato"
-    }
-  },
-  "checkTransfer": {
-    "title": "Trasferisci a Conto",
-    "fromCheck": "Dal conto",
-    "selectQuantities": "Seleziona le quantità da spostare",
-    "outOf": "di {{quantity}}",
-    "chooseDestination": "Scegli destinazione",
-    "newTab": "Nuovo Conto",
-    "enterTabName": "Inserisci nome nuovo conto",
-    "moveItems": "Sposta {{count}} articoli",
-    "increase": "Aumenta quantità",
-    "decrease": "Diminuisci quantità"
+    },
+    "startOrder": "Apri Ordine",
+    "openAnotherCheck": "Apri Altro Conto",
+    "outOfServiceHint": "Questo tavolo è fuori servizio. Tieni premuto per renderlo di nuovo disponibile.",
+    "pay": "Paga",
+    "move": "Sposta",
+    "editItems": "Modifica articoli",
+    "seatedFor_one": "{{count}} min",
+    "seatedFor_other": "{{count}} min"
   },
   "tabs": {
     "title": "Gestisci Conti",
-    "openTabs": "Conti Aperti",
-    "noOpenTabs": "Nessun conto aperto.",
-    "createTab": "Crea Conto",
-    "createNewTab": "Crea Nuovo Conto",
-    "tabName": "Nome Conto",
-    "tabNamePlaceholder": "Nome nuovo conto (es., 'Mario R.')",
-    "addToTab": "Aggiungi al Conto",
-    "loadTab": "Carica Conto",
-    "closeTab": "Chiudi Conto",
-    "transfer": "Trasferisci",
-    "tabTotal": "Totale Conto",
-    "tabCreated": "Conto creato con successo",
-    "tabClosed": "Conto chiuso con successo",
-    "tabLoaded": "Conto caricato con successo",
-    "itemsAdded": "Articoli aggiunti al conto",
-    "enterTabName": "Inserisci un nome per il conto",
-    "confirmCloseTab": "Sei sicuro di voler chiudere questo conto?",
     "viewOpenTabs": "Vedi Conti Aperti"
   },
   "transfer": {
@@ -219,5 +206,25 @@
   },
   "admin": {
     "panel": "Pannello Admin"
+  },
+  "moveModal": {
+    "title": "Sposta articoli",
+    "from": "Da",
+    "selectQuantities": "Seleziona le quantità da spostare",
+    "outOf": "di {{quantity}}",
+    "chooseDestination": "Scegli destinazione",
+    "openTabs": "Conti aperti",
+    "tables": "Tavoli",
+    "newTab": "+ Nuovo conto",
+    "newTabShort": "Nuovo conto",
+    "newTabNamePlaceholder": "Nome conto (facoltativo — se vuoto viene generato automaticamente)",
+    "moveCount_one": "Sposta {{count}} articolo → {{name}}",
+    "moveCount_other": "Sposta {{count}} articoli → {{name}}",
+    "selectDestination": "Seleziona una destinazione",
+    "chooseAtLeastOne": "Scegli almeno un articolo",
+    "increase": "Aumenta quantità",
+    "decrease": "Diminuisci quantità",
+    "noItems": "Nessun articolo da spostare.",
+    "noDestinations": "Nessun ordine aperto di destinazione."
   }
 }

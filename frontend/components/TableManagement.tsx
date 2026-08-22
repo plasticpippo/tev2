@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useTableContext, type LayoutMode } from './TableContext';
+import { useTableContext } from './TableContext';
 import { TableLayoutEditor } from './TableLayoutEditor';
 import { Room, Table } from '../../shared/types';
 import { VKeyboardInput } from './VKeyboardInput';
@@ -31,7 +31,7 @@ const RoomModal: React.FC<RoomModalProps> = ({ room, onClose, onSave }) => {
     e.preventDefault();
     setIsSubmitting(true);
     setErrors([]);
-    
+
     // Sanitize room name
     let sanitizedName: string;
     try {
@@ -44,17 +44,17 @@ const RoomModal: React.FC<RoomModalProps> = ({ room, onClose, onSave }) => {
       }
       throw error;
     }
-    
+
     // Validate room data
     const roomData = { name: sanitizedName, description };
     const validation = validateRoom(roomData, rooms);
-    
+
     if (!validation.isValid) {
       setErrors(validation.errors);
       setIsSubmitting(false);
       return;
     }
-    
+
     try {
       if (room) {
         await updateRoom(room.id, { name: sanitizedName, description: description || undefined });
@@ -127,41 +127,53 @@ const RoomModal: React.FC<RoomModalProps> = ({ room, onClose, onSave }) => {
               setErrors(errors.filter(error => error.field !== 'description'));
             }
           }}
-          className={`w-full p-3 bg-slate-800 border ${
+          className="w-full p-3 bg-slate-800 border ${
             getFieldError('description') ? 'border-red-500' : 'border-slate-700'
-          } rounded-md`}
+          } rounded-md"
         />
       </FormField>
     </FormModal>
   );
 };
 
+// Prefill for the create-table form (e.g. the tap position on the editor
+// canvas, or which room's "Table N+1" name to suggest).
+interface TableModalPrefill {
+  x?: string;
+  y?: string;
+  name?: string;
+  roomId?: string;
+}
+
 interface TableModalProps {
   table?: Table;
   rooms: Room[];
+  prefill?: TableModalPrefill;
   onClose: () => void;
   onSave: () => void;
 }
 
-const TableModal: React.FC<TableModalProps> = ({ table, rooms, onClose, onSave }) => {
+const TableModal: React.FC<TableModalProps> = ({ table, rooms, prefill, onClose, onSave }) => {
   const { t } = useTranslation('admin');
-  const [name, setName] = useState(table?.name || '');
-  const [roomId, setRoomId] = useState(table?.roomId || '');
-  const [x, setX] = useState(table?.x.toString() || '50');
-  const [y, setY] = useState(table?.y.toString() || '50');
+  const [name, setName] = useState(table?.name || prefill?.name || '');
+  const [roomId, setRoomId] = useState(table?.roomId || prefill?.roomId || rooms[0]?.id || '');
+  const [capacity, setCapacity] = useState(
+    table?.capacity !== undefined && table?.capacity !== null ? String(table.capacity) : ''
+  );
+  const [x, setX] = useState(table?.x.toString() ?? prefill?.x ?? '50');
+  const [y, setY] = useState(table?.y.toString() ?? prefill?.y ?? '50');
   const [width, setWidth] = useState(table?.width.toString() || '80');
   const [height, setHeight] = useState(table?.height.toString() || '80');
-  const [status, setStatus] = useState<Table['status']>(table?.status || 'available');
   const [errors, setErrors] = useState<ValidationError[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const { addTable, updateTable, tables } = useTableContext();
-  
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
     setErrors([]);
-    
+
     // Sanitize table name
     let sanitizedName: string;
     try {
@@ -174,8 +186,10 @@ const TableModal: React.FC<TableModalProps> = ({ table, rooms, onClose, onSave }
       }
       throw error;
     }
-    
-    // Validate table data
+
+    // Status is intentionally not part of the form: it is operational state
+    // set from the POS floor plan, never from a creation/edit form.
+    const capacityValue = capacity.trim() !== '' ? parseInt(capacity, 10) : undefined;
     const tableData = {
       name: sanitizedName,
       roomId,
@@ -183,22 +197,22 @@ const TableModal: React.FC<TableModalProps> = ({ table, rooms, onClose, onSave }
       y: parseFloat(y),
       width: parseFloat(width),
       height: parseFloat(height),
-      status
+      ...(capacityValue !== undefined && !isNaN(capacityValue) ? { capacity: capacityValue } : {})
     };
-    
+
     const validation = validateTable(tableData, rooms, tables);
-    
+
     if (!validation.isValid) {
       setErrors(validation.errors);
       setIsSubmitting(false);
       return;
     }
-    
+
     try {
       if (table) {
         await updateTable(table.id, { ...tableData, version: table.version });
       } else {
-        await addTable({ ...tableData, room: {} as Room, tabs: [] });
+        await addTable(tableData);
       }
       onSave();
     } catch (err) {
@@ -253,137 +267,122 @@ const TableModal: React.FC<TableModalProps> = ({ table, rooms, onClose, onSave }
         </div>
       </FormField>
 
+      {/* Room as tappable segmented buttons, not a dropdown */}
       <FormField label={t('tables.rooms')} htmlFor="table-room" error={getFieldError('roomId')}>
-        <div className="relative">
-          <select
-            id="table-room"
-            value={roomId}
-            onChange={(e) => {
-              setRoomId(e.target.value);
-              // Clear field error when user selects a new value
-              if (getFieldError('roomId')) {
-                setErrors(errors.filter(error => error.field !== 'roomId'));
-              }
-            }}
-            className={`w-full p-3 bg-slate-800 border ${
-              getFieldError('roomId') ? 'border-red-500' : 'border-slate-700'
-            } rounded-md`}
-            required
-          >
-            <option value="">{t('tables.selectRoom')}</option>
-            {rooms.map(room => (
-              <option key={room.id} value={room.id}>{room.name}</option>
-            ))}
-          </select>
-          <div className="absolute -right-5 top-3 w-4 h-4 bg-amber-500 rounded-full flex items-center justify-center text-xs text-slate-900 font-bold" title={t('tables.requiredField')}>
-            !
-          </div>
+        <div id="table-room" className="flex flex-wrap gap-2" role="group" aria-label={t('tables.rooms')}>
+          {rooms.map(room => (
+            <button
+              key={room.id}
+              type="button"
+              onClick={() => {
+                setRoomId(room.id);
+                if (getFieldError('roomId')) {
+                  setErrors(errors.filter(error => error.field !== 'roomId'));
+                }
+              }}
+              aria-pressed={roomId === room.id}
+              className={`px-4 py-3 rounded-lg text-sm font-semibold transition min-h-11 ${
+                roomId === room.id
+                  ? 'bg-amber-600 text-white ring-2 ring-amber-400'
+                  : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
+              }`}
+            >
+              {room.name}
+            </button>
+          ))}
         </div>
       </FormField>
 
-      <div className="grid grid-cols-2 gap-4">
-        <FormField label={t('tables.xPosition')} htmlFor="table-x" error={getFieldError('position')}>
-          <VKeyboardInput
-            id="table-x"
-            k-type="numeric"
-            type="number"
-            value={x}
-            onChange={(e) => {
-              setX(e.target.value);
-              // Clear field error when user starts typing
-              if (getFieldError('position')) {
-                setErrors(errors.filter(error => error.field !== 'position'));
-              }
-            }}
-            className={`w-full p-3 bg-slate-800 border ${
-              getFieldError('position') ? 'border-red-500' : 'border-slate-700'
-            } rounded-md`}
-            required
-          />
-        </FormField>
-        <FormField label={t('tables.yPosition')} htmlFor="table-y">
-          <VKeyboardInput
-            id="table-y"
-            k-type="numeric"
-            type="number"
-            value={y}
-            onChange={(e) => {
-              setY(e.target.value);
-              // Clear field error when user starts typing
-              if (getFieldError('position')) {
-                setErrors(errors.filter(error => error.field !== 'position'));
-              }
-            }}
-            className={`w-full p-3 bg-slate-800 border ${
-              getFieldError('position') ? 'border-red-500' : 'border-slate-700'
-            } rounded-md`}
-            required
-          />
-        </FormField>
-      </div>
-
-      <div className="grid grid-cols-2 gap-4">
-        <FormField label={t('tables.width')} htmlFor="table-width" error={getFieldError('size')}>
-          <VKeyboardInput
-            id="table-width"
-            k-type="numeric"
-            type="number"
-            value={width}
-            onChange={(e) => {
-              setWidth(e.target.value);
-              // Clear field error when user starts typing
-              if (getFieldError('size')) {
-                setErrors(errors.filter(error => error.field !== 'size'));
-              }
-            }}
-            className={`w-full p-3 bg-slate-800 border ${
-              getFieldError('size') ? 'border-red-500' : 'border-slate-700'
-            } rounded-md`}
-            required
-          />
-        </FormField>
-        <FormField label={t('tables.height')} htmlFor="table-height">
-          <VKeyboardInput
-            id="table-height"
-            k-type="numeric"
-            type="number"
-            value={height}
-            onChange={(e) => {
-              setHeight(e.target.value);
-              // Clear field error when user starts typing
-              if (getFieldError('size')) {
-                setErrors(errors.filter(error => error.field !== 'size'));
-              }
-            }}
-            className={`w-full p-3 bg-slate-800 border ${
-              getFieldError('size') ? 'border-red-500' : 'border-slate-700'
-            } rounded-md`}
-            required
-          />
-        </FormField>
-      </div>
-
-      <FormField label={t('tables.status')} htmlFor="table-status" error={getFieldError('status')}>
-        <select
-          id="table-status"
-          value={status}
+      <FormField label={t('tables.capacityLabel')} htmlFor="table-capacity" error={getFieldError('capacity')}>
+        <VKeyboardInput
+          id="table-capacity"
+          k-type="numeric"
+          type="number"
+          min="1"
+          value={capacity}
           onChange={(e) => {
-            setStatus(e.target.value as Table['status']);
-            // Clear field error when user selects a new value
-            if (getFieldError('status')) {
-              setErrors(errors.filter(error => error.field !== 'status'));
+            setCapacity(e.target.value);
+            if (getFieldError('capacity')) {
+              setErrors(errors.filter(error => error.field !== 'capacity'));
             }
           }}
-          className={`w-full p-3 bg-slate-800 border ${
-            getFieldError('status') ? 'border-red-500' : 'border-slate-700'
-          } rounded-md`}
-        >
-          <option value="available">{t('tables.statusAvailable')}</option>
-          <option value="occupied">{t('tables.statusOccupied')}</option>
-          <option value="reserved">{t('tables.statusReserved')}</option>
-          <option value="unavailable">{t('tables.statusUnavailable')}</option>
-        </select>
+          className="w-full p-3 bg-slate-800 border border-slate-700 rounded-md"
+        />
       </FormField>
+
+      {/* Numbers behind an "Advanced" toggle: normal creation never requires
+          typing coordinates — drag on the canvas instead. */}
+      <details className="rounded-md border border-slate-700">
+        <summary className="p-3 text-sm text-slate-300 cursor-pointer select-none">
+          {t('tables.advancedPosition')}
+        </summary>
+        <div className="grid grid-cols-2 gap-3 p-3 pt-0">
+          <FormField label={t('tables.xPosition')} htmlFor="table-x" error={getFieldError('position')}>
+            <VKeyboardInput
+              id="table-x"
+              k-type="numeric"
+              type="number"
+              value={x}
+              onChange={(e) => {
+                setX(e.target.value);
+                if (getFieldError('position')) {
+                  setErrors(errors.filter(error => error.field !== 'position'));
+                }
+              }}
+              className="w-full p-3 bg-slate-800 border border-slate-700 rounded-md"
+              required
+            />
+          </FormField>
+          <FormField label={t('tables.yPosition')} htmlFor="table-y">
+            <VKeyboardInput
+              id="table-y"
+              k-type="numeric"
+              type="number"
+              value={y}
+              onChange={(e) => {
+                setY(e.target.value);
+                if (getFieldError('position')) {
+                  setErrors(errors.filter(error => error.field !== 'position'));
+                }
+              }}
+              className="w-full p-3 bg-slate-800 border border-slate-700 rounded-md"
+              required
+            />
+          </FormField>
+          <FormField label={t('tables.width')} htmlFor="table-width" error={getFieldError('size')}>
+            <VKeyboardInput
+              id="table-width"
+              k-type="numeric"
+              type="number"
+              value={width}
+              onChange={(e) => {
+                setWidth(e.target.value);
+                if (getFieldError('size')) {
+                  setErrors(errors.filter(error => error.field !== 'size'));
+                }
+              }}
+              className="w-full p-3 bg-slate-800 border border-slate-700 rounded-md"
+              required
+            />
+          </FormField>
+          <FormField label={t('tables.height')} htmlFor="table-height">
+            <VKeyboardInput
+              id="table-height"
+              k-type="numeric"
+              type="number"
+              value={height}
+              onChange={(e) => {
+                setHeight(e.target.value);
+                if (getFieldError('size')) {
+                  setErrors(errors.filter(error => error.field !== 'size'));
+                }
+              }}
+              className="w-full p-3 bg-slate-800 border border-slate-700 rounded-md"
+              required
+            />
+          </FormField>
+        </div>
+      </details>
     </FormModal>
   );
 };
@@ -422,6 +421,43 @@ const getQuickTips = (tab: 'layout' | 'rooms' | 'tables', t: (key: string) => st
   }
 };
 
+// "?" button in the page header toggling a dismissible hint popover —
+// replaces the permanently visible quick-tips box.
+const TipsPopover: React.FC<{ tips: string[] }> = ({ tips }) => {
+  const { t } = useTranslation('admin');
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="relative">
+      <button
+        onClick={() => setOpen(o => !o)}
+        aria-expanded={open}
+        aria-label={t('tables.quickTips')}
+        title={t('tables.quickTips')}
+        className="w-9 h-9 min-h-9 min-w-9 rounded-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold flex items-center justify-center"
+      >
+        ?
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-20" onClick={() => setOpen(false)} />
+          <div className="absolute right-0 top-11 z-30 w-80 max-w-[80vw] p-3 bg-slate-800 rounded-md border border-slate-700 shadow-xl">
+            <h4 className="text-sm font-bold text-amber-400 mb-2">{t('tables.quickTips')}</h4>
+            <ul className="text-xs text-slate-300 space-y-1">
+              {tips.map((tip, index) => (
+                <li key={index} className="flex items-start">
+                  <span className="mr-2 text-amber-400">•</span>
+                  {tip}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
+
 export const TableManagement: React.FC<TableManagementProps> = () => {
   const { t } = useTranslation('admin');
   const {
@@ -437,7 +473,7 @@ export const TableManagement: React.FC<TableManagementProps> = () => {
     deleteTable,
     refreshData
   } = useTableContext();
-  
+
   const [activeTab, setActiveTab] = useState<'rooms' | 'tables' | 'layout'>('layout');
   const [isRoomModalOpen, setIsRoomModalOpen] = useState(false);
   const [editingRoom, setEditingRoom] = useState<Room | undefined>(undefined);
@@ -445,6 +481,38 @@ export const TableManagement: React.FC<TableManagementProps> = () => {
   const [isTableModalOpen, setIsTableModalOpen] = useState(false);
   const [editingTable, setEditingTable] = useState<Table | undefined>(undefined);
   const [deletingTable, setDeletingTable] = useState<Table | null>(null);
+  const [tableModalPrefill, setTableModalPrefill] = useState<TableModalPrefill | undefined>(undefined);
+  // Explicit room filter for the Tables tab ("All rooms" | one room) —
+  // visible chips instead of a side effect of the layout room selection.
+  const [tableFilterRoomId, setTableFilterRoomId] = useState<string | null>(null);
+
+  // Default the layout editor to the first room instead of an empty state.
+  useEffect(() => {
+    if (!selectedRoomId && rooms.length > 0) {
+      setSelectedRoomId(rooms[0].id);
+    }
+  }, [selectedRoomId, rooms, setSelectedRoomId]);
+
+  // Suggest the room's next free number ("Table N+1").
+  const nextTableName = (roomId: string | null): string => {
+    if (!roomId) return '';
+    const nums = tables
+      .filter(tb => tb.roomId === roomId)
+      .map(tb => {
+        const match = /(?:^|\s)(\d+)\s*$/.exec(tb.name.trim());
+        return match ? parseInt(match[1], 10) : NaN;
+      })
+      .filter(n => !isNaN(n));
+    const next = (nums.length ? Math.max(...nums) : 0) + 1;
+    return `Table ${next}`;
+  };
+
+  const openCreateTableModal = (prefill?: TableModalPrefill) => {
+    const roomId = prefill?.roomId ?? selectedRoomId ?? rooms[0]?.id;
+    setTableModalPrefill({ name: nextTableName(roomId), ...prefill, roomId });
+    setEditingTable(undefined);
+    setIsTableModalOpen(true);
+  };
 
   // Define keyboard shortcuts
   useKeyboardShortcuts([
@@ -487,8 +555,7 @@ export const TableManagement: React.FC<TableManagementProps> = () => {
       callback: () => {
         // Ctrl++: Add new table when on tables tab, or add new room when on rooms tab
         if (activeTab === 'tables') {
-          setEditingTable(undefined);
-          setIsTableModalOpen(true);
+          openCreateTableModal();
         } else if (activeTab === 'rooms') {
           setEditingRoom(undefined);
           setIsRoomModalOpen(true);
@@ -499,15 +566,12 @@ export const TableManagement: React.FC<TableManagementProps> = () => {
       key: 'd',
       ctrl: true,
       callback: () => {
-        // Ctrl+D: Toggle layout mode (view/edit/drag)
-        const modes: LayoutMode[] = ['view', 'edit', 'drag'];
-        const currentIndex = modes.indexOf(layoutMode);
-        const nextIndex = (currentIndex + 1) % modes.length;
-        setLayoutMode(modes[nextIndex]);
+        // Ctrl+D: Toggle edit mode on the layout canvas
+        setLayoutMode(layoutMode === 'edit' ? 'view' : 'edit');
       }
     }
   ]);
-   
+
   const handleRoomSave = () => {
     setIsRoomModalOpen(false);
     setEditingRoom(undefined);
@@ -517,6 +581,7 @@ export const TableManagement: React.FC<TableManagementProps> = () => {
   const handleTableSave = () => {
     setIsTableModalOpen(false);
     setEditingTable(undefined);
+    setTableModalPrefill(undefined);
     refreshData();
   };
 
@@ -535,11 +600,11 @@ export const TableManagement: React.FC<TableManagementProps> = () => {
       await deleteTable(deletingTable.id);
       setDeletingTable(null);
     }
- };
+  };
 
-  // Filter tables to show only those in the selected room when in tables tab
-  const roomTables = selectedRoomId
-    ? tables.filter(table => table.roomId === selectedRoomId)
+  // Tables tab: filter by the explicit chip row selection (null = all rooms)
+  const roomTables = tableFilterRoomId
+    ? tables.filter(table => table.roomId === tableFilterRoomId)
     : tables;
 
   // Helper function to get translated status
@@ -554,7 +619,7 @@ export const TableManagement: React.FC<TableManagementProps> = () => {
       case 'unavailable':
         return t('tables.statusUnavailable');
       default:
-        return status;
+        return t('tables.statusBillRequested');
     }
   };
 
@@ -568,7 +633,7 @@ export const TableManagement: React.FC<TableManagementProps> = () => {
           {error}
         </div>
       )}
-      
+
       <div className="flex-shrink-0 mb-4">
         <div className="flex border-b border-slate-700">
 <button
@@ -598,60 +663,20 @@ title={t('tables.manageIndividualTables')}
         </div>
       </div>
 
-      {/* Quick Tips Section */}
-      <div className="mb-4 p-3 bg-slate-800 rounded-md border border-slate-700">
-        <h4 className="text-sm font-bold text-amber-400 mb-2 flex items-center gap-2">
-          <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-            <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
-          </svg>
-          {t('tables.quickTips')}: {activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}
-        </h4>
-        <ul className="text-xs text-slate-300 space-y-1">
-          {quickTips.map((tip, index) => (
-            <li key={index} className="flex items-start">
-              <span className="mr-2 text-amber-400">•</span>
-              {tip}
-            </li>
-          ))}
-        </ul>
-      </div>
-
       <div className="flex-grow overflow-y-auto">
         {activeTab === 'layout' && (
-          <div className="h-full">
-            <PageHeader
-              title={t('tables.layoutEditor')}
-              actions={
-                <>
-                  <select
-                    value={selectedRoomId || ''}
-                    onChange={(e) => setSelectedRoomId(e.target.value || null)}
-                    className="bg-slate-800 border border-slate-700 rounded-md p-2 text-sm"
-                    title={t('tables.selectRoomFocus')}
-                  >
-                    <option value="">{t('tables.selectRoom')}</option>
-                    {rooms.map(room => (
-                      <option key={room.id} value={room.id}>{room.name}</option>
-                    ))}
-                  </select>
-                  <select
-                    value={layoutMode}
-                    onChange={(e) => setLayoutMode(e.target.value as any)}
-                    className="bg-slate-800 border border-slate-700 rounded-md p-2 text-sm"
-                    title={t('tables.changeLayoutMode')}
-                  >
-                    <option value="view">{t('tables.viewMode')}</option>
-                    <option value="edit">{t('tables.editMode')}</option>
-                    <option value="drag">{t('tables.dragMode')}</option>
-                  </select>
-                </>
-              }
-            />
-            <TableLayoutEditor selectedRoomId={selectedRoomId} />
-            <div className="mt-4 text-xs text-slate-500">
-              <p className="mb-1">{t('tables.viewModeDescription')}</p>
-              <p className="mb-1">{t('tables.editModeDescription')}</p>
-              <p>{t('tables.dragModeDescription')}</p>
+          <div className="h-full flex flex-col min-h-0">
+            <div className="flex-shrink-0">
+              <PageHeader
+                title={t('tables.layoutEditor')}
+                actions={<TipsPopover tips={quickTips} />}
+              />
+            </div>
+            <div className="flex-grow min-h-0">
+              <TableLayoutEditor
+                selectedRoomId={selectedRoomId}
+                onCreateTableAt={(x, y) => openCreateTableModal({ x: String(x), y: String(y) })}
+              />
             </div>
           </div>
         )}
@@ -661,22 +686,25 @@ title={t('tables.manageIndividualTables')}
             <PageHeader
               title={t('tables.title')}
               actions={
-                <button
-                  onClick={() => { setEditingRoom(undefined); setIsRoomModalOpen(true); }}
-                  className="btn btn-primary text-sm flex items-center gap-1"
-                  title={t('tables.addNewRoom')}
-                >
-                  {t('tables.addRoom')}
-                  <span className="text-xs bg-slate-900 rounded-full w-4 h-4 flex items-center justify-center">+</span>
-                </button>
+                <>
+                  <TipsPopover tips={quickTips} />
+                  <button
+                    onClick={() => { setEditingRoom(undefined); setIsRoomModalOpen(true); }}
+                    className="btn btn-primary text-sm flex items-center gap-1"
+                    title={t('tables.addNewRoom')}
+                  >
+                    {t('tables.addRoom')}
+                    <span className="text-xs bg-slate-900 rounded-full w-4 h-4 flex items-center justify-center">+</span>
+                  </button>
+                </>
               }
             />
-            
+
             <div className="mb-4 p-3 bg-slate-800 rounded-md border border-slate-700 text-sm text-slate-300">
               <p className="mb-1">{t('tables.roomsHelp')}</p>
               <p>{t('tables.roomsExamples')}</p>
             </div>
-            
+
             {isFetching ? (
               <div className="text-center py-8 text-slate-50">{t('tables.loadingRooms')}</div>
             ) : (
@@ -707,7 +735,7 @@ title={t('tables.manageIndividualTables')}
                     </div>
                   </div>
                 ))}
-                
+
                 {rooms.length === 0 && (
                   <div className="text-center py-12 bg-slate-800/50 rounded-lg border-2 border-dashed border-slate-700">
                     <div className="flex justify-center mb-4">
@@ -760,22 +788,49 @@ title={t('tables.manageIndividualTables')}
             <PageHeader
               title={t('tables.title')}
               actions={
-                <button
-                  onClick={() => { setEditingTable(undefined); setIsTableModalOpen(true); }}
-                  className="btn btn-primary text-sm flex items-center gap-1"
-                  title={t('tables.addNewTable')}
-                >
-                  {t('tables.addTable')}
-                  <span className="text-xs bg-slate-900 rounded-full w-4 h-4 flex items-center justify-center">+</span>
-                </button>
+                <>
+                  <TipsPopover tips={quickTips} />
+                  <button
+                    onClick={() => openCreateTableModal()}
+                    className="btn btn-primary text-sm flex items-center gap-1"
+                    title={t('tables.addNewTable')}
+                  >
+                    {t('tables.addTable')}
+                    <span className="text-xs bg-slate-900 rounded-full w-4 h-4 flex items-center justify-center">+</span>
+                  </button>
+                </>
               }
             />
-            
-            <div className="mb-4 p-3 bg-slate-800 rounded-md border border-slate-700 text-sm text-slate-300">
-              <p className="mb-1">{t('tables.tablesMustBeAssigned')}</p>
-              <p>{t('tables.setStatusTracking')}</p>
+
+            {/* Explicit room filter chips */}
+            <div className="mb-4 flex flex-wrap gap-2">
+              <button
+                onClick={() => setTableFilterRoomId(null)}
+                aria-pressed={tableFilterRoomId === null}
+                className={`px-4 py-2 rounded-full text-sm font-semibold transition min-h-11 ${
+                  tableFilterRoomId === null
+                    ? 'bg-amber-600 text-white'
+                    : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
+                }`}
+              >
+                {t('tables.allRooms')}
+              </button>
+              {rooms.map(room => (
+                <button
+                  key={room.id}
+                  onClick={() => setTableFilterRoomId(room.id)}
+                  aria-pressed={tableFilterRoomId === room.id}
+                  className={`px-4 py-2 rounded-full text-sm font-semibold transition min-h-11 ${
+                    tableFilterRoomId === room.id
+                      ? 'bg-amber-600 text-white'
+                      : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
+                  }`}
+                >
+                  {room.name}
+                </button>
+              ))}
             </div>
-            
+
             {isFetching ? (
               <div className="text-center py-8 text-slate-500">{t('tables.loadingTables')}</div>
             ) : (
@@ -793,7 +848,7 @@ title={t('tables.manageIndividualTables')}
                       </div>
                       <div className="flex items-center gap-2">
                         <button
-                          onClick={() => { setEditingTable(table); setIsTableModalOpen(true); }}
+                          onClick={() => { setEditingTable(table); setTableModalPrefill(undefined); setIsTableModalOpen(true); }}
                           className="btn btn-info text-sm flex items-center gap-1"
                           title={t('tables.editTableDetails')}
                         >
@@ -812,7 +867,7 @@ title={t('tables.manageIndividualTables')}
                     </div>
                   );
                 })}
-                
+
                 {roomTables.length === 0 && (
                   <div className="text-center py-12 bg-slate-800/50 rounded-lg border-2 border-dashed border-slate-700">
                     <div className="flex justify-center mb-4">
@@ -821,44 +876,23 @@ title={t('tables.manageIndividualTables')}
                       </svg>
                     </div>
                     <h3 className="text-lg font-bold text-slate-400 mb-2">
-                      {selectedRoomId ? t('tables.noTablesInRoom') : t('tables.noTables')}
+                      {tableFilterRoomId ? t('tables.noTablesInRoom') : t('tables.noTables')}
                     </h3>
                     <p className="text-slate-500 mb-4 max-w-xs sm:max-w-md mx-auto">
-                      {selectedRoomId
+                      {tableFilterRoomId
                         ? t('tables.addFirstTableToRoom')
                         : t('tables.createFirstTable')}
                     </p>
                     <button
-                      onClick={() => { setEditingTable(undefined); setIsTableModalOpen(true); }}
+                      onClick={() => openCreateTableModal(tableFilterRoomId ? { roomId: tableFilterRoomId } : undefined)}
                       className="btn btn-primary inline-flex items-center gap-2"
                       title={t('tables.addFirstTableTitle')}
                     >
                       <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
                         <path fillRule="evenodd" d="M10 5a1 1 0 011 1v3h3a1 1 0 110 2h-3v3a1 1 0 11-2 0v-3H6a1 1 0 110-2h3V6a1 1 0 011-1z" clipRule="evenodd" />
                       </svg>
-                      {selectedRoomId ? t('tables.addTableToRoom') : t('tables.addYourFirstTable')}
+                      {tableFilterRoomId ? t('tables.addTableToRoom') : t('tables.addYourFirstTable')}
                     </button>
-                    <div className="mt-6 text-left max-w-xs sm:max-w-md mx-auto">
-                      <h4 className="text-sm font-bold text-slate-400 mb-2">{t('tables.proTips')}</h4>
-                      <ul className="text-xs text-slate-500 space-y-1">
-                        <li className="flex items-start">
-                          <span className="mr-2 text-amber-400">•</span>
-                          {t('tables.assignTablesToRooms')}
-                        </li>
-                        <li className="flex items-start">
-                          <span className="mr-2 text-amber-400">•</span>
-                          {t('tables.useDescriptiveNames')}
-                        </li>
-                        <li className="flex items-start">
-                          <span className="mr-2 text-amber-400">•</span>
-                          {t('tables.setAppropriateStatus')}
-                        </li>
-                        <li className="flex items-start">
-                          <span className="mr-2 text-amber-400">•</span>
-                          {t('tables.updatePositionsLayout')}
-                        </li>
-                      </ul>
-                    </div>
                   </div>
                 )}
               </div>
@@ -875,16 +909,17 @@ title={t('tables.manageIndividualTables')}
           onSave={handleRoomSave}
         />
       )}
-      
+
       {isTableModalOpen && (
         <TableModal
           table={editingTable}
           rooms={rooms}
-          onClose={() => { setIsTableModalOpen(false); setEditingTable(undefined); }}
+          prefill={tableModalPrefill}
+          onClose={() => { setIsTableModalOpen(false); setEditingTable(undefined); setTableModalPrefill(undefined); }}
           onSave={handleTableSave}
         />
       )}
-      
+
       <ConfirmationModal
         show={!!deletingRoom}
         title={t('confirmation.confirmDelete', { ns: 'common' })}
@@ -892,7 +927,7 @@ title={t('tables.manageIndividualTables')}
         onConfirm={confirmDeleteRoom}
         onCancel={() => setDeletingRoom(null)}
       />
-      
+
       <ConfirmationModal
         show={!!deletingTable}
         title={t('confirmation.confirmDelete', { ns: 'common' })}
@@ -900,7 +935,7 @@ title={t('tables.manageIndividualTables')}
         onConfirm={confirmDeleteTable}
         onCancel={() => setDeletingTable(null)}
       />
-      
+
       {/* Loading overlay */}
       {isFetching && <LoadingOverlay message={t('tables.loadingTablesRooms')} />}
     </div>

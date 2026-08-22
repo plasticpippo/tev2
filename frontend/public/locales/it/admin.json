@@ -46,6 +46,12 @@
     "manageProducts": "Gestisci Prodotti",
     "manageUsers": "Gestisci Utenti",
     "currentBusinessDaySales": "Vendite Giornata Lavorativa Corrente (Tutte le Casse)",
+    "businessDaySales": "Vendite Giornata Lavorativa (Tutte le Casse)",
+    "businessDayWindow": "{{start}} → {{end}}",
+    "previousDay": "Giornata lavorativa precedente",
+    "nextDay": "Giornata lavorativa successiva",
+    "selectBusinessDay": "Seleziona giornata lavorativa",
+    "backToToday": "Oggi",
     "grossSales": "Vendite Lorde",
     "totalDiscounts": "Sconti Totali",
     "totalRevenue": "Ricavi Totali",
@@ -319,12 +325,10 @@
     "noTables": "Nessun tavolo aggiunto",
     "noTablesInRoom": "Nessun tavolo in questa sala",
     "tableName": "Nome Tavolo",
-    "selectRoom": "Seleziona una sala",
     "xPosition": "Posizione X",
     "yPosition": "Posizione Y",
     "width": "Larghezza",
     "height": "Altezza",
-    "status": "Stato",
     "statusAvailable": "Disponibile",
     "statusOccupied": "Occupato",
     "statusReserved": "Prenotato",
@@ -333,9 +337,6 @@
     "confirmDeleteRoom": "Sei sicuro di voler eliminare la sala \"{{name}}\"? Tutti i tavoli in questa sala saranno eliminati.",
     "confirmDeleteTable": "Sei sicuro di voler eliminare il tavolo \"{{name}}\"?",
     "layoutEditor": "Editor Layout Tavoli",
-    "viewMode": "Modalità Visualizzazione",
-    "editMode": "Modalità Modifica",
-    "dragMode": "Modalità Trascinamento",
     "quickTips": "Suggerimenti Rapidi",
     "requiredField": "Campo obbligatorio",
     "cancelChanges": "Annulla modifiche",
@@ -373,8 +374,6 @@
     "manageTableLayouts": "Gestisci layout tavoli visivamente",
     "manageRoomOrganization": "Gestisci organizzazione sale",
     "manageIndividualTables": "Gestisci singoli tavoli",
-    "selectRoomFocus": "Seleziona una sala per concentrarti su un'area specifica",
-    "changeLayoutMode": "Cambia modalità layout (visualizzazione, modifica, trascinamento)",
     "visualTableLayoutManagement": "Gestione visuale layout tavoli",
     "organizeVenueRooms": "Organizza il tuo locale in sale/zone",
     "addNewRoom": "Aggiungi una nuova sala",
@@ -389,16 +388,13 @@
     "useDescriptiveNames": "Usa nomi descrittivi (VIP-1, Terrazza-2)",
     "setAppropriateStatus": "Imposta lo stato appropriato (Disponibile, Occupato, Prenotato)",
     "updatePositionsLayout": "Aggiorna le posizioni usando l'editor visuale del layout",
-    "viewModeDescription": "Modalità Visualizzazione: Naviga il layout senza apportare modifiche",
-    "editModeDescription": "Modalità Modifica: Aggiungi, modifica o elimina tavoli",
-    "dragModeDescription": "Modalità Trascinamento: Sposta i tavoli esistenti",
     "tips": {
       "layout": {
-        "tip1": "Usa la Modalità Visualizzazione per vedere il layout corrente senza modifiche",
-        "tip2": "Passa alla Modalità Modifica per aggiungere o modificare tavoli",
-        "tip3": "Usa la Modalità Trascinamento per riposizionare i tavoli esistenti",
-        "tip4": "Seleziona una sala dal menu a tendina per concentrarti su un'area specifica",
-        "tip5": "Prova la scorciatoia da tastiera Ctrl+D per scorrere le modalità layout"
+        "tip1": "Attiva \"Modifica Layout\" per spostare, ridimensionare o creare tavoli",
+        "tip2": "Trascina i tavoli per riposizionarli — la posizione si aggancia a una griglia di 10 px e viene salvata automaticamente",
+        "tip3": "In modalità modifica, tocca uno spazio vuoto della mappa per creare un tavolo in quel punto",
+        "tip4": "Trascina la maniglia rotonda su un tavolo selezionato per ridimensionarlo",
+        "tip5": "La scorciatoia Ctrl+D attiva/disattiva la modalità modifica"
       },
       "rooms": {
         "tip1": "Aggiungi sale per organizzare il layout dei tavoli per area",
@@ -414,7 +410,13 @@
         "tip4": "Prova la scorciatoia da tastiera Ctrl+T per passare rapidamente alla scheda tavoli",
         "tip5": "Aggiorna le posizioni in blocco usando l'editor del layout"
       }
-    }
+    },
+    "advancedPosition": "Posizione e dimensioni avanzate",
+    "editLayout": "Modifica Layout",
+    "done": "Fatto",
+    "allRooms": "Tutte le Sale",
+    "capacityLabel": "Capienza (facoltativa)",
+    "statusBillRequested": "Conto Richiesto"
   },
   "settings": {
     "language": "Lingua",
@@ -850,21 +852,6 @@
       "profit": "Profitto",
       "consumption": "Consumo"
     }
-  },
-  "tabs": {
-    "manageTabs": "Gestisci Conti",
-    "newTabName": "Nome nuovo conto (es., 'Mario R.')",
-    "create": "Crea",
-    "openTabs": "Conti Aperti",
-    "noOpenTabs": "Nessun conto aperto.",
-    "addToTab": "Aggiungi al Conto",
-    "closeTab": "Chiudi Conto",
-    "transfer": "Trasferisci",
-    "loadTab": "Carica Conto",
-    "selectTabToLoad": "Seleziona un conto per caricarlo per la modifica o il pagamento.",
-    "close": "Chiudi",
-    "enterTabName": "Inserisci un nome per il conto",
-    "closeTabManager": "Chiudi gestore schede"
   },
   "performanceReport": {
     "title": "Report Prestazioni",

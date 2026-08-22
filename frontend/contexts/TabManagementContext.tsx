@@ -1,24 +1,19 @@
 import React, { createContext, useContext } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { OrderItem } from '../../shared/types';
 import * as api from '../services/apiService';
 import { useToast } from './ToastContext';
 import { useSessionContext } from './SessionContext';
 import { useOrderContext } from './OrderContext';
 import { useGlobalDataContext } from './GlobalDataContext';
-import { useUIStateContext } from './UIStateContext';
 
 interface TabManagementContextType {
-  handleCreateTab: (name: string) => Promise<void>;
+  // Create a tab. The name is optional: when omitted the server auto-numbers
+  // it ("Tab N"), so opening a tab never requires typing.
+  handleCreateTab: (name?: string) => Promise<void>;
   handleAddToTab: (tabId: number) => Promise<void>;
-  handleLoadTab: (tabId: number) => void;
+  handleLoadTab: (tabId: number) => Promise<void>;
   handleSaveTab: () => Promise<void>;
   handleCloseTab: (tabId: number) => Promise<void>;
-  handleOpenTransfer: (tabId: number) => void;
-  handleConfirmMove: (
-    destination: { type: 'existing', id: number } | { type: 'new', name: string },
-    itemsToMove: OrderItem[]
-  ) => Promise<void>;
 }
 
 const TabManagementContext = createContext<TabManagementContextType | undefined>(undefined);
@@ -32,20 +27,18 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
   const { currentUser, assignedTillId } = useSessionContext();
   const { orderItems, setOrderItems, clearOrder, activeTab, setActiveTab, setActiveTableCheck } = useOrderContext();
   const { appData, currentTillName } = useGlobalDataContext();
-  const { setIsTabsModalOpen, transferSourceTab, setTransferSourceTab, setIsTransferModalOpen } = useUIStateContext();
   const { addToast } = useToast();
 
-  const handleCreateTab = async (name: string) => {
+  const handleCreateTab = async (name?: string) => {
     if (!assignedTillId) return;
     try {
       await api.saveTab({
-        name,
+        name: name && name.trim() ? name.trim() : undefined,
         items: [],
         tillId: assignedTillId,
         tillName: currentTillName,
         createdAt: new Date().toISOString()
       });
-      setIsTabsModalOpen(false);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : t('tabs.createFailed');
       addToast(errorMessage, 'error', 5000);
@@ -83,7 +76,6 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
       }
 
       clearOrder(false);
-      setIsTabsModalOpen(false);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : t('tabs.addFailed');
       addToast(errorMessage, 'error', 5000);
@@ -102,7 +94,6 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
       setOrderItems(correctedItems);
       setActiveTab(tab);
       setActiveTableCheck(null); // mutual exclusion: loading a tab clears any active check
-      setIsTabsModalOpen(false);
 
       // Immediately persist the order session so the backend has an active
       // session with the tab items. Without this the autosave debounce (500ms)
@@ -150,65 +141,12 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
     }
   };
   
-  const handleOpenTransfer = (tabId: number) => {
-    const source = appData.tabs.find(t => t.id === tabId);
-    if (source) {
-      setTransferSourceTab(source);
-      setIsTabsModalOpen(false);
-      setIsTransferModalOpen(true);
-    }
- };
-
-  const handleConfirmMove = async (
-    destination: { type: 'existing', id: number } | { type: 'new', name: string },
-    itemsToMove: OrderItem[]
-  ) => {
-    // Use the transferSourceTab from the component's scope
-    // Note: Allow creating new tabs even when no items are selected
-    if (!transferSourceTab || !assignedTillId || !currentUser) return;
-
-    // Fix items without names before moving
-    const correctedItemsToMove = itemsToMove.map(item => ({
-      ...item,
-      name: item.name && item.name.trim() !== '' ? item.name : t('tabManagementContext.itemFallbackName', { variantId: item.variantId })
-    }));
-
-    // Prepare destination data
-    let destinationData;
-    if (destination.type === 'new') {
-        destinationData = {
-          type: 'new' as const,
-          name: destination.name,
-          tillId: assignedTillId,
-          tillName: currentTillName
-        };
-    } else {
-        destinationData = {
-          type: 'existing' as const,
-          id: destination.id
-        };
-    }
-
-    try {
-      // Use atomic transfer endpoint
-      await api.transferTabItems(transferSourceTab.id, destinationData, correctedItemsToMove);
-      setIsTransferModalOpen(false);
-      setTransferSourceTab(null);
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : t('pos:transfer.transferFailed');
-      addToast(errorMessage, 'error', 5000);
-      console.error('Failed to transfer items:', error);
-    }
-  };
-
   const value: TabManagementContextType = {
     handleCreateTab,
     handleAddToTab,
     handleLoadTab,
     handleSaveTab,
-    handleCloseTab,
-    handleOpenTransfer,
-    handleConfirmMove
+    handleCloseTab
   };
 
   return (

@@ -157,11 +157,7 @@
     "contextError": "useTableContext must be used within a TableProvider"
   },
   "tableLayoutEditor": {
-    "selectRoom": "Select a Room",
-    "mode": "Mode",
-    "dragToReposition": "Drag tables to reposition",
     "editMode": "Edit Mode",
-    "dragMode": "Drag Mode",
     "tableCount_one": "{{count}} table",
     "tableCount_other": "{{count}} tables",
     "tableStatus": "Table Status",
@@ -173,10 +169,9 @@
     "building": "BUILDING",
     "selectRoomToViewLayout": "Select a room to view its layout",
     "createRoomFirst": "Create a room first if none exist",
-    "tip": "Tip",
-    "tipViewMode": "Switch to Edit or Drag mode to reposition tables",
-    "tipEditMode": "Drag tables to new positions - changes save automatically",
-    "dragging": "Dragging..."
+    "editModeHint": "Edit mode: drag tables to move them, tap empty space to create one, drag the handle to resize.",
+    "viewModeHint": "View mode: toggle \"Edit Layout\" to make changes.",
+    "resize": "Resize {{name}}"
   },
   "enhancedGridLayout": {
     "title": "Enhanced Grid Layout",
@@ -241,26 +236,6 @@
     "snapToGridDescription": "When enabled, items will snap to the nearest grid position when moved.",
     "showGridLines": "Show Grid Lines",
     "showGridLinesDescription": "Toggle visibility of grid lines to help with alignment and positioning."
-  },
-  "transferItemsModal": {
-    "title": "Transfer Items",
-    "fromTab": "From tab:",
-    "close": "Close",
-    "selectItemQuantities": "1. Select Item Quantities to Move",
-    "noItemsInTab": "This tab has no items.",
-    "item": "Item",
-    "outOf": "(out of {{quantity}})",
-    "decreaseQuantity": "Decrease quantity of {{itemName}}",
-    "increaseQuantity": "Increase quantity of {{itemName}}",
-    "chooseDestination": "2. Choose Destination",
-    "selectDestinationTab": "Select destination tab: {{tabName}}",
-    "createNewTab": "Create new tab",
-    "newTab": "+ New Tab",
-    "enterNewTabName": "Enter new tab name...",
-    "confirmTabName": "Confirm Tab Name",
-    "selected": "Selected:",
-    "cancel": "Cancel",
-    "moveItems": "Move Items ({{count}})"
   },
   "gridTemplates": {
     "title": "Grid Templates",

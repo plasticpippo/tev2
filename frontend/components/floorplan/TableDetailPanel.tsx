@@ -1,18 +1,16 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Table, TableCheck, OrderItem, Tab } from '../../shared/types';
-import { CheckTransferModal } from './CheckTransferModal';
+import type { Table, TableCheck, OrderItem } from '@shared/types';
 
 // TableDetailPanel shows a single table's checks and the actions on them.
-// This is the table-service equivalent of the TabManager modal: open a check,
-// load it into the cart, add the cart to it, request the bill, close it, or
-// move items to a tab.
+// A free table offers one huge primary action ("Start order"); each open check
+// exposes Pay directly (load into cart + open the payment modal) plus the
+// secondary actions add-cart / request-bill / move.
 
 interface TableDetailPanelProps {
   table: Table | null;
   checks: TableCheck[];
   activeTableCheck: TableCheck | null;
-  tabs: Tab[];
   currentUserRole: string;
   onCreateCheck: (tableId: string, name?: string) => Promise<void>;
   onLoadCheck: (checkId: string) => Promise<void>;
@@ -20,11 +18,8 @@ interface TableDetailPanelProps {
   onAddToCheck: (checkId: string) => Promise<void>;
   onCloseCheck: (checkId: string) => Promise<void>;
   onRequestBill: (checkId: string) => Promise<void>;
-  onTransfer: (
-    source: { kind: 'check' | 'tab'; id: string | number },
-    destination: { kind: 'check' | 'tab'; id?: string | number; newName?: string },
-    itemsToMove: OrderItem[]
-  ) => Promise<void>;
+  onPayCheck: (checkId: string) => Promise<void>;
+  onRequestMove: (check: TableCheck) => void;
   onClose: () => void;
 }
 
@@ -38,24 +33,19 @@ function checkTotal(items: OrderItem[]): number {
   return items.reduce((sum, i) => sum + i.price * i.quantity, 0);
 }
 
+function seatedMinutes(check: TableCheck): number {
+  return Math.max(0, Math.floor((Date.now() - new Date(check.createdAt).getTime()) / 60000));
+}
+
 export const TableDetailPanel: React.FC<TableDetailPanelProps> = ({
-  table, checks, activeTableCheck, tabs, currentUserRole,
-  onCreateCheck, onLoadCheck, onSaveCheck, onAddToCheck, onCloseCheck, onRequestBill, onTransfer,
+  table, checks, activeTableCheck, currentUserRole,
+  onCreateCheck, onLoadCheck, onSaveCheck, onAddToCheck, onCloseCheck, onRequestBill,
+  onPayCheck, onRequestMove,
   onClose,
 }) => {
   const { t } = useTranslation(['pos', 'common']);
-  const [transferSourceCheck, setTransferSourceCheck] = useState<TableCheck | null>(null);
 
   const isAdmin = currentUserRole === 'Admin' || currentUserRole === 'ADMIN';
-
-  const handleConfirmTransfer = (
-    source: { kind: 'check'; id: string },
-    destination: { kind: 'tab'; id?: number; newName?: string },
-    itemsToMove: OrderItem[]
-  ) => {
-    onTransfer(source, destination, itemsToMove);
-    setTransferSourceCheck(null);
-  };
 
   if (!table) {
     return (
@@ -70,7 +60,7 @@ export const TableDetailPanel: React.FC<TableDetailPanelProps> = ({
   return (
     <div className="h-full bg-slate-900 rounded-lg border border-slate-700 flex flex-col overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between p-4 border-b border-slate-700">
+      <div className="flex items-center justify-between p-4 border-b border-slate-700 flex-shrink-0">
         <div>
           <h3 className="text-lg font-bold text-white">{table.name}</h3>
           <p className="text-xs text-slate-400">
@@ -79,25 +69,40 @@ export const TableDetailPanel: React.FC<TableDetailPanelProps> = ({
         </div>
         <button
           onClick={onClose}
-          className="text-slate-400 hover:text-white text-2xl leading-none px-2"
+          className="text-slate-400 hover:text-white text-2xl leading-none px-2 min-h-11 min-w-11"
           aria-label={t('common:buttons.close')}
         >
           ×
         </button>
       </div>
 
-      {/* Open check button */}
-      <div className="p-4 border-b border-slate-700">
-        <button
-          onClick={() => onCreateCheck(table.id)}
-          className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2 rounded-md transition"
-        >
-          {t('pos:floorPanel.openNewCheck')}
-        </button>
+      {/* Primary action area */}
+      <div className="p-4 border-b border-slate-700 flex-shrink-0">
+        {openChecks.length === 0 && table.status !== 'unavailable' ? (
+          <button
+            onClick={() => onCreateCheck(table.id)}
+            className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold
+                       text-lg py-5 rounded-xl transition min-h-14"
+          >
+            {t('pos:floorPanel.startOrder')}
+          </button>
+        ) : openChecks.length === 0 ? (
+          <p className="text-slate-400 text-sm py-4 text-center">
+            {t('pos:floorPanel.outOfServiceHint')}
+          </p>
+        ) : (
+          <button
+            onClick={() => onCreateCheck(table.id)}
+            className="w-full bg-slate-700 hover:bg-slate-600 text-white font-semibold
+                       text-sm py-2.5 rounded-lg transition min-h-11"
+          >
+            + {t('pos:floorPanel.openAnotherCheck')}
+          </button>
+        )}
         {activeTableCheck && activeTableCheck.tableId === table.id && (
           <button
             onClick={onSaveCheck}
-            className="w-full mt-2 bg-sky-600 hover:bg-sky-500 text-white font-semibold py-2 rounded-md transition"
+            className="w-full mt-2 bg-sky-600 hover:bg-sky-500 text-white font-semibold py-2 rounded-md transition min-h-11"
           >
             {t('pos:floorPanel.saveActiveCheck', { name: activeTableCheck.name })}
           </button>
@@ -106,11 +111,12 @@ export const TableDetailPanel: React.FC<TableDetailPanelProps> = ({
 
       {/* Checks list */}
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
-        {openChecks.length === 0 && (
+        {openChecks.length === 0 && table.status !== 'unavailable' && (
           <p className="text-slate-500 text-sm text-center py-8">{t('pos:floorPanel.noChecks')}</p>
         )}
         {openChecks.map(check => {
           const isActive = activeTableCheck?.id === check.id;
+          const total = checkTotal(check.items);
           return (
             <div
               key={check.id}
@@ -118,15 +124,15 @@ export const TableDetailPanel: React.FC<TableDetailPanelProps> = ({
                 isActive ? 'border-sky-500 bg-sky-950/40' : 'border-slate-700 bg-slate-800'
               }`}
             >
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-white">{check.name}</span>
-                  <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${STATUS_BADGE[check.status]}`}>
+              <div className="flex items-center justify-between mb-1">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-semibold text-white truncate">{check.name}</span>
+                  <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold flex-shrink-0 ${STATUS_BADGE[check.status]}`}>
                     {t(`pos:floorPanel.checkStatus.${check.status}`)}
                   </span>
                 </div>
-                <span className="text-sm font-semibold text-amber-400">
-                  €{checkTotal(check.items).toFixed(2)}
+                <span className="text-sm font-semibold text-amber-400 ml-2">
+                  €{total.toFixed(2)}
                 </span>
               </div>
 
@@ -134,59 +140,60 @@ export const TableDetailPanel: React.FC<TableDetailPanelProps> = ({
                 {check.items.length === 0
                   ? t('pos:floorPanel.emptyCheck')
                   : t('pos:floorPanel.itemCount', { count: check.items.length })}
+                {' · '}
+                {t('pos:floorPanel.seatedFor', { count: seatedMinutes(check) })}
               </div>
 
+              {/* One primary + three secondary actions, always the same shape */}
               <div className="flex flex-wrap gap-2">
                 <button
-                  onClick={() => onLoadCheck(check.id)}
-                  className="bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold px-3 py-1.5 rounded-md transition"
+                  onClick={() => onPayCheck(check.id)}
+                  className="bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold px-4 py-2 rounded-lg text-sm min-h-11"
                 >
-                  {t('pos:floorPanel.load')}
+                  {t('pos:floorPanel.pay')} €{total.toFixed(2)}
                 </button>
                 <button
                   onClick={() => onAddToCheck(check.id)}
-                  className="bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold px-3 py-1.5 rounded-md transition"
+                  className="bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-2 rounded-lg text-sm min-h-11"
                 >
                   {t('pos:floorPanel.addCart')}
                 </button>
                 {check.status === 'open' && (
                   <button
                     onClick={() => onRequestBill(check.id)}
-                    className="bg-yellow-600 hover:bg-yellow-500 text-black text-xs font-semibold px-3 py-1.5 rounded-md transition"
+                    className="bg-yellow-600 hover:bg-yellow-500 text-black px-3 py-2 rounded-lg text-sm min-h-11"
                   >
                     {t('pos:floorPanel.requestBill')}
                   </button>
                 )}
                 {check.items.length > 0 && (
                   <button
-                    onClick={() => setTransferSourceCheck(check)}
-                    className="bg-purple-700 hover:bg-purple-600 text-white text-xs font-semibold px-3 py-1.5 rounded-md transition"
+                    onClick={() => onRequestMove(check)}
+                    className="bg-purple-700 hover:bg-purple-600 text-white px-3 py-2 rounded-lg text-sm min-h-11"
                   >
-                    {t('pos:floorPanel.transfer')}
+                    {t('pos:floorPanel.move')}
                   </button>
                 )}
                 {check.items.length === 0 && isAdmin && (
                   <button
                     onClick={() => onCloseCheck(check.id)}
-                    className="bg-red-700 hover:bg-red-600 text-white text-xs font-semibold px-3 py-1.5 rounded-md transition"
+                    className="bg-red-700 hover:bg-red-600 text-white px-3 py-2 rounded-lg text-sm min-h-11"
                   >
                     {t('pos:floorPanel.closeCheck')}
                   </button>
                 )}
               </div>
+
+              <button
+                onClick={() => onLoadCheck(check.id)}
+                className="mt-2 text-xs text-sky-400 hover:text-sky-300 underline min-h-11 px-0 py-1"
+              >
+                {t('pos:floorPanel.editItems')}
+              </button>
             </div>
           );
         })}
       </div>
-
-      {/* Transfer-to-tab modal (the check↔tab bridge) */}
-      <CheckTransferModal
-        isOpen={transferSourceCheck !== null}
-        onClose={() => setTransferSourceCheck(null)}
-        sourceCheck={transferSourceCheck}
-        allTabs={tabs}
-        onConfirm={handleConfirmTransfer}
-      />
     </div>
   );
 };

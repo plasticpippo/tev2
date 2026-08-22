@@ -157,11 +157,7 @@
     "contextError": "useTableContext deve essere utilizzato all'interno di un TableProvider"
   },
   "tableLayoutEditor": {
-    "selectRoom": "Seleziona una Stanza",
-    "mode": "Modalità",
-    "dragToReposition": "Trascina i tavoli per riposizionarli",
     "editMode": "Modalità Modifica",
-    "dragMode": "Modalità Trascinamento",
     "tableCount_one": "{{count}} tavolo",
     "tableCount_other": "{{count}} tavoli",
     "tableStatus": "Stato Tavolo",
@@ -173,10 +169,9 @@
     "building": "EDIFICIO",
     "selectRoomToViewLayout": "Seleziona una stanza per visualizzare la disposizione",
     "createRoomFirst": "Crea prima una stanza se non ne esistono",
-    "tip": "Suggerimento",
-    "tipViewMode": "Passa alla modalità Modifica o Trascinamento per riposizionare i tavoli",
-    "tipEditMode": "Trascina i tavoli nelle nuove posizioni - le modifiche vengono salvate automaticamente",
-    "dragging": "Trascinamento..."
+    "editModeHint": "Modalità modifica: trascina i tavoli per spostarli, tocca uno spazio vuoto per crearne uno, trascina la maniglia per ridimensionare.",
+    "viewModeHint": "Modalità visualizzazione: attiva \"Modifica Layout\" per apportare modifiche.",
+    "resize": "Ridimensiona {{name}}"
   },
   "enhancedGridLayout": {
     "title": "Layout Griglia Avanzata",
@@ -241,26 +236,6 @@
     "snapToGridDescription": "Quando attivo, gli elementi si agganceranno alla posizione della griglia più vicina quando spostati.",
     "showGridLines": "Mostra Linee Griglia",
     "showGridLinesDescription": "Attiva/disattiva la visibilità delle linee della griglia per aiutare con l'allineamento e il posizionamento."
-  },
-  "transferItemsModal": {
-    "title": "Trasferisci Articoli",
-    "fromTab": "Dal tab:",
-    "close": "Chiudi",
-    "selectItemQuantities": "1. Seleziona Quantità da Spostare",
-    "noItemsInTab": "Questo tab non ha articoli.",
-    "item": "Articolo",
-    "outOf": "(su {{quantity}})",
-    "decreaseQuantity": "Diminuisci quantità di {{itemName}}",
-    "increaseQuantity": "Aumenta quantità di {{itemName}}",
-    "chooseDestination": "2. Scegli Destinazione",
-    "selectDestinationTab": "Seleziona tab di destinazione: {{tabName}}",
-    "createNewTab": "Crea nuovo tab",
-    "newTab": "+ Nuovo Tab",
-    "enterNewTabName": "Inserisci nome nuovo tab...",
-    "confirmTabName": "Conferma Nome Tab",
-    "selected": "Selezionato:",
-    "cancel": "Annulla",
-    "moveItems": "Sposta Articoli ({{count}})"
   },
   "gridTemplates": {
     "title": "Modelli Griglia",

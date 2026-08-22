@@ -275,12 +275,10 @@
     "noTables": "No tables added yet",
     "noTablesInRoom": "No tables in this room",
     "tableName": "Table Name",
-    "selectRoom": "Select a room",
     "xPosition": "X Position",
     "yPosition": "Y Position",
     "width": "Width",
     "height": "Height",
-    "status": "Status",
     "statusAvailable": "Available",
     "statusOccupied": "Occupied",
     "statusReserved": "Reserved",
@@ -289,9 +287,6 @@
     "confirmDeleteRoom": "Are you sure you want to delete the room \"{{name}}\"? All tables in this room will also be deleted.",
     "confirmDeleteTable": "Are you sure you want to delete the table \"{{name}}\"?",
     "layoutEditor": "Table Layout Editor",
-    "viewMode": "View Mode",
-    "editMode": "Edit Mode",
-    "dragMode": "Drag Mode",
     "quickTips": "Quick Tips",
     "requiredField": "Required field",
     "cancelChanges": "Cancel changes",
@@ -329,8 +324,6 @@
     "manageTableLayouts": "Manage table layouts visually",
     "manageRoomOrganization": "Manage room organization",
     "manageIndividualTables": "Manage individual tables",
-    "selectRoomFocus": "Select a room to focus on specific area",
-    "changeLayoutMode": "Change layout mode (view, edit, drag)",
     "visualTableLayoutManagement": "Visual table layout management",
     "organizeVenueRooms": "Organize your venue into rooms/zones",
     "addNewRoom": "Add a new room",
@@ -345,16 +338,13 @@
     "useDescriptiveNames": "Use descriptive names (VIP-1, Patio-2)",
     "setAppropriateStatus": "Set appropriate status (Available, Occupied, Reserved)",
     "updatePositionsLayout": "Update positions using the visual layout editor",
-    "viewModeDescription": "View Mode: Browse the layout without making changes",
-    "editModeDescription": "Edit Mode: Add, modify, or delete tables",
-    "dragModeDescription": "Drag Mode: Move existing tables around",
     "tips": {
       "layout": {
-        "tip1": "Use View Mode to see the current layout without editing",
-        "tip2": "Switch to Edit Mode to add or modify tables",
-        "tip3": "Use Drag Mode to reposition existing tables",
-        "tip4": "Select a room from the dropdown to focus on specific area",
-        "tip5": "Try keyboard shortcut Ctrl+D to cycle through layout modes"
+        "tip1": "Toggle \"Edit Layout\" to move, resize, or create tables",
+        "tip2": "Drag tables to reposition them — positions snap to a 10 px grid and save automatically",
+        "tip3": "In edit mode, tap empty canvas space to create a table at that spot",
+        "tip4": "Drag the round handle on a selected table to resize it",
+        "tip5": "Keyboard shortcut Ctrl+D toggles edit mode"
       },
       "rooms": {
         "tip1": "Add rooms to organize your table layout by area",
@@ -370,7 +360,13 @@
         "tip4": "Try keyboard shortcut Ctrl+T to quickly switch to tables tab",
         "tip5": "Update positions in bulk using layout editor"
       }
-    }
+    },
+    "advancedPosition": "Advanced position & size",
+    "editLayout": "Edit Layout",
+    "done": "Done",
+    "allRooms": "All Rooms",
+    "capacityLabel": "Capacity (optional)",
+    "statusBillRequested": "Bill Requested"
   },
   "settings": {
     "language": "Language",
@@ -712,6 +708,12 @@
     "manageProducts": "Manage Products",
     "manageUsers": "Manage Users",
     "currentBusinessDaySales": "Current Business Day Sales (All Tills)",
+    "businessDaySales": "Business Day Sales (All Tills)",
+    "businessDayWindow": "{{start}} → {{end}}",
+    "previousDay": "Previous business day",
+    "nextDay": "Next business day",
+    "selectBusinessDay": "Select business day",
+    "backToToday": "Today",
     "grossSales": "Gross Sales",
     "totalDiscounts": "Total Discounts",
     "totalRevenue": "Total Revenue",
@@ -851,21 +853,6 @@
       "profit": "Profit",
       "consumption": "Consumption"
     }
-  },
-  "tabs": {
-    "manageTabs": "Manage Tabs",
-    "newTabName": "New tab name (e.g., 'John D.')",
-    "create": "Create",
-    "openTabs": "Open Tabs",
-    "noOpenTabs": "No open tabs.",
-    "addToTab": "Add to Tab",
-    "closeTab": "Close Tab",
-    "transfer": "Transfer",
-    "loadTab": "Load Tab",
-    "selectTabToLoad": "Select a tab to load it for editing or payment.",
-    "close": "Close",
-    "enterTabName": "Please enter a tab name",
-    "closeTabManager": "Close tab manager"
   },
   "performanceReport": {
     "title": "Performance Report",

@@ -54,6 +54,13 @@ export function aggregateTableStatus(checkStatuses: CheckStatus[]): TableStatus 
  * Must run inside a prisma $transaction (tx) so the check changes that prompted
  * the recompute are committed atomically with the status update.
  *
+ * Semantics (manual statuses are sticky where it makes sense):
+ *   - occupying checks always win: the aggregate (occupied / bill_requested)
+ *     overwrites any manual status while guests are seated;
+ *   - `unavailable` (out of service) survives the table emptying;
+ *   - `reserved` holds only a check-free table: seating guests consumes it, so
+ *     when the last check closes the table returns to `available`.
+ *
  * NOTE: paid checks are closed and intentionally excluded.
  */
 export async function recomputeTableStatus(tx: any, tableId: string): Promise<void> {
@@ -62,10 +69,9 @@ export async function recomputeTableStatus(tx: any, tableId: string): Promise<vo
     select: { status: true },
   });
 
-  const desired = aggregateTableStatus(checks.map((c: { status: string }) => c.status as CheckStatus));
-
-  if (!desired) {
-    return; // no change needed
+  const aggregate = aggregateTableStatus(checks.map((c: { status: string }) => c.status as CheckStatus));
+  if (!aggregate) {
+    return; // no aggregate to derive (should not happen today)
   }
 
   const table = await tx.table.findUnique({
@@ -77,10 +83,15 @@ export async function recomputeTableStatus(tx: any, tableId: string): Promise<vo
     throw new Error('Table not found');
   }
 
-  // The aggregate result is authoritative: write it directly rather than
-  // going through the manual transition matrix, since it is derived from the
-  // actual check set (e.g. paying the last bill_requested check frees the
-  // table even though the matrix has no bill_requested -> available edge).
+  let desired: TableStatus;
+  if (aggregate !== TABLE_STATUS.AVAILABLE) {
+    desired = aggregate;                      // occupied / bill_requested win
+  } else if (table.status === TABLE_STATUS.UNAVAILABLE) {
+    desired = TABLE_STATUS.UNAVAILABLE;       // out of service is sticky
+  } else {
+    desired = TABLE_STATUS.AVAILABLE;         // frees reserved tables too
+  }
+
   if (table.status !== desired) {
     await tx.table.update({
       where: { id: tableId },
@@ -95,7 +106,7 @@ export const TABLE_STATUS_TRANSITIONS: Record<TableStatus, TableStatus[]> = {
   [TABLE_STATUS.AVAILABLE]: [TABLE_STATUS.OCCUPIED, TABLE_STATUS.RESERVED, TABLE_STATUS.UNAVAILABLE],
   [TABLE_STATUS.OCCUPIED]: [TABLE_STATUS.AVAILABLE, TABLE_STATUS.BILL_REQUESTED],
   [TABLE_STATUS.BILL_REQUESTED]: [TABLE_STATUS.AVAILABLE, TABLE_STATUS.OCCUPIED],
-  [TABLE_STATUS.RESERVED]: [TABLE_STATUS.OCCUPIED, TABLE_STATUS.AVAILABLE],
+  [TABLE_STATUS.RESERVED]: [TABLE_STATUS.OCCUPIED, TABLE_STATUS.AVAILABLE, TABLE_STATUS.UNAVAILABLE],
   [TABLE_STATUS.UNAVAILABLE]: [TABLE_STATUS.AVAILABLE]
 };
 

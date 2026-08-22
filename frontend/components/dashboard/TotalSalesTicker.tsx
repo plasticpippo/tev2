@@ -1,9 +1,8 @@
-
-
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Transaction, Settings } from '../@shared/types';
-import { getBusinessDayStart, isWithinBusinessDay } from '../../utils/time';
+import { format } from 'date-fns';
+import type { Transaction, Settings } from '@shared/types';
+import { getBusinessDayStart, isWithinBusinessDay, getBusinessDayRangeForDate, getCurrentBusinessDayLabel } from '../../utils/time';
 import { addMoney, roundMoney, formatMoney } from '../../utils/money';
 
 const StatCard: React.FC<{ title: string; value: string; color: string }> = ({ title, value, color }) => (
@@ -13,28 +12,65 @@ const StatCard: React.FC<{ title: string; value: string; color: string }> = ({ t
     </div>
 );
 
+const addDays = (date: Date, days: number): Date => {
+    const result = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    result.setDate(result.getDate() + days);
+    return result;
+};
+
 export const TotalSalesTicker: React.FC<{ transactions: Transaction[], settings: Settings }> = ({ transactions, settings }) => {
     const { t } = useTranslation('admin');
-    
+    // null means "live": the current, still-open business day.
+    const [selectedDay, setSelectedDay] = useState<Date | null>(null);
+    const todayLabel = getCurrentBusinessDayLabel(settings);
+    const isLiveDay = selectedDay === null;
+    const displayedDay = selectedDay ?? todayLabel;
+
+    const goToPreviousDay = () => setSelectedDay(addDays(displayedDay, -1));
+
+    const goToNextDay = () => {
+        if (isLiveDay) return;
+        const next = addDays(selectedDay, 1);
+        // Landing back on the current label returns to the live view.
+        setSelectedDay(next >= todayLabel ? null : next);
+    };
+
+    const handleDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (!e.target.value) return;
+        const picked = new Date(e.target.value + 'T00:00:00');
+        if (isNaN(picked.getTime())) return;
+        setSelectedDay(picked >= todayLabel ? null : picked);
+    };
+
   const dailyStats = useMemo(() => {
-    const businessDayStart = getBusinessDayStart(settings);
-    const todaysTransactions = transactions.filter(t => isWithinBusinessDay(t.createdAt, businessDayStart) && t.status !== 'voided');
+    let dayTransactions: Transaction[];
+    if (selectedDay) {
+      // A past business day is the fixed window [cutoff, cutoff + 1 day).
+      const { start, end } = getBusinessDayRangeForDate(selectedDay, settings);
+      dayTransactions = transactions.filter(t => {
+        const createdAt = new Date(t.createdAt);
+        return createdAt >= start && createdAt < end && t.status !== 'voided';
+      });
+    } else {
+      const businessDayStart = getBusinessDayStart(settings);
+      dayTransactions = transactions.filter(t => isWithinBusinessDay(t.createdAt, businessDayStart) && t.status !== 'voided');
+    }
 
     // grossSales is the sum of all pre-discount totals (subtotal + tax + tip)
     // This matches the backend dailyClosingService calculation
-    const grossSales = roundMoney(todaysTransactions.reduce((sum, t) => {
+    const grossSales = roundMoney(dayTransactions.reduce((sum, t) => {
       const preDiscountTotal = addMoney(addMoney(t.subtotal, t.tax), t.tip);
       return addMoney(sum, preDiscountTotal);
     }, 0));
     // totalDiscounts is the sum of all discounts
-    const totalDiscounts = roundMoney(todaysTransactions.reduce((sum, t) => addMoney(sum, t.discount || 0), 0));
+    const totalDiscounts = roundMoney(dayTransactions.reduce((sum, t) => addMoney(sum, t.discount || 0), 0));
     // netSales = grossSales - totalDiscounts (actual revenue collected)
     const netSales = roundMoney(grossSales - totalDiscounts);
-        const totalSubtotal = roundMoney(todaysTransactions.reduce((sum, t) => addMoney(sum, t.subtotal), 0));
-        const totalTax = roundMoney(todaysTransactions.reduce((sum, t) => addMoney(sum, t.tax), 0));
-        const totalTips = roundMoney(todaysTransactions.reduce((sum, t) => addMoney(sum, t.tip), 0));
+        const totalSubtotal = roundMoney(dayTransactions.reduce((sum, t) => addMoney(sum, t.subtotal), 0));
+        const totalTax = roundMoney(dayTransactions.reduce((sum, t) => addMoney(sum, t.tax), 0));
+        const totalTips = roundMoney(dayTransactions.reduce((sum, t) => addMoney(sum, t.tip), 0));
 
-        const { totalCash, totalCard } = todaysTransactions.reduce((acc, t) => {
+        const { totalCash, totalCard } = dayTransactions.reduce((acc, t) => {
             if (t.paymentMethod === 'Cash') {
                 acc.totalCash = addMoney(acc.totalCash, t.total);
             } else if (t.paymentMethod === 'Card') {
@@ -42,31 +78,87 @@ export const TotalSalesTicker: React.FC<{ transactions: Transaction[], settings:
             }
             return acc;
         }, { totalCash: 0, totalCard: 0 });
-        
-        return { 
+
+        return {
             grossSales: roundMoney(grossSales),
             netSales: roundMoney(netSales),
             totalDiscounts: roundMoney(totalDiscounts),
-            totalSubtotal: roundMoney(totalSubtotal), 
-            totalTax: roundMoney(totalTax), 
-            totalTips: roundMoney(totalTips), 
-            totalCash: roundMoney(totalCash), 
-            totalCard: roundMoney(totalCard) 
+            totalSubtotal: roundMoney(totalSubtotal),
+            totalTax: roundMoney(totalTax),
+            totalTips: roundMoney(totalTips),
+            totalCash: roundMoney(totalCash),
+            totalCard: roundMoney(totalCard)
         };
-    }, [transactions, settings]);
+    }, [transactions, settings, selectedDay]);
+
+    const pastRange = selectedDay ? getBusinessDayRangeForDate(selectedDay, settings) : null;
 
     return (
         <div className="flex-shrink-0 bg-slate-900 p-4 rounded-lg">
-             <h2 className="text-xl font-bold text-slate-300 mb-3 text-center">{t('dashboard.currentBusinessDaySales')}</h2>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard title={t('dashboard.grossSales')} value={formatMoney(dailyStats.grossSales)} color="text-green-400" />
-        <StatCard title={t('dashboard.totalDiscounts')} value={formatMoney(dailyStats.totalDiscounts)} color="text-purple-400" />
-        <StatCard title={t('dashboard.netSales')} value={formatMoney(dailyStats.netSales)} color="text-sky-400" />
-        <StatCard title={t('dashboard.totalCash')} value={formatMoney(dailyStats.totalCash)} color="text-green-400" />
-        <StatCard title={t('dashboard.totalCard')} value={formatMoney(dailyStats.totalCard)} color="text-green-400" />
-        <StatCard title={t('dashboard.totalTax')} value={formatMoney(dailyStats.totalTax)} color="text-slate-300" />
-        <StatCard title={t('dashboard.totalTips')} value={formatMoney(dailyStats.totalTips)} color="text-amber-400" />
-      </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+                <div className="min-w-0">
+                    <h2 className="text-xl font-bold text-slate-300">
+                        {isLiveDay ? t('dashboard.currentBusinessDaySales') : t('dashboard.businessDaySales')}
+                    </h2>
+                    {pastRange && selectedDay && (
+                        <p className="text-sm text-slate-400">
+                            {format(selectedDay, 'EEE d MMM yyyy')} · {t('dashboard.businessDayWindow', {
+                                start: format(pastRange.start, 'd MMM HH:mm'),
+                                end: format(pastRange.end, 'd MMM HH:mm'),
+                            })}
+                        </p>
+                    )}
+                </div>
+                <div className="flex items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={goToPreviousDay}
+                        aria-label={t('dashboard.previousDay')}
+                        className="p-2 min-h-11 min-w-11 flex items-center justify-center bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-md border border-slate-700 transition"
+                    >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                        </svg>
+                    </button>
+                    <input
+                        type="date"
+                        value={format(displayedDay, 'yyyy-MM-dd')}
+                        max={format(todayLabel, 'yyyy-MM-dd')}
+                        onChange={handleDateChange}
+                        aria-label={t('dashboard.selectBusinessDay')}
+                        className="px-3 py-2 min-h-11 bg-slate-800 border border-slate-700 rounded-md text-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                    <button
+                        type="button"
+                        onClick={goToNextDay}
+                        disabled={isLiveDay}
+                        aria-label={t('dashboard.nextDay')}
+                        className="p-2 min-h-11 min-w-11 flex items-center justify-center bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-md border border-slate-700 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                        </svg>
+                    </button>
+                    {!isLiveDay && (
+                        <button
+                            type="button"
+                            onClick={() => setSelectedDay(null)}
+                            className="px-3 py-2 min-h-11 bg-amber-600 hover:bg-amber-500 text-white text-sm font-medium rounded-md transition"
+                        >
+                            {t('dashboard.backToToday')}
+                        </button>
+                    )}
+                </div>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <StatCard title={t('dashboard.grossSales')} value={formatMoney(dailyStats.grossSales)} color="text-green-400" />
+                <StatCard title={t('dashboard.totalDiscounts')} value={formatMoney(dailyStats.totalDiscounts)} color="text-purple-400" />
+                <StatCard title={t('dashboard.netSales')} value={formatMoney(dailyStats.netSales)} color="text-sky-400" />
+                <StatCard title={t('dashboard.totalCash')} value={formatMoney(dailyStats.totalCash)} color="text-green-400" />
+                <StatCard title={t('dashboard.totalCard')} value={formatMoney(dailyStats.totalCard)} color="text-green-400" />
+                <StatCard title={t('dashboard.totalTax')} value={formatMoney(dailyStats.totalTax)} color="text-slate-300" />
+                <StatCard title={t('dashboard.totalTips')} value={formatMoney(dailyStats.totalTips)} color="text-amber-400" />
+            </div>
         </div>
     );
 };

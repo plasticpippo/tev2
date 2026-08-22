@@ -65,7 +65,8 @@ export const getTabs = async (): Promise<Tab[]> => {
   }
 };
 
-export const saveTab = async (tabData: Omit<Tab, 'id'> & {id?: number}): Promise<Tab> => {
+// name is optional on create: the server auto-numbers nameless tabs ("Tab N").
+export const saveTab = async (tabData: Omit<Tab, 'id' | 'name'> & { id?: number; name?: string }): Promise<Tab> => {
   try {
     const method = tabData.id ? 'PUT' : 'POST';
     const url = tabData.id ? apiUrl(`/api/tabs/${tabData.id}`) : apiUrl('/api/tabs');

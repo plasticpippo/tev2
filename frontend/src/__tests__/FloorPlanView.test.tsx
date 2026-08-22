@@ -1,0 +1,255 @@
+import React from 'react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { vi, beforeEach, afterEach, describe, it, expect } from 'vitest';
+import { FloorPlanView } from '../../components/floorplan/FloorPlanView';
+import { UIStateProvider } from '../../contexts/UIStateContext';
+import type { Room, Table, TableCheck, Tab, OrderItem } from '../../../shared/types';
+
+// The mocks below cut the import chain (services → apiBase → i18n) that
+// normally initializes react-i18next, so initialize it explicitly.
+import '../i18n';
+
+// FloorPlanView toasts errors and updates statuses through these modules.
+vi.mock('../../contexts/ToastContext', () => {
+  const addToast = vi.fn();
+  return { useToast: () => ({ addToast }) };
+});
+
+const updateTableStatusMock = vi.fn(() => Promise.resolve({}));
+vi.mock('../../services/tableService', () => ({
+  updateTableStatus: (...args: unknown[]) => updateTableStatusMock(...args),
+}));
+
+// jsdom has no PointerEvent constructor and testing-library's pointer helpers
+// drop the coordinates, so dispatch hand-built events with props assigned.
+function firePointer(
+  el: Element,
+  type: 'pointerdown' | 'pointerup' | 'pointerleave' | 'pointercancel',
+  init: { pointerId?: number; clientX?: number; clientY?: number } = {}
+) {
+  fireEvent(el, Object.assign(new Event(type, { bubbles: true, cancelable: true }), init));
+}
+
+const room: Room = {
+  id: 'room1',
+  name: 'Main Dining',
+  createdAt: '2023-01-01T00:00:00Z',
+  updatedAt: '2023-01-01T00:00:00Z',
+  tables: [],
+};
+
+let seq = 0;
+const mkItem = (price: number, quantity: number): OrderItem => ({
+  id: `item-${++seq}`,
+  variantId: seq,
+  productId: seq,
+  name: `Item ${seq}`,
+  price,
+  quantity,
+  effectiveTaxRate: 10,
+  taxRateName: 'VAT',
+  taxRatePercent: '10',
+});
+
+const mkTable = (overrides: Partial<Table>): Table => ({
+  id: 't1',
+  name: 'Table 1',
+  x: 50,
+  y: 50,
+  width: 100,
+  height: 100,
+  status: 'available',
+  roomId: 'room1',
+  version: 1,
+  createdAt: '2023-01-01T00:00:00Z',
+  updatedAt: '2023-01-01T00:00:00Z',
+  room,
+  checks: [],
+  ...overrides,
+});
+
+const mkCheck = (overrides: Partial<TableCheck>): TableCheck => ({
+  id: 'c1',
+  name: 'Check 1',
+  items: [],
+  status: 'open',
+  tableId: 't2',
+  createdAt: new Date(Date.now() - 10 * 60_000).toISOString(),
+  updatedAt: '2023-01-01T00:00:00Z',
+  version: 1,
+  ...overrides,
+});
+
+const mkTab = (overrides: Partial<Tab>): Tab => ({
+  id: 7,
+  name: 'Tab 7',
+  items: [],
+  createdAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+  tillId: 1,
+  tillName: 'Till 1',
+  version: 1,
+  ...overrides,
+});
+
+const handlers = () => ({
+  onCreateCheck: vi.fn().mockResolvedValue(undefined),
+  onLoadCheck: vi.fn().mockResolvedValue(undefined),
+  onSaveCheck: vi.fn().mockResolvedValue(undefined),
+  onAddToCheck: vi.fn().mockResolvedValue(undefined),
+  onCloseCheck: vi.fn().mockResolvedValue(undefined),
+  onRequestBill: vi.fn().mockResolvedValue(undefined),
+  onPayCheck: vi.fn().mockResolvedValue(undefined),
+  onTransfer: vi.fn().mockResolvedValue(undefined),
+  onCreateTab: vi.fn().mockResolvedValue(undefined),
+  onPayTab: vi.fn().mockResolvedValue(undefined),
+  onAddToTab: vi.fn().mockResolvedValue(undefined),
+  onCloseTab: vi.fn().mockResolvedValue(undefined),
+});
+
+type Handlers = ReturnType<typeof handlers>;
+
+const renderFloorPlan = (
+  props: Partial<Parameters<typeof FloorPlanView>[0]> & { checks?: TableCheck[]; tabs?: Tab[]; tables?: Table[] },
+  h: Handlers = handlers()
+) => {
+  const utils = render(
+    <UIStateProvider>
+      <FloorPlanView
+        tables={props.tables ?? [mkTable({}), mkTable({ id: 't2', name: 'Table 2', status: 'occupied', x: 200 })]}
+        rooms={[room]}
+        tableChecks={props.checks ?? []}
+        tabs={props.tabs ?? []}
+        activeTableCheck={null}
+        currentUserRole="Admin"
+        {...h}
+        {...props}
+      />
+    </UIStateProvider>
+  );
+  return { ...utils, handlers: h };
+};
+
+describe('FloorPlanView', () => {
+  beforeEach(() => {
+    localStorage.setItem('i18nextLng', 'en');
+    updateTableStatusMock.mockClear();
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it('renders room tabs and glanceable chips with money and seated time', async () => {
+    const check = mkCheck({ items: [mkItem(5, 2), mkItem(2.5, 1)] }); // €12.50 -> €13
+    renderFloorPlan({ checks: [check] });
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Main Dining' })).toBeInTheDocument();
+    });
+
+    const chip = screen.getByTitle(/Table 2/);
+    expect(chip).toHaveTextContent('€13');
+    expect(chip).toHaveTextContent('10′'); // seated 10 minutes
+    expect(chip).toHaveClass('bg-red-500'); // occupied from the shared palette
+  });
+
+  it('pulses a chip whose check requested the bill', async () => {
+    const check = mkCheck({ status: 'bill_requested', items: [mkItem(3, 1)] });
+    renderFloorPlan({ checks: [check] });
+
+    await waitFor(() => {
+      expect(screen.getByTitle(/Table 2/)).toHaveClass('animate-pulse');
+    });
+  });
+
+  it('opens the detail panel on tap with a Start Order hero for a free table', async () => {
+    const h = handlers();
+    renderFloorPlan({}, h);
+
+    await waitFor(() => {
+      expect(screen.getByTitle(/Table 1/)).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTitle(/Table 1/));
+
+    const startOrder = await screen.findByRole('button', { name: 'Start Order' });
+    fireEvent.click(startOrder);
+    expect(h.onCreateCheck).toHaveBeenCalledWith('t1');
+  });
+
+  it('exposes inline Pay on a check card', async () => {
+    const check = mkCheck({ items: [mkItem(4, 2)] }); // €8.00
+    const h = handlers();
+    renderFloorPlan({ checks: [check] }, h);
+
+    await waitFor(() => {
+      expect(screen.getByTitle(/Table 2/)).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTitle(/Table 2/));
+
+    const payButton = await screen.findByRole('button', { name: /Pay €8\.00/ });
+    fireEvent.click(payButton);
+    expect(h.onPayCheck).toHaveBeenCalledWith('c1');
+  });
+
+  it('shows a Bar section chip when tabs exist, with pay/create actions', async () => {
+    const tab = mkTab({ items: [mkItem(6, 1)] }); // €6.00
+    const h = handlers();
+    renderFloorPlan({ tabs: [tab] }, h);
+
+    const barChip = await screen.findByRole('button', { name: 'Bar · 1' });
+    fireEvent.click(barChip);
+
+    // The tab card has the same anatomy as a check card: name, total, Pay.
+    expect(await screen.findByText('Tab 7')).toBeInTheDocument();
+    const payButton = await screen.findByRole('button', { name: /Pay €6\.00/ });
+    fireEvent.click(payButton);
+    expect(h.onPayTab).toHaveBeenCalledWith(7);
+
+    // Creating a tab needs zero typing — the server auto-names it.
+    fireEvent.click(screen.getByRole('button', { name: /Open New Tab/ }));
+    expect(h.onCreateTab).toHaveBeenCalled();
+  });
+
+  it('long-presses a check-free table into the status sheet and reserves it', async () => {
+    vi.useFakeTimers();
+    try {
+      renderFloorPlan({});
+
+      await waitFor(() => {
+        expect(screen.getByTitle(/Table 1/)).toBeInTheDocument();
+      });
+
+      firePointer(screen.getByTitle(/Table 1/), 'pointerdown', { pointerId: 1 });
+      vi.advanceTimersByTime(500);
+      firePointer(screen.getByTitle(/Table 1/), 'pointerup', { pointerId: 1 });
+
+      const reserve = await within(await screen.findByRole('dialog')).findByRole('button', { name: 'Reserve' });
+      fireEvent.click(reserve);
+
+      expect(updateTableStatusMock).toHaveBeenCalledWith('t1', 'reserved');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not offer the status sheet for a table with open checks', async () => {
+    vi.useFakeTimers();
+    try {
+      const check = mkCheck({ items: [mkItem(1, 1)] });
+      renderFloorPlan({ checks: [check] });
+
+      await waitFor(() => {
+        expect(screen.getByTitle(/Table 2/)).toBeInTheDocument();
+      });
+
+      firePointer(screen.getByTitle(/Table 2/), 'pointerdown', { pointerId: 1 });
+      vi.advanceTimersByTime(500);
+      firePointer(screen.getByTitle(/Table 2/), 'pointerup', { pointerId: 1 });
+
+      expect(screen.queryByRole('button', { name: 'Reserve' })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

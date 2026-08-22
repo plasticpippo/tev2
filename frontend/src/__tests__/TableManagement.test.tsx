@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { vi, beforeEach, afterEach } from 'vitest';
 import { TableManagement } from '../../components/TableManagement';
@@ -96,11 +96,12 @@ const MockTableProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   );
 };
 
-// The tab buttons render a keyboard-shortcut badge next to the label, so
-// match them by accessible-name substring.
-const layoutTab = () => screen.getByRole('button', { name: /Layout/ });
-const roomsTab = () => screen.getByRole('button', { name: /Rooms/ });
-const tablesTab = () => screen.getByRole('button', { name: /Tables/ });
+// The tab buttons render a keyboard-shortcut badge next to the label ("L",
+// "M", "T"), and the layout editor adds its own "Edit Layout"/"Done" toggle —
+// so match the tabs by an anchored prefix to avoid ambiguity.
+const layoutTab = () => screen.getByRole('button', { name: /^Layout/ });
+const roomsTab = () => screen.getByRole('button', { name: /^Rooms/ });
+const tablesTab = () => screen.getByRole('button', { name: /^Tables/ });
 
 describe('TableManagement', () => {
   beforeEach(() => {
@@ -265,6 +266,49 @@ describe('TableManagement', () => {
     });
   });
 
+  it('add table form is simplified: name prefilled, room as chips, no status field', async () => {
+    render(
+      <MockTableProvider>
+        <TableManagement />
+      </MockTableProvider>
+    );
+
+    // Wait for the admin translations to load before matching by label
+    await waitFor(() => {
+      expect(tablesTab()).toBeInTheDocument();
+    });
+    fireEvent.click(tablesTab());
+    await waitFor(() => {
+      expect(screen.getByText('Table 1')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Add Table/ }));
+    const dialog = await waitFor(() => {
+      const d = screen.getByRole('dialog', { name: 'Add Table' });
+      expect(d).toBeInTheDocument();
+      return d;
+    });
+
+    // Name is prefilled with the room's next free number (Table 1, Table 2 -> Table 3)
+    expect(within(dialog).getByLabelText(/Table Name/i)).toHaveValue('Table 3');
+
+    // Room selection is a segmented button group, not a dropdown
+    expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Main Dining' })).toHaveAttribute('aria-pressed', 'true');
+
+    // Status is operational state set from the POS — it is not in the form
+    expect(within(dialog).queryByLabelText(/Status/i)).not.toBeInTheDocument();
+
+    // Numeric position/size inputs live collapsed behind the Advanced toggle
+    const advanced = within(dialog).getByText('Advanced position & size').closest('details');
+    expect(advanced).not.toBeNull();
+    expect(advanced).toHaveProperty('open', false);
+    fireEvent.click(within(dialog).getByText('Advanced position & size'));
+    expect(advanced).toHaveProperty('open', true);
+    expect(within(dialog).getByLabelText('X Position')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Width')).toBeInTheDocument();
+  });
+
   it('shows edit room modal when Edit button is clicked', async () => {
     render(
       <MockTableProvider>
@@ -357,7 +401,7 @@ describe('TableManagement', () => {
     });
   });
 
-  it('filters tables by room when a room is selected', async () => {
+  it('filters tables by room using the explicit chip row', async () => {
     // Include a table belonging to room2 to prove the filtering works
     const patioTable: Table = {
       id: 'table3',
@@ -394,26 +438,33 @@ describe('TableManagement', () => {
       </MockTableProvider>
     );
 
-    // On the layout tab, pick room1 in the room dropdown (first combobox;
-    // the second one is the layout-mode selector). Wait for the rooms to be
-    // loaded first, otherwise the option is not selectable yet.
-    await waitFor(() => {
-      expect(screen.getByRole('option', { name: 'Main Dining' })).toBeInTheDocument();
-    });
-    const roomSelect = screen.getAllByRole('combobox')[0];
-    fireEvent.change(roomSelect, { target: { value: 'room1' } });
-    expect(roomSelect).toHaveValue('room1');
-
-    // Switch to the tables tab: only tables of the selected room are listed
+    // On the tables tab, all rooms are listed by default
     fireEvent.click(tablesTab());
+    await waitFor(() => {
+      expect(screen.getByText('Table 1')).toBeInTheDocument();
+      expect(screen.getByText('Table 2')).toBeInTheDocument();
+      expect(screen.getByText('Patio Table')).toBeInTheDocument();
+    });
+
+    // Filtering is an explicit chip row ("All Rooms" | one room per chip)
+    const allRoomsChip = screen.getByRole('button', { name: 'All Rooms' });
+    expect(allRoomsChip).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Main Dining' }));
     await waitFor(() => {
       expect(screen.getByText('Table 1')).toBeInTheDocument();
       expect(screen.getByText('Table 2')).toBeInTheDocument();
     });
     expect(screen.queryByText('Patio Table')).not.toBeInTheDocument();
+
+    // "All Rooms" brings everything back
+    fireEvent.click(allRoomsChip);
+    await waitFor(() => {
+      expect(screen.getByText('Patio Table')).toBeInTheDocument();
+    });
   });
 
-  it('updates layout mode when mode is changed', async () => {
+  it('toggles layout edit mode with the Edit Layout button', async () => {
     render(
       <MockTableProvider>
         <TableManagement />
@@ -425,38 +476,45 @@ describe('TableManagement', () => {
       expect(screen.getByRole('heading', { name: 'Table Layout Editor' })).toBeInTheDocument();
     });
 
-    // Change layout mode via the mode dropdown (second combobox)
-    const modeSelect = screen.getAllByRole('combobox')[1];
-    fireEvent.change(modeSelect, { target: { value: 'edit' } });
+    // The mode dropdown is gone; a single toggle button in the editor header
+    // switches between view and edit
+    const toggle = screen.getByRole('button', { name: 'Edit Layout' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
 
-    // Check that the mode has changed
-    expect(modeSelect).toHaveValue('edit');
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Done' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByRole('button', { name: 'Edit Layout' })).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('selects a room in layout editor', async () => {
+  it('selects a room in the layout editor via the room tab bar', async () => {
     render(
       <MockTableProvider>
         <TableManagement />
       </MockTableProvider>
     );
 
-    // Wait for initial render
+    // Wait for the rooms to be loaded; the first room is auto-selected
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Table Layout Editor' })).toBeInTheDocument();
     });
-
-    // Select a room from the dropdown once the rooms have loaded
     await waitFor(() => {
-      expect(screen.getByRole('option', { name: 'Main Dining' })).toBeInTheDocument();
+      expect(screen.getByText('Table 1')).toBeInTheDocument();
     });
-    const roomSelect = screen.getAllByRole('combobox')[0];
-    fireEvent.change(roomSelect, { target: { value: 'room1' } });
 
-    // Check that the room has been selected: the dropdown reflects it and
-    // the layout editor shows the room name
-    expect(roomSelect).toHaveValue('room1');
+    // The room is chosen with the tab bar rendered inside the editor
+    const barAreaChip = screen.getByRole('button', { name: 'Bar Area' });
+    expect(barAreaChip).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(barAreaChip);
     await waitFor(() => {
-      expect(screen.getAllByText('Main Dining').length).toBeGreaterThan(0);
+      expect(screen.getByRole('button', { name: 'Bar Area' })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    // room1's tables are no longer shown; room2 has none
+    await waitFor(() => {
+      expect(screen.queryByTitle('Table 1 - Available')).not.toBeInTheDocument();
     });
   });
 

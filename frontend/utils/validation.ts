@@ -172,9 +172,13 @@ export const validateTable = (table: any, allRooms: any[], allTables: any[] = []
     errors.push({ field: 'size', message: sizeError });
   }
 
-  const statusError = validateTableStatus(table.status);
-  if (statusError) {
-    errors.push({ field: 'status', message: statusError });
+  // Status is operational state set from the POS floor plan, never from a
+  // creation form — only validate it when a value is actually provided.
+  if (table.status !== undefined) {
+    const statusError = validateTableStatus(table.status);
+    if (statusError) {
+      errors.push({ field: 'status', message: statusError });
+    }
   }
 
   return {

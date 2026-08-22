@@ -45,16 +45,16 @@
   },
   "payment": {
     "title": "Complete Payment",
-"selectMethod": "Select Payment Method",
-"cash": "Cash",
-"card": "Card",
-"payWithCash": "Pay with CASH",
-"payWithCard": "Pay with CARD",
+    "selectMethod": "Select Payment Method",
+    "cash": "Cash",
+    "card": "Card",
+    "payWithCash": "Pay with CASH",
+    "payWithCard": "Pay with CARD",
     "processing": "Processing payment...",
     "processingShort": "Processing...",
     "processingWithReceipt": "Processing payment & receipt...",
-"success": "Payment successful!",
-"failed": "Payment failed",
+    "success": "Payment successful!",
+    "failed": "Payment failed",
     "tipAmount": "Tip Amount",
     "increaseTip": "Increase tip",
     "decreaseTip": "Decrease tip",
@@ -76,10 +76,10 @@
     "decreaseDiscount": "Decrease discount",
     "maxDiscount": "Max: {{max}}",
     "finalTotal": "Final Total",
-"complimentary": "Complimentary",
-"quickAdd": "Quick Add",
-"issueReceipt": "Issue Receipt"
-},
+    "complimentary": "Complimentary",
+    "quickAdd": "Quick Add",
+    "issueReceipt": "Issue Receipt"
+  },
   "order": {
     "newOrder": "New Order",
     "currentOrder": "Current Order",
@@ -115,7 +115,15 @@
     "billRequested": "Bill Requested",
     "checkCount_one": "{{count}} check",
     "checkCount_other": "{{count}} checks",
-    "checkCount_zero": "No checks"
+    "checkCount_zero": "No checks",
+    "barTabs": "Bar",
+    "openNewTab": "Open New Tab",
+    "noOpenTabs": "No open tabs.",
+    "reserve": "Reserve",
+    "markUnavailable": "Mark Out of Service",
+    "markAvailable": "Mark Available",
+    "longPressHint": "Long-press a free table to reserve it or mark it out of service.",
+    "statusUpdateFailed": "Failed to update table status."
   },
   "floorPanel": {
     "selectTableHint": "Select a table to view and manage its checks.",
@@ -135,43 +143,19 @@
       "open": "Open",
       "bill_requested": "Bill",
       "paid": "Paid"
-    }
-  },
-  "checkTransfer": {
-    "title": "Transfer to Tab",
-    "fromCheck": "From check",
-    "selectQuantities": "Select quantities to move",
-    "outOf": "of {{quantity}}",
-    "chooseDestination": "Choose destination",
-    "newTab": "New Tab",
-    "enterTabName": "Enter new tab name",
-    "moveItems": "Move {{count}} items",
-    "increase": "Increase quantity",
-    "decrease": "Decrease quantity"
+    },
+    "startOrder": "Start Order",
+    "openAnotherCheck": "Open Another Check",
+    "outOfServiceHint": "This table is out of service. Long-press it to mark it available again.",
+    "pay": "Pay",
+    "move": "Move",
+    "editItems": "Edit items",
+    "seatedFor_one": "{{count}} min",
+    "seatedFor_other": "{{count}} min"
   },
   "tabs": {
     "title": "Manage Tabs",
-    "openTabs": "Open Tabs",
-    "noOpenTabs": "No open tabs.",
-    "createTab": "Create Tab",
-    "createNewTab": "Create New Tab",
-    "tabName": "Tab Name",
-    "tabNamePlaceholder": "New tab name (e.g., 'John D.')",
-    "addToTab": "Add to Tab",
-    "loadTab": "Load Tab",
-    "closeTab": "Close Tab",
-    "transfer": "Transfer",
-    "tabTotal": "Tab Total",
-    "tabCreated": "Tab created successfully",
-    "tabClosed": "Tab closed successfully",
-    "tabLoaded": "Tab loaded successfully",
-    "itemsAdded": "Items added to tab",
-    "enterTabName": "Please enter a tab name",
-    "confirmCloseTab": "Are you sure you want to close this tab?",
-    "viewOpenTabs": "View Open Tabs",
-    "loading": "Loading...",
-    "creating": "Creating...",
-    "closing": "Closing..."
+    "viewOpenTabs": "View Open Tabs"
   },
   "transfer": {
     "title": "Transfer Items",
@@ -222,5 +206,25 @@
   },
   "admin": {
     "panel": "Admin Panel"
+  },
+  "moveModal": {
+    "title": "Move items",
+    "from": "From",
+    "selectQuantities": "Select quantities to move",
+    "outOf": "of {{quantity}}",
+    "chooseDestination": "Choose destination",
+    "openTabs": "Open tabs",
+    "tables": "Tables",
+    "newTab": "+ New tab",
+    "newTabShort": "New tab",
+    "newTabNamePlaceholder": "Tab name (optional — a name is generated if left empty)",
+    "moveCount_one": "Move {{count}} item → {{name}}",
+    "moveCount_other": "Move {{count}} items → {{name}}",
+    "selectDestination": "Select a destination",
+    "chooseAtLeastOne": "Choose at least one item",
+    "increase": "Increase quantity",
+    "decrease": "Decrease quantity",
+    "noItems": "No items to move.",
+    "noDestinations": "No open orders to move to."
   }
 }

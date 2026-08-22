@@ -86,6 +86,19 @@ const MockTableProvider = ({ children }: { children: React.ReactNode }) => {
   );
 };
 
+// The canvas-first editor has a single edit toggle instead of a mode dropdown.
+const editToggleButton = () => screen.getByRole('button', { name: 'Edit Layout' });
+
+// jsdom has no PointerEvent constructor and testing-library's pointer helpers
+// drop the coordinates, so dispatch hand-built events with props assigned.
+function firePointer(
+  el: Element,
+  type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel',
+  init: { pointerId: number; clientX: number; clientY: number }
+) {
+  fireEvent(el, Object.assign(new Event(type, { bubbles: true, cancelable: true }), init));
+}
+
 describe('TableLayoutEditor', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock);
@@ -119,13 +132,10 @@ describe('TableLayoutEditor', () => {
       </MockTableProvider>
     );
 
-    // Wait for the empty-state to render: the editor itself has no heading;
-    // it prompts for a room selection when none is active.
+    // With no room selected the canvas prompts to choose one.
     await waitFor(() => {
-      expect(screen.getByText('Select a Room')).toBeInTheDocument();
+      expect(screen.getByText('Select a room to view its layout')).toBeInTheDocument();
     });
-
-    expect(screen.getByText('Select a room to view its layout')).toBeInTheDocument();
   });
 
   it('displays room name when a room is selected', async () => {
@@ -150,12 +160,9 @@ describe('TableLayoutEditor', () => {
       </MockTableProvider>
     );
 
-    // Wait for data to load
     await waitFor(() => {
-      expect(screen.getByText('Select a Room')).toBeInTheDocument();
+      expect(screen.getByText('Select a room to view its layout')).toBeInTheDocument();
     });
-
-    expect(screen.getByText('Select a room to view its layout')).toBeInTheDocument();
   });
 
   it('renders tables when a room is selected', async () => {
@@ -188,12 +195,12 @@ describe('TableLayoutEditor', () => {
       expect(screen.getByText('Table 1')).toBeInTheDocument();
     });
 
-    // Check that tables have correct status colors
+    // The editor shares the POS status palette: emerald available, red occupied
     const availableTable = screen.getByTitle('Table 1 - Available');
     const occupiedTable = screen.getByTitle('Table 2 - Occupied');
 
-    expect(availableTable).toHaveClass('bg-green-500'); // Available tables should be green
-    expect(occupiedTable).toHaveClass('bg-red-500');   // Occupied tables should be red
+    expect(availableTable).toHaveClass('bg-emerald-500');
+    expect(occupiedTable).toHaveClass('bg-red-500');
   });
 
   it('renders properly while the context is in edit mode', async () => {
@@ -214,54 +221,76 @@ describe('TableLayoutEditor', () => {
     expect(screen.getByText('Table 1')).toBeInTheDocument();
   });
 
-  it('handles drag and drop mouse events without errors', async () => {
+  it('toggles edit mode via the header button', async () => {
     render(
       <MockTableProvider>
         <TableLayoutEditor selectedRoomId="room1" />
       </MockTableProvider>
     );
 
-    // Wait for data to load
     await waitFor(() => {
       expect(screen.getByText('Table 1')).toBeInTheDocument();
     });
 
-    // Simulate dragging a table (this is complex to test with RTL, so we'll test the mouse events)
-    const tableElement = screen.getByTitle('Table 1 - Available');
+    // Switch the editor into edit mode
+    fireEvent.click(editToggleButton());
+    expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
+    expect(screen.getByText('Edit Mode')).toBeInTheDocument(); // mode indicator
 
-    // Fire mouse down event on the table
-    fireEvent.mouseDown(tableElement, { clientX: 100, clientY: 50 });
-
-    // Fire mouse move event
-    fireEvent.mouseMove(document, { clientX: 150, clientY: 100 });
-
-    // Fire mouse up event
-    fireEvent.mouseUp(document);
-
-    // The table should still be rendered after the drag interaction
-    expect(tableElement).toBeInTheDocument();
+    // And back out of it
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(editToggleButton()).toBeInTheDocument();
   });
 
-  it('prevents dragging when not in edit/drag mode', async () => {
+  it('moves a table with pointer drag in edit mode and keeps it snapped', async () => {
     render(
       <MockTableProvider>
         <TableLayoutEditor selectedRoomId="room1" />
       </MockTableProvider>
     );
 
-    // Wait for data to load
     await waitFor(() => {
       expect(screen.getByText('Table 1')).toBeInTheDocument();
     });
 
-    // Simulate trying to drag a table when not in edit mode
+    fireEvent.click(editToggleButton());
+
     const tableElement = screen.getByTitle('Table 1 - Available');
+    firePointer(tableElement, 'pointerdown', { pointerId: 1, clientX: 100, clientY: 50 });
+    firePointer(tableElement, 'pointermove', { pointerId: 1, clientX: 147, clientY: 83 });
+    firePointer(tableElement, 'pointerup', { pointerId: 1, clientX: 147, clientY: 83 });
 
-    // Fire mouse down event on the table
-    fireEvent.mouseDown(tableElement, { clientX: 100, clientY: 50 });
+    // dx=47, dy=33 -> snapped to 10px grid: 100+50=150, 50+30=80
+    expect(tableElement).toHaveStyle({ left: '150px', top: '80px' });
 
-    // The table should not be draggable in view mode
-    expect(tableElement).toBeInTheDocument();
+    // Position is persisted via the position endpoint once the drag ends
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/api/tables/table1/position'),
+        expect.objectContaining({ method: 'PUT' })
+      );
+    });
+  });
+
+  it('does not move a table by dragging in view mode', async () => {
+    render(
+      <MockTableProvider>
+        <TableLayoutEditor selectedRoomId="room1" />
+      </MockTableProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Table 1')).toBeInTheDocument();
+    });
+
+    const tableElement = screen.getByTitle('Table 1 - Available');
+    const leftBefore = (tableElement as HTMLElement).style.left;
+
+    firePointer(tableElement, 'pointerdown', { pointerId: 1, clientX: 100, clientY: 50 });
+    firePointer(tableElement, 'pointermove', { pointerId: 1, clientX: 200, clientY: 150 });
+    firePointer(tableElement, 'pointerup', { pointerId: 1, clientX: 200, clientY: 150 });
+
+    expect((tableElement as HTMLElement).style.left).toBe(leftBefore);
   });
 
   it('shows different status colors for different table statuses', async () => {
@@ -357,16 +386,18 @@ describe('TableLayoutEditor', () => {
       expect(screen.getByTitle('Unavailable - Unavailable')).toBeInTheDocument();
     });
 
-    // Check that tables have correct status colors
+    // Shared palette with the POS floor plan
     const availableTable = screen.getByTitle('Available - Available');
     const occupiedTable = screen.getByTitle('Occupied - Occupied');
     const reservedTable = screen.getByTitle('Reserved - Reserved');
     const unavailableTable = screen.getByTitle('Unavailable - Unavailable');
 
-    expect(availableTable).toHaveClass('bg-green-500');    // Available tables should be green
-    expect(occupiedTable).toHaveClass('bg-red-500');      // Occupied tables should be red
-    expect(reservedTable).toHaveClass('bg-yellow-500');   // Reserved tables should be yellow
-    expect(unavailableTable).toHaveClass('bg-gray-500');  // Unavailable tables should be gray
+    expect(availableTable).toHaveClass('bg-emerald-500');
+    expect(occupiedTable).toHaveClass('bg-red-500');
+    expect(reservedTable).toHaveClass('bg-sky-500');      // reserved is dashed sky
+    expect(reservedTable).toHaveClass('border-dashed');
+    expect(unavailableTable).toHaveClass('bg-slate-500'); // out of service is dimmed
+    expect(unavailableTable).toHaveClass('opacity-50');
   });
 
   it('shows tooltip with table name and status', async () => {
@@ -394,7 +425,7 @@ describe('TableLayoutEditor', () => {
 
     // Wait for component to render
     await waitFor(() => {
-      expect(screen.getByText('Select a Room')).toBeInTheDocument();
+      expect(screen.getByText('Select a room to view its layout')).toBeInTheDocument();
     });
 
     // There should be no tables rendered when no room is selected

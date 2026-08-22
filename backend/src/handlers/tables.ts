@@ -3,6 +3,7 @@ import { prisma } from '../prisma';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
 import { validateTableData, validateTableStatusUpdate, TABLE_STATUS } from '../utils/tableValidation';
+import { CHECK_STATUS } from '../utils/tableStatus';
 import { sanitizeName, SanitizationError } from '../utils/sanitization';
 import { logInfo, logError } from '../utils/logger';
 
@@ -360,6 +361,23 @@ router.put('/:id/status', authenticateToken, async (req: Request, res: Response)
 
     if (!table) {
       return res.status(404).json({ error: t('errors:tables.notFound') });
+    }
+
+    // Manual status changes are only meaningful on tables without active
+    // checks: occupancy is derived from checks and would immediately overwrite
+    // a manual status on the next recompute.
+    const occupyingChecks = await prisma.tableCheck.count({
+      where: {
+        tableId: id,
+        status: { in: [CHECK_STATUS.OPEN, CHECK_STATUS.BILL_REQUESTED] },
+      },
+    });
+    if (occupyingChecks > 0) {
+      return res.status(409).json({
+        error: t('errors:tables.hasActiveChecks'),
+        code: 'TABLE_HAS_ACTIVE_CHECKS',
+        checkCount: occupyingChecks,
+      });
     }
 
     // Validate status transition

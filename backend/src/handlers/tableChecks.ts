@@ -6,6 +6,7 @@ import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
 import { safeJsonParse } from '../utils/jsonParser';
 import { recomputeTableStatus, CHECK_STATUS } from '../utils/tableStatus';
+import { generateNextTabName } from '../utils/tabNaming';
 import { validateTableCheck } from '../utils/validation';
 
 export const tableChecksRouter = express.Router();
@@ -210,15 +211,19 @@ tableChecksRouter.put('/transfer', authenticateToken, async (req: Request, res: 
       let destTableId: string | null = null;
       const destIsCheck = destination.kind === 'check';
 
-      if (destination.kind === 'tab' && destination.newName) {
-        // Create a new tab as the destination.
-        const existing = await tx.tab.findFirst({ where: { name: String(destination.newName).trim() } });
-        if (existing) {
-          throw new Error('errors:tableChecks.duplicateTabName');
+      if (destination.kind === 'tab' && !destination.id) {
+        // Create a new tab as the destination. The name is either user-typed
+        // (must be unique) or auto-generated ("Tab N").
+        const rawName = destination.newName !== undefined ? String(destination.newName).trim() : '';
+        if (rawName) {
+          const existing = await tx.tab.findFirst({ where: { name: rawName } });
+          if (existing) {
+            throw new Error('errors:tableChecks.duplicateTabName');
+          }
         }
         const created = await tx.tab.create({
           data: {
-            name: String(destination.newName).trim(),
+            name: rawName || await generateNextTabName(tx),
             items: JSON.stringify([]),
             tillId: destination.tillId,
             tillName: destination.tillName ?? '',

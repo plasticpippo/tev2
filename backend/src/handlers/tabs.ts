@@ -1,9 +1,10 @@
 import express, { Request, Response } from 'express';
 import { prisma } from '../prisma';
-import { logInfo, logError } from '../utils/logger';
+import { logInfo, logError, logWarn } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
 import { safeJsonParse } from '../utils/jsonParser';
+import { generateNextTabName } from '../utils/tabNaming';
 
 // NOTE: Tabs are now fully independent of tables. Table occupancy lives on the
 // TableCheck model (see handlers/tableChecks.ts). This handler intentionally
@@ -72,13 +73,9 @@ tabsRouter.post('/', authenticateToken, async (req: Request, res: Response) => {
     });
     const { name, items, tillId, tillName } = req.body;
 
-    // Validate required fields
-    if (!name || typeof name !== 'string' || name.trim() === '') {
-      logInfo(t('tabs.log.nameValidationFailed'), {
-        correlationId: (req as any).correlationId,
-      });
-      return res.status(400).json({ error: t('tabs.nameRequired') });
-    }
+    // Name is optional: when omitted (or blank) the next free "Tab N" is
+    // generated server-side, so opening a tab never requires a keyboard.
+    const rawName = typeof name === 'string' ? name.trim() : '';
 
     // Validate items array
     if (items && Array.isArray(items)) {
@@ -103,22 +100,27 @@ tabsRouter.post('/', authenticateToken, async (req: Request, res: Response) => {
     });
 
     const tab = await prisma.$transaction(async (tx) => {
-      // Check for duplicate name within the transaction
-      const existingTab = await tx.tab.findFirst({
-        where: { name: name.trim() }
-      });
-
-      if (existingTab) {
-        logInfo(t('tabs.log.duplicateNameDetected'), {
-          correlationId: (req as any).correlationId,
+      // Only user-typed names can collide; generated names are free by
+      // construction (generateNextTabName skips used numbers).
+      if (rawName) {
+        const existingTab = await tx.tab.findFirst({
+          where: { name: rawName }
         });
-        throw new Error(t('tabs.duplicateName'));
+
+        if (existingTab) {
+          logInfo(t('tabs.log.duplicateNameDetected'), {
+            correlationId: (req as any).correlationId,
+          });
+          throw new Error(t('tabs.duplicateName'));
+        }
       }
+
+      const finalName = rawName || await generateNextTabName(tx);
 
       // Create the tab
       const newTab = await tx.tab.create({
         data: {
-          name: name.trim(),
+          name: finalName,
           items: JSON.stringify(items || []),
           tillId,
           tillName,
@@ -148,7 +150,15 @@ tabsRouter.post('/', authenticateToken, async (req: Request, res: Response) => {
 });
 
 // PUT /api/tabs/transfer - Atomically transfer items between tabs (MUST be before /:id)
-tabsRouter.put('/transfer', authenticateToken, async (req: Request, res: Response) => {
+// DEPRECATED: superseded by the unified PUT /api/table-checks/transfer, which
+// supports every direction (check<->check, check<->tab, tab<->tab). This route
+// keeps responding during a release cycle for older frontend builds.
+tabsRouter.put('/transfer', (req: Request, res: Response, next) => {
+  logWarn('PUT /api/tabs/transfer is deprecated; use PUT /api/table-checks/transfer', {
+    correlationId: (req as any).correlationId,
+  });
+  next();
+}, authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { sourceTabId, destination, itemsToMove } = req.body;

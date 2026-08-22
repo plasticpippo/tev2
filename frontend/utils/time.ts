@@ -39,6 +39,48 @@ export const getBusinessDayStart = (settings: Settings): Date => {
   return mostRecentBusinessDayStart;
 };
 
+const DEFAULT_BUSINESS_DAY_END_HOUR = '06:00';
+
+const parseCutoff = (timeStr: string): { hours: number; minutes: number } => {
+  const [hours, minutes] = (timeStr || DEFAULT_BUSINESS_DAY_END_HOUR).split(':').map(Number);
+  return { hours: hours || 0, minutes: minutes || 0 };
+};
+
+/**
+ * Returns the full window of the business day labelled by the given date.
+ * The business day labelled D starts at businessDayEndHour on D and ends at
+ * businessDayEndHour on the following day (exclusive).
+ * Mirrors the backend getBusinessDayRange (backend/src/utils/businessDay.ts).
+ * @param date A Date within the calendar day that labels the business day.
+ * @param settings The application's settings object.
+ * @returns The start (inclusive) and end (exclusive) of that business day.
+ */
+export const getBusinessDayRangeForDate = (date: Date, settings: Settings): { start: Date; end: Date } => {
+  const { hours, minutes } = parseCutoff(settings.businessDay.businessDayEndHour);
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hours, minutes, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  return { start, end };
+};
+
+/**
+ * Returns the calendar date that labels the business day currently in progress.
+ * For example, with businessDayEndHour "06:00", at 02:00 on Wednesday the
+ * current business day is still Tuesday's.
+ * @param settings The application's settings object.
+ * @param now The reference time (defaults to the current time).
+ * @returns A Date at midnight of the labelling calendar day.
+ */
+export const getCurrentBusinessDayLabel = (settings: Settings, now: Date = new Date()): Date => {
+  const { hours, minutes } = parseCutoff(settings.businessDay.businessDayEndHour);
+  const todayAtEndHour = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hours, minutes, 0, 0);
+  const label = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (now < todayAtEndHour) {
+    label.setDate(label.getDate() - 1);
+  }
+  return label;
+};
+
 /**
  * Checks if a given date string falls within the current business day.
  * @param dateString The ISO date string to check.
