@@ -69,3 +69,6 @@ backups/
 docker-compose.override.yml
 *.md
 !README.md
+coverage/
+*.tsbuildinfo
+frontend/.env
