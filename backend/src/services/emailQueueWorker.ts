@@ -18,6 +18,12 @@ const BACKOFF_DELAYS = [
 const BATCH_SIZE = 10;
 const POLL_INTERVAL = '*/30 * * * * *';
 
+// Jobs stuck in 'processing' longer than this are reaped back to 'pending'.
+// 10 minutes comfortably exceeds the longest legitimate send (SMTP timeouts
+// are tens of seconds; the whole batch loop is seconds) while keeping the
+// requeue latency well under an operator's notice.
+const STUCK_PROCESSING_MS = 10 * 60 * 1000;
+
 let scheduledJob: ScheduledTask | null = null;
 let isProcessing = false;
 
@@ -50,6 +56,21 @@ async function processQueue(): Promise<void> {
   isProcessing = true;
 
   try {
+    // Reaper: a worker that died mid-send (crash, OOM kill, container restart)
+    // leaves jobs in 'processing' forever. processedAt holds the claim lease
+    // time, so anything still 'processing' with a lease older than
+    // STUCK_PROCESSING_MS is requeued to 'pending' for another attempt.
+    const reaped = await prisma.emailQueue.updateMany({
+      where: {
+        status: 'processing',
+        processedAt: { lt: new Date(Date.now() - STUCK_PROCESSING_MS) },
+      },
+      data: { status: 'pending', lastError: 'Reaped: stuck in processing' },
+    });
+    if (reaped.count > 0) {
+      logInfo(`Email queue reaper requeued ${reaped.count} stuck job(s) back to pending`);
+    }
+
     const jobs = await prisma.emailQueue.findMany({
       where: {
         status: 'pending',
@@ -79,10 +100,20 @@ async function processJob(
   job: Awaited<ReturnType<typeof prisma.emailQueue.findUnique>> & { id: string },
 ): Promise<void> {
   try {
-    await prisma.emailQueue.update({
-      where: { id: job.id },
-      data: { status: 'processing' },
+    // Atomic claim: only flip pending→processing if still pending. A second
+    // worker (or a re-triggered poll) that fetched the same row loses the
+    // race here (count 0) and skips, so each email is sent at most once.
+    // processedAt doubles as the claim lease timestamp for the reaper (it is
+    // overwritten with the true completion time on sent/failed).
+    const claimedAt = new Date();
+    const claim = await prisma.emailQueue.updateMany({
+      where: { id: job.id, status: 'pending' },
+      data: { status: 'processing', processedAt: claimedAt },
     });
+    if (claim.count === 0) {
+      logInfo(`Email job ${job.id} already claimed by another worker, skipping`);
+      return;
+    }
 
     const options: Parameters<typeof sendEmail>[0] = {
       to: job.recipientEmail,
