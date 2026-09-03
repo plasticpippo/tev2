@@ -163,6 +163,10 @@ const app = express();
 const PORT = parseInt(process.env.PORT || '3001', 10);
 let server: Server | null = null;
 
+// Single trusted proxy hop (nginx): makes req.ip the real client IP so
+// express-rate-limit buckets are per-terminal, not one shared nginx bucket
+app.set('trust proxy', 1);
+
 // Add correlation ID middleware - MUST be first to track all requests
 app.use(correlationIdMiddleware);
 
