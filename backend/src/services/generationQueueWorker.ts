@@ -6,6 +6,7 @@ import {
   markCompleted,
   markFailed,
   reclaimStuckProcessing,
+  reconcileOrphanedPendingReceipts,
 } from './receiptQueueService';
 import {
   getNextPendingInvoice,
@@ -13,6 +14,7 @@ import {
   markInvoiceCompleted,
   markInvoiceFailed,
   reclaimStuckInvoiceProcessing,
+  reconcileOrphanedPendingInvoices,
 } from './invoiceQueueService';
 import * as receiptService from './receiptService';
 import * as invoiceService from './invoiceService';
@@ -63,6 +65,11 @@ async function processQueue(): Promise<void> {
     // Recover rows orphaned in 'processing' by a crash or restart
     await reclaimStuckProcessing();
     await reclaimStuckInvoiceProcessing();
+
+    // Heal documents stuck 'pending' with no queue row (legacy data or a
+    // producer that set the status without enqueueing)
+    await reconcileOrphanedPendingReceipts();
+    await reconcileOrphanedPendingInvoices();
 
     for (let processed = 0; processed < BATCH_SIZE; processed++) {
       const entry = await getNextPending();

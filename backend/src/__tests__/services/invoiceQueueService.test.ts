@@ -5,6 +5,7 @@ import {
   markInvoiceProcessing,
   resetInvoiceQueueForRetry,
   reclaimStuckInvoiceProcessing,
+  reconcileOrphanedPendingInvoices,
 } from '../../services/invoiceQueueService';
 import { prisma } from '../../prisma';
 
@@ -130,6 +131,32 @@ describe('invoiceQueueService', () => {
         status: 'pending',
         nextAttemptAt: expect.any(Date),
       });
+    });
+  });
+
+  describe('reconcileOrphanedPendingInvoices', () => {
+    it('enqueues issued/issuing pending invoices that have no queue row', async () => {
+      mockedPrisma.invoice.findMany.mockResolvedValue([{ id: 2 }] as any);
+      mockedPrisma.invoice.findUnique.mockResolvedValue({ id: 2, invoiceNumber: 'F0002', status: 'issued' } as any);
+      mockedPrisma.invoiceGenerationQueue.findUnique.mockResolvedValue(null);
+      mockedPrisma.invoiceGenerationQueue.create.mockResolvedValue({ id: 20, invoiceId: 2, status: 'pending' } as any);
+
+      const enqueued = await reconcileOrphanedPendingInvoices();
+
+      expect(enqueued).toBe(1);
+      const where = (mockedPrisma.invoice.findMany.mock.calls[0]![0] as any).where;
+      expect(where.generationStatus).toBe('pending');
+      expect(where.status).toEqual({ in: ['issuing', 'issued'] });
+      expect(where.generationQueue).toEqual({ is: null });
+    });
+
+    it('does nothing when there are no orphans', async () => {
+      mockedPrisma.invoice.findMany.mockResolvedValue([] as any);
+
+      const enqueued = await reconcileOrphanedPendingInvoices();
+
+      expect(enqueued).toBe(0);
+      expect(mockedPrisma.invoiceGenerationQueue.create).not.toHaveBeenCalled();
     });
   });
 });

@@ -1,5 +1,5 @@
 import { prisma } from '../prisma';
-import { logInfo } from '../utils/logger';
+import { logInfo, logError } from '../utils/logger';
 
 const BACKOFF_DELAYS = [
   1 * 60 * 1000,
@@ -227,4 +227,33 @@ export async function markInvoiceFailed(queueId: number, error: string): Promise
   });
 
   return result;
+}
+
+/**
+ * Reconcile orphaned invoices: issued/issuing with generationStatus 'pending'
+ * but no queue row (legacy pre-queue data, or a producer that set the status
+ * without enqueueing). Mirrors reconcileOrphanedPendingReceipts.
+ */
+// ponytail: unbounded findMany per 30s tick — fine at bar scale; index if it ever matters.
+export async function reconcileOrphanedPendingInvoices(): Promise<number> {
+  const orphans = await prisma.invoice.findMany({
+    where: {
+      generationStatus: 'pending',
+      status: { in: ['issuing', 'issued'] },
+      generationQueue: { is: null },
+    },
+    select: { id: true },
+  });
+
+  let enqueued = 0;
+  for (const { id } of orphans) {
+    try {
+      await addInvoiceToQueue(id);
+      enqueued += 1;
+      logInfo(`Reconciled orphaned pending invoice ${id} into generation queue`);
+    } catch (error) {
+      logError(`Failed to reconcile orphaned pending invoice ${id}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }
+  return enqueued;
 }

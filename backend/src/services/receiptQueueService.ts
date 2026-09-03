@@ -1,5 +1,5 @@
 import { prisma } from '../prisma';
-import { logInfo } from '../utils/logger';
+import { logInfo, logError } from '../utils/logger';
 
 const BACKOFF_DELAYS = [
   1 * 60 * 1000,
@@ -240,3 +240,34 @@ export const receiptQueueService = {
   resetQueueForRetry,
   reclaimStuckProcessing,
 };
+
+/**
+ * Reconcile orphaned receipts: issued/issuing with generationStatus 'pending'
+ * but no queue row (legacy pre-queue data, or a producer that set the status
+ * without enqueueing). The worker only reads the queue table, so without this
+ * they spin "pending" forever. Enqueue them so normal processing heals them.
+ */
+// ponytail: unbounded findMany per 30s tick — fine at bar scale (thousands of
+// rows); add a partial index on (generation_status, status) if it ever shows up in EXPLAIN.
+export async function reconcileOrphanedPendingReceipts(): Promise<number> {
+  const orphans = await prisma.receipt.findMany({
+    where: {
+      generationStatus: 'pending',
+      status: { in: ['issuing', 'issued'] },
+      generationQueue: { is: null },
+    },
+    select: { id: true },
+  });
+
+  let enqueued = 0;
+  for (const { id } of orphans) {
+    try {
+      await addToQueue(id);
+      enqueued += 1;
+      logInfo(`Reconciled orphaned pending receipt ${id} into generation queue`);
+    } catch (error) {
+      logError(`Failed to reconcile orphaned pending receipt ${id}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }
+  return enqueued;
+}

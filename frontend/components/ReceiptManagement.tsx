@@ -575,7 +575,7 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
-                        {receipt.generationStatus === 'pending' && (
+                        {receipt.generationStatus === 'pending' && receipt.status !== 'draft' && (
                           <>
                             <svg className="w-4 h-4 animate-spin text-yellow-500" fill="none" viewBox="0 0 24 24">
                               <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>

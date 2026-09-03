@@ -8,6 +8,7 @@ import {
   markFailed,
   resetQueueForRetry,
   reclaimStuckProcessing,
+  reconcileOrphanedPendingReceipts,
 } from '../../services/receiptQueueService';
 import { prisma } from '../../prisma';
 
@@ -433,6 +434,47 @@ describe('receiptQueueService', () => {
       // Verify the update was called with correct nextAttemptAt calculation
       const updateCall = mockedPrisma.$transaction as jest.Mock;
       expect(updateCall).toHaveBeenCalled();
+    });
+  });
+
+  describe('reconcileOrphanedPendingReceipts', () => {
+    it('enqueues issued/issuing pending receipts that have no queue row', async () => {
+      mockedPrisma.receipt.findMany.mockResolvedValue([{ id: 1 }, { id: 3 }] as any);
+      // addToQueue internals
+      mockedPrisma.receipt.findUnique.mockResolvedValue({ id: 1, receiptNumber: 'R000001', status: 'issued' } as any);
+      mockedPrisma.receiptGenerationQueue.findUnique.mockResolvedValue(null);
+      mockedPrisma.receiptGenerationQueue.create.mockResolvedValue({ id: 10, receiptId: 1, status: 'pending' } as any);
+
+      const enqueued = await reconcileOrphanedPendingReceipts();
+
+      expect(enqueued).toBe(2);
+      const where = (mockedPrisma.receipt.findMany.mock.calls[0]![0] as any).where;
+      expect(where.generationStatus).toBe('pending');
+      expect(where.status).toEqual({ in: ['issuing', 'issued'] });
+      expect(where.generationQueue).toEqual({ is: null });
+      expect(mockedPrisma.receiptGenerationQueue.create).toHaveBeenCalledTimes(2);
+    });
+
+    it('does nothing when there are no orphans', async () => {
+      mockedPrisma.receipt.findMany.mockResolvedValue([] as any);
+
+      const enqueued = await reconcileOrphanedPendingReceipts();
+
+      expect(enqueued).toBe(0);
+      expect(mockedPrisma.receiptGenerationQueue.create).not.toHaveBeenCalled();
+    });
+
+    it('keeps going when one enqueue fails', async () => {
+      mockedPrisma.receipt.findMany.mockResolvedValue([{ id: 1 }, { id: 3 }] as any);
+      mockedPrisma.receipt.findUnique.mockResolvedValue({ id: 1, status: 'issued' } as any);
+      mockedPrisma.receiptGenerationQueue.findUnique.mockResolvedValue(null);
+      mockedPrisma.receiptGenerationQueue.create
+        .mockRejectedValueOnce(new Error('db down') as any)
+        .mockResolvedValueOnce({ id: 11, receiptId: 3, status: 'pending' } as any);
+
+      const enqueued = await reconcileOrphanedPendingReceipts();
+
+      expect(enqueued).toBe(1);
     });
   });
 });
