@@ -96,11 +96,14 @@ function apiKeyMiddleware(req, res, next) {
   next();
 }
 
-app.use(apiKeyMiddleware);
-
+// Liveness probe endpoint — must be registered BEFORE the API-key
+// middleware: docker healthchecks probe unauthenticated and a 401 would
+// mark the container unhealthy.
 app.get('/health', (_req, res) => {
   res.json({ ok: true });
 });
+
+app.use(apiKeyMiddleware);
 
 app.get('/status', async (_req, res) => {
   try {
@@ -209,7 +212,9 @@ app.post('/mkdir', async (req, res) => {
   }
   try {
     await execAsync(`mega-mkdir ${shellEscape(path)}`);
-  } catch (_err) {}
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
   res.json({ success: true });
 });
 
@@ -220,7 +225,9 @@ app.post('/rm', async (req, res) => {
   }
   try {
     await execAsync(`mega-rm ${shellEscape(path)}`);
-  } catch (_err) {}
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
   res.json({ success: true });
 });
 
@@ -228,7 +235,21 @@ app.get('/find', async (req, res) => {
   const path = req.query.path || '/';
   const pattern = req.query.pattern || '*';
   try {
-    const { stdout } = await execAsync(`mega-find ${shellEscape(path)} --pattern="${pattern.replace(/"/g, '\\"')}" --time-format="%s"`);
+    // security: pattern flows in via argv (spawn), never a shell string —
+    // the old execAsync template allowed backticks/$(...) injection
+    const { stdout } = await new Promise((resolve, reject) => {
+      const chunks = [];
+      const proc = spawn('mega-find', [path, `--pattern=${pattern}`, '--time-format=%s']);
+      const timer = setTimeout(() => proc.kill('SIGKILL'), 120000);
+      proc.stdout.on('data', (d) => chunks.push(d));
+      proc.stderr.on('data', () => {});
+      proc.on('error', (e) => { clearTimeout(timer); reject(e); });
+      proc.on('close', (code) => {
+        clearTimeout(timer);
+        if (code === 0) resolve({ stdout: Buffer.concat(chunks).toString() });
+        else reject(new Error(`mega-find exited with code ${code}`));
+      });
+    });
     const files = stdout.trim().split('\n').filter(Boolean);
     res.json({ files });
   } catch (err) {
@@ -248,6 +269,13 @@ function shellEscape(str) {
   return `'${str.replace(/'/g, "'\\''")}'`;
 }
 
-app.listen(3002, () => {
+const PORT = 3002;
+const configuredKey = process.env.SIDECAR_API_KEY;
+if (!configuredKey) {
+  console.error('FATAL: SIDECAR_API_KEY is not set — refusing to start (this API shells out to mega-cmd; unauthenticated mode is not allowed).');
+  process.exit(1);
+}
+
+app.listen(PORT, () => {
   console.log('MEGA sidecar listening on port 3002');
 });
