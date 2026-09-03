@@ -575,7 +575,7 @@ email: {
 });
 
 // GET /api/settings/business-day-status - Get scheduler status
-settingsRouter.get('/business-day-status', async (req: Request, res: Response) => {
+settingsRouter.get('/business-day-status', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const status = getSchedulerStatus();

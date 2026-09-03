@@ -25,6 +25,8 @@ import { layoutsRouter } from './handlers/layouts';
 import { taxRatesRouter } from './handlers/taxRates';
 import { customersRouter } from './handlers/customerHandler';
 import { customerRateLimiter } from './middleware/rateLimiter';
+import { authenticateToken } from './middleware/auth';
+import { requireAdmin } from './middleware/authorization';
 import { receiptsRouter } from './handlers/receiptHandler';
 import { invoicesRouter } from './handlers/invoiceHandler';
 import { costManagementRouter } from './handlers/costManagement';
@@ -61,7 +63,7 @@ router.get('/health', (req, res) => {
   res.status(200).json({ status: 'API is running', timestamp: new Date().toISOString() });
 });
 
-router.get('/health/pdfs', async (req, res) => {
+router.get('/health/pdfs', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const HEALTH_CHECK_MISSING_PDF_THRESHOLD = parseInt(
       process.env.HEALTH_CHECK_MISSING_PDF_THRESHOLD || '10',
@@ -169,14 +171,19 @@ router.get('/health/pdfs', async (req, res) => {
   }
 });
 
-// Version endpoint - returns application version information
+// Version endpoint - returns application version information.
+// In production, environment/nodeVersion are stripped: they fingerprint the
+// runtime (useful to an attacker) with no operational value to clients.
 router.get('/version', (req, res) => {
+  const isProduction = process.env.NODE_ENV === 'production';
   res.json({
     name: 'assopos-backend',
     version: process.env.APP_VERSION || 'unknown',
     buildDate: process.env.BUILD_DATE || 'unknown',
-    environment: process.env.NODE_ENV || 'development',
-    nodeVersion: process.version,
+    ...(isProduction ? {} : {
+      environment: process.env.NODE_ENV || 'development',
+      nodeVersion: process.version,
+    }),
     timestamp: new Date().toISOString()
   });
 });
