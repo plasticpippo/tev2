@@ -24,6 +24,12 @@ export const usersRouter = express.Router();
 // Password policy: new/changed passwords must be at least 12 chars
 const passwordSchema = z.string().min(12, 'Password must be at least 12 characters');
 
+// Equalize login timing for unknown usernames: a real bcrypt compare runs
+// against this hash of a throwaway constant so unknown-user responses take
+// the same time as wrong-password responses. Result is never used.
+// Hashed once at startup with the app's own hasher (valid bcrypt by construction).
+const DUMMY_PASSWORD_HASH: Promise<string> = hashPassword('timing-equalization-dummy-value');
+
 // GET /api/users - Get all users
 usersRouter.get('/', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
@@ -287,6 +293,11 @@ usersRouter.post('/login', authRateLimiter, async (req: Request, res: Response) 
     });
     
     if (!user) {
+      // Timing equalization: run a real bcrypt compare against a dummy hash
+      // so unknown-user responses cost the same as wrong-password responses
+      // (previously the early return leaked which usernames exist)
+      await comparePassword(String(password), await DUMMY_PASSWORD_HASH);
+
       // Log failed login attempt - user not found
       logAuthEvent('FAILED_LOGIN', undefined, username, false, {
         correlationId: (req as any).correlationId,

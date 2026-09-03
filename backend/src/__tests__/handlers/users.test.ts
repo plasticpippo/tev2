@@ -4,6 +4,7 @@ import { mockDeep, DeepMockProxy } from 'jest-mock-extended';
 import { PrismaClient } from '@prisma/client';
 import { usersRouter } from '../../handlers/users';
 import { prisma } from '../../prisma';
+import * as passwordUtils from '../../utils/password';
 
 jest.mock('../../prisma', () => ({
   prisma: mockDeep<PrismaClient>(),
@@ -35,6 +36,8 @@ jest.mock('../../utils/jwtSecretValidation', () => ({
 }));
 
 const mockedPrisma = prisma as unknown as DeepMockProxy<PrismaClient>;
+const realCompare = jest.requireActual('../../utils/password');
+
 const app = express();
 app.use(express.json());
 app.use((req: Request, _res: Response, next: NextFunction) => {
@@ -43,6 +46,25 @@ app.use((req: Request, _res: Response, next: NextFunction) => {
   next();
 });
 app.use('/api/users', usersRouter);
+
+describe('POST /api/users/login — timing equalization (item 17)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('runs a bcrypt compare (dummy hash) for unknown users and still 401s', async () => {
+    mockedPrisma.user.findUnique.mockResolvedValue(null);
+    const compareSpy = jest.spyOn(realCompare, 'comparePassword').mockResolvedValue(false);
+
+    const res = await request(app)
+      .post('/api/users/login')
+      .send({ username: 'ghost', password: 'whatever' });
+
+    expect(res.status).toBe(401);
+    expect(compareSpy).toHaveBeenCalledTimes(1);
+    compareSpy.mockRestore();
+  });
+});
 
 describe('PUT /api/users/:id — password policy (item 16)', () => {
   beforeEach(() => {
