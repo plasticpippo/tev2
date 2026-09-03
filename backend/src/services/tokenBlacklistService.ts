@@ -41,36 +41,31 @@ export async function isTokenRevoked(
   tokenIssuedAt?: Date
 ): Promise<boolean> {
   const tokenDigest = hashToken(token);
-  
-  try {
-    const revokedToken = await prisma.revokedToken.findUnique({
-      where: {
-        tokenDigest,
-      },
+
+  // Fail-closed: errors propagate to authenticateToken, which rejects with 401.
+  // Swallowing them here (previous `catch { return false }`) let revoked tokens
+  // through whenever the blacklist lookup threw (e.g. transient DB outage).
+  const revokedToken = await prisma.revokedToken.findUnique({
+    where: {
+      tokenDigest,
+    },
+  });
+
+  if (revokedToken !== null) {
+    return true;
+  }
+
+  if (userId && tokenIssuedAt) {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { tokensRevokedAt: true }
     });
-    
-    if (revokedToken !== null) {
+
+    if (user?.tokensRevokedAt && tokenIssuedAt < user.tokensRevokedAt) {
       return true;
     }
-  } catch {
-    return false;
   }
-  
-  if (userId && tokenIssuedAt) {
-    try {
-      const user = await prisma.user.findUnique({
-        where: { id: userId },
-        select: { tokensRevokedAt: true }
-      });
-      
-      if (user?.tokensRevokedAt && tokenIssuedAt < user.tokensRevokedAt) {
-        return true;
-      }
-    } catch {
-      return false;
-    }
-  }
-  
+
   return false;
 }
 
