@@ -2,7 +2,7 @@ import express, { Request, Response } from 'express';
 import { SignJWT, jwtVerify } from 'jose';
 import { prisma } from '../prisma';
 import type { User } from '../types';
-import { hashPassword, comparePassword } from '../utils/password';
+import { hashPassword, comparePassword, needsRehash } from '../utils/password';
 import { authenticateToken } from '../middleware/auth';
 import { isAdminRole } from '../middleware/authorization';
 import { requireAdmin } from '../middleware/authorization';
@@ -329,11 +329,24 @@ usersRouter.post('/login', authRateLimiter, async (req: Request, res: Response) 
       .setExpirationTime('24h')
       .sign(secret);
     
+    // Lazy rehash: upgrade cost-10 (or older) hashes to the current cost.
+    // Must never fail the login.
+    if (needsRehash(user.password)) {
+      try {
+        const newHash = await hashPassword(password);
+        await prisma.user.update({ where: { id: user.id }, data: { password: newHash } });
+      } catch (rehashError) {
+        logError(rehashError instanceof Error ? rehashError : 'Password rehash failed', {
+          correlationId: (req as any).correlationId,
+        });
+      }
+    }
+
     // Log successful login
     logAuthEvent('LOGIN', user.id, user.username, true, {
       correlationId: (req as any).correlationId
     });
-    
+
     // Transform user to DTO to exclude sensitive fields
     const userDTO = toUserDTO(user);
     res.json({

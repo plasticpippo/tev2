@@ -1,6 +1,6 @@
 import bcrypt from 'bcrypt';
 
-const SALT_ROUNDS = 10;
+const SALT_ROUNDS = 12;
 
 /**
  * Hash a password using bcrypt
@@ -20,3 +20,9 @@ export const hashPassword = async (password: string): Promise<string> => {
 export const comparePassword = async (password: string, hash: string): Promise<boolean> => {
   return bcrypt.compare(password, hash);
 };
+
+/**
+ * True when a stored hash was produced with fewer rounds than the current cost,
+ * i.e. it should be rehashed (lazily, on next successful login).
+ */
+export const needsRehash = (hash: string): boolean => bcrypt.getRounds(hash) < SALT_ROUNDS;

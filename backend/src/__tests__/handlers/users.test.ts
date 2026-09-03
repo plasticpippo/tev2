@@ -61,6 +61,63 @@ describe('POST /api/users/login — timing equalization (item 17)', () => {
   });
 });
 
+describe('POST /api/users/login — lazy password rehash', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  const costTenHash = '$2a$10$abcdefghijklmnopqrstuvABCDEFGHIJKLMNOPQRSTUVWXYZ012345';
+
+  it('rehashes and persists when the stored hash is below the current cost', async () => {
+    mockedPrisma.user.findUnique.mockResolvedValue({ id: 7, username: 'alice', role: 'ADMIN', password: costTenHash } as any);
+    const compareSpy = jest.spyOn(realCompare, 'comparePassword').mockResolvedValue(true);
+    const hashSpy = jest.spyOn(realCompare, 'hashPassword').mockResolvedValue('$2a$12$newhash');
+    const updateSpy = mockedPrisma.user.update.mockResolvedValue({} as any);
+
+    const res = await request(app)
+      .post('/api/users/login')
+      .send({ username: 'alice', password: 'correct-password' });
+
+    expect(res.status).toBe(200);
+    expect(updateSpy).toHaveBeenCalledWith({
+      where: { id: 7 },
+      data: { password: '$2a$12$newhash' },
+    });
+    compareSpy.mockRestore();
+    hashSpy.mockRestore();
+  });
+
+  it('does not rehash when the stored hash is already at the current cost', async () => {
+    mockedPrisma.user.findUnique.mockResolvedValue({ id: 7, username: 'bob', role: 'ADMIN', password: '$2a$12$abcdefghijklmnopqrstuvABCDEFGHIJKLMNOPQRSTUVWXYZ012' } as any);
+    const compareSpy = jest.spyOn(realCompare, 'comparePassword').mockResolvedValue(true);
+    const updateSpy = mockedPrisma.user.update.mockResolvedValue({} as any);
+
+    const res = await request(app)
+      .post('/api/users/login')
+      .send({ username: 'bob', password: 'correct-password' });
+
+    expect(res.status).toBe(200);
+    expect(updateSpy).not.toHaveBeenCalled();
+    compareSpy.mockRestore();
+  });
+
+  it('login still succeeds when the rehash update throws', async () => {
+    mockedPrisma.user.findUnique.mockResolvedValue({ id: 7, username: 'carol', role: 'ADMIN', password: costTenHash } as any);
+    const compareSpy = jest.spyOn(realCompare, 'comparePassword').mockResolvedValue(true);
+    const hashSpy = jest.spyOn(realCompare, 'hashPassword').mockResolvedValue('$2a$12$newhash');
+    mockedPrisma.user.update.mockRejectedValue(new Error('db down'));
+
+    const res = await request(app)
+      .post('/api/users/login')
+      .send({ username: 'carol', password: 'correct-password' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.token).toBeDefined();
+    compareSpy.mockRestore();
+    hashSpy.mockRestore();
+  });
+});
+
 describe('PUT /api/users/:id — password policy (item 16)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
