@@ -109,9 +109,10 @@ export const aggregateProductPerformance = async (
   // Exclude voided transactions from analytics
   whereClause.status = { not: 'voided' };
 
-  // Get all transactions that match the criteria
+  // Get all transactions that match the criteria (rows = item source of truth)
   const transactions = await prisma.transaction.findMany({
     where: whereClause,
+    include: { transactionItems: true },
   });
 
   // Extract products and categories to map product IDs to names and categories
@@ -135,26 +136,7 @@ export const aggregateProductPerformance = async (
   const productMetricsMap = new Map<number, ProductPerformance>();
 
   for (const transaction of transactions) {
-    // Safely parse the JSON items from the transaction
-    let items: any[] = [];
-    if (Array.isArray(transaction.items)) {
-      // If it's already an array, use it directly
-      items = transaction.items as any;
-    } else if (typeof transaction.items === 'string') {
-      // If it's a string, parse it
-      try {
-        const parsed = JSON.parse(transaction.items);
-        if (Array.isArray(parsed)) {
-          items = parsed;
-        }
-      } catch (e) {
-        console.error('Error parsing transaction items:', e);
-        continue;
-      }
-    } else if (typeof transaction.items === 'object' && transaction.items !== null) {
-      // If it's already a JSON object (Prisma handles JSON differently based on the driver)
-      items = (transaction.items as unknown) as any[];
-    }
+    const items = parseTransactionItems(transaction);
 
     for (const item of items) {
       // Skip if item doesn't have the required structure
@@ -587,7 +569,20 @@ export interface ProfitDashboardData {
   trend: MarginTrendPoint[];
 }
 
-function parseTransactionItems(transaction: Transaction): any[] {
+function parseTransactionItems(
+  transaction: Transaction & { transactionItems?: Array<{ productId: number; variantId: number; productName: string; price: unknown; quantity: number }> }
+): any[] {
+  // Source of truth: relational TransactionItem rows; fall back to the legacy
+  // items Json when a transaction has no rows (pre-backfill / legacy data).
+  if (transaction.transactionItems && transaction.transactionItems.length > 0) {
+    return transaction.transactionItems.map((row) => ({
+      productId: row.productId,
+      variantId: row.variantId,
+      name: row.productName,
+      price: decimalToNumber(row.price),
+      quantity: row.quantity,
+    }));
+  }
   let items: any[] = [];
   if (Array.isArray(transaction.items)) {
     items = transaction.items as any;
@@ -826,6 +821,7 @@ export const getMarginByProduct = async (
         createdAt: { gte: start, lte: end },
         status: 'completed',
       },
+      include: { transactionItems: true },
     }),
     prisma.productVariant.findMany({
       include: {

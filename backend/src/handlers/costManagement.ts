@@ -568,7 +568,7 @@ costManagementRouter.post('/inventory-counts/:id/approve', authenticateToken, re
       // Reconcile stock and create adjustments
       for (const item of existing.items) {
         const currentQty = item.stockItem.quantity;
-        const countedQty = Math.round(item.quantity.toNumber());
+        const countedQty = Math.round(decimalToNumber(item.quantity));
         const delta = countedQty - currentQty;
         
         if (delta !== 0) {

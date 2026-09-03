@@ -110,7 +110,8 @@
     "invalidStatus": "Invalid status value",
     "statusUpdateFailed": "Failed to update table status",
     "conflict": "This table has been modified by another user. Please refresh and try again.",
-    "hasActiveChecks": "Table has active checks. Close or pay them before changing the status manually."
+    "hasActiveChecks": "Table has active checks. Close or pay them before changing the status manually.",
+    "duplicateName": "Table with this name already exists in this room"
   },
   "tabs": {
     "notFound": "Tab not found",
