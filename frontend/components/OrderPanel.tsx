@@ -1,8 +1,8 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { OrderItem, User, Tab, TableCheck } from '../../shared/types';
+import type { OrderItem, User, Tab, TableCheck, TaxSettings } from '../../shared/types';
 import { formatCurrency } from '../utils/formatting';
-import { multiplyMoney } from '../utils/money';
+import { computeOrderTotals } from '../utils/orderTotals';
 import { EditLayoutButton } from '../src/components/EditLayoutButton';
 import { EditModeOverlay } from '../src/components/EditModeOverlay';
 import { useLayout } from '../src/contexts/LayoutContext';
@@ -10,6 +10,7 @@ import { useLayout } from '../src/contexts/LayoutContext';
 interface OrderPanelProps {
   orderItems: OrderItem[];
   user: User;
+  taxSettings: TaxSettings;
   // Fix: Changed productId from number to orderItemId (string) to match the OrderItem type and the handler in App.tsx.
   onUpdateQuantity: (orderItemId: string, newQuantity: number) => void;
   onClearOrder: () => void;
@@ -22,7 +23,7 @@ interface OrderPanelProps {
   onSaveCheck: () => void;
 }
 
-export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, onUpdateQuantity, onClearOrder, onPayment, onOpenTabs, onLogout, activeTab, onSaveTab, activeTableCheck, onSaveCheck }) => {
+export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSettings, onUpdateQuantity, onClearOrder, onPayment, onOpenTabs, onLogout, activeTab, onSaveTab, activeTableCheck, onSaveCheck }) => {
   const { t } = useTranslation(['pos', 'common']);
   
   // Try to get layout context (will be undefined if not within LayoutProvider)
@@ -34,7 +35,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, onUpda
     layoutContext = null;
   }
 
-  const subtotal = orderItems.reduce((sum, item) => sum + multiplyMoney(item.price, item.quantity), 0);
+  const { subtotal } = computeOrderTotals(orderItems, taxSettings);
 
   /**
    * Renders individual order items with quantity controls

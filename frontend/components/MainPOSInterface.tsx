@@ -171,6 +171,7 @@ export const MainPOSInterface: React.FC = () => {
     <OrderPanel
       orderItems={orderItems}
       user={currentUser}
+      taxSettings={appData.settings!.tax}
       onUpdateQuantity={handleUpdateQuantity}
       onClearOrder={() => clearOrder(true)}
       onPayment={() => setIsPaymentModalOpen(true)}
