@@ -569,7 +569,9 @@ export interface ProfitDashboardData {
   trend: MarginTrendPoint[];
 }
 
-function parseTransactionItems(transaction: Transaction): any[] {
+function parseTransactionItems(
+  transaction: Transaction & { transactionItems?: Array<{ productId: number; variantId: number; productName: string; price: unknown; quantity: number }> }
+): any[] {
   // Source of truth: relational TransactionItem rows; fall back to the legacy
   // items Json when a transaction has no rows (pre-backfill / legacy data).
   if (transaction.transactionItems && transaction.transactionItems.length > 0) {
