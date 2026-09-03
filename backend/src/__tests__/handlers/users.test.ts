@@ -26,11 +26,6 @@ jest.mock('../../middleware/authorization', () => ({
   requireRole: () => (_req: Request, _res: Response, next: NextFunction) => next(),
 }));
 
-jest.mock('../../middleware/csrf', () => ({
-  sendCsrfToken: jest.fn(),
-  clearCsrfToken: jest.fn(),
-}));
-
 jest.mock('../../utils/jwtSecretValidation', () => ({
   validateJwtSecret: jest.fn(),
 }));
