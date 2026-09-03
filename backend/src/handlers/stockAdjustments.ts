@@ -72,31 +72,33 @@ stockAdjustmentsRouter.post('/', authenticateToken, requireAdmin, async (req: Re
     // Use atomic transaction to ensure both stock update and adjustment record are created together
     // This prevents data inconsistency if the server crashes between operations
     const stockAdjustment = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      // Check for negative stock on decrement
+      // Atomic guarded quantity update: the row is only decremented when it
+      // currently holds at least |quantity|. A concurrent adjustment can no
+      // longer slip between the read and the write (no negative stock / lost
+      // updates). Positive adjustments (restock) update unconditionally.
       if (quantity < 0) {
-        const currentItem = await tx.stockItem.findUnique({
-          where: { id: stockItemId },
-          select: { quantity: true, name: true }
+        const updateResult = await tx.stockItem.updateMany({
+          where: {
+            id: stockItemId,
+            quantity: { gte: Math.abs(quantity) }
+          },
+          data: {
+            quantity: {
+              increment: quantity // negative
+            }
+          }
         });
-        
-        if (!currentItem) {
-          throw new Error(t('errors:stockAdjustments.invalidStockItemId', { stockItemId }));
-        }
-        
-        if (currentItem.quantity + quantity < 0) {
+        if (updateResult.count === 0) {
           throw new Error('INSUFFICIENT_STOCK');
         }
-      }
-      
-      // Update the stock item quantity
-      await tx.stockItem.update({
-        where: { id: stockItemId },
-        data: {
-          quantity: {
-            increment: quantity // This can be positive or negative
+      } else {
+        await tx.stockItem.update({
+          where: { id: stockItemId },
+          data: {
+            quantity: { increment: quantity }
           }
-        }
-      });
+        });
+      }
   
       // Create the stock adjustment record
       return tx.stockAdjustment.create({

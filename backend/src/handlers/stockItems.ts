@@ -171,28 +171,44 @@ stockItemsRouter.put('/update-levels', authenticateToken, requireRole(['ADMIN', 
     // Use a transaction to ensure ALL stock updates succeed or ALL rollback
     await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       for (const { stockItemId, quantity } of validConsumptions) {
-        // Check current quantity again inside transaction for consistency
-        const currentItem = await tx.stockItem.findUnique({
-          where: { id: stockItemId }
-        });
-        
-        if (!currentItem || currentItem.quantity < quantity) {
-          throw new Error(t('errors:stockItems.insufficientStockForItem', { stockItemId }));
-        }
-        
-        await tx.stockItem.update({
-          where: { id: stockItemId },
+        // Atomic guarded decrement: the row only moves when it currently
+        // holds >= quantity, so a concurrent writer can't slip in between
+        // a read and a write (race → negative stock / lost updates).
+        const updateResult = await tx.stockItem.updateMany({
+          where: {
+            id: stockItemId,
+            quantity: { gte: quantity }
+          },
           data: {
-            quantity: {
-              decrement: quantity
-            }
+            quantity: { decrement: quantity }
           }
+        });
+
+        if (updateResult.count === 0) {
+          // Either the item vanished or stock dropped below the request
+          // since the pre-validation above — name the item either way.
+          // Stable sentinel prefix so the catch works in any locale.
+          const currentItem = await tx.stockItem.findUnique({ where: { id: stockItemId } });
+          if (!currentItem) {
+            throw new Error(`INSUFFICIENT_STOCK ${t('errors:stockItems.insufficientStockForItem', { stockItemId })}`);
+          }
+          throw new Error(`INSUFFICIENT_STOCK ${t('errors:stockItems.insufficientStockDetailed', {
+            name: currentItem.name,
+            id: stockItemId,
+            required: quantity,
+            available: currentItem.quantity
+          })}`);
+        }
+
+        const currentItem = await tx.stockItem.findUnique({
+          where: { id: stockItemId },
+          select: { name: true }
         });
 
         await tx.stockAdjustment.create({
           data: {
             stockItemId,
-            itemName: currentItem.name,
+            itemName: currentItem!.name,
             quantity: -quantity,
             reason: `Bulk stock update: ${reason.trim()}`,
             userId: req.user!.id,
@@ -214,11 +230,11 @@ stockItemsRouter.put('/update-levels', authenticateToken, requireRole(['ADMIN', 
     
     res.status(200).json({ message: t('api:success.stockLevelsUpdated') });
   } catch (error) {
-    // If the error is about insufficient stock, it was already handled above
-    if (error instanceof Error && error.message.includes('Insufficient stock')) {
-      // This shouldn't happen due to validation above, but just in case
+    // If the error is about insufficient stock (race: stock dropped between
+    // pre-validation and the guarded decrement), surface it with the item name.
+    if (error instanceof Error && error.message.startsWith('INSUFFICIENT_STOCK')) {
       logWarn(`Insufficient stock during transaction: ${(error as Error).message}`);
-      return res.status(400).json({ error: t('errors:stockItems.updateLevelsFailed') });
+      return res.status(409).json({ error: (error as Error).message.replace('INSUFFICIENT_STOCK ', '') });
     }
     logError('Error updating stock levels:', { error });
     res.status(500).json({ error: t('errors:stockItems.updateLevelsFailed') });
