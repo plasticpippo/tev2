@@ -231,6 +231,10 @@ create_backup_dir() {
 
 readonly MEGA_REMOTE_FOLDER="/AssoPOS/backups"
 readonly CLOUD_RETENTION=30
+# Set by create_cloud_archive; read by main after the call. A global is used
+# because the function's stdout cannot be captured with $(): its print_info/
+# print_success progress output would be captured along with the path.
+CLOUD_ARCHIVE_PATH=""
 
 # Create a full backup archive with DB dump + Docker volumes + config
 create_cloud_archive() {
@@ -255,38 +259,37 @@ create_cloud_archive() {
     # 2. Export Docker volumes
     print_info "  Exporting Docker volumes..."
 
-    # Export storage_data volume
-    mkdir -p "$staging_dir/volumes"
-    if docker volume inspect storage_data &>/dev/null; then
-        print_info "  Exporting storage_data..."
-        docker run --rm -v storage_data:/data:ro -v "$staging_dir/volumes":/output alpine \
-            tar czf /output/storage_data.tar.gz -C /data . 2>/dev/null || true
-        if [[ -f "$staging_dir/volumes/storage_data.tar.gz" ]]; then
-            local storage_size
-            storage_size=$(du -h "$staging_dir/volumes/storage_data.tar.gz" | cut -f1)
-            print_success "  storage_data exported ($storage_size)"
-        else
-            print_warning "  storage_data is empty or not accessible"
-        fi
-    else
-        print_warning "  storage_data volume not found"
+    # Compose prefixes volume names with the project name (e.g. tev2_storage_data,
+    # not the bare storage_data). Derive the project from the compose config and
+    # HARD-FAIL when an expected volume is missing or its export fails: a backup
+    # that silently skips volume data is not a backup.
+    local compose_project
+    compose_project=$(docker compose config 2>/dev/null | sed -n 's/^name:[[:space:]]*//p' | head -n1 || true)
+    if [[ -z "$compose_project" ]]; then
+        print_error "Could not determine compose project name via 'docker compose config'"
+        print_info "Run from the project root or set COMPOSE_PROJECT_NAME in .env"
+        exit 1
     fi
+    print_info "  Compose project: $compose_project"
 
-    # Export uploads_data volume
-    if docker volume inspect uploads_data &>/dev/null; then
-        print_info "  Exporting uploads_data..."
-        docker run --rm -v uploads_data:/data:ro -v "$staging_dir/volumes":/output alpine \
-            tar czf /output/uploads_data.tar.gz -C /data . 2>/dev/null || true
-        if [[ -f "$staging_dir/volumes/uploads_data.tar.gz" ]]; then
-            local uploads_size
-            uploads_size=$(du -h "$staging_dir/volumes/uploads_data.tar.gz" | cut -f1)
-            print_success "  uploads_data exported ($uploads_size)"
-        else
-            print_warning "  uploads_data is empty or not accessible"
+    mkdir -p "$staging_dir/volumes"
+    local volume_key
+    for volume_key in storage_data uploads_data; do
+        local volume_name="${compose_project}_${volume_key}"
+        if ! docker volume inspect "$volume_name" &>/dev/null; then
+            print_error "Expected Docker volume '$volume_name' not found - refusing to create an incomplete backup"
+            exit 1
         fi
-    else
-        print_warning "  uploads_data volume not found"
-    fi
+        print_info "  Exporting $volume_name..."
+        if ! docker run --rm -v "$volume_name":/data:ro -v "$staging_dir/volumes":/output alpine \
+            tar czf "/output/${volume_key}.tar.gz" -C /data .; then
+            print_error "  Failed to export $volume_name"
+            exit 1
+        fi
+        local volume_size
+        volume_size=$(du -h "$staging_dir/volumes/${volume_key}.tar.gz" | cut -f1)
+        print_success "  ${volume_key} exported ($volume_size)"
+    done
 
     # 3. Copy config files
     print_info "  Adding configuration files..."
@@ -318,7 +321,7 @@ MANIFEST
     archive_size=$(du -h "$archive_path" | cut -f1)
     print_success "Cloud archive created: $archive_path ($archive_size)"
 
-    echo "$archive_path"
+    CLOUD_ARCHIVE_PATH="$archive_path"
 }
 
 # Upload archive to MEGA and rotate old backups
@@ -490,7 +493,11 @@ main() {
         print_header "CLOUD BACKUP"
 
         local archive_path
-        archive_path=$(create_cloud_archive "$backup_file" "$backup_dir" "$timestamp")
+        if ! create_cloud_archive "$backup_file" "$backup_dir" "$timestamp"; then
+            print_header "BACKUP FAILED"
+            exit 1
+        fi
+        archive_path="$CLOUD_ARCHIVE_PATH"
 
         if [[ -n "$archive_path" ]] && [[ -f "$archive_path" ]]; then
             if command -v mega-put &>/dev/null; then
