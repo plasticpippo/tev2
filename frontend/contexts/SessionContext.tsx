@@ -100,8 +100,12 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({ children }) =>
     // Log the user out and return to the login screen to reflect the change,
     // avoiding a full page reload which can cause a blank screen flicker.
     setCurrentUser(null);
-    // Clear stored user from localStorage using API service
-    api.logout();
+    // Clear stored user from localStorage using API service. Surface (rather
+    // than silently drop) a failure — SessionProvider renders above
+    // ToastProvider, so the console is the only channel available here.
+    api.logout().catch((error) => {
+      console.warn('Failed to clear stored user on device reassignment:', error);
+    });
     clearAdminHash();
     setIsAdminPanelOpen(false);
  };

@@ -145,17 +145,25 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
       const timeoutId = setTimeout(saveSession, 500);
       return () => clearTimeout(timeoutId);
     } else if (orderItems && orderItems.length === 0) {
-      // If we have no order items but a user is logged in, clear any existing session
-      // This prevents creating empty sessions on initialization
-      api.saveOrderSession(orderItems).then(result => {
-        if (result && result.id) {
-          lastLoadedSessionIdRef.current = result.id;
-        } else {
-          console.warn(t('orderContext.emptySessionSaveFailed'));
+      // If we have no order items but a user is logged in, clear any existing session.
+      // This prevents creating empty sessions on initialization. Debounced like the
+      // save path: rapid quantity-to-zero taps (or clear + add) would otherwise fire
+      // one DELETE-equivalent save per keystroke.
+      const clearSession = async () => {
+        try {
+          const result = await api.saveOrderSession(orderItems);
+          if (result && result.id) {
+            lastLoadedSessionIdRef.current = result.id;
+          } else {
+            console.warn(t('orderContext.emptySessionSaveFailed'));
+          }
+        } catch (error) {
+          console.error(t('orderContext.failedToSaveEmptySession'), error);
         }
-      }).catch(error => {
-        console.error(t('orderContext.failedToSaveEmptySession'), error);
-      });
+      };
+
+      const timeoutId = setTimeout(clearSession, 500);
+      return () => clearTimeout(timeoutId);
     }
   }, [orderItems, currentUser, isLoadingOrderSession]);
 

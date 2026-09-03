@@ -71,6 +71,11 @@ export const GlobalDataProvider: React.FC<GlobalDataProviderProps> = ({ children
   // Ref to store timeout ID for cleanup on unmount
   const debounceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
+  // Monotonic generation for fetchData runs. If a second fetch starts while an
+  // older one is in flight (login transition, notifyUpdates while reloading),
+  // the older response must not clobber the newer one's appData.
+  const fetchGenerationRef = useRef(0);
+
   // Debounce function to prevent rapid API calls
   const debounce = (func: Function, delay: number) => {
     return (...args: any[]) => {
@@ -98,6 +103,10 @@ export const GlobalDataProvider: React.FC<GlobalDataProviderProps> = ({ children
       setIsLoading(false);
       return;
     }
+
+    // Monotonic token for this fetch run: if a newer fetch starts while this
+    // one is in flight, this run must not write state, toast, or clear loading.
+    const generation = ++fetchGenerationRef.current;
 
     try {
       // Use Promise.allSettled to handle partial failures gracefully
@@ -137,6 +146,11 @@ export const GlobalDataProvider: React.FC<GlobalDataProviderProps> = ({ children
         stockItemsResult, stockAdjustmentsResult, orderActivityLogsResult, roomsResult, tablesResult, tableChecksResult, taxRatesResult
       ] = results;
 
+      // Stale response guard: a newer fetch has started since this one —
+      // discard these results so they don't overwrite the newer appData.
+      if (generation !== fetchGenerationRef.current) {
+        return;
+      }
       const products = unwrap(productsResult, [] as Product[], 'products');
       const categories = unwrap(categoriesResult, [] as Category[], 'categories');
       const users = unwrap(usersResult, [] as User[], 'users');
@@ -166,9 +180,15 @@ export const GlobalDataProvider: React.FC<GlobalDataProviderProps> = ({ children
       }
     } catch (error) {
       console.error(t('globalDataContext.failedToFetchInitialData'), error);
-      addToast(t('globalDataContext.criticalDataLoadError'), 'error', 10000);
+      if (generation === fetchGenerationRef.current) {
+        addToast(t('globalDataContext.criticalDataLoadError'), 'error', 10000);
+      }
     } finally {
-      setIsLoading(false);
+      // Only the newest fetch may clear the loading state — a stale one
+      // finishing early must not unblock the UI while the newer fetch runs.
+      if (generation === fetchGenerationRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [currentUser, t, addToast]);
 

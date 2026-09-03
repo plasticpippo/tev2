@@ -128,14 +128,17 @@ export const LayoutProvider: React.FC<LayoutProviderProps> = ({
   // Update tillId when it changes
   useEffect(() => {
     if (tillId) {
-      setCurrentTillLayout(prev => {
-        const newLayout = { ...prev, tillId };
-        // Update dirty state after state change
-        setTimeout(() => updateDirtyState(newLayout), 0);
-        return newLayout;
-      });
+      setCurrentTillLayout(prev => ({ ...prev, tillId }));
     }
-  }, [tillId, updateDirtyState]);
+  }, [tillId]);
+
+  // Keep dirty tracking in sync with committed layout changes. Syncing here
+  // (after commit) instead of inside the setState updater functions keeps
+  // those updaters pure — React may invoke or discard an updater at any time,
+  // so side effects must not live inside them.
+  useEffect(() => {
+    updateDirtyState(currentTillLayout);
+  }, [currentTillLayout, updateDirtyState]);
 
   // Load layout for a specific category from API - defined before useEffect to avoid hoisting issues
   const loadLayoutForCategory = useCallback(async (categoryId: number | 'favourites') => {
@@ -181,18 +184,6 @@ export const LayoutProvider: React.FC<LayoutProviderProps> = ({
         }
 
         const newLayout = { ...prev, layouts: newLayouts };
-        
-        // Update DirtyStateManager to reflect loaded state as clean
-        if (dirtyStateManagerRef.current) {
-          dirtyStateManagerRef.current.update(newLayout);
-          // Use setTimeout to avoid state updates during render
-          setTimeout(() => {
-            if (dirtyStateManagerRef.current) {
-              setIsDirty(dirtyStateManagerRef.current.isDirty());
-            }
-          }, 0);
-        }
-        
         return newLayout;
       });
     } catch (error) {
@@ -204,6 +195,7 @@ export const LayoutProvider: React.FC<LayoutProviderProps> = ({
         return;
       }
       console.error('Error loading layout:', error);
+      addToast(t('layoutContext.failedToLoadLayout'), 'error');
     } finally {
       // Only clear loading state if this request wasn't aborted
       // Use the captured controller to avoid race conditions with newer requests
@@ -211,7 +203,7 @@ export const LayoutProvider: React.FC<LayoutProviderProps> = ({
         setIsLoading(false);
       }
     }
-  }, [tillId]); // Removed currentTillLayout to prevent infinite loop
+  }, [tillId, addToast, t]); // Removed currentTillLayout to prevent infinite loop
 
   // Load layout when category changes (including favourites)
   useEffect(() => {
@@ -324,12 +316,6 @@ export const LayoutProvider: React.FC<LayoutProviderProps> = ({
         layouts: newLayouts
       };
 
-      // Update DirtyStateManager with new layouts - verifies values actually changed
-      if (dirtyStateManagerRef.current) {
-        dirtyStateManagerRef.current.update(newTillLayout);
-        setIsDirty(dirtyStateManagerRef.current.isDirty());
-      }
-
       return newTillLayout;
     });
   }, [currentCategoryId]);
@@ -421,22 +407,18 @@ export const LayoutProvider: React.FC<LayoutProviderProps> = ({
     try {
       await resetTillLayout(tillId, categoryIdToReset);
 
-      // Remove this category from current layout
+      // Remove this category from current layout. Dirty-state sync happens in
+      // the layout-change effect; mark the in-memory state as the new baseline
+      // after commit so the reset state is considered clean.
       setCurrentTillLayout(prev => {
         const newTillLayout = {
           ...prev,
           layouts: prev.layouts.filter(l => l.categoryId !== categoryIdToReset)
         };
 
-        // Update DirtyStateManager with reset data
-        if (dirtyStateManagerRef.current) {
-          dirtyStateManagerRef.current.reset();
-          dirtyStateManagerRef.current.update(newTillLayout);
-          setIsDirty(dirtyStateManagerRef.current.isDirty());
-        }
-
         return newTillLayout;
       });
+      dirtyStateManagerRef.current?.reset();
 
       addToast(t('layoutContext.layoutResetToDefault'), 'success');
     } catch (error) {

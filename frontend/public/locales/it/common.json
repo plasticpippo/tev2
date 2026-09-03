@@ -635,7 +635,8 @@
     "sharedLayoutCreated": "Layout condiviso \"{{sanitizedName}}\" creato con successo!",
     "failedToCreateSharedLayout": "Creazione layout condiviso fallita: {{errorMessage}}",
     "sharedLayoutLoaded": "Layout condiviso caricato con successo!",
-    "failedToLoadSharedLayout": "Caricamento layout condiviso fallito: {{errorMessage}}"
+    "failedToLoadSharedLayout": "Caricamento layout condiviso fallito: {{errorMessage}}",
+    "failedToLoadLayout": "Caricamento layout non riuscito: {{errorMessage}}"
   },
   "tabs": {
     "createFailed": "Impossibile creare il conto.",
