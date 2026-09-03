@@ -1,4 +1,5 @@
 import { makeApiRequest, apiUrl, getAuthHeaders, notifyUpdates } from './apiBase';
+import { updatePersistedState } from '../utils/persistState';
 import type { User } from '../../shared/types';
 import i18n from '../src/i18n';
 
@@ -78,12 +79,11 @@ export const login = async (username: string, password: string): Promise<User> =
       throw new Error(errorMessage);
     }
     const userData = await response.json();
-    // Store user in localStorage upon successful login for API authentication
-    localStorage.setItem('currentUser', JSON.stringify(userData));
-    // Also store the token separately for easier access by getAuthHeaders
-    if (userData.token) {
-      localStorage.setItem('authToken', userData.token);
-    }
+    // Store user + token in the persisted-state envelope for API authentication
+    updatePersistedState({
+      currentUser: userData,
+      authToken: userData.token ?? null,
+    });
     return userData;
   } catch (error) {
     console.error(i18n.t('userService.errorDuringLogin'), error);
@@ -93,9 +93,8 @@ export const login = async (username: string, password: string): Promise<User> =
 
 // Logout function to clear user data from localStorage
 export const logout = async (): Promise<void> => {
-  // Clear user data from localStorage
-  localStorage.removeItem('currentUser');
-  // Also clear the auth token
-  localStorage.removeItem('authToken');
+  // Clear user + token from the persisted-state envelope (till binding and
+  // other fields are preserved)
+  updatePersistedState({ currentUser: null, authToken: null });
   console.log(i18n.t('userService.userLoggedOut'));
 };

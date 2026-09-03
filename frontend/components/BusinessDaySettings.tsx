@@ -4,6 +4,7 @@ import type { Settings } from '@shared/types';
 import ConfirmationModal from './ConfirmationModal';
 import { getAuthHeaders } from '../services/apiBase';
 import { createDailyClosing } from '../services/dailyClosingService';
+import { loadPersistedState } from '../utils/persistState';
 
 interface BusinessDaySettingsProps {
   settings: Settings['businessDay'];
@@ -68,19 +69,9 @@ export const BusinessDaySettings: React.FC<BusinessDaySettingsProps> = ({ settin
         setIsClosing(true);
         setCloseError(null);
         try {
-            // Get current user ID from localStorage with proper validation
-            const currentUserStr = localStorage.getItem('currentUser');
-            let userId: number | undefined;
-            if (currentUserStr) {
-                try {
-                    const parsed = JSON.parse(currentUserStr);
-                    if (parsed && typeof parsed.id === 'number') {
-                        userId = parsed.id;
-                    }
-                } catch (e) {
-                    console.error('Failed to parse current user:', e);
-                }
-            }
+            // Get current user ID from the persisted-state envelope
+            // (already validated on load)
+            const userId = loadPersistedState().currentUser?.id;
 
             // Create DailyClosing record if we have a user ID
             if (userId) {

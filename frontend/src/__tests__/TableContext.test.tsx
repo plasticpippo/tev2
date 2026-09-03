@@ -2,6 +2,7 @@ import React from 'react';
 import { render, act, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { vi, beforeEach, afterEach } from 'vitest';
+import { updatePersistedState } from '../../utils/persistState';
 import { TableProvider, useTableContext } from '../../components/TableContext';
 import { Room, Table } from '../../../shared/types';
 
@@ -150,7 +151,7 @@ describe('TableContext', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock);
     fetchMock.mockReset();
-    localStorage.setItem('authToken', validAuthToken);
+    updatePersistedState({ authToken: validAuthToken });
     // Pin the language so translated strings (e.g. the context error below)
     // are deterministic.
     localStorage.setItem('i18nextLng', 'en');

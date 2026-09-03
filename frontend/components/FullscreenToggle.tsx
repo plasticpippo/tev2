@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-
-const FULLSCREEN_STORAGE_KEY = 'pos_fullscreen_preference';
+import { loadPersistedState, updatePersistedState } from '../utils/persistState';
 
 const FullscreenToggle: React.FC = () => {
   const { t } = useTranslation('common');
@@ -53,12 +52,11 @@ const FullscreenToggle: React.FC = () => {
 
   const toggleFullscreen = useCallback(async () => {
     try {
+      updatePersistedState({ fullscreenPreference: !isFullscreen });
       if (isFullscreen) {
         await exitFullscreen();
-        localStorage.setItem(FULLSCREEN_STORAGE_KEY, 'false');
       } else {
         await requestFullscreen(document.documentElement);
-        localStorage.setItem(FULLSCREEN_STORAGE_KEY, 'true');
       }
     } catch (error) {
       console.error('Fullscreen toggle failed:', error);
@@ -69,7 +67,7 @@ const FullscreenToggle: React.FC = () => {
     const handleFullscreenChange = () => {
       const fullscreenActive = checkFullscreen();
       setIsFullscreen(fullscreenActive);
-      localStorage.setItem(FULLSCREEN_STORAGE_KEY, String(fullscreenActive));
+      updatePersistedState({ fullscreenPreference: fullscreenActive });
     };
 
     const events = [
@@ -83,8 +81,7 @@ const FullscreenToggle: React.FC = () => {
       document.addEventListener(event, handleFullscreenChange);
     });
 
-    const savedPreference = localStorage.getItem(FULLSCREEN_STORAGE_KEY);
-    if (savedPreference === 'true' && !checkFullscreen()) {
+    if (loadPersistedState().fullscreenPreference && !checkFullscreen()) {
       requestFullscreen(document.documentElement);
     }
 

@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState } from 'react';
 import type { User } from '../../shared/types';
 import * as api from '../services/apiService';
 import { clearAllSubscribers } from '../services/apiBase';
+import { loadPersistedState, updatePersistedState } from '../utils/persistState';
 
 interface SessionContextType {
   currentUser: User | null;
@@ -32,22 +33,10 @@ interface SessionProviderProps {
 }
 
 export const SessionProvider: React.FC<SessionProviderProps> = ({ children }) => {
-  // Restore user session from localStorage on initial load
-  const [currentUser, setCurrentUser] = useState<User | null>(() => {
-    const savedUser = localStorage.getItem('currentUser');
-    if (savedUser) {
-      try {
-        return JSON.parse(savedUser);
-      } catch (_e) {
-        return null;
-      }
-    }
-    return null;
-  });
-  const [assignedTillId, setAssignedTillId] = useState<number | null>(() => {
-    const savedTill = localStorage.getItem('assignedTillId');
-    return savedTill ? parseInt(savedTill, 10) : null;
-  });
+  // Restore user session from the persisted-state envelope on initial load
+  // (validated; falls back to fresh state on corrupt data)
+  const [currentUser, setCurrentUser] = useState<User | null>(() => loadPersistedState().currentUser);
+  const [assignedTillId, setAssignedTillId] = useState<number | null>(() => loadPersistedState().assignedTillId);
   // Deep links: when the URL hash targets an admin route ("#/..."), boot straight
   // into the admin panel; the hash is only consumed once the HashRouter mounts.
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(
@@ -84,7 +73,7 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({ children }) =>
   };
 
   const handleTillSelect = (tillId: number) => {
-    localStorage.setItem('assignedTillId', String(tillId));
+    updatePersistedState({ assignedTillId: tillId });
     setAssignedTillId(tillId);
     // If the user is an admin, the data is already loaded, so we don't need to show loading.
     if (currentUser?.role === 'Admin') {
@@ -95,7 +84,7 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({ children }) =>
   };
 
   const handleAssignDevice = (tillId: number) => {
-    localStorage.setItem('assignedTillId', String(tillId));
+    updatePersistedState({ assignedTillId: tillId });
     setAssignedTillId(tillId);
     // Log the user out and return to the login screen to reflect the change,
     // avoiding a full page reload which can cause a blank screen flicker.

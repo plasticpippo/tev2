@@ -1,5 +1,6 @@
 import type { OrderItem } from '@shared/types';
 import { HTTP_ERROR_MESSAGES, CUSTOM_ERROR_MESSAGES } from '../utils/errorMessages';
+import { loadPersistedState, updatePersistedState } from '../utils/persistState';
 import i18n from '../src/i18n';
 
 // Define OrderSession interface for frontend
@@ -73,29 +74,6 @@ const isTokenExpired = (token: string): boolean => {
   }
 };
 
-// Helper function to check if token is about to expire (within 10 minutes)
-export const isTokenExpiringSoon = (): boolean => {
-  const token = localStorage.getItem('authToken');
-  if (token) {
-    return isTokenExpired(token);
-  }
-  
-  // Also check the token in currentUser
-  const currentUserStr = localStorage.getItem('currentUser');
-  if (currentUserStr) {
-    try {
-      const currentUser = JSON.parse(currentUserStr);
-      if (currentUser.token) {
-        return isTokenExpired(currentUser.token);
-      }
-    } catch (_e) {
-      // Invalid JSON in localStorage, ignore
-    }
-  }
-  
-  return true; // If no token found, it's considered expiring/missing
-};
-
 // CSRF token cookie name (must match backend)
 const CSRF_COOKIE_NAME = 'XSRF-TOKEN-READ';
 const CSRF_HEADER_NAME = 'x-csrf-token';
@@ -114,13 +92,13 @@ export const getCsrfToken = (): string | null => {
 
 // Helper function to get headers with credentials
 export const getAuthHeaders = (includeContentType: boolean = true): Record<string, string> => {
-  let token = localStorage.getItem('authToken');
+  const persisted = loadPersistedState();
+  let token = persisted.authToken;
 
   // Check if token exists and is expired
   if (token && isTokenExpired(token)) {
     console.log(i18n.t('api.tokenExpired'));
-    localStorage.removeItem('authToken');
-    localStorage.removeItem('currentUser');
+    updatePersistedState({ authToken: null, currentUser: null });
     token = null;
 
     // Redirect to login if on a protected route
@@ -141,26 +119,17 @@ export const getAuthHeaders = (includeContentType: boolean = true): Record<strin
     headers['Authorization'] = `Bearer ${token}`;
   } else {
     // Fallback: check if currentUser contains a token
-    const currentUserStr = localStorage.getItem('currentUser');
-    if (currentUserStr) {
-      try {
-        const currentUser = JSON.parse(currentUserStr);
-        if (currentUser.token) {
-          // Check if this token is also expired
-          if (isTokenExpired(currentUser.token)) {
-            localStorage.removeItem('authToken');
-            localStorage.removeItem('currentUser');
+    if (persisted.currentUser?.token) {
+      // Check if this token is also expired
+      if (isTokenExpired(persisted.currentUser.token)) {
+        updatePersistedState({ authToken: null, currentUser: null });
 
-            // Redirect to login if on a protected route
-            if (window.location.pathname !== '/' && window.location.pathname !== '/login') {
-              window.location.href = '/';
-            }
-          } else {
-            headers['Authorization'] = `Bearer ${currentUser.token}`;
-          }
+        // Redirect to login if on a protected route
+        if (window.location.pathname !== '/' && window.location.pathname !== '/login') {
+          window.location.href = '/';
         }
-      } catch (_e) {
-        // Invalid JSON in localStorage, ignore
+      } else {
+        headers['Authorization'] = `Bearer ${persisted.currentUser.token}`;
       }
     }
   }
@@ -176,21 +145,8 @@ export const getAuthHeaders = (includeContentType: boolean = true): Record<strin
 
 // Helper function to check if authentication token is available
 export const isAuthTokenReady = (): boolean => {
-  const token = localStorage.getItem('authToken');
-  if (token) return true;
-  
-  // Check if currentUser contains a token
-  const currentUserStr = localStorage.getItem('currentUser');
-  if (currentUserStr) {
-    try {
-      const currentUser = JSON.parse(currentUserStr);
-      return !!currentUser.token;
-    } catch (_e) {
-      return false;
-    }
-  }
-  
-  return false;
+  const persisted = loadPersistedState();
+  return !!persisted.authToken || !!persisted.currentUser?.token;
 };
 export let subscribers: (() => void)[] = [];
 
@@ -247,8 +203,7 @@ export const makeApiRequest = async (url: string, options?: RequestInit, cacheKe
         console.log(i18n.t('api.tokenExpiredInvalid'));
 
         // Clear authentication data
-        localStorage.removeItem('authToken');
-        localStorage.removeItem('currentUser');
+        updatePersistedState({ authToken: null, currentUser: null });
 
         // Redirect to login
         window.location.href = '/';

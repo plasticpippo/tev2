@@ -1,0 +1,155 @@
+// Single-key localStorage persistence with a versioned, validated envelope.
+// Replaces the ad-hoc keys ('currentUser', 'authToken', 'assignedTillId',
+// 'pos_fullscreen_preference', 'recentCustomerIds'). All values live in one
+// JSON object under PERSISTED_STATE_KEY as { v: 1, ...state }; on load every
+// field is validated and anything corrupt falls back to fresh state.
+import type { User } from '@shared/types';
+
+// The login response embeds the JWT in the user object (not part of the
+// shared User shape).
+type StoredUser = User & { token?: string };
+
+export const PERSISTED_STATE_KEY = 'assopos:state';
+
+// Legacy ad-hoc keys, migrated once on first load and then removed.
+const LEGACY_KEYS = [
+  'currentUser',
+  'authToken',
+  'assignedTillId',
+  'pos_fullscreen_preference',
+  'recentCustomerIds',
+] as const;
+
+export interface PersistedState {
+  v: 1;
+  currentUser: StoredUser | null;
+  authToken: string | null;
+  assignedTillId: number | null;
+  fullscreenPreference: boolean;
+  recentCustomerIds: number[];
+}
+
+function freshState(): PersistedState {
+  return {
+    v: 1,
+    currentUser: null,
+    authToken: null,
+    assignedTillId: null,
+    fullscreenPreference: false,
+    recentCustomerIds: [],
+  };
+}
+
+// Field-by-field validation: unknown fields are dropped (we only pick known
+// ones) and corrupt values fall back to their defaults.
+function validate(raw: unknown): PersistedState | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+
+  let currentUser: StoredUser | null = null;
+  if (o.currentUser && typeof o.currentUser === 'object' && !Array.isArray(o.currentUser)) {
+    const u = o.currentUser as Record<string, unknown>;
+    if (typeof u.id === 'number' && typeof u.name === 'string' &&
+        typeof u.username === 'string' && typeof u.role === 'string') {
+      currentUser = o.currentUser as StoredUser;
+    }
+  }
+
+  let recentCustomerIds: number[] = [];
+  if (Array.isArray(o.recentCustomerIds)) {
+    recentCustomerIds = o.recentCustomerIds.filter((id): id is number => typeof id === 'number');
+  }
+
+  return {
+    v: 1,
+    currentUser,
+    authToken: typeof o.authToken === 'string' ? o.authToken : null,
+    assignedTillId: typeof o.assignedTillId === 'number' ? o.assignedTillId : null,
+    fullscreenPreference: o.fullscreenPreference === true,
+    recentCustomerIds,
+  };
+}
+
+// Map a legacy key's raw value onto its slot in the new envelope.
+function legacyToState(key: string, value: string, state: Partial<PersistedState>): void {
+  switch (key) {
+    case 'currentUser': {
+      try {
+        const checked = validate({ currentUser: JSON.parse(value) });
+        if (checked?.currentUser) state.currentUser = checked.currentUser;
+      } catch { /* invalid JSON: ignore */ }
+      break;
+    }
+    case 'authToken':
+      if (value) state.authToken = value;
+      break;
+    case 'assignedTillId': {
+      const n = parseInt(value, 10);
+      if (!isNaN(n)) state.assignedTillId = n;
+      break;
+    }
+    case 'pos_fullscreen_preference':
+      state.fullscreenPreference = value === 'true';
+      break;
+    case 'recentCustomerIds':
+      try {
+        const parsed = JSON.parse(value);
+        if (Array.isArray(parsed)) {
+          state.recentCustomerIds = parsed.filter((id): id is number => typeof id === 'number');
+        }
+      } catch { /* invalid JSON: ignore */ }
+      break;
+  }
+}
+
+// Read + validate + migrate. Returns the validated state, or fresh state when
+// nothing (valid) is stored. The legacy migration runs at most once per page
+// load: legacy values are folded into the envelope only when the envelope has
+// no valid data of its own.
+export function loadPersistedState(): PersistedState {
+  let migrated: Partial<PersistedState> = {};
+  for (const key of LEGACY_KEYS) {
+    try {
+      const legacy = localStorage.getItem(key);
+      if (legacy === null) continue;
+      try { localStorage.removeItem(key); } catch { /* ignore */ }
+      legacyToState(key, legacy, migrated);
+    } catch { /* storage unavailable: ignore */ }
+  }
+
+  try {
+    const stored = localStorage.getItem(PERSISTED_STATE_KEY);
+    if (stored !== null) {
+      return validate(JSON.parse(stored)) ?? freshState();
+    }
+  } catch { /* corrupt envelope: fall back to migrated legacy data */ }
+
+  return Object.keys(migrated).length > 0
+    ? { ...freshState(), ...migrated }
+    : freshState();
+}
+
+// Read the raw envelope without the legacy migration (used to patch fields).
+function readEnvelope(): PersistedState | null {
+  try {
+    const stored = localStorage.getItem(PERSISTED_STATE_KEY);
+    if (stored === null) return null;
+    return validate(JSON.parse(stored));
+  } catch {
+    return null;
+  }
+}
+
+// Patch individual fields of the envelope (read-modify-write), preserving the
+// fields not touched (e.g. clearing auth keeps the till binding).
+export function updatePersistedState(patch: Partial<Omit<PersistedState, 'v'>>): void {
+  const current = readEnvelope() ?? freshState();
+  savePersistedState({ ...current, ...patch });
+}
+
+// Persist the given fields (whole-state envelope write).
+export function savePersistedState(state: Omit<PersistedState, 'v'>): void {
+  try {
+    localStorage.setItem(PERSISTED_STATE_KEY, JSON.stringify({ v: 1, ...state }));
+  } catch { /* storage full/unavailable: persistence is best-effort */ }
+}
