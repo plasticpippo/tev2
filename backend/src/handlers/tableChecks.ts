@@ -440,6 +440,61 @@ tableChecksRouter.put('/:id/request-bill', authenticateToken, async (req: Reques
   }
 });
 
+// POST /api/table-checks/:id/items - Append items server-side.
+// Same rationale as POST /api/tabs/:id/items: blind PUT /:id replaces race
+// between terminals; append-inside-transaction is immune.
+tableChecksRouter.post('/:id/items', authenticateToken, async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const { id } = req.params;
+    const { items } = req.body as { items?: OrderItem[] };
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: t('errors:tableChecks.validationFailed') });
+    }
+
+    const validation = validateTableCheck({ items });
+    if (!validation.isValid) {
+      return res.status(400).json({ error: t('errors:tableChecks.validationFailed'), details: validation.errors });
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const check = await tx.tableCheck.findUnique({ where: { id } });
+      if (!check) {
+        throw new Error('errors:tableChecks.notFound');
+      }
+
+      const currentItems: OrderItem[] = safeJsonParse(check.items, [], { id: check.id, field: 'items' });
+      mergeItems(currentItems, items);
+
+      const updateResult = await tx.tableCheck.updateMany({
+        where: { id },
+        data: { items: JSON.stringify(currentItems), version: { increment: 1 } },
+      });
+      if (updateResult.count === 0) {
+        throw new Error('errors:tableChecks.conflict');
+      }
+
+      return await tx.tableCheck.findUnique({ where: { id }, include: { table: true } });
+    });
+
+    res.json(formatCheck(updated));
+  } catch (error) {
+    if (error instanceof Error) {
+      if (error.message === 'errors:tableChecks.notFound') {
+        return res.status(404).json({ error: t('errors:tableChecks.notFound') });
+      }
+      if (error.message === 'errors:tableChecks.conflict') {
+        return res.status(409).json({ error: t('errors:tableChecks.conflict') });
+      }
+    }
+    logError(error instanceof Error ? error : t('errors:tableChecks.log.updateError'), {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(500).json({ error: t('errors:tableChecks.updateFailed') });
+  }
+});
+
 // DELETE /api/table-checks/:id - Close/delete a check (admin only for safety,
 // since a check may still hold items). Recomputes aggregate table status:
 // removing the last open check frees the table.

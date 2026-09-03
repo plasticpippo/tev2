@@ -6,6 +6,34 @@ import { requireAdmin } from '../middleware/authorization';
 import { safeJsonParse } from '../utils/jsonParser';
 import { generateNextTabName } from '../utils/tabNaming';
 
+// Shape of a single order item as stored in Tab.items / TableCheck.items JSON.
+// Structural subset of shared OrderItem — kept local to avoid a cross-package
+// import for an append-merge.
+interface OrderItemLike {
+  id: string;
+  variantId: number;
+  productId: number;
+  name: string;
+  price: number;
+  quantity: number;
+  [key: string]: unknown;
+}
+
+// Append items to a list, merging quantities for the same variant (matches
+// the client-side merge semantics: same variantId folds into one line).
+function appendItems(current: OrderItemLike[], incoming: OrderItemLike[]): OrderItemLike[] {
+  const merged = current.map(item => ({ ...item }));
+  for (const item of incoming) {
+    const existing = merged.find(i => i.variantId === item.variantId);
+    if (existing) {
+      existing.quantity += item.quantity;
+    } else {
+      merged.push({ ...item });
+    }
+  }
+  return merged;
+}
+
 // NOTE: Tabs are now fully independent of tables. Table occupancy lives on the
 // TableCheck model (see handlers/tableChecks.ts). This handler intentionally
 // performs NO table-status mutations.
@@ -407,6 +435,57 @@ tabsRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =>
       }
     }
 
+    logError(error instanceof Error ? error : t('tabs.log.updateError'), {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(500).json({ error: t('tabs.updateFailed') });
+  }
+});
+
+// POST /api/tabs/:id/items - Append items server-side.
+// Blind full-items PUT replaces race between terminals (both read v0, both
+// write v1 → double-merge). Appending inside one DB transaction is immune:
+// each append is applied to whatever the latest committed state is.
+tabsRouter.post('/:id/items', authenticateToken, async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const { id } = req.params;
+    const { items } = req.body as { items?: OrderItemLike[] };
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: t('tabs.itemInvalidProperties') });
+    }
+    for (const item of items) {
+      if (!item.name || typeof item.name !== 'string' || item.name.trim() === '' ||
+          !item.variantId || !item.productId || typeof item.price !== 'number' || typeof item.quantity !== 'number') {
+        return res.status(400).json({ error: t('tabs.itemInvalidProperties') });
+      }
+    }
+
+    const tab = await prisma.$transaction(async (tx) => {
+      const existing = await tx.tab.findUnique({ where: { id: Number(id) } });
+      if (!existing) {
+        throw new Error(t('tabs.notFound'));
+      }
+
+      const currentItems: OrderItemLike[] = safeJsonParse(existing.items, [], { id: String(existing.id), field: 'items' });
+      const merged = appendItems(currentItems, items);
+
+      return await tx.tab.update({
+        where: { id: Number(id) },
+        data: { items: JSON.stringify(merged), version: { increment: 1 } },
+      });
+    });
+
+    res.json({
+      ...tab,
+      items: safeJsonParse(tab.items, [], { id: String(tab.id), field: 'items' }),
+      createdAt: tab.createdAt.toISOString(),
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === t('tabs.notFound')) {
+      return res.status(404).json({ error: t('tabs.notFound') });
+    }
     logError(error instanceof Error ? error : t('tabs.log.updateError'), {
       correlationId: (req as any).correlationId,
     });
