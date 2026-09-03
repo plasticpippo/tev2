@@ -34,7 +34,9 @@ interface LedgerRow {
 }
 
 async function backfillConsumptionLedger() {
-  console.log('Starting StockConsumptionLedger backfill...');
+  // --dry-run: report what would be backfilled without writing any rows.
+  const dryRun = process.argv.includes('--dry-run');
+  console.log(`Starting StockConsumptionLedger backfill${dryRun ? ' (DRY RUN — no writes)' : ''}...`);
   
   // Find all transactions that need backfilling
   // (consumed transactions without ledger rows)
@@ -146,11 +148,15 @@ async function backfillConsumptionLedger() {
     }
     
     if (ledgerRows.length > 0) {
-      await prisma.stockConsumptionLedger.createMany({
-        data: ledgerRows,
-        skipDuplicates: true,
-      });
-      
+      if (dryRun) {
+        console.log(`[dry-run] transaction ${txId}: would create ${ledgerRows.length} ledger rows`);
+      } else {
+        await prisma.stockConsumptionLedger.createMany({
+          data: ledgerRows,
+          skipDuplicates: true,
+        });
+      }
+
       totalRowsCreated += ledgerRows.length;
       estimatedCount += ledgerRows.filter((r) => r.estimated).length;
     }
