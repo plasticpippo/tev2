@@ -71,7 +71,6 @@ export {
   getOrderSession,
   saveOrderSession,
   updateOrderSessionStatus,
-  clearOrderSession,
   getOrderActivityLogs,
   saveOrderActivityLog
 } from './orderService';

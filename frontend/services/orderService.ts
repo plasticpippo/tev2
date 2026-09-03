@@ -96,12 +96,6 @@ export const updateOrderSessionStatus = async (status: 'logout' | 'complete' | '
   }
 };
 
-export const clearOrderSession = async (): Promise<void> => {
-  // Helper function to clear the session after completion
-  // In our implementation, this happens by updating the status to 'completed' or 'pending_logout'
-  console.log(i18n.t('orderService.sessionCleared'));
-};
-
 // Order Activity Log
 export const getOrderActivityLogs = async (): Promise<OrderActivityLog[]> => {
   const cacheKey = 'getOrderActivityLogs';
