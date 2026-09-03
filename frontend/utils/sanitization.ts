@@ -23,10 +23,10 @@ const HTML_TAG_REGEX = /<[^>]*>/g;
 
 // HTML entity mapping for escapeHtml
 const HTML_ENTITIES: Record<string, string> = {
-  '&': '&',
-  '<': '<',
-  '>': '>',
-  '"': '"',
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
   "'": '&#x27;',
   '/': '&#x2F;',
 };
