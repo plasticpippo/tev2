@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { vi, beforeEach, afterEach } from 'vitest';
+import { updatePersistedState } from '../../utils/persistState';
 import { TableManagement } from '../../components/TableManagement';
 import { TableProvider } from '../../components/TableContext';
 import { Room, Table } from '../../../shared/types';
@@ -107,7 +108,7 @@ describe('TableManagement', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock);
     fetchMock.mockReset();
-    localStorage.setItem('authToken', validAuthToken);
+    updatePersistedState({ authToken: validAuthToken });
     localStorage.setItem('i18nextLng', 'en');
 
     // Mock successful API responses for initial data load

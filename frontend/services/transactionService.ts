@@ -93,6 +93,32 @@ export const saveTab = async (tabData: Omit<Tab, 'id' | 'name' | 'version'> & { 
   }
 };
 
+// Append cart items to a tab server-side (POST /api/tabs/:id/items). The
+// server merges by variantId inside one DB transaction, so concurrent adds
+// from two terminals cannot lose items (a blind PUT full-replace can).
+export const appendTabItems = async (tabId: number, items: OrderItem[]): Promise<Tab> => {
+  try {
+    const response = await fetch(apiUrl(`/api/tabs/${tabId}/items`), {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+      body: JSON.stringify({ items })
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      const errorMessage = errorData.error || i18n.t('api.httpError', { status: response.status });
+      throw new Error(errorMessage);
+    }
+    const savedTab = await response.json();
+    notifyUpdates();
+    return savedTab;
+  } catch (error) {
+    console.error(i18n.t('transactionService.errorSavingTab'), error);
+    throw error;
+  }
+};
+
 export const deleteTab = async (tabId: number): Promise<void> => {
   try {
     const response = await fetch(apiUrl(`/api/tabs/${tabId}`), {

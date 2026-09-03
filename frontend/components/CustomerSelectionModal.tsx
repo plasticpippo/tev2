@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { Customer, CreateCustomerInput } from '../../shared/types';
 import { searchCustomers, getCustomers } from '../services/receiptService';
 import { CustomerForm } from './CustomerForm';
+import { loadPersistedState, updatePersistedState } from '../utils/persistState';
 
 interface CustomerWithCount extends Customer {
   receiptCount?: number;
@@ -16,7 +17,6 @@ interface CustomerSelectionModalProps {
   onViewAllCustomers?: () => void;
 }
 
-const RECENT_CUSTOMERS_KEY = 'recentCustomerIds';
 const MAX_RECENT_CUSTOMERS = 5;
 
 export const CustomerSelectionModal: React.FC<CustomerSelectionModalProps> = ({
@@ -40,20 +40,13 @@ export const CustomerSelectionModal: React.FC<CustomerSelectionModalProps> = ({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  const getRecentCustomerIds = useCallback((): number[] => {
-    try {
-      const stored = localStorage.getItem(RECENT_CUSTOMERS_KEY);
-      return stored ? JSON.parse(stored) : [];
-    } catch {
-      return [];
-    }
-  }, []);
+  const getRecentCustomerIds = useCallback((): number[] => loadPersistedState().recentCustomerIds, []);
 
   const saveRecentCustomerId = useCallback((customerId: number) => {
     const current = getRecentCustomerIds();
     const filtered = current.filter(id => id !== customerId);
     const updated = [customerId, ...filtered].slice(0, MAX_RECENT_CUSTOMERS);
-    localStorage.setItem(RECENT_CUSTOMERS_KEY, JSON.stringify(updated));
+    updatePersistedState({ recentCustomerIds: updated });
   }, [getRecentCustomerIds]);
 
   const fetchRecentCustomers = useCallback(async () => {

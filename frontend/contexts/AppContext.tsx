@@ -96,17 +96,6 @@ interface AppContextType {
   debouncedFetchData: () => void;
 }
 
-// Combined provider that wraps all the individual providers
-interface AppProviderProps {
-  children: React.ReactNode;
-}
-
-export const NewAppProvider: React.FC<AppProviderProps> = ({ children }) => {
-  // This provider is now just a wrapper for backward compatibility
-  // The actual implementation is in the AppProvider.tsx file
-  return <>{children}</>;
-};
-
 // Combined hook that provides access to all contexts
 export const useAppContext = () => {
   const sessionContext = useSessionContext();

@@ -47,6 +47,7 @@ export {
   voidTransaction,
   getTabs,
   saveTab,
+  appendTabItems,
   deleteTab,
   updateMultipleTabs,
   transferTabItems,
@@ -70,7 +71,6 @@ export {
   getOrderSession,
   saveOrderSession,
   updateOrderSessionStatus,
-  clearOrderSession,
   getOrderActivityLogs,
   saveOrderActivityLog
 } from './orderService';
@@ -105,6 +105,7 @@ export {
   getTableChecks,
   getTableCheck,
   saveTableCheck,
+  appendTableCheckItems,
   deleteTableCheck,
   requestCheckBill,
   transferCheckItems,

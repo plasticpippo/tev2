@@ -40,7 +40,6 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
   // Use ref to track if we're in the initial load phase
   // This prevents saves during the initial load without relying on timeouts
   const isInitialLoadRef = useRef(false);
-  const lastLoadedSessionIdRef = useRef<string | null>(null);
 
   const { currentUser } = useSessionContext();
   const { appData } = useGlobalDataContext();
@@ -72,7 +71,6 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
         const session = await api.getOrderSession();
         if (cancelled) return;
         if (session && session.items) {
-          lastLoadedSessionIdRef.current = session.id || null;
           const sanitizedItems = session.items.map(item => ({
             ...item,
             price: Number(item.price),
@@ -84,14 +82,12 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
           }));
           setOrderItems(sanitizedItems);
           } else {
-          // No session found, clear the ref
-          lastLoadedSessionIdRef.current = null;
+          // No session found: cart stays empty
           setOrderItems([]);
         }
         } catch (error) {
           if (cancelled) return;
           console.error(t('orderContext.failedToLoadSession'), error);
-          lastLoadedSessionIdRef.current = null;
           setOrderItems([]);
         } finally {
           if (!cancelled) {
@@ -107,7 +103,6 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
         // If no user is logged in, ensure order items are cleared
         setOrderItems([]);
         setIsLoadingOrderSession(false);
-        lastLoadedSessionIdRef.current = null;
       }
     };
 
@@ -129,7 +124,6 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
           const result = await api.saveOrderSession(orderItems);
           if (result && result.id) {
             // Update the last loaded session ID to match the saved session
-            lastLoadedSessionIdRef.current = result.id;
           } else {
             console.warn(t('orderContext.sessionSaveFailed'));
           }
@@ -153,7 +147,6 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
         try {
           const result = await api.saveOrderSession(orderItems);
           if (result && result.id) {
-            lastLoadedSessionIdRef.current = result.id;
           } else {
             console.warn(t('orderContext.emptySessionSaveFailed'));
           }

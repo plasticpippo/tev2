@@ -15,7 +15,9 @@ import type { OrderItem, Tab, TableCheck } from '@shared/types';
 
 const mocks = vi.hoisted(() => ({
   saveTab: vi.fn(),
+  appendTabItems: vi.fn(),
   saveTableCheck: vi.fn(),
+  appendTableCheckItems: vi.fn(),
   updateOrderSessionStatus: vi.fn(),
 }));
 
@@ -147,13 +149,13 @@ describe('Add-to-Tab in-flight guard (TabManagementContext)', () => {
 
   it('ignores a second click while the first add is in flight', async () => {
     const { promise, settle } = pending<Tab>({ ...tab, version: 1 });
-    mocks.saveTab.mockReturnValue(promise);
+    mocks.appendTabItems.mockReturnValue(promise);
 
     const getCtx = renderTabProbe();
     const first = getCtx().handleAddToTab(1);
     const second = getCtx().handleAddToTab(1); // double click, first still pending
 
-    expect(mocks.saveTab).toHaveBeenCalledTimes(1);
+    expect(mocks.appendTabItems).toHaveBeenCalledTimes(1);
 
     settle({ ...tab, version: 1 });
     await Promise.all([first, second]);
@@ -161,25 +163,25 @@ describe('Add-to-Tab in-flight guard (TabManagementContext)', () => {
   });
 
   it('clears the guard after success so a later add goes through', async () => {
-    mocks.saveTab.mockResolvedValue({ ...tab, version: 1 });
+    mocks.appendTabItems.mockResolvedValue({ ...tab, version: 1 });
     const getCtx = renderTabProbe();
 
     await getCtx().handleAddToTab(1);
     await getCtx().handleAddToTab(1);
 
-    expect(mocks.saveTab).toHaveBeenCalledTimes(2);
+    expect(mocks.appendTabItems).toHaveBeenCalledTimes(2);
   });
 
   it('clears the guard after failure so the add can be retried', async () => {
-    mocks.saveTab.mockRejectedValueOnce(new Error('boom'));
-    mocks.saveTab.mockResolvedValue({ ...tab, version: 1 });
+    mocks.appendTabItems.mockRejectedValueOnce(new Error('boom'));
+    mocks.appendTabItems.mockResolvedValue({ ...tab, version: 1 });
     const getCtx = renderTabProbe();
 
     await getCtx().handleAddToTab(1); // fails, error swallowed by handler
     await flush();
     await getCtx().handleAddToTab(1); // must not be blocked by the guard
 
-    expect(mocks.saveTab).toHaveBeenCalledTimes(2);
+    expect(mocks.appendTabItems).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -191,13 +193,13 @@ describe('Add-to-Check in-flight guard (TableCheckContext)', () => {
 
   it('ignores a second click while the first add is in flight', async () => {
     const { promise, settle } = pending<TableCheck>({ ...check, version: 1 });
-    mocks.saveTableCheck.mockReturnValue(promise);
+    mocks.appendTableCheckItems.mockReturnValue(promise);
 
     const getCtx = renderCheckProbe();
     const first = getCtx().handleAddToCheck('check1');
     const second = getCtx().handleAddToCheck('check1');
 
-    expect(mocks.saveTableCheck).toHaveBeenCalledTimes(1);
+    expect(mocks.appendTableCheckItems).toHaveBeenCalledTimes(1);
 
     settle({ ...check, version: 1 });
     await Promise.all([first, second]);
@@ -205,24 +207,24 @@ describe('Add-to-Check in-flight guard (TableCheckContext)', () => {
   });
 
   it('clears the guard after success so a later add goes through', async () => {
-    mocks.saveTableCheck.mockResolvedValue({ ...check, version: 1 });
+    mocks.appendTableCheckItems.mockResolvedValue({ ...check, version: 1 });
     const getCtx = renderCheckProbe();
 
     await getCtx().handleAddToCheck('check1');
     await getCtx().handleAddToCheck('check1');
 
-    expect(mocks.saveTableCheck).toHaveBeenCalledTimes(2);
+    expect(mocks.appendTableCheckItems).toHaveBeenCalledTimes(2);
   });
 
   it('clears the guard after failure so the add can be retried', async () => {
-    mocks.saveTableCheck.mockRejectedValueOnce(new Error('boom'));
-    mocks.saveTableCheck.mockResolvedValue({ ...check, version: 1 });
+    mocks.appendTableCheckItems.mockRejectedValueOnce(new Error('boom'));
+    mocks.appendTableCheckItems.mockResolvedValue({ ...check, version: 1 });
     const getCtx = renderCheckProbe();
 
     await getCtx().handleAddToCheck('check1');
     await flush();
     await getCtx().handleAddToCheck('check1');
 
-    expect(mocks.saveTableCheck).toHaveBeenCalledTimes(2);
+    expect(mocks.appendTableCheckItems).toHaveBeenCalledTimes(2);
   });
 });
