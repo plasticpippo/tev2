@@ -11,6 +11,14 @@ log() { echo "${GREEN}[INFO]${NC} $1"; }
 log_warn() { echo "${YELLOW}[WARN]${NC} $1"; }
 log_error() { echo "${RED}[ERROR]${NC} $1"; }
 
+# Fail fast on missing required config. DATABASE_URL is the only var the app
+# reads (backend/prisma/schema.prisma); without it the wait-loop below would
+# burn ~2 minutes before failing with a vague Prisma connection error.
+if [ -z "${DATABASE_URL:-}" ]; then
+    log_error "DATABASE_URL is not set. Cannot connect to the database. Set it (e.g. postgresql://user:pass@db:5432/assopos) and restart."
+    exit 1
+fi
+
 # Prisma's DATABASE_URL carries driver-specific query params (connection_limit,
 # pool_timeout) that libpq rejects; psql needs the bare connection URI.
 PSQL_URL="${DATABASE_URL%%\?*}"
