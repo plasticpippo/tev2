@@ -652,8 +652,6 @@ model Receipt {
   auditLogs ReceiptAuditLog[]
   generationQueue ReceiptGenerationQueue?
 
-  @@index([receiptNumber])
-  @@index([transactionId])
   @@index([status])
   @@index([issuedAt])
   @@index([createdAt])
