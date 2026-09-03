@@ -862,16 +862,28 @@ backupRouter.post('/restore/upload', authenticateToken, requireAdmin, backupUplo
         updateJobStatus(job.id, 'failed', undefined, 'No file provided');
         return;
       }
+      // backupUpload uses diskStorage: the file already lives at
+      // req.file.path in the OS tmp dir — restore streams from there
+      // instead of a heap buffer. Unlink it when the job finishes.
+      const uploadedPath = (req.file as Express.Multer.File & { path: string }).path;
+      const cleanup = async () => {
+        try { await fs.unlink(uploadedPath); } catch { /* already gone */ }
+      };
       if (isSql) {
-        await restoreFromSql(req.file.buffer, job.id, dbConfig, env);
+        await restoreFromSql(uploadedPath, job.id, dbConfig, env);
       } else if (isSqlGz) {
-        await restoreFromSqlGz(req.file.buffer, job.id, dbConfig, env);
+        await restoreFromSqlGz(uploadedPath, job.id, dbConfig, env);
       } else if (isTarGz) {
-        await restoreFromTarGz(req.file.buffer, job.id, dbConfig, env);
+        await restoreFromTarGz(uploadedPath, job.id, dbConfig, env);
       }
+      await cleanup();
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : 'Unknown error';
       updateJobStatus(job.id, 'failed', undefined, errMsg);
+      const uploadedPath = (req.file as (Express.Multer.File & { path: string }) | undefined)?.path;
+      if (uploadedPath) {
+        try { await fs.unlink(uploadedPath); } catch { /* already gone */ }
+      }
     }
   })();
 
@@ -991,13 +1003,12 @@ const applyMigrations = async (jobId: string): Promise<void> => {
   throw new Error('Migration apply: too many retry iterations');
 };
 
-const restoreFromSql = async (buffer: Buffer, jobId: string, dbConfig: ReturnType<typeof parseDatabaseUrl>, env: NodeJS.ProcessEnv): Promise<void> => {
-  const sqlPath = path.join(os.tmpdir(), `restore_${jobId}.sql`);
+// sourcePath is the multer diskStorage upload in the OS tmp dir; the caller
+// (the route handler) unlinks it when the job finishes.
+const restoreFromSql = async (sourcePath: string, jobId: string, dbConfig: ReturnType<typeof parseDatabaseUrl>, env: NodeJS.ProcessEnv): Promise<void> => {
+  const sqlPath = sourcePath;
 
   try {
-    updateJobStatus(jobId, 'running', 'Writing SQL file to disk...');
-    await fs.writeFile(sqlPath, buffer);
-
     updateJobStatus(jobId, 'running', 'Restoring database from SQL file...');
 
     const psqlArgs = [
@@ -1045,13 +1056,10 @@ const restoreFromSql = async (buffer: Buffer, jobId: string, dbConfig: ReturnTyp
   }
 };
 
-const restoreFromSqlGz = async (buffer: Buffer, jobId: string, dbConfig: ReturnType<typeof parseDatabaseUrl>, env: NodeJS.ProcessEnv): Promise<void> => {
-  const gzPath = path.join(os.tmpdir(), `restore_${jobId}.sql.gz`);
+const restoreFromSqlGz = async (sourcePath: string, jobId: string, dbConfig: ReturnType<typeof parseDatabaseUrl>, env: NodeJS.ProcessEnv): Promise<void> => {
+  const gzPath = sourcePath;
 
   try {
-    updateJobStatus(jobId, 'running', 'Writing compressed SQL file to disk...');
-    await fs.writeFile(gzPath, buffer);
-
     updateJobStatus(jobId, 'running', 'Restoring database from compressed SQL file...');
 
     const gunzip = spawn('gunzip', ['-c', gzPath], { env });
@@ -1099,14 +1107,11 @@ const restoreFromSqlGz = async (buffer: Buffer, jobId: string, dbConfig: ReturnT
   }
 };
 
-const restoreFromTarGz = async (buffer: Buffer, jobId: string, dbConfig: ReturnType<typeof parseDatabaseUrl>, env: NodeJS.ProcessEnv): Promise<void> => {
-  const tarPath = path.join(os.tmpdir(), `restore_${jobId}.tar.gz`);
+const restoreFromTarGz = async (sourcePath: string, jobId: string, dbConfig: ReturnType<typeof parseDatabaseUrl>, env: NodeJS.ProcessEnv): Promise<void> => {
+  const tarPath = sourcePath;
   const extractDir = path.join(os.tmpdir(), `restore_${jobId}`);
 
   try {
-    updateJobStatus(jobId, 'running', 'Writing tar.gz archive to disk...');
-    await fs.writeFile(tarPath, buffer);
-
     updateJobStatus(jobId, 'running', 'Extracting archive...');
     await fs.mkdir(extractDir, { recursive: true });
 
