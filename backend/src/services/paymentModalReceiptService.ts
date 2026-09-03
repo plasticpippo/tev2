@@ -1,5 +1,6 @@
 import { prisma } from '../prisma';
 import { randomUUID } from 'crypto';
+import { Prisma } from '@prisma/client';
 import { generateNextReceiptNumberWithTx } from './receiptNumberService';
 import { withDocumentTransactionLock } from './documentLock';
 import { addToQueue } from './receiptQueueService';
@@ -184,6 +185,16 @@ export async function createReceiptFromPayment(
         },
       }),
     };
+  }).catch(async (error): Promise<{ receipt: Prisma.ReceiptGetPayload<{}>; preExisting: boolean }> => {
+    // Lost a race with a concurrent creation for the same transaction -
+    // report the winner (idempotent double-submit), mirror invoiceService
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      const existing = await prisma.receipt.findUnique({ where: { transactionId } });
+      if (existing) {
+        return { receipt: existing, preExisting: true };
+      }
+    }
+    throw error;
   });
 
   if (preExisting) {

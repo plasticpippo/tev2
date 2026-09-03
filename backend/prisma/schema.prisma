@@ -589,7 +589,7 @@ enum InvoiceStatus {
 model Receipt {
   id Int @id @default(autoincrement())
   receiptNumber String @unique @map("receipt_number")
-  transactionId Int @map("transaction_id")
+  transactionId Int @unique @map("transaction_id")
   customerId Int? @map("customer_id")
   status ReceiptStatus @default(draft)
 
@@ -647,7 +647,6 @@ model Receipt {
 
   @@index([receiptNumber])
   @@index([transactionId])
-  @@index([customerId])
   @@index([status])
   @@index([issuedAt])
   @@index([createdAt])

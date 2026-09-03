@@ -26,6 +26,12 @@ import { getLogoUrl } from './logoUploadService';
 import { renderEmailHtml, renderEmailText } from './emailTemplateService';
 import { addMoney, roundMoney, computeLineTax } from '../utils/money';
 
+// Local twin of invoiceService's helper — a shared import here would be
+// circular (invoiceService already imports from this module)
+export function isUniqueConstraintViolation(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+}
+
 export async function getBusinessSnapshot(): Promise<BusinessSnapshot> {
   const settings = await prisma.settings.findFirst();
 
@@ -222,11 +228,18 @@ export async function createReceiptFromTransaction(
         itemsSnapshot: itemsSnapshot as unknown as Prisma.InputJsonValue,
         notes: input.notes ?? null,
         internalNotes: input.internalNotes ?? null,
+
         issuedBy: userId,
         version: 0,
       },
     });
-  );
+  }).catch((error) => {
+    // Unique constraint on transactionId: a concurrent request created the
+    // receipt first — treat as idempotent replay, mirror invoiceService
+    if (isUniqueConstraintViolation(error)) {
+      throw new Error('Receipt already exists for this transaction');
+    }
+    throw error;
   });
 
   return toReceiptDTO(receipt);
