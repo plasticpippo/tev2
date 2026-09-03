@@ -328,6 +328,27 @@ for (const item of items) {
     }
   });
 
+  // Server-side price/quantity validation: client values were previously
+  // trusted for the whole computation (arbitrary-total sale possible)
+  if (product && product.variants[0]) {
+    const variant = product.variants[0];
+    const dbPrice = decimalToNumber(variant.price);
+    const clientPrice = Number(item.price);
+    const priceMismatch = Math.abs(subtractMoney(clientPrice, dbPrice));
+    if (priceMismatch > 0.01) {
+      throw new TransactionError(
+        `Price mismatch for "${product.name} (${variant.name})": expected ${formatMoney(dbPrice)}, received ${formatMoney(clientPrice)}. Refresh products and retry.`,
+        'PRICE_MISMATCH'
+      );
+    }
+    if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
+      throw new TransactionError(
+        `Invalid quantity for "${product.name} (${variant.name})": must be a positive integer.`,
+        'INVALID_QUANTITY'
+      );
+    }
+  }
+
   if (product && product.variants[0]) {
     const variant = product.variants[0];
     
@@ -644,6 +665,11 @@ if (ledgerRows.length > 0) {
 			}
 			if (error.code === 'STOCK_NOT_FOUND') {
 				return res.status(400).json({ error: error.message });
+			}
+			// Client-supplied price/quantity failed server-side validation —
+			// a 400, not a 500, so the UI can prompt a product refresh
+			if (error.code === 'PRICE_MISMATCH' || error.code === 'INVALID_QUANTITY') {
+				return res.status(400).json({ error: error.message, code: error.code });
 			}
 		}
 
