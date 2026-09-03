@@ -523,6 +523,29 @@ if (ledgerRows.length > 0) {
       }
 
       return transaction as IdempotentResult;
+    }).catch(async (error): Promise<IdempotentResult> => {
+      // Lost a race with a concurrent payment using the same idempotencyKey
+      // (Transaction.idempotencyKey is @unique): the pre-check findFirst can't
+      // see an uncommitted winner. Report the winner as an idempotent replay —
+      // same P2002 pattern as receiptService/paymentModalReceiptService.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' && idempotencyKey) {
+        const existing = await prisma.transaction.findFirst({
+          where: {
+            idempotencyKey,
+            userId: authenticatedUserId,
+          },
+        });
+        if (existing) {
+          logInfo('Idempotent replay detected via P2002 catch', {
+            correlationId,
+            idempotencyKey,
+            transactionId: existing.id,
+            userId: authenticatedUserId,
+          });
+          return { isDuplicate: true, transaction: existing };
+        }
+      }
+      throw error;
     });
   
   // Handle the result - check if it's a duplicate or new transaction
