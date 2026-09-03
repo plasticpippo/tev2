@@ -538,21 +538,22 @@ export async function issueInvoice(
       error: pdfError instanceof Error ? pdfError.message : 'Unknown error',
     });
 
+    // Keep the allocated fiscal number, issuedAt and 'issuing' status — the
+    // number was consumed from the counter and must never be burned/mutated
+    // (no DRAFT-uuid rewrite). Park the invoice in the generation queue,
+    // which already retries with backoff.
     try {
       await prisma.invoice.update({
         where: { id },
         data: {
-          status: 'draft',
-          issuedAt: null,
-          invoiceNumber: `DRAFT-${randomUUID()}`,
-          dueDate: null,
           generationStatus: 'pending',
         },
       });
-    } catch (rollbackError) {
-      logError('Failed to roll back invoice after PDF generation failure', {
+      await addInvoiceToQueue(id);
+    } catch (queueError) {
+      logError('Failed to queue invoice for PDF retry after generation failure', {
         invoiceId: id,
-        error: rollbackError instanceof Error ? rollbackError.message : 'Unknown error',
+        error: queueError instanceof Error ? queueError.message : 'Unknown error',
       });
     }
 

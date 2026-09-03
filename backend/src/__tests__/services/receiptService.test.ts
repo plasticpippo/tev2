@@ -6,6 +6,7 @@ import {
   updateReceiptPdfPath,
 } from '../../services/receiptService';
 import { prisma } from '../../prisma';
+import { addToQueue } from '../../services/receiptQueueService';
 
 // Mock dependencies
 jest.mock('../../prisma', () => ({
@@ -35,6 +36,10 @@ jest.mock('../../services/pdfService', () => ({
   savePDFToStorage: jest.fn().mockResolvedValue(undefined),
   deletePDFFromStorage: jest.fn().mockResolvedValue(undefined),
   getPDFPath: jest.fn(),
+}));
+
+jest.mock('../../services/receiptQueueService', () => ({
+  addToQueue: jest.fn().mockResolvedValue({ id: 1, receiptId: 1, status: 'pending' }),
 }));
 
 jest.mock('../../services/emailTemplateService', () => ({
@@ -184,8 +189,10 @@ describe('receiptService', () => {
       expect(txUpdate).not.toHaveBeenCalled();
     });
 
-    it('should roll back to draft with pending generation on PDF failure', async () => {
-      // Regression (2.12d): the rollback left generationStatus untouched
+    it('keeps the allocated number and parks the receipt in the generation queue on PDF failure', async () => {
+      // Regression (2.12d / item 6): the old rollback rewrote status to draft
+      // — burning the allocated fiscal number. The number stays consumed;
+      // the receipt keeps status issuing and is queued for PDF retry.
       const { renderReceiptPDF } = require('../../services/receiptTemplateService');
       renderReceiptPDF.mockRejectedValueOnce(new Error('pdf boom'));
 
@@ -199,11 +206,11 @@ describe('receiptService', () => {
 
       expect(mockedPrisma.receipt.update).toHaveBeenCalledWith({
         where: { id: 1 },
-        data: expect.objectContaining({
-          status: 'draft',
+        data: {
           generationStatus: 'pending',
-        }),
+        },
       });
+      expect(addToQueue).toHaveBeenCalledWith(1);
     });
   });
 

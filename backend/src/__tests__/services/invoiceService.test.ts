@@ -390,13 +390,11 @@ describe('invoiceService', () => {
 
       expect(mockedPrisma.invoice.update).toHaveBeenCalledWith({
         where: { id: 1 },
-        data: expect.objectContaining({
-          status: 'draft',
-          issuedAt: null,
-          dueDate: null,
+        data: {
           generationStatus: 'pending',
-        }),
+        },
       });
+      expect(addInvoiceToQueue).toHaveBeenCalledWith(1);
     });
 
     it('throws when the invoice is not a draft', async () => {

@@ -24,6 +24,7 @@ import { renderReceiptPDF, prepareReceiptTemplateData } from './receiptTemplateS
 import { savePDFToStorage, deletePDFFromStorage } from './pdfService';
 import { getLogoUrl } from './logoUploadService';
 import { renderEmailHtml, renderEmailText } from './emailTemplateService';
+import { addToQueue } from './receiptQueueService';
 import { addMoney, roundMoney, computeLineTax } from '../utils/money';
 
 // Local twin of invoiceService's helper — a shared import here would be
@@ -440,18 +441,20 @@ export async function issueDraftReceipt(
   } catch (pdfError) {
     logError('Failed to generate PDF on receipt issue', { receiptId: id, error: pdfError instanceof Error ? pdfError.message : 'Unknown error' });
 
+    // Keep the allocated fiscal number, issuedAt and 'issuing' status — the
+    // number was consumed from the counter and must never be burned/mutated
+    // (no DRAFT-uuid rewrite). Park the receipt in the generation queue,
+    // which already retries with backoff.
     try {
       await prisma.receipt.update({
         where: { id },
         data: {
-          status: 'draft',
-          issuedAt: null,
-          receiptNumber: `DRAFT-${randomUUID()}`,
           generationStatus: 'pending',
         },
       });
-    } catch (rollbackError) {
-      logError('Failed to roll back receipt after PDF generation failure', { receiptId: id, error: rollbackError instanceof Error ? rollbackError.message : 'Unknown error' });
+      await addToQueue(id);
+    } catch (queueError) {
+      logError('Failed to queue receipt for PDF retry after generation failure', { receiptId: id, error: queueError instanceof Error ? queueError.message : 'Unknown error' });
     }
 
     // eslint-disable-next-line preserve-caught-error -- Error.cause requires ES2022; backend targets ES2020
