@@ -377,21 +377,19 @@ perform_restore() {
     fi
 
     info "Restoring backup..."
+    # ON_ERROR_STOP makes psql exit nonzero on the first SQL error instead of
+    # ploughing on; combined with the explicit exit-code check below, a failed
+    # restore can no longer report success. The clean file is kept for manual
+    # inspection when the restore fails.
     local restore_log
-    restore_log=$(docker compose exec -T db psql -X -U "$POSTGRES_USER" "$POSTGRES_DB" < "$clean" 2>&1) || true
-
-    local error_count
-    error_count=$(echo "$restore_log" | grep -ciE "^ERROR:" 2>/dev/null || true)
-    error_count=$(echo "$error_count" | head -1 | tr -dc '0-9')
-    error_count=${error_count:-0}
-
-    if [[ "$error_count" -gt 0 ]]; then
-        warn "Restore completed with $error_count notice(s). Showing first 10:"
-        echo "$restore_log" | grep -iE "^ERROR:" | head -10
-        warn "Continuing -- some notices are harmless"
-    else
-        ok "Backup restored"
+    if ! restore_log=$(docker compose exec -T db psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" "$POSTGRES_DB" < "$clean" 2>&1); then
+        err "Restore FAILED - psql exited with an error:"
+        echo "$restore_log" | grep -E "^psql:|^ERROR:" | head -10
+        err "Cleaned SQL kept for inspection: $clean"
+        err "Fix the backup file or database, then re-run the restore."
+        exit 1
     fi
+    ok "Backup restored"
 
     rm -f "$clean"
 
