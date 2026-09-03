@@ -14,8 +14,8 @@ const NAME_MIN_LENGTH = 1;
 const NAME_MAX_LENGTH = 100;
 const DESCRIPTION_MAX_LENGTH = 500;
 
-// Regex for valid name characters (alphanumeric, spaces, hyphens, underscores)
-const NAME_REGEX = /^[a-zA-Z0-9\s\-_]+$/;
+// Regex for valid name characters (Unicode letters incl. accents/mark, digits, spaces, hyphens, underscores)
+const NAME_REGEX = /^[\p{L}\p{M}0-9\s\-_]+$/u;
 
 /**
  * Custom error class for sanitization validation failures
