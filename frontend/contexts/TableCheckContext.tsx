@@ -1,4 +1,4 @@
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OrderItem, TableCheck } from '../../shared/types';
 import * as api from '../services/apiService';
@@ -51,6 +51,12 @@ export const TableCheckProvider: React.FC<TableCheckProviderProps> = ({ children
   const { orderItems, setOrderItems, clearOrder, activeTableCheck, setActiveTableCheck, setActiveTab } = useOrderContext();
   const { appData, currentTillName } = useGlobalDataContext();
   const { addToast } = useToast();
+
+  // Synchronous in-flight guard for Add-to-Check: set before any await so a
+  // second click while the save/session calls are pending is a no-op. Without
+  // it the 409-retry path refetches the check (already containing the cart)
+  // and merges the items a second time (double charge).
+  const addToCheckInFlight = useRef(false);
 
   const handleCreateCheck = async (tableId: string, name?: string) => {
     if (!assignedTillId) return;
@@ -174,8 +180,12 @@ export const TableCheckProvider: React.FC<TableCheckProviderProps> = ({ children
   };
 
   const handleAddToCheck = async (checkId: string) => {
+    // Guard BEFORE any await: a second click during the in-flight save/session
+    // calls would merge the cart into the check a second time (double charge).
+    if (addToCheckInFlight.current) return;
     const check = appData.tableChecks.find(c => c.id === checkId);
     if (!check || orderItems.length === 0 || !currentUser) return;
+    addToCheckInFlight.current = true;
     const correctedOrderItems = orderItems.map(item => ({
       ...item,
       name: item.name && item.name.trim() !== '' ? item.name : t('tabManagementContext.itemFallbackName', { variantId: item.variantId })
@@ -201,6 +211,8 @@ export const TableCheckProvider: React.FC<TableCheckProviderProps> = ({ children
       const errorMessage = error instanceof Error ? error.message : t('tableChecks.updateFailed');
       addToast(errorMessage, 'error', 5000);
       console.error('Failed to add to table check:', error);
+    } finally {
+      addToCheckInFlight.current = false;
     }
   };
 

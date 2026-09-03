@@ -1,4 +1,4 @@
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OrderItem, Tab } from '@shared/types';
 import * as api from '../services/apiService';
@@ -35,6 +35,11 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
   const { appData, currentTillName } = useGlobalDataContext();
   const { addToast } = useToast();
 
+  // Synchronous in-flight guard for Add-to-Tab: set before any await so a
+  // second click while the save/session calls are pending is a no-op. Without
+  // it the cart items are merged into the tab twice (double charge).
+  const addToTabInFlight = useRef(false);
+
   const handleCreateTab = async (name?: string) => {
     if (!assignedTillId) return;
     try {
@@ -53,8 +58,12 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
   };
   
   const handleAddToTab = async (tabId: number) => {
+    // Guard BEFORE any await: a second click during the in-flight save/session
+    // calls would merge the cart into the tab a second time (double charge).
+    if (addToTabInFlight.current) return;
     const tab = appData.tabs.find(t => t.id === tabId);
     if (!tab || orderItems.length === 0 || !currentUser) return;
+    addToTabInFlight.current = true;
     // Fix items without names when adding to a tab
     const correctedOrderItems = orderItems.map(item => ({
       ...item,
@@ -86,6 +95,8 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
       const errorMessage = error instanceof Error ? error.message : t('tabs.addFailed');
       addToast(errorMessage, 'error', 5000);
       console.error('Failed to add to tab:', error);
+    } finally {
+      addToTabInFlight.current = false;
     }
   };
   
