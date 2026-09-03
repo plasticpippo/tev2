@@ -16,14 +16,13 @@ services:
       app.build_date: ${BUILD_DATE:-unknown}
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-assopos_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-assopos_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
       POSTGRES_DB: ${POSTGRES_DB:-assopos}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     restart: unless-stopped
     networks:
       - internal-network
-      - external-network
     deploy:
       resources:
         limits:
@@ -55,7 +54,7 @@ services:
       app.version: ${APP_VERSION:-dev}
       app.build_date: ${BUILD_DATE:-unknown}
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-assopos_user}:${POSTGRES_PASSWORD:-assopos_password}@db:5432/${POSTGRES_DB:-assopos}?connection_limit=5&pool_timeout=10
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-assopos_user}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@db:5432/${POSTGRES_DB:-assopos}?connection_limit=5&pool_timeout=10
       - PORT=3001
       - HOST=0.0.0.0
       # Environment: development (detailed errors) or production (generic errors)

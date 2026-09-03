@@ -229,7 +229,7 @@ create_backup_dir() {
 # CLOUD BACKUP FUNCTIONS
 #===============================================================================
 
-readonly MEGA_REMOTE_FOLDER="/AssoPOS/backups"
+readonly MEGA_REMOTE_FOLDER="${MEGA_REMOTE_FOLDER:-/AssoPOS/backups}"
 readonly CLOUD_RETENTION=30
 # Set by create_cloud_archive; read by main after the call. A global is used
 # because the function's stdout cannot be captured with $(): its print_info/
@@ -294,7 +294,7 @@ create_cloud_archive() {
     # 3. Copy config files
     print_info "  Adding configuration files..."
     mkdir -p "$staging_dir/config"
-    [[ -f "$PROJECT_ROOT/.env" ]] && cp "$PROJECT_ROOT/.env" "$staging_dir/config/"
+    # .env excluded from cloud archive: contains secrets; DB dump restores config adequately
     [[ -f "$PROJECT_ROOT/VERSION" ]] && cp "$PROJECT_ROOT/VERSION" "$staging_dir/config/"
 
     # 4. Write manifest

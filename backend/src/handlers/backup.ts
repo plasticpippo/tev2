@@ -530,7 +530,7 @@ const enforceRetentionPolicy = async () => {
   try {
     const retention = await getRetention();
     const cutoff = Date.now() - retention * 86400000;
-    const listRes = await sidecarFetch('/list?path=/AssoPOS/backups');
+    const listRes = await sidecarFetch('/list?path=${process.env.MEGA_REMOTE_FOLDER ?? "/AssoPOS/backups"}');
     if (!listRes.ok) return;
     const data = await listRes.json();
     const backups = (data.files || [])
@@ -727,7 +727,7 @@ backupRouter.get('/cloud/jobs/:id', authenticateToken, requireAdmin, async (req:
 backupRouter.get('/cloud/list', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const response = await sidecarFetch('/list?path=/AssoPOS/backups');
+    const response = await sidecarFetch('/list?path=${process.env.MEGA_REMOTE_FOLDER ?? "/AssoPOS/backups"}');
     if (!response.ok) {
       throw new Error(`Sidecar returned ${response.status}`);
     }

@@ -109,7 +109,7 @@ POSTGRES_USER="${POSTGRES_USER:-assopos_user}"
 POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-assopos_password}"
 POSTGRES_DB="${POSTGRES_DB:-assopos}"
 
-MEGA_REMOTE_FOLDER="/AssoPOS/backups"
+MEGA_REMOTE_FOLDER="${MEGA_REMOTE_FOLDER:-/AssoPOS/backups}"
 
 #===============================================================================
 # Environment loading
