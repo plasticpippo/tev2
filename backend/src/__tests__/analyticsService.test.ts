@@ -63,6 +63,7 @@ function makeTransaction(overrides: {
     voidedAt: null,
     voidReason: null,
     voidedBy: null,
+    transactionItems: [],  // legacy-Json shape by default; tests set rows to exercise the rows path
   } as any;
 }
 
