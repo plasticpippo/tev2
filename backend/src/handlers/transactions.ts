@@ -1232,7 +1232,12 @@ transactionsRouter.post(
             });
           }
         } else {
-          // Legacy fallback: re-derive from current recipe (for pre-migration transactions)
+          // Legacy fallback: re-derive from current recipe. This can restore
+          // wrong quantities if recipes changed since the sale — so it only
+          // runs when nothing was actually consumed (no consumable variants).
+          // If any item mapped to a stock item, refuse: no trustworthy
+          // snapshot exists to restore from.
+          let consumed = false;
           for (const item of items) {
             if (!item.productId || !item.variantId) continue;
 
@@ -1246,21 +1251,14 @@ transactionsRouter.post(
               },
             });
 
-            if (product && product.variants[0]) {
-              for (const sc of product.variants[0].stockConsumption) {
-                const current = restorations.get(sc.stockItemId);
-                const restorationQty = sc.quantity * item.quantity;
-
-                if (current) {
-                  current.quantity += restorationQty;
-                } else {
-                  restorations.set(sc.stockItemId, {
-                    name: '',
-                    quantity: restorationQty,
-                  });
-                }
-              }
+            if (product && product.variants[0] && product.variants[0].stockConsumption.length > 0) {
+              consumed = true;
+              break;
             }
+          }
+
+          if (consumed) {
+            throw new Error('VOID_REQUIRES_LEDGER_SNAPSHOT');
           }
         }
 
@@ -1374,6 +1372,13 @@ transactionsRouter.post(
         }
         if (error.message === t('errors:transactions.invalidStatusCode')) {
           return res.status(400).json({ error: t('errors:transactions.invalidVoidStatus') });
+        }
+        if (error.message === 'VOID_REQUIRES_LEDGER_SNAPSHOT') {
+          // Pre-ledger transaction with consumed stock: restoring from the
+          // current recipe could put back wrong quantities. Refuse instead.
+          return res.status(409).json({
+            error: 'Transaction predates consumption-ledger snapshots; stock cannot be restored safely. Record a manual stock adjustment instead.',
+          });
         }
       }
       logError('Error voiding transaction', { error, transactionId: id });

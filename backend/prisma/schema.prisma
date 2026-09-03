@@ -104,6 +104,7 @@ model StockConsumption {
   stockItem StockItem @relation(fields: [stockItemId], references: [id])
   variant ProductVariant @relation(fields: [variantId], references: [id])
 
+  @@unique([variantId, stockItemId])
   @@map("stock_consumptions")
 }
 
@@ -119,10 +120,14 @@ model StockConsumptionVersion {
   replacedAt    DateTime @default(now())
   changeReason  String?
   changedBy     Int?
+  // Groups rows snapshotted by the same replace/delete operation so they can
+  // be inspected or restored as a set
+  versionGroupId String? @db.Uuid
 
   @@index([variantId])
   @@index([productId])
   @@index([replacedAt])
+  @@index([versionGroupId])
   @@map("stock_consumption_versions")
 }
 
@@ -254,6 +259,7 @@ model Table {
   room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
   checks TableCheck[]
 
+  @@unique([roomId, name])
   @@index([roomId])
   @@map("tables")
 }

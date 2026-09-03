@@ -497,7 +497,22 @@ stockItemsRouter.delete('/cleanup-orphaned', authenticateToken, requireAdmin, as
     
     // Extract the IDs of orphaned consumption records
     const orphanedIds = formattedOrphanedConsumptions.map((oc: { id: number; variantId: number; stockItemId: string; quantity: number; variantName: string; productName: string }) => oc.id);
-    
+
+    // Snapshot before delete: orphaned rows still describe what a variant
+    // consumed; keep an auditable copy in the version history
+    await prisma.stockConsumptionVersion.createMany({
+      data: orphanedConsumptions.map((oc: StockConsumption & { variant: ProductVariant & { product: Product } }) => ({
+        variantId: oc.variantId,
+        variantName: oc.variant.name,
+        productId: oc.variant.productId,
+        productName: oc.variant.product.name,
+        stockItemId: oc.stockItemId,
+        stockItemName: 'orphaned (deleted)',
+        quantity: oc.quantity,
+        changeReason: 'orphaned_reference_cleanup',
+      })),
+    });
+
     // Delete the orphaned consumption records
     await prisma.stockConsumption.deleteMany({
       where: {
@@ -597,6 +612,21 @@ stockItemsRouter.post('/validate-integrity', authenticateToken, requireAdmin, as
 
       if (formattedOrphanedConsumptions.length > 0) {
         const orphanedIds = formattedOrphanedConsumptions.map((oc) => oc.id);
+
+        // Snapshot before delete (auditable copy of what was consumed)
+        await tx.stockConsumptionVersion.createMany({
+          data: orphanedConsumptions.map((oc) => ({
+            variantId: oc.variantId,
+            variantName: oc.variant.name,
+            productId: oc.variant.productId,
+            productName: oc.variant.product.name,
+            stockItemId: oc.stockItemId,
+            stockItemName: 'orphaned (deleted)',
+            quantity: oc.quantity,
+            changeReason: 'integrity_validation_cleanup',
+          })),
+        });
+
         orphanedDeletedCount = (await tx.stockConsumption.deleteMany({
           where: { id: { in: orphanedIds } }
         })).count;

@@ -1,5 +1,6 @@
 import express, { Request, Response } from 'express';
 import { Prisma, ProductVariant, StockConsumption, TaxRate } from '@prisma/client';
+import { randomUUID } from 'crypto';
 import { prisma } from '../prisma';
 import type { Product } from '../types';
 import { validateProduct, validateProductName, validateCategoryId, validateProductVariant } from '../utils/validation';
@@ -427,8 +428,11 @@ productsRouter.put('/:id', authenticateToken, requireAdmin, async (req: Request,
         });
 
         if (existingConsumptions.length > 0) {
+          // Group id: one id per snapshot event so rows can be restored as a set
+          const versionGroupId = randomUUID();
           await tx.stockConsumptionVersion.createMany({
             data: existingConsumptions.map((sc) => ({
+              versionGroupId,
               variantId: sc.variantId,
               variantName: sc.variant.name,
               productId: sc.variant.productId,
@@ -552,7 +556,8 @@ productsRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Reque
       );
 
       if (allConsumptions.length > 0) {
-        await tx.stockConsumptionVersion.createMany({ data: allConsumptions });
+        const versionGroupId = randomUUID();
+        await tx.stockConsumptionVersion.createMany({ data: allConsumptions.map(c => ({ ...c, versionGroupId })) });
       }
 
       // Delete in correct order: StockConsumption → ProductVariant → Product
