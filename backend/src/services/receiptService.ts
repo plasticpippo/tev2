@@ -24,7 +24,7 @@ import { renderReceiptPDF, prepareReceiptTemplateData } from './receiptTemplateS
 import { savePDFToStorage, deletePDFFromStorage } from './pdfService';
 import { getLogoUrl } from './logoUploadService';
 import { renderEmailHtml, renderEmailText } from './emailTemplateService';
-import { addMoney, subtractMoney, multiplyMoney, divideMoney, roundMoney } from '../utils/money';
+import { addMoney, roundMoney, computeLineTax } from '../utils/money';
 
 export async function getBusinessSnapshot(): Promise<BusinessSnapshot> {
   const settings = await prisma.settings.findFirst();
@@ -101,23 +101,8 @@ export function calculateTaxBreakdown(items: any, taxMode: 'inclusive' | 'exclus
     const effectiveTaxRate = taxRatePercent / 100;
     const key = `${taxRateName}-${taxRatePercent}`;
 
-    const itemTotal = multiplyMoney(Number(item.price), item.quantity);
-    let taxableAmount: number;
-    let taxAmount: number;
-
-    if (taxMode === 'inclusive' && effectiveTaxRate > 0) {
-      taxableAmount = divideMoney(itemTotal, 1 + effectiveTaxRate);
-      taxAmount = subtractMoney(itemTotal, taxableAmount);
-    } else if (taxMode === 'exclusive' && effectiveTaxRate > 0) {
-      taxableAmount = itemTotal;
-      taxAmount = multiplyMoney(taxableAmount, effectiveTaxRate);
-    } else {
-      taxableAmount = itemTotal;
-      taxAmount = 0;
-    }
-
-    taxableAmount = roundMoney(taxableAmount);
-    taxAmount = roundMoney(taxAmount);
+    // Canonical per-line computation — must match the payment path exactly
+    const { taxableAmount, taxAmount } = computeLineTax(Number(item.price), item.quantity, effectiveTaxRate, taxMode);
 
     if (breakdown.has(key)) {
       const existing = breakdown.get(key)!;
@@ -241,6 +226,7 @@ export async function createReceiptFromTransaction(
         version: 0,
       },
     });
+  );
   });
 
   return toReceiptDTO(receipt);

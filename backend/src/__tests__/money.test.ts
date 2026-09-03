@@ -6,6 +6,7 @@ import {
   multiplyMoney,
   divideMoney,
   formatMoney,
+  computeLineTax,
 } from '../utils/money';
 
 describe('money utilities', () => {
@@ -156,6 +157,37 @@ describe('money utilities', () => {
     it('should throw on invalid input', () => {
       expect(() => divideMoney(NaN as unknown as number, 10)).toThrow('Invalid monetary value');
       expect(() => divideMoney(10, NaN as unknown as number)).toThrow('Invalid divisor');
+    });
+  });
+
+  describe('computeLineTax', () => {
+    it('inclusive: 3 x 10.00 @ 22% -> tax 5.41, taxable 24.59, total 30.00', () => {
+      const result = computeLineTax(10.0, 3, 0.22, 'inclusive');
+      expect(result.lineTotal).toBe(30.0);
+      expect(result.taxableAmount).toBe(24.59);
+      expect(result.taxAmount).toBe(5.41);
+    });
+
+    it('exclusive: 3 x 10.00 @ 22% -> tax 6.60, taxable 30.00, total 30.00', () => {
+      const result = computeLineTax(10.0, 3, 0.22, 'exclusive');
+      expect(result.lineTotal).toBe(30.0);
+      expect(result.taxableAmount).toBe(30.0);
+      expect(result.taxAmount).toBe(6.6);
+    });
+
+    it('zero rate yields zero tax', () => {
+      const result = computeLineTax(10.0, 3, 0, 'inclusive');
+      expect(result.taxAmount).toBe(0);
+      expect(result.taxableAmount).toBe(30.0);
+
+      const exclusive = computeLineTax(10.0, 3, 0, 'exclusive');
+      expect(exclusive.taxAmount).toBe(0);
+    });
+
+    it("mode 'none' yields zero tax", () => {
+      const result = computeLineTax(10.0, 3, 0.22, 'none');
+      expect(result.taxAmount).toBe(0);
+      expect(result.taxableAmount).toBe(30.0);
     });
   });
 

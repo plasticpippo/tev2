@@ -5,7 +5,7 @@ import { Prisma, Transaction as PrismaTransaction } from '@prisma/client';
 import { logPaymentEvent, logError, logInfo, logDebug } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
 import { safeJsonParse } from '../utils/jsonParser';
-import { addMoney, multiplyMoney, roundMoney, subtractMoney, formatMoney, divideMoney, decimalToNumber } from '../utils/money';
+import { addMoney, roundMoney, subtractMoney, formatMoney, divideMoney, decimalToNumber, computeLineTax } from '../utils/money';
 import { requireRole } from '../middleware/authorization';
 import { createReceiptFromPayment } from '../services/paymentModalReceiptService';
 import { calculateTransactionCost } from '../services/costCalculationService';
@@ -173,21 +173,11 @@ transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADM
       const itemPrice = item.price;
       const itemQuantity = item.quantity;
       const taxRate = item.effectiveTaxRate ?? 0;
-      
-      let itemSubtotal: number;
-      let itemTax: number = 0;
-      
-      if (taxMode === 'inclusive' && taxRate > 0) {
-        const preTaxPrice = divideMoney(itemPrice, 1 + taxRate);
-        itemSubtotal = multiplyMoney(preTaxPrice, itemQuantity);
-        itemTax = multiplyMoney(subtractMoney(itemPrice, preTaxPrice), itemQuantity);
-      } else if (taxMode === 'exclusive' && taxRate > 0) {
-        itemSubtotal = multiplyMoney(itemPrice, itemQuantity);
-        itemTax = multiplyMoney(itemSubtotal, taxRate);
-      } else {
-        itemSubtotal = multiplyMoney(itemPrice, itemQuantity);
-      }
-      
+
+      // Canonical per-line tax (shared with receipt/invoice breakdowns via
+      // computeLineTax) — fixes per-unit vs per-line rounding divergence
+      const { taxableAmount: itemSubtotal, taxAmount: itemTax } = computeLineTax(itemPrice, itemQuantity, taxRate, taxMode);
+
       calculatedSubtotal = addMoney(calculatedSubtotal, itemSubtotal);
       calculatedTax = addMoney(calculatedTax, itemTax);
     }
@@ -201,7 +191,6 @@ transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADM
     }
     
     // Validate tax matches
-    let validatedTax = calculatedTax;
     const clientTax = tax || 0;
     const taxDifference = Math.abs(subtractMoney(clientTax, calculatedTax));
     if (taxDifference > 0.01) {
@@ -209,7 +198,8 @@ transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADM
         error: t('errors:transactions.taxMismatch', { expected: formatMoney(calculatedTax), received: formatMoney(clientTax) }) 
       });
     }
-    validatedTax = clientTax;
+    // Server-computed tax is authoritative: no ±0.01 client tolerance on the stored value
+    const validatedTax = calculatedTax;
     
     // Calculate final total
     if (discount !== undefined && discount !== null && discount < 0) {
@@ -333,7 +323,7 @@ for (const item of items) {
       variants: { 
         where: { id: item.variantId }, 
         include: { stockConsumption: { include: { stockItem: true } } } 
-      },
+      }, 
       category: true
     }
   });

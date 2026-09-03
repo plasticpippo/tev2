@@ -233,3 +233,31 @@ export function divideCost(value: number, divisor: number): number {
   return createCostMoney(value).divide(divisor).value;
 }
 
+/**
+ * THE canonical line-tax computation. Both the payment path
+ * (transactions.ts) and the document tax breakdowns (receipt/invoice)
+ * must use this — computing it two different ways made printed tax
+ * disagree with stored tax by a cent (per-unit vs per-line rounding).
+ *
+ * Computes per-LINE: the line total is rounded to 2dp first, then the
+ * tax is extracted from that rounded total (inclusive) or added to it
+ * (exclusive). Example: 3 x €10.00 @ 22% inclusive → tax 5.41 (30.00/1.22=24.59).
+ */
+export function computeLineTax(
+  unitPrice: number,
+  quantity: number,
+  taxRate: number,
+  mode: 'inclusive' | 'exclusive' | 'none'
+): { lineTotal: number; taxableAmount: number; taxAmount: number } {
+  const lineTotal = multiplyMoney(unitPrice, quantity);
+
+  if (mode === 'inclusive' && taxRate > 0) {
+    const taxableAmount = roundMoney(divideMoney(lineTotal, 1 + taxRate));
+    return { lineTotal, taxableAmount, taxAmount: roundMoney(subtractMoney(lineTotal, taxableAmount)) };
+  }
+  if (mode === 'exclusive' && taxRate > 0) {
+    return { lineTotal, taxableAmount: lineTotal, taxAmount: roundMoney(multiplyMoney(lineTotal, taxRate)) };
+  }
+  return { lineTotal, taxableAmount: lineTotal, taxAmount: 0 };
+}
+
