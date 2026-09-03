@@ -49,8 +49,9 @@ function formatTaxRate(taxRate: PrismaTaxRate | null) {
 settingsRouter.get('/', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    // Get the first (and should be only) settings record with default tax rate
-    const settings = await prisma.settings.findFirst({
+    // Get the singleton settings record (id fixed at 1) with default tax rate
+    const settings = await prisma.settings.findUnique({
+      where: { id: 1 },
       include: {
         defaultTaxRate: true,
       },
@@ -217,7 +218,7 @@ settingsRouter.post('/logo', authenticateToken, requireAdmin, upload.single('log
       return;
     }
 
-    const existingSettings = await prisma.settings.findFirst();
+    const existingSettings = await prisma.settings.findUnique({ where: { id: 1 } });
 
     if (existingSettings) {
       await prisma.settings.update({
@@ -256,7 +257,7 @@ settingsRouter.post('/logo', authenticateToken, requireAdmin, upload.single('log
 settingsRouter.delete('/logo', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const existingSettings = await prisma.settings.findFirst();
+    const existingSettings = await prisma.settings.findUnique({ where: { id: 1 } });
 
     if (!existingSettings || !existingSettings.businessLogoPath) {
       res.status(404).json({ error: t('errors:settings.noLogoFound') });
@@ -370,8 +371,8 @@ settingsRouter.put('/', authenticateToken, requireAdmin, async (req: Request, re
       }
     }
 
-    // Get the first settings record or create one if it doesn't exist
-    const existingSettings = await prisma.settings.findFirst();
+    // Get the singleton settings record (id fixed at 1) or create it
+    const existingSettings = await prisma.settings.findUnique({ where: { id: 1 } });
 
     let settings: SettingsWithTaxRate;
 

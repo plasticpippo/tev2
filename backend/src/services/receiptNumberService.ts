@@ -17,7 +17,7 @@ function getCurrentYear(): number {
 async function generateNextReceiptNumberInternal(tx: TransactionClient): Promise<string> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(${RECEIPT_NUMBER_LOCK_ID})`;
 
-  const settings = await tx.settings.findFirst();
+  const settings = await tx.settings.findUnique({ where: { id: 1 } });
 
   if (!settings) {
     throw new Error('Settings not found');
