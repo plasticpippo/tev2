@@ -60,8 +60,8 @@ describe('tables P2002 → 409', () => {
 
   it('PUT returns 409 duplicateName when update hits the unique constraint', async () => {
     mockedPrisma.table.findUnique.mockResolvedValue({ id: '123e4567-e89b-42d3-a456-426614174000', status: 'available', version: 0 } as any);
-    mockedPrisma.table.updateMany.mockResolvedValue({ count: 1 });
-    mockedPrisma.table.update.mockRejectedValue(p2002());
+    // Optimistic-lock write is the statement that hits the unique constraint.
+    mockedPrisma.table.updateMany.mockRejectedValue(p2002());
 
     const res = await request(app).put('/api/tables/123e4567-e89b-42d3-a456-426614174000').send({
       name: 'T2',
