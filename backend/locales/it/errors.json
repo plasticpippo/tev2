@@ -110,7 +110,8 @@
     "invalidStatus": "Valore stato non valido",
     "statusUpdateFailed": "Impossibile aggiornare lo stato del tavolo",
     "conflict": "Questo tavolo è stato modificato da un altro utente. Aggiorna e riprova.",
-    "hasActiveChecks": "Il tavolo ha conti attivi. Chiudili o pagali prima di cambiare manualmente lo stato."
+    "hasActiveChecks": "Il tavolo ha conti attivi. Chiudili o pagali prima di cambiare manualmente lo stato.",
+    "duplicateName": "Tavolo con lo stesso nome esiste già in questa sala"
   },
   "tabs": {
     "notFound": "Conto non trovato",

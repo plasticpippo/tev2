@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../prisma';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
@@ -124,6 +125,10 @@ router.post('/', authenticateToken, requireAdmin, async (req: Request, res: Resp
 
     res.status(201).json(newTable);
   } catch (error) {
+    // Unique constraint (name+room) violated — a concurrent create won the race.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return res.status(409).json({ error: t('errors:tables.duplicateName') });
+    }
     logError(error instanceof Error ? error : 'Error creating table', {
       correlationId: (req as any).correlationId,
     });
@@ -231,6 +236,10 @@ router.put('/:id', authenticateToken, requireAdmin, async (req: Request, res: Re
 
     res.json(updatedTable);
   } catch (error) {
+    // Unique constraint (name+room) violated — a concurrent update won the race.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return res.status(409).json({ error: t('errors:tables.duplicateName') });
+    }
     logError(error instanceof Error ? error : 'Error updating table', {
       correlationId: (req as any).correlationId,
     });
