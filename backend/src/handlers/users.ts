@@ -9,6 +9,7 @@ import { requireAdmin } from '../middleware/authorization';
 import { sendCsrfToken, clearCsrfToken } from '../middleware/csrf';
 import { authRateLimiter } from '../middleware/rateLimiter';
 import { revokeToken, revokeAllUserTokens } from '../services/tokenBlacklistService';
+import { z } from 'zod';
 import { validateJwtSecret } from '../utils/jwtSecretValidation';
 import { logError, logAuthEvent, logDataAccess, logAuditEvent } from '../utils/logger';
 import { toUserDTO, toUserDTOArray } from '../types/dto';
@@ -19,6 +20,9 @@ validateJwtSecret();
 const JWT_SECRET = process.env.JWT_SECRET!;
 
 export const usersRouter = express.Router();
+
+// Password policy: new/changed passwords must be at least 12 chars
+const passwordSchema = z.string().min(12, 'Password must be at least 12 characters');
 
 // GET /api/users - Get all users
 usersRouter.get('/', authenticateToken, async (req: Request, res: Response) => {
@@ -69,6 +73,11 @@ usersRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res:
     if (!password) {
       return res.status(400).json({ error: t('users.passwordRequired') });
     }
+
+    const passwordCheck = passwordSchema.safeParse(password);
+    if (!passwordCheck.success) {
+      return res.status(400).json({ error: passwordCheck.error.issues[0].message });
+    }
     
     // Check if username already exists
     const existingUser = await prisma.user.findUnique({
@@ -113,11 +122,12 @@ usersRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
-    const { name, username, password, role } = req.body as {
+    const { name, username, password, role, currentPassword } = req.body as {
       name?: string;
       username?: string;
       password?: string;
       role?: 'Admin' | 'Cashier';
+      currentPassword?: string;
     };
     
     // Get authenticated user info
@@ -163,6 +173,37 @@ usersRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =
     
     // Only hash and update password if provided
     if (password) {
+      // Enforce min length on new passwords
+      const passwordCheck = passwordSchema.safeParse(password);
+      if (!passwordCheck.success) {
+        return res.status(400).json({ error: passwordCheck.error.issues[0].message });
+      }
+
+      // Verify the current password before allowing a change (admins are
+      // exempt: they can reset another user's password without knowing it)
+      if (!isAdmin) {
+        if (!currentPassword || typeof currentPassword !== 'string') {
+          return res.status(400).json({ error: 'currentPassword is required to change the password' });
+        }
+
+        const targetUser = await prisma.user.findUnique({
+          where: { id: targetUserId },
+          select: { password: true },
+        });
+        if (!targetUser) {
+          return res.status(404).json({ error: t('users.notFound') });
+        }
+
+        const currentPasswordValid = await comparePassword(currentPassword, targetUser.password);
+        if (!currentPasswordValid) {
+          logAuthEvent('PASSWORD_CHANGE', targetUserId, username, false, {
+            correlationId: (req as any).correlationId,
+            reason: 'currentPassword verification failed',
+          });
+          return res.status(403).json({ error: 'currentPassword is incorrect' });
+        }
+      }
+
       updateData.password = await hashPassword(password);
     }
     
