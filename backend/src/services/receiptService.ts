@@ -25,7 +25,7 @@ import { savePDFToStorage, deletePDFFromStorage } from './pdfService';
 import { getLogoUrl } from './logoUploadService';
 import { renderEmailHtml, renderEmailText } from './emailTemplateService';
 import { addToQueue } from './receiptQueueService';
-import { addMoney, roundMoney, computeLineTax } from '../utils/money';
+import { addMoney, roundMoney, computeLineTax, multiplyMoney } from '../utils/money';
 
 // Local twin of invoiceService's helper — a shared import here would be
 // circular (invoiceService already imports from this module)
@@ -747,7 +747,10 @@ export async function sendReceiptEmail(
         name: item.name,
         quantity: item.quantity,
         price: formatAmount(item.price || (item as any).unitPrice),
-        total: formatAmount((item as any).total || (Number(item.price || (item as any).unitPrice) * item.quantity)),
+        // Line total via the shared money util (rounds half-up to cents) —
+        // plain `price * quantity` float math drifted from the PDF/canonical
+        // values on fractional prices
+        total: formatAmount((item as any).total ?? multiplyMoney(Number(item.price || (item as any).unitPrice), item.quantity)),
       })),
     },
     customMessage: input.message,
