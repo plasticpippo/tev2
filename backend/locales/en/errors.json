@@ -243,6 +243,8 @@
     "invalidInvoiceNumberLength": "Invalid invoice number length. Must be between 1 and 20.",
     "invalidInvoiceStartNumber": "Invalid invoice start number. Must be at least 1.",
     "invalidInvoicePaymentTermsDays": "Invalid invoice payment terms. Must be between 0 and 365 days.",
+    "receiptCounterCannotDecrease": "Receipt counter cannot be decreased (current: {{current}}, requested: {{requested}}). Fiscal numbering must stay monotonic.",
+    "invoiceCounterCannotDecrease": "Invoice counter cannot be decreased (current: {{current}}, requested: {{requested}}). Fiscal numbering must stay monotonic.",
     "tooManyEmailTestRequests": "Too many email test requests. Please try again later.",
     "noFileUploaded": "No file uploaded",
     "failedToUploadLogo": "Failed to upload logo",

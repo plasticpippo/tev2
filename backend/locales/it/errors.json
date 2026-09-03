@@ -243,6 +243,8 @@
     "invalidInvoiceNumberLength": "Lunghezza numero fattura non valida. Deve essere compresa tra 1 e 20.",
     "invalidInvoiceStartNumber": "Numero iniziale fattura non valido. Deve essere almeno 1.",
     "invalidInvoicePaymentTermsDays": "Termini di pagamento fattura non validi. Devono essere compresi tra 0 e 365 giorni.",
+    "receiptCounterCannotDecrease": "Il contatore ricevute non può essere diminuito (attuale: {{current}}, richiesto: {{requested}}). La numerazione fiscale deve restare monotona.",
+    "invoiceCounterCannotDecrease": "Il contatore fatture non può essere diminuito (attuale: {{current}}, richiesto: {{requested}}). La numerazione fiscale deve restare monotona.",
     "tooManyEmailTestRequests": "Troppe richieste di test email. Riprova più tardi.",
     "noFileUploaded": "Nessun file caricato",
     "failedToUploadLogo": "Caricamento logo fallito",

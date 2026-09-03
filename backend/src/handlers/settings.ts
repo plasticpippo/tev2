@@ -374,6 +374,27 @@ settingsRouter.put('/', authenticateToken, requireAdmin, async (req: Request, re
     // Get the singleton settings record (id fixed at 1) or create it
     const existingSettings = await prisma.settings.findUnique({ where: { id: 1 } });
 
+    // Fiscal counter monotonicity: the receipt/invoice current numbers are
+    // gap-integrity sequences — once issued, a number can never be rewound or
+    // the next allocation would re-issue an already-printed fiscal number.
+    // Reject any update that would move either counter DOWN (409).
+    if (existingSettings) {
+      if (
+        receipt?.currentNumber !== undefined &&
+        receipt.currentNumber < existingSettings.receiptCurrentNumber
+      ) {
+        res.status(409).json({ error: t('errors:settings.receiptCounterCannotDecrease', { current: existingSettings.receiptCurrentNumber, requested: receipt.currentNumber }) });
+        return;
+      }
+      if (
+        invoice?.currentNumber !== undefined &&
+        invoice.currentNumber < existingSettings.invoiceCurrentNumber
+      ) {
+        res.status(409).json({ error: t('errors:settings.invoiceCounterCannotDecrease', { current: existingSettings.invoiceCurrentNumber, requested: invoice.currentNumber }) });
+        return;
+      }
+    }
+
     let settings: SettingsWithTaxRate;
 
     if (existingSettings) {
