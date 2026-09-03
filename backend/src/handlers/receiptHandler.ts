@@ -1,7 +1,7 @@
 import express, { Request, Response } from 'express';
 import { authenticateToken } from '../middleware/auth';
 import { isAdminRole } from '../middleware/authorization';
-import { requireAdmin } from '../middleware/authorization';
+import { requireAdmin, requireRole } from '../middleware/authorization';
 import * as receiptService from '../services/receiptService';
 import { resetQueueForRetry, addToQueue } from '../services/receiptQueueService';
 import { getPDFPath, deletePDFFromStorage } from '../services/pdfService';
@@ -150,7 +150,7 @@ receiptsRouter.get('/email-queue/overview', authenticateToken, requireAdmin, asy
 });
 
 // POST /api/receipts/:id/retry - Retry failed receipt generation
-receiptsRouter.post('/:id/retry', authenticateToken, async (req: Request, res: Response) => {
+receiptsRouter.post('/:id/retry', authenticateToken, requireRole(['ADMIN']), async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
@@ -387,7 +387,7 @@ receiptsRouter.get('/:id', authenticateToken, async (req: Request, res: Response
   }
 });
 
-receiptsRouter.post('/', authenticateToken, async (req: Request, res: Response) => {
+receiptsRouter.post('/', authenticateToken, requireRole(['ADMIN', 'CASHIER']), async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const userId = req.user?.id;
@@ -438,7 +438,7 @@ receiptsRouter.post('/', authenticateToken, async (req: Request, res: Response) 
   }
 });
 
-receiptsRouter.post('/:id/issue', authenticateToken, async (req: Request, res: Response) => {
+receiptsRouter.post('/:id/issue', authenticateToken, requireRole(['ADMIN', 'CASHIER']), async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
@@ -548,7 +548,7 @@ receiptsRouter.post('/:id/void', authenticateToken, requireAdmin, async (req: Re
   }
 });
 
-receiptsRouter.put('/:id', authenticateToken, async (req: Request, res: Response) => {
+receiptsRouter.put('/:id', authenticateToken, requireRole(['ADMIN', 'CASHIER']), async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
@@ -704,7 +704,7 @@ receiptsRouter.get('/:id/download', authenticateToken, async (req: Request, res:
 });
 
 // POST /api/receipts/:id/regenerate-pdf - Regenerate PDF file
-receiptsRouter.post('/:id/regenerate-pdf', authenticateToken, async (req: Request, res: Response) => {
+receiptsRouter.post('/:id/regenerate-pdf', authenticateToken, requireRole(['ADMIN', 'CASHIER']), async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
@@ -782,7 +782,7 @@ receiptsRouter.post('/:id/regenerate-pdf', authenticateToken, async (req: Reques
 });
 
 // POST /api/receipts/:id/email - Send receipt via email
-receiptsRouter.post('/:id/email', authenticateToken, async (req: Request, res: Response) => {
+receiptsRouter.post('/:id/email', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
@@ -892,7 +892,7 @@ receiptsRouter.get('/:id/email-jobs', authenticateToken, async (req: Request, re
 });
 
 // POST /api/receipts/:id/resend-email - Resend receipt email (creates new email job)
-receiptsRouter.post('/:id/resend-email', authenticateToken, async (req: Request, res: Response) => {
+receiptsRouter.post('/:id/resend-email', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
