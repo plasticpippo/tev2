@@ -168,12 +168,36 @@ dailyClosingsRouter.post('/', authenticateToken, requireAdmin, async (req: Reque
     // Calculate the summary for transactions since the business day start
     const summary = await calculateDailyClosingSummary(businessDayStart, new Date(closedAt));
 
-    const dailyClosing = await prisma.dailyClosing.create({
-      data: {
-        closedAt: new Date(closedAt),
-        summary: summary as any, // Type assertion to handle JSON serialization
-        userId: userId
-      }
+    // Create the closing and stamp the settings marker in ONE transaction:
+    // if the process dies between the two writes, a recorded closing without
+    // the lastManualClose marker would make the next close double-count the
+    // same transactions. Summary computation is read-only and stays outside.
+    const dailyClosing = await prisma.$transaction(async (tx) => {
+      const created = await tx.dailyClosing.create({
+        data: {
+          closedAt: new Date(closedAt),
+          summary: summary as any, // Type assertion to handle JSON serialization
+          userId: userId
+        }
+      });
+
+      // Mark the business-day boundary at the close timestamp so the next
+      // closing starts counting after this one (same write the scheduler does).
+      // Guarded so a close posted with an older timestamp can't move the
+      // boundary backwards and re-open an already-counted period.
+      await tx.settings.updateMany({
+        where: {
+          OR: [
+            { lastManualClose: null },
+            { lastManualClose: { lt: new Date(closedAt) } }
+          ]
+        },
+        data: {
+          lastManualClose: new Date(closedAt)
+        }
+      });
+
+      return created;
     });
 
     // Fetch only the safe user data we need
