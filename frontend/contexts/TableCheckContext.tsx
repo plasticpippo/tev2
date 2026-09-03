@@ -164,21 +164,6 @@ export const TableCheckProvider: React.FC<TableCheckProviderProps> = ({ children
     }
   };
 
-  // Merge new items into an existing item list immutably (no mutation of cached
-  // appData objects). Matches by variantId, summing quantities.
-  const mergeItems = (existing: OrderItem[], additions: OrderItem[]): OrderItem[] => {
-    const merged = existing.map(i => ({ ...i }));
-    additions.forEach(orderItem => {
-      const idx = merged.findIndex(i => i.variantId === orderItem.variantId);
-      if (idx > -1) {
-        merged[idx] = { ...merged[idx], quantity: merged[idx].quantity + orderItem.quantity };
-      } else {
-        merged.push({ ...orderItem });
-      }
-    });
-    return merged;
-  };
-
   const handleAddToCheck = async (checkId: string) => {
     // Guard BEFORE any await: a second click during the in-flight save/session
     // calls would merge the cart into the check a second time (double charge).
@@ -192,10 +177,12 @@ export const TableCheckProvider: React.FC<TableCheckProviderProps> = ({ children
     }));
 
     try {
-      const saved = await saveCheckWithRetry(check, (current) => ({
-        ...current,
-        items: mergeItems(current.items, correctedOrderItems)
-      }));
+      // Server-side append (POST /api/table-checks/:id/items): the backend
+      // merges by variantId inside one DB transaction, immune to the
+      // lost-update race a blind PUT full-replace has between terminals. The
+      // returned check carries the authoritative merged items + version, so
+      // no client-side merge or 409-retry is needed on this path.
+      const saved = await api.appendTableCheckItems(check.id, correctedOrderItems);
       if (activeTableCheck?.id === saved.id) {
         setActiveTableCheck(saved); // keep local version in sync with the server
       }

@@ -81,6 +81,30 @@ export const saveTableCheck = async (
   }
 };
 
+// Append items to a check server-side (POST /api/table-checks/:id/items). The
+// server merges by variantId inside one DB transaction, so concurrent adds
+// from two terminals cannot lose items (a blind PUT full-replace can).
+export const appendTableCheckItems = async (checkId: string, items: any[]): Promise<TableCheck> => {
+  try {
+    const response = await fetch(apiUrl(`/api/table-checks/${checkId}/items`), {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+      body: JSON.stringify({ items }),
+    });
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.error || i18n.t('api.httpError', { status: response.status }));
+    }
+    const saved = await response.json();
+    notifyUpdates();
+    return saved;
+  } catch (error) {
+    console.error('Error appending items to table check:', error);
+    throw error;
+  }
+};
+
 // Admin-only close/delete of a check.
 export const deleteTableCheck = async (checkId: string): Promise<void> => {
   try {

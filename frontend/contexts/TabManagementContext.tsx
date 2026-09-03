@@ -69,19 +69,15 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
       ...item,
       name: item.name && item.name.trim() !== '' ? item.name : t('tabManagementContext.itemFallbackName', { variantId: item.variantId })
     }));
-    // Merge immutably — never mutate the cached tab.items objects directly.
-    const updatedItems = tab.items.map(i => ({ ...i }));
-    correctedOrderItems.forEach(orderItem => {
-      const idx = updatedItems.findIndex(i => i.variantId === orderItem.variantId);
-      if (idx > -1) {
-        updatedItems[idx] = { ...updatedItems[idx], quantity: updatedItems[idx].quantity + orderItem.quantity };
-      } else {
-        updatedItems.push(orderItem);
-      }
-    });
-
     try {
-      await api.saveTab({ ...tab, items: updatedItems });
+      // Server-side append (POST /api/tabs/:id/items): the backend merges by
+      // variantId inside one DB transaction, immune to the lost-update race a
+      // blind PUT full-replace has between terminals. The returned tab carries
+      // the authoritative merged items + version.
+      const saved = await api.appendTabItems(tab.id, correctedOrderItems);
+      if (activeTab?.id === saved.id) {
+        setActiveTab(saved); // keep local version in sync with the server
+      }
 
       // Update order session status to assign-tab when adding to a tab
       const result = await api.updateOrderSessionStatus('assign-tab');
