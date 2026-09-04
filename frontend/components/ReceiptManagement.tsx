@@ -10,7 +10,7 @@ import { DatePicker } from './analytics/DatePicker';
 import { FormModal } from './ui/FormModal';
 import { PageHeader } from './ui/PageHeader';
 
-type GenerationStatus = 'pending' | 'completed' | 'failed';
+type GenerationStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
 interface ReceiptManagementProps {
     onDataUpdate?: () => void;
@@ -18,7 +18,7 @@ interface ReceiptManagementProps {
 }
 
 const STATUS_OPTIONS: ReceiptStatus[] = ['draft', 'issued', 'voided'];
-const GENERATION_STATUS_OPTIONS: GenerationStatus[] = ['pending', 'completed', 'failed'];
+const GENERATION_STATUS_OPTIONS: GenerationStatus[] = ['pending', 'processing', 'completed', 'failed'];
 
 export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpdate, onNavigateToCustomer }) => {
     const { t } = useTranslation('admin');

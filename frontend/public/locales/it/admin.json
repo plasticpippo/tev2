@@ -1094,6 +1094,7 @@
     },
     "generationStatus": {
       "pending": "In Attesa",
+      "processing": "In elaborazione",
       "completed": "Completato",
       "failed": "Fallito"
     },
@@ -1203,6 +1204,7 @@
     },
     "generationStatus": {
       "pending": "In sospeso",
+      "processing": "In elaborazione",
       "completed": "Completata",
       "failed": "Fallita"
     },

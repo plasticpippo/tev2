@@ -1095,6 +1095,7 @@
     },
     "generationStatus": {
       "pending": "Pending",
+      "processing": "Processing",
       "completed": "Completed",
       "failed": "Failed"
     },
@@ -1204,6 +1205,7 @@
     },
     "generationStatus": {
       "pending": "Pending",
+      "processing": "Processing",
       "completed": "Completed",
       "failed": "Failed"
     },

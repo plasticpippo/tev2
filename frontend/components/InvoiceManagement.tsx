@@ -6,14 +6,14 @@ import * as invoiceService from '../services/invoiceService';
 import { FormModal } from './ui/FormModal';
 import { PageHeader } from './ui/PageHeader';
 
-type GenerationStatus = 'pending' | 'completed' | 'failed';
+type GenerationStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
 interface InvoiceManagementProps {
     onDataUpdate?: () => void;
 }
 
 const STATUS_OPTIONS: InvoiceStatus[] = ['draft', 'issued', 'voided'];
-const GENERATION_STATUS_OPTIONS: GenerationStatus[] = ['pending', 'completed', 'failed'];
+const GENERATION_STATUS_OPTIONS: GenerationStatus[] = ['pending', 'processing', 'completed', 'failed'];
 
 export const InvoiceManagement: React.FC<InvoiceManagementProps> = ({ onDataUpdate }) => {
     const { t } = useTranslation('admin');
