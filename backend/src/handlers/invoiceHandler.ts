@@ -470,7 +470,7 @@ invoicesRouter.post('/:id/regenerate-pdf', authenticateToken, requireRole(['ADMI
 });
 
 // POST /api/invoices/:id/retry - Retry stuck/failed invoice generation
-invoicesRouter.post('/:id/retry', authenticateToken, async (req: Request, res: Response) => {
+invoicesRouter.post('/:id/retry', authenticateToken, requireRole(['ADMIN']), async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const id = parseIdParam(req.params.id);

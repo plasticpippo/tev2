@@ -582,8 +582,9 @@ export async function voidInvoice(
     throw new Error('Void reason is required');
   }
 
-  const updatedInvoice = await prisma.invoice.update({
-    where: { id },
+  // Atomic claim: only one concurrent void can flip 'issued'→'voided'
+  const claim = await prisma.invoice.updateMany({
+    where: { id, status: 'issued' },
     data: {
       status: 'voided',
       voidedAt: new Date(),
@@ -595,6 +596,18 @@ export async function voidInvoice(
       version: { increment: 1 },
     },
   });
+
+  if (claim.count === 0) {
+    throw new Error('Only issued invoices can be voided');
+  }
+
+  const updatedInvoice = await prisma.invoice.findUnique({
+    where: { id },
+  });
+
+  if (!updatedInvoice) {
+    throw new Error('Invoice not found');
+  }
 
   if (invoice.pdfPath) {
     try {

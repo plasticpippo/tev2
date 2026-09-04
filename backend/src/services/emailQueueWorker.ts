@@ -162,6 +162,17 @@ async function processJob(
           path: fullAttachmentPath,
         },
       ];
+
+      // ponytail: fixed 10MB ceiling, matches typical SMTP limits; make configurable if a provider needs more
+      const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+      const attachmentStat = await fs.stat(fullAttachmentPath);
+      if (attachmentStat.size > MAX_ATTACHMENT_BYTES) {
+        logError(`PDF attachment ${attachmentStat.size} bytes exceeds ${MAX_ATTACHMENT_BYTES} - sending without attachment`, {
+          jobId: job.id,
+          receiptId: job.receiptId,
+        });
+        delete options.attachments;
+      }
     }
 
     const result = await sendEmail(options);

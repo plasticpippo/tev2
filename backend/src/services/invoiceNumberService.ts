@@ -22,7 +22,9 @@ function formatInvoiceNumber(
 }
 
 function getCurrentYear(): number {
-  return new Date().getFullYear();
+  // Europe/Rome explicitly - the fiscal year segment must match the business
+  // timezone even if the container TZ env ever changes
+  return Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', year: 'numeric' }).format(new Date()));
 }
 
 async function generateNextInvoiceNumberInternal(tx: TransactionClient): Promise<string> {

@@ -528,8 +528,9 @@ export async function voidReceipt(
     throw new Error('Void reason is required');
   }
   
-  const updatedReceipt = await prisma.receipt.update({
-    where: { id },
+  // Atomic claim: only one concurrent void can flip 'issued'→'voided'
+  const claim = await prisma.receipt.updateMany({
+    where: { id, status: 'issued' },
     data: {
       status: 'voided',
       voidedAt: new Date(),
@@ -541,6 +542,18 @@ export async function voidReceipt(
       version: { increment: 1 },
     },
   });
+
+  if (claim.count === 0) {
+    throw new Error('Only issued receipts can be voided');
+  }
+
+  const updatedReceipt = await prisma.receipt.findUnique({
+    where: { id },
+  });
+
+  if (!updatedReceipt) {
+    throw new Error('Receipt not found');
+  }
 
   // Clean up PDF file when voiding (optional - can be kept for archival)
   if (receipt.pdfPath) {
@@ -597,6 +610,17 @@ export async function updateDraftReceipt(
       ...(data.internalNotes !== undefined && { internalNotes: data.internalNotes }),
     },
   });
+  
+  // Guard against a concurrent issue racing this edit: the issue flow flips
+  // status to 'issuing'/'issued', so a stale draft update must not land after
+  const still = await prisma.receipt.updateMany({
+    where: { id, status: 'draft' },
+    data: {},
+  });
+  
+  if (still.count === 0) {
+    throw new Error('Only draft receipts can be updated');
+  }
   
   return toReceiptDTO(updatedReceipt);
 }
