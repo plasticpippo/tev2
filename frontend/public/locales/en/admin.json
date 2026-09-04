@@ -1009,7 +1009,10 @@
       "failedToCreate": "Failed to create receipt draft. Please try again.",
       "failedToIssue": "Failed to issue receipt. Please try again.",
       "failedToDownload": "Failed to download PDF. Please try again.",
-      "failedToLoadDraft": "Failed to load draft receipt"
+      "failedToLoadDraft": "Failed to load draft receipt",
+      "downloadFailed": "Download failed",
+      "noEmail": "No email address",
+      "resendFailed": "Resend failed"
     },
     "transactionSummary": "Transaction Summary",
     "paymentMethod": "Payment Method",

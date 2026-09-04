@@ -1008,7 +1008,10 @@
       "failedToCreate": "Impossibile creare la bozza dello scontrino. Riprova.",
       "failedToIssue": "Impossibile emettere lo scontrino. Riprova.",
       "failedToDownload": "Impossibile scaricare il PDF. Riprova.",
-      "failedToLoadDraft": "Caricamento bozza ricevuta fallito"
+      "failedToLoadDraft": "Caricamento bozza ricevuta fallito",
+      "downloadFailed": "Download non riuscito",
+      "noEmail": "Nessun indirizzo email",
+      "resendFailed": "Nuovo invio non riuscito"
     },
     "transactionSummary": "Riepilogo Transazione",
     "paymentMethod": "Metodo di Pagamento",
