@@ -57,7 +57,7 @@ const validateProductPrice = (price: number, t?: TranslateFunction): string | nu
   return null;
 };
 
-export const validateProductVariant = (variant: ProductVariant, t?: TranslateFunction): string | null => {
+export const validateProductVariant = (variant: Pick<ProductVariant, 'name' | 'price'>, t?: TranslateFunction): string | null => {
   const translate = t || ((key: string) => key.split('.').pop() || key);
   
   if (!variant.name || typeof variant.name !== 'string') {
