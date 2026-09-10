@@ -773,7 +773,7 @@
     },
     "allTills": "Tutte le Casse",
     "allUsers": "Tutti gli Utenti",
-    "found": "{{count}} transazioni trovate",
+    "found": "{{count}} transazioni trovate · totale {{total}}",
     "noTransactions": "Nessuna transazione trovata",
     "receipt": "Scontrino #{{id}}",
     "selectTransaction": "Seleziona una transazione per vedere i dettagli",

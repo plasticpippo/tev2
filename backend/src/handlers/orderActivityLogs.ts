@@ -113,7 +113,7 @@ orderActivityLogsRouter.post('/', authenticateToken, async (req: Request, res: R
       data: {
         action,
         // Store details as JSON string if it's an object/array, otherwise store as string
-        details: typeof details === 'string' ? details : JSON.stringify(details),
+        details: details as any, // Json column: pass through; JSON.stringify double-encodes
         userId,
         userName,
         createdAt: new Date()

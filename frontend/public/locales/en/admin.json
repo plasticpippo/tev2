@@ -774,7 +774,7 @@
     },
     "allTills": "All Tills",
     "allUsers": "All Users",
-    "found": "{{count}} transactions found",
+    "found": "{{count}} transactions found · total {{total}}",
     "noTransactions": "No transactions found",
     "receipt": "Receipt #{{id}}",
     "selectTransaction": "Select a transaction to view details",

@@ -424,18 +424,20 @@ export const validateAnalyticsParams = (query: any): AnalyticsParams => {
   const params: AnalyticsParams = {};
 
   // Validate date parameters
+  const bad = (msg: string) => Object.assign(new Error(msg), { status: 400 });
+  const allowedKeys = new Set(['startDate','endDate','startTime','endTime','productId','categoryId','sortBy','sortOrder','page','limit','includeAllProducts']);
+  for (const k of Object.keys(query)) {
+    if (!allowedKeys.has(k)) throw bad(`Unknown query parameter: ${k}`);
+  }
+
   if (query.startDate) {
-    const startDate = new Date(query.startDate);
-    if (!isNaN(startDate.getTime())) {
-      params.startDate = query.startDate;
-    }
+    if (isNaN(new Date(query.startDate).getTime())) throw bad('Invalid startDate (expected YYYY-MM-DD)');
+    params.startDate = query.startDate;
   }
 
   if (query.endDate) {
-    const endDate = new Date(query.endDate);
-    if (!isNaN(endDate.getTime())) {
-      params.endDate = query.endDate;
-    }
+    if (isNaN(new Date(query.endDate).getTime())) throw bad('Invalid endDate (expected YYYY-MM-DD)');
+    params.endDate = query.endDate;
   }
 
   // Validate time parameters (datetime format YYYY-MM-DDTHH:MM)

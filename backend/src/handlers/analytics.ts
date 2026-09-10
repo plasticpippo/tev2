@@ -21,6 +21,10 @@ analyticsRouter.get('/product-performance', authenticateToken, requireAdmin, asy
     // Format response
     res.json(results);
   } catch (error) {
+    if ((error as any)?.status === 400) {
+      res.status(400).json({ error: (error as Error).message });
+      return;
+    }
     logError(error instanceof Error ? error : 'Error fetching product performance', {
       correlationId: (req as any).correlationId,
     });
@@ -45,6 +49,10 @@ analyticsRouter.get('/top-performers', authenticateToken, requireAdmin, async (r
     // Format response to maintain backward compatibility
     res.json(results);
   } catch (error) {
+    if ((error as any)?.status === 400) {
+      res.status(400).json({ error: (error as Error).message });
+      return;
+    }
     logError(error instanceof Error ? error : 'Error fetching top performers', {
       correlationId: (req as any).correlationId,
     });
@@ -157,6 +165,11 @@ analyticsRouter.get('/profit-summary', authenticateToken, requireAdmin, async (r
       return;
     }
 
+    if (new Date(startDate) > new Date(endDate)) {
+      res.status(400).json({ error: 'startDate must be before or equal to endDate' });
+      return;
+    }
+
     const result = await getProfitSummary(startDate, endDate);
     res.json(result);
   } catch (error) {
@@ -181,6 +194,11 @@ analyticsRouter.get('/profit-comparison', authenticateToken, requireAdmin, async
     const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
     if (!dateRegex.test(startDate) || !dateRegex.test(endDate)) {
       res.status(400).json({ error: t('errors:analytics.invalidDateFormat') });
+      return;
+    }
+
+    if (new Date(startDate) > new Date(endDate)) {
+      res.status(400).json({ error: 'startDate must be before or equal to endDate' });
       return;
     }
 
@@ -211,6 +229,11 @@ analyticsRouter.get('/margin-by-category', authenticateToken, requireAdmin, asyn
       return;
     }
 
+    if (new Date(startDate) > new Date(endDate)) {
+      res.status(400).json({ error: 'startDate must be before or equal to endDate' });
+      return;
+    }
+
     const result = await getMarginByCategory(startDate, endDate);
     res.json(result);
   } catch (error) {
@@ -235,6 +258,11 @@ analyticsRouter.get('/margin-by-product', authenticateToken, requireAdmin, async
     const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
     if (!dateRegex.test(startDate) || !dateRegex.test(endDate)) {
       res.status(400).json({ error: t('errors:analytics.invalidDateFormat') });
+      return;
+    }
+
+    if (new Date(startDate) > new Date(endDate)) {
+      res.status(400).json({ error: 'startDate must be before or equal to endDate' });
       return;
     }
 
@@ -266,6 +294,11 @@ analyticsRouter.get('/margin-trend', authenticateToken, requireAdmin, async (req
       return;
     }
 
+    if (new Date(startDate) > new Date(endDate)) {
+      res.status(400).json({ error: 'startDate must be before or equal to endDate' });
+      return;
+    }
+
     const result = await getMarginTrend(startDate, endDate);
     res.json(result);
   } catch (error) {
@@ -290,6 +323,11 @@ analyticsRouter.get('/profit-dashboard', authenticateToken, requireAdmin, async 
     const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
     if (!dateRegex.test(startDate) || !dateRegex.test(endDate)) {
       res.status(400).json({ error: t('errors:analytics.invalidDateFormat') });
+      return;
+    }
+
+    if (new Date(startDate) > new Date(endDate)) {
+      res.status(400).json({ error: 'startDate must be before or equal to endDate' });
       return;
     }
 
