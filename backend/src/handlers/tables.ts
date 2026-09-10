@@ -70,7 +70,9 @@ router.get('/:id', authenticateToken, async (req: Request, res: Response) => {
 router.post('/', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const { name, roomId, x, y, width, height, status, capacity } = req.body;
+    const { name, roomId: rawRoomId, x, y, width, height, status, capacity } = req.body;
+    // Room.id is a uuid String; coerce so numeric input 404s/400s instead of throwing in Prisma
+    const roomId = String(rawRoomId);
 
     // Validate required fields
     if (!name || !roomId) {
