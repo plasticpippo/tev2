@@ -93,8 +93,20 @@ export const login = async (username: string, password: string): Promise<User> =
 
 // Logout function to clear user data from localStorage
 export const logout = async (): Promise<void> => {
-  // Clear user + token from the persisted-state envelope (till binding and
-  // other fields are preserved)
-  updatePersistedState({ currentUser: null, authToken: null });
-  console.log(i18n.t('userService.userLoggedOut'));
+  // Revoke the token server-side (JWT blacklist) before clearing local state.
+  // Network/backend failure must never block the local logout.
+  try {
+    await fetch(apiUrl('/api/users/auth/logout'), {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      credentials: 'include'
+    });
+  } catch (error) {
+    console.warn('Server-side token revocation failed, logging out locally anyway:', error);
+  } finally {
+    // Clear user + token from the persisted-state envelope (till binding and
+    // other fields are preserved)
+    updatePersistedState({ currentUser: null, authToken: null });
+    console.log(i18n.t('userService.userLoggedOut'));
+  }
 };
