@@ -1,0 +1,28 @@
+# DB VM only — MySQL 8. 6GB host: defaults are fine for ~20 light users.
+# Firewall 3306 to the backend VM IP only (see docs/deploy-3vm.md).
+services:
+  db:
+    image: mysql:8.0
+    container_name: assopos_db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set in .env}
+      MYSQL_DATABASE: ${MYSQL_DB:-bar_pos}
+      MYSQL_USER: ${MYSQL_USER:-assopos}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set in .env}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u${MYSQL_USER:-assopos}", "-p${MYSQL_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  mysql_data:

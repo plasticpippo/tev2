@@ -1,0 +1,70 @@
+# Backend VM only — API + generation worker + mega-sidecar (needs storage volume).
+# Point BACKEND_HOST_DB at the DB VM's IP. 1GB/1vCPU profile: heap 320MB,
+# Chromium launches per job (never resident), memory limit 768M.
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        - APP_VERSION=${APP_VERSION:-dev}
+        - BUILD_DATE=${BUILD_DATE:-unknown}
+    container_name: assopos_backend
+    environment:
+      - DATABASE_URL=mysql://${MYSQL_USER:-assopos}:${MYSQL_PASSWORD:?set in .env}@${BACKEND_HOST_DB:?DB VM IP}:3306/${MYSQL_DB:-bar_pos}?connection_limit=5&pool_timeout=10
+      - PORT=3001
+      - HOST=0.0.0.0
+      - NODE_ENV=${NODE_ENV:-production}
+      - TZ=${TZ:-Europe/Rome}
+      - CORS_ORIGIN=${URL},${URL}:${NGINX_PORT}
+      - JWT_SECRET=${JWT_SECRET:?set in .env}
+      - URL=${URL}
+      - PDF_STORAGE_PATH=./storage/receipts
+      - PDF_INVOICE_STORAGE_PATH=./storage/invoices
+      - PDF_TEMPLATE_PATH=./templates/receipts
+      - PDF_FONT_PATH=./assets/fonts
+      - PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
+      - PDF_CACHE_ENABLED=${PDF_CACHE_ENABLED:-true}
+      - PDF_CACHE_TTL=${PDF_CACHE_TTL:-3600}
+      - NODE_OPTIONS=--max-old-space-size=320
+      - APP_VERSION=${APP_VERSION:-dev}
+      - BUILD_DATE=${BUILD_DATE:-unknown}
+      - MEGA_SIDECAR_API_KEY=${MEGA_SIDECAR_API_KEY:-}
+    volumes:
+      - uploads_data:/app/uploads
+      - storage_data:/app/storage
+      - cloud_backup_data:/app/backups
+    restart: unless-stopped
+    ports:
+      - "3001:3001"   # consumed by the frontend VM's nginx; firewall to its IP
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://0.0.0.0:3001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mega-sidecar:
+    build:
+      context: ./mega-sidecar
+      dockerfile: Dockerfile
+    container_name: assopos_mega_sidecar
+    restart: unless-stopped
+    environment:
+      - MEGA_SIDECAR_API_KEY=${MEGA_SIDECAR_API_KEY:-}
+    volumes:
+      - mega_config:/root/.megaCmd
+      - cloud_backup_data:/backups
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+volumes:
+  uploads_data:
+  storage_data:
+  cloud_backup_data:
+  mega_config:
