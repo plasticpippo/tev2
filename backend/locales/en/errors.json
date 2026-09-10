@@ -89,7 +89,8 @@
     "cannotDeleteHasConsumptionLedger": "This stock item cannot be deleted because it has historical consumption records."
   },
   "tills": {
-    "notFound": "Till not found"
+    "notFound": "Till not found",
+    "inUse": "Till is still referenced by transactions, checks, tabs or layouts and cannot be deleted"
   },
   "tables": {
     "notFound": "Table not found",

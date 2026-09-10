@@ -89,7 +89,8 @@
     "cannotDeleteHasConsumptionLedger": "Impossibile eliminare l'articolo magazzino perché ha record di consumo storici."
   },
   "tills": {
-    "notFound": "Cassa non trovata"
+    "notFound": "Cassa non trovata",
+    "inUse": "La cassa è ancora referenziata da transazioni, check, tab o layout e non può essere eliminata"
   },
   "tables": {
     "notFound": "Tavolo non trovato",

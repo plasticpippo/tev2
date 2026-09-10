@@ -107,7 +107,34 @@ tillsRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request,
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
-    
+    const tillId = Number(id);
+
+    const till = await prisma.till.findUnique({ where: { id: tillId } });
+    if (!till) {
+      return res.status(404).json({ error: t('tills.notFound') });
+    }
+
+    // Guard: refuse to delete a till that still has transactions pointing at
+    // it — transactions store tillId without a FK relation, so deleting would
+    // orphan them (and break receipts/reports referencing the till).
+    const [txCount, checkCount, tabCount, layoutCount] = await Promise.all([
+      prisma.transaction.count({ where: { tillId } }),
+      prisma.tableCheck.count({ where: { tillId } }),
+      prisma.tab.count({ where: { tillId } }),
+      prisma.variantLayout.count({ where: { tillId } }),
+    ]);
+    if (txCount > 0 || checkCount > 0 || tabCount > 0 || layoutCount > 0) {
+      return res.status(409).json({
+        error: t('tills.inUse'),
+        details: {
+          transactions: txCount,
+          openChecks: checkCount,
+          tabs: tabCount,
+          variantLayouts: layoutCount,
+        },
+      });
+    }
+
     // Remove this till from all category visibleTillIds arrays
     const allCategories = await prisma.category.findMany({
       select: {
@@ -147,7 +174,7 @@ tillsRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request,
     }
     
     await prisma.till.delete({
-      where: { id: Number(id) }
+      where: { id: tillId }
     });
     
     res.status(204).send();
