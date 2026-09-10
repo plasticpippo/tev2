@@ -156,6 +156,23 @@ dailyClosingsRouter.post('/', authenticateToken, requireAdmin, async (req: Reque
       businessDayStart = yesterdayAtCutoff;
     }
 
+    // Idempotency guard: reject a second closing for the same business day.
+    // Scope is the cutoff-based business day (ignoring the lastManualClose
+    // marker, which is the previous close itself): any closing already
+    // recorded at/after this business day's start means the day is closed.
+    const existingClosing = await prisma.dailyClosing.findFirst({
+      where: { closedAt: { gte: businessDayStart } },
+      select: { id: true, closedAt: true }
+    });
+    if (existingClosing) {
+      res.status(409).json({
+        error: t('errors:dailyClosings.alreadyExists'),
+        existingId: existingClosing.id,
+        existingClosedAt: existingClosing.closedAt.toISOString()
+      });
+      return;
+    }
+
     // Check if there was a more recent manual close
     if (settingsObj.businessDay.lastManualClose) {
       const lastManualCloseDate = new Date(settingsObj.businessDay.lastManualClose);
