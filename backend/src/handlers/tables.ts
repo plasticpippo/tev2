@@ -98,6 +98,8 @@ router.post('/', authenticateToken, requireAdmin, async (req: Request, res: Resp
       return res.status(404).json({ error: t('errors:tables.roomNotFound') });
     }
 
+    // ponytail note: race window remains — a room deleted between this check
+    // and prisma.table.create still surfaces as 500; catch it below via P2003.
     // Validate table data
     const validation = validateTableData({ name, roomId, x, y, width, height, status, capacity });
     if (!validation.isValid) {
@@ -128,6 +130,10 @@ router.post('/', authenticateToken, requireAdmin, async (req: Request, res: Resp
     // Unique constraint (name+room) violated — a concurrent create won the race.
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
       return res.status(409).json({ error: t('errors:tables.duplicateName') });
+    }
+    // FK violation — the room was deleted after the existence check (race).
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+      return res.status(404).json({ error: t('errors:tables.roomNotFound') });
     }
     logError(error instanceof Error ? error : 'Error creating table', {
       correlationId: (req as any).correlationId,
