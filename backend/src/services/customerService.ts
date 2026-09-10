@@ -118,29 +118,29 @@ export async function listCustomers(
 
   if (filters.search) {
     where.OR = [
-      { name: { contains: filters.search, mode: Prisma.QueryMode.insensitive } },
-      { email: { contains: filters.search, mode: Prisma.QueryMode.insensitive } },
-      { phone: { contains: filters.search, mode: Prisma.QueryMode.insensitive } },
-      { vatNumber: { contains: filters.search, mode: Prisma.QueryMode.insensitive } },
+      { name: { contains: filters.search } },
+      { email: { contains: filters.search } },
+      { phone: { contains: filters.search } },
+      { vatNumber: { contains: filters.search } },
     ];
   } else {
     if (filters.name) {
-      where.name = { contains: filters.name, mode: Prisma.QueryMode.insensitive };
+      where.name = { contains: filters.name };
     }
     if (filters.email) {
-      where.email = { contains: filters.email, mode: Prisma.QueryMode.insensitive };
+      where.email = { contains: filters.email };
     }
     if (filters.phone) {
-      where.phone = { contains: filters.phone, mode: Prisma.QueryMode.insensitive };
+      where.phone = { contains: filters.phone };
     }
     if (filters.vatNumber) {
-      where.vatNumber = { contains: filters.vatNumber, mode: Prisma.QueryMode.insensitive };
+      where.vatNumber = { contains: filters.vatNumber };
     }
     if (filters.city) {
-      where.city = { contains: filters.city, mode: 'insensitive' };
+      where.city = { contains: filters.city };
     }
     if (filters.country) {
-      where.country = { contains: filters.country, mode: 'insensitive' };
+      where.country = { contains: filters.country };
     }
   }
   
@@ -245,8 +245,8 @@ export async function checkDuplicateCustomer(
     where: {
       deletedAt: null,
       OR: [
-        { name: { contains: name, mode: Prisma.QueryMode.insensitive } },
-        ...(email ? [{ email: { contains: email, mode: Prisma.QueryMode.insensitive } }] : []),
+        { name: { contains: name } },
+        ...(email ? [{ email: { contains: email } }] : []),
       ],
     },
   });
@@ -281,10 +281,10 @@ export async function searchCustomers(
       deletedAt: null,
       isActive: true,
       OR: [
-        { name: { contains: query, mode: Prisma.QueryMode.insensitive } },
-        { email: { contains: query, mode: Prisma.QueryMode.insensitive } },
-        { phone: { contains: query, mode: Prisma.QueryMode.insensitive } },
-        { vatNumber: { contains: query, mode: Prisma.QueryMode.insensitive } },
+        { name: { contains: query } },
+        { email: { contains: query } },
+        { phone: { contains: query } },
+        { vatNumber: { contains: query } },
       ],
     },
     orderBy: { name: 'asc' },

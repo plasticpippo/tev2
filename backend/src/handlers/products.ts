@@ -52,11 +52,11 @@ productsRouter.get('/search', authenticateToken, async (req: Request, res: Respo
     const products = await prisma.product.findMany({
       where: {
         OR: [
-          { name: { contains: searchQuery, mode: 'insensitive' } },
+          { name: { contains: searchQuery } },
           { 
             variants: { 
               some: { 
-                name: { contains: searchQuery, mode: 'insensitive' } 
+                name: { contains: searchQuery } 
               } 
             } 
           }

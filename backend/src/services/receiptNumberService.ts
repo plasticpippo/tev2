@@ -3,8 +3,6 @@ import { Settings } from '@prisma/client';
 
 type TransactionClient = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
-const RECEIPT_NUMBER_LOCK_ID = 12345;
-
 function formatReceiptNumber(prefix: string, number: number, length: number): string {
   const paddedNumber = number.toString().padStart(length, '0');
   return `${prefix}${paddedNumber}`;
@@ -17,7 +15,11 @@ function getCurrentYear(): number {
 }
 
 async function generateNextReceiptNumberInternal(tx: TransactionClient): Promise<string> {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${RECEIPT_NUMBER_LOCK_ID})`;
+  // MySQL has no transaction-scoped advisory locks. Lock the settings row
+  // itself: InnoDB holds the row lock until commit, so concurrent callers
+  // serialize here exactly as the old pg advisory lock did, and the
+  // read-compute-update below becomes race-free.
+  await tx.$queryRaw`SELECT id FROM settings WHERE id = 1 FOR UPDATE`;
 
   const settings = await tx.settings.findUnique({ where: { id: 1 } });
 

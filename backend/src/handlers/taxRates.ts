@@ -143,7 +143,7 @@ export const createTaxRate = async (req: Request, res: Response) => {
 
     // Check for duplicate name (case-insensitive)
     const existing = await prisma.taxRate.findFirst({
-      where: { name: { equals: name.trim(), mode: 'insensitive' } },
+      where: { name: { equals: name.trim() } },
     });
 
     if (existing) {
@@ -219,7 +219,7 @@ export const updateTaxRate = async (req: Request, res: Response) => {
     if (name && name.trim().toLowerCase() !== existing.name.toLowerCase()) {
       const duplicate = await prisma.taxRate.findFirst({
         where: {
-          name: { equals: name.trim(), mode: 'insensitive' },
+          name: { equals: name.trim() },
           id: { not: Number(id) },
         },
       });

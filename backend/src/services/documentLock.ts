@@ -2,10 +2,6 @@ import { prisma } from '../prisma';
 
 export type TransactionClient = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
-// Distinct from the receipt/invoice number lock ids so document creation and
-// number allocation never contend on the same advisory lock
-const DOCUMENT_TRANSACTION_LOCK_NAMESPACE = 12347;
-
 /**
  * Serializes fiscal-document creation (receipt or invoice) for one transaction.
  * The "receipt OR invoice, never both" invariant is a cross-table rule no
@@ -13,15 +9,21 @@ const DOCUMENT_TRANSACTION_LOCK_NAMESPACE = 12347;
  * while it checks for an existing document and inserts the new one. Keep any
  * slow work (PDF rendering, email) outside the callback - the lock is held for
  * the whole transaction.
+ *
+ * MySQL mapping: no tx-scoped advisory locks exist, and session-scoped
+ * GET_LOCK is unsafe under Prisma's pool (acquire and release can land on
+ * different connections). Instead we SELECT ... FOR UPDATE the transaction's
+ * own row: a natural per-transaction mutex that already exists, is held to
+ * commit, and releases automatically on crash/rollback.
  */
 export async function withDocumentTransactionLock<T>(
   transactionId: number,
   fn: (tx: TransactionClient) => Promise<T>
 ): Promise<T> {
-  // Explicit timeout: under contention the advisory-lock wait can exceed
+  // Explicit timeout: under contention the row-lock wait can exceed
   // Prisma's 5 s interactive-transaction default and turn into spurious 500s
   return await prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DOCUMENT_TRANSACTION_LOCK_NAMESPACE}::int, ${transactionId}::int)`;
+    await tx.$queryRaw`SELECT id FROM transactions WHERE id = ${transactionId} FOR UPDATE`;
     return fn(tx);
   }, { timeout: 20_000, maxWait: 10_000 });
 }

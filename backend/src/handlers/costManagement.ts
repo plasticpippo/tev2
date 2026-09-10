@@ -34,7 +34,7 @@ costManagementRouter.get('/ingredients', authenticateToken, requireAdmin, async 
 
     const where: any = {};
     if (search && typeof search === 'string') {
-      where.name = { contains: search, mode: 'insensitive' };
+      where.name = { contains: search };
     }
     if (category && typeof category === 'string') {
       where.type = category;

@@ -79,9 +79,9 @@ Arguments:
 
 Environment Variables:
     The script reads database credentials from the .env file:
-    - POSTGRES_USER     Database username (default: assopos_user)
-    - POSTGRES_PASSWORD Database password (default: assopos_password)
-    - POSTGRES_DB       Database name (default: assopos)
+    - MYSQL_USER        Database username (default: assopos)
+    - MYSQL_PASSWORD    Database password (default: assoposdev)
+    - MYSQL_DB          Database name (default: bar_pos)
 
 Backup Files:
     - Location: ./backups/
@@ -125,9 +125,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$PROJECT_ROOT"
 
-POSTGRES_USER="${POSTGRES_USER:-assopos_user}"
-POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-assopos_password}"
-POSTGRES_DB="${POSTGRES_DB:-assopos}"
+MYSQL_USER="${MYSQL_USER:-assopos}"
+MYSQL_PASSWORD="${MYSQL_PASSWORD:-assoposdev}"
+MYSQL_DB="${MYSQL_DB:-bar_pos}"
 
 load_env() {
     local env_file="$PROJECT_ROOT/.env"
@@ -146,9 +146,9 @@ load_env() {
             export "$var_name"="$var_value"
         fi
     done < "$env_file"
-    POSTGRES_USER="${POSTGRES_USER:-assopos_user}"
-    POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-assopos_password}"
-    POSTGRES_DB="${POSTGRES_DB:-assopos}"
+    MYSQL_USER="${MYSQL_USER:-assopos}"
+    MYSQL_PASSWORD="${MYSQL_PASSWORD:-assoposdev}"
+    MYSQL_DB="${MYSQL_DB:-bar_pos}"
     ok "Environment loaded"
 }
 
@@ -156,12 +156,12 @@ load_env() {
 # Docker helpers
 #===============================================================================
 
-run_psql() {
-    docker compose exec -T db psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"
+run_mysql_db() {
+    docker compose exec -T db mysql -u "$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DB" "$@"
 }
 
-run_psql_postgres() {
-    docker compose exec -T db psql -X -U "$POSTGRES_USER" -d postgres "$@"
+run_mysql() {
+    docker compose exec -T db mysql -u "$MYSQL_USER" -p"$MYSQL_PASSWORD" "$@"
 }
 
 run_backend_cmd() {
@@ -184,9 +184,9 @@ check_database_container() {
 check_database_ready() {
     info "Checking database connectivity..."
     local attempt=0
-    # pg_isready timeout: 10 seconds should be sufficient for a healthy DB
+    # readiness ping timeout: 10 seconds should be sufficient for a healthy DB
     while [[ $attempt -lt 10 ]]; do
-        docker compose exec -T db pg_isready -U "$POSTGRES_USER" > /dev/null 2>&1 && break
+        docker compose exec -T db mysqladmin ping -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" > /dev/null 2>&1 && break
         attempt=$((attempt + 1))
         sleep 1
     done
@@ -314,7 +314,7 @@ confirm_restore() {
     warn "This operation will:"
     printf '  - Stop the backend service\n'
     printf '  - Terminate all active database connections\n'
-    printf '  - DROP the existing database: %s\n' "$POSTGRES_DB"
+    printf '  - DROP the existing database: %s\n' "$MYSQL_DB"
     printf '  - Create a fresh database\n'
     printf '  - Restore data from: %s\n' "$backup_file"
     printf '  - Apply any pending migrations\n'
@@ -346,19 +346,20 @@ stop_backend() {
 
 terminate_connections() {
     info "Terminating active connections..."
-    run_psql_postgres -c \
-        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$POSTGRES_DB' AND pid <> pg_backend_pid();" \
-        > /dev/null 2>&1 || true  # Silent failure acceptable: no active connections to terminate
+    # MySQL: DROP DATABASE disconnects sessions; KILL stragglers best-effort
+    docker compose exec -T db mysql -u "$MYSQL_USER" -p"$MYSQL_PASSWORD" -N -B -e \
+        "SELECT CONCAT('KILL ', id, ';') FROM information_schema.processlist WHERE db = '$MYSQL_DB';" \
+        2>/dev/null | docker compose exec -T db mysql -u "$MYSQL_USER" -p"$MYSQL_PASSWORD" 2>/dev/null || true
     ok "Connections terminated"
 }
 
 recreate_database() {
     info "Dropping database..."
-    run_psql_postgres -c "DROP DATABASE IF EXISTS $POSTGRES_DB;" > /dev/null 2>&1
+    run_mysql -e "DROP DATABASE IF EXISTS \`$MYSQL_DB\`;" > /dev/null 2>&1
     ok "Database dropped"
 
     info "Creating fresh database..."
-    run_psql_postgres -c "CREATE DATABASE $POSTGRES_DB TEMPLATE template0;" > /dev/null 2>&1
+    run_mysql -e "CREATE DATABASE \`$MYSQL_DB\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;" > /dev/null 2>&1
     ok "Database created"
 }
 
@@ -368,7 +369,7 @@ perform_restore() {
 
     mkdir -p "$PROJECT_ROOT/backups"
 
-    info "Stripping non-standard psql commands..."
+    info "Preparing SQL file..."
     if [[ "$backup_file" == *.gz ]]; then
         info "Detected compressed backup, decompressing..."
         gunzip -c "$backup_file" | sed '/^\\restrict /d; /^\\unrestrict /d' > "$clean"
@@ -377,14 +378,14 @@ perform_restore() {
     fi
 
     info "Restoring backup..."
-    # ON_ERROR_STOP makes psql exit nonzero on the first SQL error instead of
-    # ploughing on; combined with the explicit exit-code check below, a failed
-    # restore can no longer report success. The clean file is kept for manual
-    # inspection when the restore fails.
+    # mysql (without --force) exits nonzero on the first SQL error; combined
+    # with the explicit exit-code check below, a failed restore can no longer
+    # report success. The clean file is kept for manual inspection when the
+    # restore fails.
     local restore_log
-    if ! restore_log=$(docker compose exec -T db psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" "$POSTGRES_DB" < "$clean" 2>&1); then
-        err "Restore FAILED - psql exited with an error:"
-        echo "$restore_log" | grep -E "^psql:|^ERROR:" | head -10
+    if ! restore_log=$(docker compose exec -T db mysql -u "$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DB" < "$clean" 2>&1); then
+        err "Restore FAILED - mysql exited with an error:"
+        echo "$restore_log" | grep -E "ERROR" | head -10
         err "Cleaned SQL kept for inspection: $clean"
         err "Fix the backup file or database, then re-run the restore."
         exit 1
@@ -394,7 +395,7 @@ perform_restore() {
     rm -f "$clean"
 
     info "Updating query planner statistics..."
-    run_psql -c "ANALYZE;" > /dev/null 2>&1 || true  # Silent failure acceptable: ANALYZE is optional
+    run_mysql_db -e "ANALYZE TABLE transactions, transaction_items, receipts, invoices, settings;" > /dev/null 2>&1 || true  # Silent failure acceptable: ANALYZE is optional
     ok "Statistics updated"
 }
 
@@ -406,7 +407,7 @@ clean_migrations_table() {
     info "Cleaning up _prisma_migrations..."
 
     local db_migrations
-    db_migrations=$(run_psql -t -A -c \
+    db_migrations=$(run_mysql_db -N -B -e \
         "SELECT migration_name FROM _prisma_migrations ORDER BY migration_name;" 2>/dev/null || echo "")
 
     local orphan_count=0
@@ -416,7 +417,7 @@ clean_migrations_table() {
             info "  Removing orphan: $mig"
             local escaped_mig
             escaped_mig=$(echo "$mig" | sed "s/'/''/g")
-            run_psql -c "DELETE FROM _prisma_migrations WHERE migration_name = '${escaped_mig}';" > /dev/null 2>&1
+            run_mysql_db -e "DELETE FROM _prisma_migrations WHERE migration_name = '${escaped_mig}';" > /dev/null 2>&1
             orphan_count=$((orphan_count + 1))
         fi
     done <<< "$db_migrations"
@@ -428,7 +429,7 @@ clean_migrations_table() {
     fi
 
     local failed_migrations
-    failed_migrations=$(run_psql -t -A -c \
+    failed_migrations=$(run_mysql_db -N -B -e \
         "SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL ORDER BY started_at;" 2>/dev/null || echo "")
 
     local failed_count=0
@@ -444,7 +445,7 @@ clean_migrations_table() {
     fi
 
     local remaining
-    remaining=$(run_psql -t -A -c \
+    remaining=$(run_mysql_db -N -B -e \
         "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL;" 2>/dev/null | tr -d ' ' || true)
     info "  ${remaining:-0} valid migration(s) already recorded"
 }
@@ -465,7 +466,7 @@ handle_already_exists_error() {
 
     # If not found in output, check the database for the failed entry
     if [[ -z "$failed_name" ]]; then
-        failed_name=$(run_psql -t -A -c \
+        failed_name=$(run_mysql_db -N -B -e \
             "SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL ORDER BY started_at DESC LIMIT 1;" \
             2>/dev/null | tr -d ' ' || true)
     fi
@@ -486,7 +487,7 @@ handle_blocked_migration() {
     local output="$1"
     
     local blocked_name
-    blocked_name=$(run_psql -t -A -c \
+    blocked_name=$(run_mysql_db -N -B -e \
         "SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL ORDER BY started_at DESC LIMIT 1;" \
         2>/dev/null | tr -d ' ' || true)
 
@@ -590,7 +591,7 @@ start_and_verify() {
     ok "Backend is healthy"
 
     local final_count
-    final_count=$(run_psql -t -A -c \
+    final_count=$(run_mysql_db -N -B -e \
         "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL;" 2>/dev/null | tr -d ' ' || true)
     final_count=${final_count:-0}
 
@@ -686,8 +687,8 @@ main() {
     check_database_container
     check_database_ready
 
-    info "Database: $POSTGRES_DB"
-    info "User: $POSTGRES_USER"
+    info "Database: $MYSQL_DB"
+    info "User: $MYSQL_USER"
     info "Backup: $backup_file"
 
     confirm_restore "$backup_file" "$force"

@@ -3,9 +3,6 @@ import { Settings } from '@prisma/client';
 
 type TransactionClient = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
-// Distinct from RECEIPT_NUMBER_LOCK_ID (12345) so the two sequences never block each other
-const INVOICE_NUMBER_LOCK_ID = 12346;
-
 /**
  * Formats an invoice number. When year sequencing is enabled the number
  * carries the year segment, per Italian convention (e.g. "F12/2026").
@@ -28,7 +25,10 @@ function getCurrentYear(): number {
 }
 
 async function generateNextInvoiceNumberInternal(tx: TransactionClient): Promise<string> {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${INVOICE_NUMBER_LOCK_ID})`;
+  // MySQL has no transaction-scoped advisory locks. Lock the settings row
+  // itself: InnoDB holds the row lock until commit, serializing concurrent
+  // callers exactly like the old pg advisory lock did.
+  await tx.$queryRaw`SELECT id FROM settings WHERE id = 1 FOR UPDATE`;
 
   const settings = await tx.settings.findUnique({ where: { id: 1 } });
 

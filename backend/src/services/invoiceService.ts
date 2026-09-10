@@ -333,7 +333,7 @@ export async function listInvoices(
   const where: Prisma.InvoiceWhereInput = {};
 
   if (filters.invoiceNumber) {
-    where.invoiceNumber = { contains: filters.invoiceNumber, mode: 'insensitive' };
+    where.invoiceNumber = { contains: filters.invoiceNumber };
   }
 
   if (filters.transactionId) {

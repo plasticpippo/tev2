@@ -1,12 +1,10 @@
 generator client {
   provider = "prisma-client-js"
-  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "mysql"
   url = env("DATABASE_URL")
-  extensions = [uuid_ossp(map: "uuid-ossp")]
 }
 
 model User {
@@ -45,7 +43,7 @@ model User {
 }
 
 model RevokedToken {
-  id String @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id String @id @default(uuid())
   tokenDigest String @unique
   userId Int
   expiresAt DateTime
@@ -100,7 +98,7 @@ model StockConsumption {
   id Int @id @default(autoincrement())
   variantId Int
   quantity Int
-  stockItemId String @db.Uuid
+  stockItemId String
   stockItem StockItem @relation(fields: [stockItemId], references: [id])
   variant ProductVariant @relation(fields: [variantId], references: [id])
 
@@ -114,7 +112,7 @@ model StockConsumptionVersion {
   variantName   String
   productId     Int
   productName   String
-  stockItemId   String   @db.Uuid
+  stockItemId   String  
   stockItemName String
   quantity      Int
   replacedAt    DateTime @default(now())
@@ -122,7 +120,7 @@ model StockConsumptionVersion {
   changedBy     Int?
   // Groups rows snapshotted by the same replace/delete operation so they can
   // be inspected or restored as a set
-  versionGroupId String? @db.Uuid
+  versionGroupId String?
 
   @@index([variantId])
   @@index([productId])
@@ -134,7 +132,7 @@ model StockConsumptionVersion {
 model StockConsumptionLedger {
   id            Int      @id @default(autoincrement())
   transactionId Int
-  stockItemId   String   @db.Uuid
+  stockItemId   String  
   variantId     Int
   productId     Int
   quantity      Int
@@ -233,7 +231,7 @@ model TransactionItem {
 }
 
 model Room {
-  id String @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id String @id @default(uuid())
   name String
   description String?
   createdAt DateTime @default(now())
@@ -244,14 +242,14 @@ model Room {
 }
 
 model Table {
-  id String @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id String @id @default(uuid())
   name String
   x Float @default(0)
   y Float @default(0)
   width Float @default(100)
   height Float @default(100)
   status String @default("available")
-  roomId String @db.Uuid
+  roomId String
   capacity Int? // Optional field to store table capacity
   version Int @default(0)
   createdAt DateTime @default(now())
@@ -268,11 +266,11 @@ model Table {
 // A table can hold multiple concurrent checks. Aggregating a table's
 // open checks drives its status (see utils/tableStatus.ts recomputeTableStatus).
 model TableCheck {
-  id String @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id String @id @default(uuid())
   name String
   items Json // OrderItem[]
   status String @default("open") // open | bill_requested | paid
-  tableId String @db.Uuid
+  tableId String
   tillId Int?
   tillName String?
   createdAt DateTime @default(now())
@@ -311,7 +309,7 @@ model StockItem {
   type String
   baseUnit String
   purchasingUnits Json?
-  id String @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id String @id @default(uuid())
   
   // Profitability Analytics Fields
   standardCost Decimal @default(0) @db.Decimal(12, 6) // Cost per base unit
@@ -339,7 +337,7 @@ model StockAdjustment {
   userId Int
   userName String
   createdAt DateTime @default(now())
-  stockItemId String @db.Uuid
+  stockItemId String
   stockItem StockItem @relation(fields: [stockItemId], references: [id])
   user User @relation(fields: [userId], references: [id])
 
@@ -456,7 +454,7 @@ model DailyClosing {
 }
 
 model OrderSession {
-  id String @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id String @id @default(uuid())
   userId Int
   items Json
   status String
@@ -659,7 +657,7 @@ model Receipt {
 }
 
 model EmailQueue {
-  id String @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id String @id @default(uuid())
   receiptId Int @map("receipt_id")
   recipientEmail String @map("recipient_email")
   subject String
@@ -821,7 +819,7 @@ model InvoiceGenerationQueue {
 
 model CostHistory {
   id Int @id @default(autoincrement())
-  stockItemId String @db.Uuid
+  stockItemId String
   previousCost Decimal @db.Decimal(12, 6)
   newCost Decimal @db.Decimal(12, 6)
   changePercent Decimal @db.Decimal(10, 2)
@@ -863,7 +861,7 @@ model InventoryCount {
 model InventoryCountItem {
   id Int @id @default(autoincrement())
   inventoryCountId Int
-  stockItemId String @db.Uuid
+  stockItemId String
   quantity Decimal @db.Decimal(10, 2)
   unitCost Decimal @db.Decimal(12, 6) // Cost at count time
   extendedValue Decimal @db.Decimal(14, 6) // quantity * unitCost
@@ -909,7 +907,7 @@ model VarianceReport {
 model VarianceReportItem {
   id Int @id @default(autoincrement())
   varianceReportId Int
-  stockItemId String @db.Uuid
+  stockItemId String
 
   theoreticalQty Decimal @db.Decimal(10, 2)
   actualQty Decimal @db.Decimal(10, 2)
@@ -954,4 +952,19 @@ model TransactionAuditLog {
   @@index([createdAt])
   @@index([action])
   @@map("transaction_audit_logs")
+}
+
+// Backup/restore job tracking - DB-backed so job state survives backend
+// restarts (replaces the former in-memory Map in handlers/backup.ts)
+model BackupJob {
+  id          String    @id @default(uuid())
+  type        String // backup | restore
+  status      String // pending | running | success | failed
+  output      String?   @db.Text
+  error       String?   @db.Text
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  @@index([status, startedAt])
+  @@map("backup_jobs")
 }

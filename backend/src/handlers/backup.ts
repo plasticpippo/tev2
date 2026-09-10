@@ -37,30 +37,62 @@ const sidecarFetch = async (pathInput: string, options?: RequestInit) => {
 
 type JobStatus = 'pending' | 'running' | 'success' | 'failed';
 
-interface BackupJob {
-  id: string;
-  type: 'backup' | 'restore';
-  status: JobStatus;
-  output: string[];
-  startedAt: Date;
-  completedAt?: Date;
-  error?: string;
-}
-
-const jobs = new Map<string, BackupJob>();
-
 const JOB_TTL_MS = 60 * 60 * 1000;
 
+// Jobs live in the backup_jobs table (stateless backend: job state survives
+// container restarts). Per-job DB writes are chained so appended output lines
+// land in call order; callers keep the old fire-and-forget ergonomics.
+const jobWriteChains = new Map<string, Promise<void>>();
+
+const enqueueJobWrite = (jobId: string, write: () => Promise<unknown>): void => {
+  const prev = jobWriteChains.get(jobId) ?? Promise.resolve();
+  const next: Promise<void> = prev
+    .then(write)
+    .then(() => undefined)
+    .catch((err) => {
+      logError(`BackupJob DB write failed for ${jobId}`, {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    })
+    .finally(() => {
+      if (jobWriteChains.get(jobId) === next) jobWriteChains.delete(jobId);
+    });
+  jobWriteChains.set(jobId, next);
+};
+
+const generateJobId = (): string => {
+  return `job_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+};
+
+const createJob = (type: 'backup' | 'restore'): { id: string } => {
+  const job = { id: generateJobId() };
+  enqueueJobWrite(job.id, () =>
+    prisma.backupJob.create({ data: { id: job.id, type, status: 'pending' } })
+  );
+  return job;
+};
+
+const updateJobStatus = (jobId: string, status: JobStatus, output?: string, error?: string) => {
+  enqueueJobWrite(jobId, async () => {
+    const existing = await prisma.backupJob.findUnique({ where: { id: jobId } });
+    if (!existing) return;
+    await prisma.backupJob.update({
+      where: { id: jobId },
+      data: {
+        status,
+        ...(output !== undefined ? { output: (existing.output ?? '') + output + '\n' } : {}),
+        ...(error !== undefined ? { error } : {}),
+        ...((status === 'success' || status === 'failed') ? { completedAt: new Date() } : {}),
+      },
+    });
+  });
+};
+
 const jobReaper = setInterval(() => {
-  const now = Date.now();
-  for (const [id, job] of jobs.entries()) {
-    if ((job.status === 'success' || job.status === 'failed') && job.completedAt) {
-      const age = now - job.completedAt.getTime();
-      if (age > JOB_TTL_MS) {
-        jobs.delete(id);
-      }
-    }
-  }
+  const cutoff = new Date(Date.now() - JOB_TTL_MS);
+  prisma.backupJob
+    .deleteMany({ where: { status: { in: ['success', 'failed'] }, completedAt: { lt: cutoff } } })
+    .catch(() => { /* ignore reaper failures */ });
 }, 5 * 60 * 1000);
 // Don't let the reaper hold the event loop open (jest workers, scripts).
 jobReaper.unref();
@@ -68,34 +100,6 @@ jobReaper.unref();
 export function stopBackupJobReaper(): void {
   clearInterval(jobReaper);
 }
-
-const generateJobId = (): string => {
-  return `job_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-};
-
-const createJob = (type: 'backup' | 'restore'): BackupJob => {
-  const job: BackupJob = {
-    id: generateJobId(),
-    type,
-    status: 'pending',
-    output: [],
-    startedAt: new Date(),
-  };
-  jobs.set(job.id, job);
-  return job;
-};
-
-const updateJobStatus = (jobId: string, status: JobStatus, output?: string, error?: string) => {
-  const job = jobs.get(jobId);
-  if (job) {
-    job.status = status;
-    if (output) job.output.push(output);
-    if (error) job.error = error;
-    if (status === 'success' || status === 'failed') {
-      job.completedAt = new Date();
-    }
-  }
-};
 
 const runScript = async (
   script: string,
@@ -227,14 +231,9 @@ backupRouter.post('/cloud/login', authenticateToken, requireAdmin, async (req: R
     }
     const data = await response.json();
 
-    const jobId = generateJobId();
-    jobs.set(jobId, {
-      id: jobId,
-      type: 'backup',
-      status: 'running',
-      output: [],
-      startedAt: new Date(),
-    });
+    const loginJob = createJob('backup');
+    updateJobStatus(loginJob.id, 'running');
+    const jobId = loginJob.id;
 
     const pollSidecarJob = async (sidecarJobId: string, retries = 0) => {
       if (retries >= 30) {
@@ -288,7 +287,7 @@ backupRouter.post('/local', authenticateToken, requireAdmin, async (req: Request
       return res.status(500).json({ error: t('errors.settings.databaseConfigNotFound') });
     }
 
-    const urlMatch = databaseUrl.match(/postgresql:\/\/([^:]+):([^@]+)@([^:]+):(\d+)\/([^?]+)/);
+    const urlMatch = databaseUrl.match(/mysql:\/\/([^:]+):([^@]+)@([^:]+):(\d+)\/([^?]+)/);
 
     if (!urlMatch) {
       return res.status(500).json({ error: t('errors.settings.invalidDatabaseConfig') });
@@ -312,45 +311,42 @@ backupRouter.post('/local', authenticateToken, requireAdmin, async (req: Request
       return res.status(500).json({ error: t('errors.settings.invalidDatabaseConfig') });
     }
 
-    const env = { ...process.env, PGPASSWORD: password };
+    const env = { ...process.env, MYSQL_PWD: password };
 
-    const pgDumpArgs = [
+    const dumpArgs = [
       '-h', safeHost,
       '-p', safePort,
-      '-U', safeUser,
-      '-d', safeDatabase,
-      '--format=p',
-      '--clean',
-      '--if-exists',
-      '--no-owner',
-      '--no-privileges'
+      '-u', safeUser,
+      '--single-transaction',
+      '--no-tablespaces',
+      safeDatabase,
     ];
 
     const { stdout, stderr, exitCode } = await new Promise<{ stdout: string; stderr: string; exitCode: number }>((resolve, reject) => {
-      const pgDump = spawn('pg_dump', pgDumpArgs, { env });
+      const dump = spawn('mysqldump', dumpArgs, { env });
 
       let stdout = '';
       let stderr = '';
 
-      pgDump.stdout.on('data', (data) => {
+      dump.stdout.on('data', (data) => {
         stdout += data.toString();
       });
 
-      pgDump.stderr.on('data', (data) => {
+      dump.stderr.on('data', (data) => {
         stderr += data.toString();
       });
 
-      pgDump.on('close', (code) => {
+      dump.on('close', (code) => {
         resolve({ stdout, stderr, exitCode: code ?? 0 });
       });
 
-      pgDump.on('error', (err) => {
+      dump.on('error', (err) => {
         reject(err);
       });
     });
 
     if (exitCode !== 0) {
-      logError(`pg_dump failed with exit code ${exitCode}: ${stderr}`, { correlationId: (req as any).correlationId });
+      logError(`mysqldump failed with exit code ${exitCode}: ${stderr}`, { correlationId: (req as any).correlationId });
       return res.status(500).json({ error: t('errors.settings.backupFailed') });
     }
 
@@ -398,24 +394,25 @@ backupRouter.post('/local/full', authenticateToken, requireAdmin, async (req: Re
     dumpPath = path.join(backupDir, `db_backup_${timestamp}.sql`);
     stagingDir = path.join(backupDir, `_full_staging_${timestamp}`);
 
-    const env = { ...process.env, PGPASSWORD: password };
-    const pgDumpArgs = [
-      '-h', host, '-p', port, '-U', user, '-d', database,
-      '--format=p', '--clean', '--if-exists', '--no-owner', '--no-privileges',
+    const env = { ...process.env, MYSQL_PWD: password };
+    const dumpArgs = [
+      '-h', host, '-p', port, '-u', user,
+      '--single-transaction', '--no-tablespaces',
+      database,
     ];
 
     const dumpResult = await new Promise<{ exitCode: number; stderr: string }>((resolve, reject) => {
-      const pgDump = spawn('pg_dump', pgDumpArgs, { env });
+      const dump = spawn('mysqldump', dumpArgs, { env });
       const dumpStream = require('fs').createWriteStream(dumpPath!);
       let stderr = '';
-      pgDump.stdout.pipe(dumpStream);
-      pgDump.stderr.on('data', (data: Buffer) => { stderr += data.toString(); });
-      pgDump.on('close', (code: number | null) => resolve({ exitCode: code ?? 1, stderr }));
-      pgDump.on('error', reject);
+      dump.stdout.pipe(dumpStream);
+      dump.stderr.on('data', (data: Buffer) => { stderr += data.toString(); });
+      dump.on('close', (code: number | null) => resolve({ exitCode: code ?? 1, stderr }));
+      dump.on('error', reject);
     });
 
     if (dumpResult.exitCode !== 0) {
-      logError(`pg_dump failed with exit code ${dumpResult.exitCode}: ${dumpResult.stderr}`, { correlationId: (req as any).correlationId });
+      logError(`mysqldump failed with exit code ${dumpResult.exitCode}: ${dumpResult.stderr}`, { correlationId: (req as any).correlationId });
       return res.status(500).json({ error: t('errors.settings.backupFailed') });
     }
 
@@ -502,7 +499,7 @@ const parseBackupDate = (filename: string): number | null => {
 };
 
 const parseDatabaseUrl = (databaseUrl: string): { user: string; password: string; host: string; port: string; database: string } | null => {
-  const urlMatch = databaseUrl.match(/postgresql:\/\/([^:]+):([^@]+)@([^:]+):(\d+)\/([^?]+)/);
+  const urlMatch = databaseUrl.match(/mysql:\/\/([^:]+):([^@]+)@([^:]+):(\d+)\/([^?]+)/);
   if (!urlMatch) return null;
 
   const [, user, password, host, port, database] = urlMatch;
@@ -561,7 +558,7 @@ backupRouter.post('/cloud', authenticateToken, requireAdmin, async (req: Request
       return res.status(500).json({ error: t('errors.settings.databaseConfigNotFound') });
     }
 
-    const urlMatch = databaseUrl.match(/postgresql:\/\/([^:]+):([^@]+)@([^:]+):(\d+)\/([^?]+)/);
+    const urlMatch = databaseUrl.match(/mysql:\/\/([^:]+):([^@]+)@([^:]+):(\d+)\/([^?]+)/);
     if (!urlMatch) {
       return res.status(500).json({ error: t('errors.settings.invalidDatabaseConfig') });
     }
@@ -582,24 +579,25 @@ backupRouter.post('/cloud', authenticateToken, requireAdmin, async (req: Request
 
         updateJobStatus(job.id, 'running', 'Creating database dump...');
 
-        const env = { ...process.env, PGPASSWORD: password };
-        const pgDumpArgs = [
-          '-h', host, '-p', port, '-U', user, '-d', database,
-          '--format=p', '--clean', '--if-exists', '--no-owner', '--no-privileges',
+        const env = { ...process.env, MYSQL_PWD: password };
+        const dumpArgs = [
+          '-h', host, '-p', port, '-u', user,
+          '--single-transaction', '--no-tablespaces',
+          database,
         ];
 
         const dumpResult = await new Promise<{ exitCode: number; stderr: string }>((resolve, reject) => {
-          const pgDump = spawn('pg_dump', pgDumpArgs, { env });
+          const dump = spawn('mysqldump', dumpArgs, { env });
           const dumpStream = require('fs').createWriteStream(dumpPath);
           let stderr = '';
-          pgDump.stdout.pipe(dumpStream);
-          pgDump.stderr.on('data', (data: Buffer) => { stderr += data.toString(); });
-          pgDump.on('close', (code: number | null) => resolve({ exitCode: code ?? 1, stderr }));
-          pgDump.on('error', reject);
+          dump.stdout.pipe(dumpStream);
+          dump.stderr.on('data', (data: Buffer) => { stderr += data.toString(); });
+          dump.on('close', (code: number | null) => resolve({ exitCode: code ?? 1, stderr }));
+          dump.on('error', reject);
         });
 
         if (dumpResult.exitCode !== 0) {
-          updateJobStatus(job.id, 'failed', undefined, `pg_dump failed: ${dumpResult.stderr}`);
+          updateJobStatus(job.id, 'failed', undefined, `mysqldump failed: ${dumpResult.stderr}`);
           return;
         }
 
@@ -707,7 +705,7 @@ backupRouter.post('/cloud', authenticateToken, requireAdmin, async (req: Request
 
 backupRouter.get('/cloud/jobs/:id', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const { id } = req.params;
-  const job = jobs.get(id);
+  const job = await prisma.backupJob.findUnique({ where: { id } });
 
   if (!job) {
     return res.status(404).json({ error: 'Job not found' });
@@ -717,7 +715,7 @@ backupRouter.get('/cloud/jobs/:id', authenticateToken, requireAdmin, async (req:
     id: job.id,
     type: job.type,
     status: job.status,
-    output: job.output,
+    output: job.output ? job.output.split('\n').filter(Boolean) : [],
     startedAt: job.startedAt,
     completedAt: job.completedAt,
     error: job.error,
@@ -854,7 +852,7 @@ backupRouter.post('/restore/upload', authenticateToken, requireAdmin, backupUplo
   }
 
   const job = createJob('restore');
-  const env = { ...process.env, PGPASSWORD: dbConfig.password };
+  const env = { ...process.env, MYSQL_PWD: dbConfig.password };
 
   (async () => {
     try {
@@ -938,9 +936,9 @@ const applyMigrations = async (jobId: string): Promise<void> => {
           if (cfg) {
             try {
               const { stdout: nameOut } = await execFileAsync(
-                'psql',
-                ['-h', cfg.host, '-p', cfg.port, '-U', cfg.user, '-d', cfg.database, '-t', '-A', '-c', 'SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL ORDER BY started_at DESC LIMIT 1;'],
-                { env: { ...process.env, PGPASSWORD: cfg.password } }
+                'mysql',
+                ['-h', cfg.host, '-P', cfg.port, '-u', cfg.user, cfg.database, '-N', '-B', '-e', 'SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL ORDER BY started_at DESC LIMIT 1;'],
+                { env: { ...process.env, MYSQL_PWD: cfg.password } }
               );
               failedName = nameOut.trim();
             } catch { /* ignore */ }
@@ -970,9 +968,9 @@ const applyMigrations = async (jobId: string): Promise<void> => {
         if (cfg) {
           try {
             const { stdout: nameOut } = await execFileAsync(
-              'psql',
-              ['-h', cfg.host, '-p', cfg.port, '-U', cfg.user, '-d', cfg.database, '-t', '-A', '-c', 'SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL ORDER BY started_at DESC LIMIT 1;'],
-              { env: { ...process.env, PGPASSWORD: cfg.password } }
+              'mysql',
+              ['-h', cfg.host, '-P', cfg.port, '-u', cfg.user, cfg.database, '-N', '-B', '-e', 'SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL ORDER BY started_at DESC LIMIT 1;'],
+              { env: { ...process.env, MYSQL_PWD: cfg.password } }
             );
             blockedName = nameOut.trim();
           } catch { /* ignore */ }
@@ -1009,44 +1007,47 @@ const restoreFromSql = async (sourcePath: string, jobId: string, dbConfig: Retur
   const sqlPath = sourcePath;
 
   try {
-    updateJobStatus(jobId, 'running', 'Restoring database from SQL file...');
+  updateJobStatus(jobId, 'running', 'Restoring database from SQL file...');
 
-    const psqlArgs = [
-      '-h', dbConfig!.host,
-      '-p', dbConfig!.port,
-      '-U', dbConfig!.user,
-      '-d', dbConfig!.database,
-      '-f', sqlPath,
-    ];
+  const mysqlArgs = [
+    '-h', dbConfig!.host,
+    '-P', dbConfig!.port,
+    '-u', dbConfig!.user,
+    dbConfig!.database,
+  ];
 
-    const result = await new Promise<{ exitCode: number; stdout: string; stderr: string }>((resolve, reject) => {
-      const psql = spawn('psql', psqlArgs, { env });
+  const result = await new Promise<{ exitCode: number; stdout: string; stderr: string }>((resolve, reject) => {
+    const sqlFs = require('fs');
+    const client = spawn('mysql', mysqlArgs, { env });
+    // Stream the file into the client instead of buffering it
+    const readStream = sqlFs.createReadStream(sqlPath);
+    readStream.pipe(client.stdin);
 
-      let stdout = '';
-      let stderr = '';
+    let stdout = '';
+    let stderr = '';
 
-      psql.stdout.on('data', (data) => {
-        const text = data.toString();
-        stdout += text;
-        updateJobStatus(jobId, 'running', text);
-      });
-
-      psql.stderr.on('data', (data) => {
-        const text = data.toString();
-        stderr += text;
-        updateJobStatus(jobId, 'running', text);
-      });
-
-      psql.on('close', (code) => {
-        resolve({ exitCode: code ?? 1, stdout, stderr });
-      });
-
-      psql.on('error', reject);
+    client.stdout.on('data', (data) => {
+      const text = data.toString();
+      stdout += text;
+      updateJobStatus(jobId, 'running', text);
     });
 
-    if (result.exitCode !== 0) {
-      throw new Error(`psql failed with exit code ${result.exitCode}: ${result.stderr}`);
-    }
+    client.stderr.on('data', (data) => {
+      const text = data.toString();
+      stderr += text;
+      updateJobStatus(jobId, 'running', text);
+    });
+
+    client.on('close', (code) => {
+      resolve({ exitCode: code ?? 1, stdout, stderr });
+    });
+
+    client.on('error', reject);
+  });
+
+  if (result.exitCode !== 0) {
+    throw new Error(`mysql failed with exit code ${result.exitCode}: ${result.stderr}`);
+  }
 
     await applyMigrations(jobId);
 
@@ -1063,40 +1064,40 @@ const restoreFromSqlGz = async (sourcePath: string, jobId: string, dbConfig: Ret
     updateJobStatus(jobId, 'running', 'Restoring database from compressed SQL file...');
 
     const gunzip = spawn('gunzip', ['-c', gzPath], { env });
-    const psqlArgs = [
+    const mysqlArgs = [
       '-h', dbConfig!.host,
-      '-p', dbConfig!.port,
-      '-U', dbConfig!.user,
-      '-d', dbConfig!.database,
+      '-P', dbConfig!.port,
+      '-u', dbConfig!.user,
+      dbConfig!.database,
     ];
-    const psql = spawn('psql', psqlArgs, { env });
+    const client = spawn('mysql', mysqlArgs, { env });
 
-    (gunzip.stdout as any).pipe(psql.stdin);
+    (gunzip.stdout as any).pipe(client.stdin);
 
     let stderr = '';
 
-    psql.stdout.on('data', (data) => {
+    client.stdout.on('data', (data) => {
       const text = data.toString();
       updateJobStatus(jobId, 'running', text);
     });
 
-    psql.stderr.on('data', (data) => {
+    client.stderr.on('data', (data) => {
       const text = data.toString();
       stderr += text;
       updateJobStatus(jobId, 'running', text);
     });
 
     await new Promise<void>((resolve, reject) => {
-      psql.on('close', (code) => {
+      client.on('close', (code) => {
         if (code === 0) {
           resolve();
         } else {
-          reject(new Error(`psql failed with exit code ${code}: ${stderr}`));
+          reject(new Error(`mysql failed with exit code ${code}: ${stderr}`));
         }
       });
 
       gunzip.on('error', reject);
-      psql.on('error', reject);
+      client.on('error', reject);
     });
 
     await applyMigrations(jobId);
@@ -1177,49 +1178,68 @@ const restoreFromTarGz = async (sourcePath: string, jobId: string, dbConfig: Ret
     await fs.writeFile(sqlFilePath, sqlContent);
 
     updateJobStatus(jobId, 'running', 'Dropping existing database connections...');
+    // MySQL: no pg_terminate_backend equivalent needed - dropping the database
+    // implicitly disconnects its sessions. KILL leftover connections first so
+    // the DROP does not block on long-lived pool connections.
     await new Promise<void>((resolve, reject) => {
-      const psql = spawn('psql', ['-h', dbConfig!.host, '-p', dbConfig!.port, '-U', dbConfig!.user, '-d', 'postgres', '-c', `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${dbConfig!.database}' AND pid <> pg_backend_pid();`], { env });
-      psql.on('close', (code) => code === 0 ? resolve() : reject(new Error('Failed to drop connections')));
-      psql.on('error', reject);
+      const killClient = spawn('mysql', [
+        '-h', dbConfig!.host, '-P', dbConfig!.port, '-u', dbConfig!.user,
+        '-N', '-B', '-e',
+        `SELECT CONCAT('KILL ', id, ';') FROM information_schema.processlist WHERE db = '${dbConfig!.database}';`,
+      ], { env });
+      let killOut = '';
+      killClient.stdout.on('data', (d) => { killOut += d.toString(); });
+      killClient.stderr.on('data', (d) => { updateJobStatus(jobId, 'running', d.toString()); });
+      killClient.on('close', (code) => {
+        if (code !== 0) return reject(new Error('Failed to list connections'));
+        if (!killOut.trim()) return resolve();
+        // Execute the generated KILL statements
+        const execKill = spawn('mysql', [
+          '-h', dbConfig!.host, '-P', dbConfig!.port, '-u', dbConfig!.user,
+          '-e', killOut.trim(),
+        ], { env });
+        execKill.on('close', () => resolve()); // best-effort: DROP handles stragglers
+        execKill.on('error', resolve);
+      });
+      killClient.on('error', reject);
     });
 
-    updateJobStatus(jobId, 'running', 'Dropping existing database...');
+    updateJobStatus(jobId, 'running', 'Recreating database...');
     await new Promise<void>((resolve, reject) => {
-      const psql = spawn('psql', ['-h', dbConfig!.host, '-p', dbConfig!.port, '-U', dbConfig!.user, '-d', 'postgres', '-c', `DROP DATABASE IF EXISTS ${dbConfig!.database};`], { env });
-      psql.on('close', (code) => code === 0 ? resolve() : reject(new Error('Failed to drop database')));
-      psql.on('error', reject);
-    });
-
-    updateJobStatus(jobId, 'running', 'Creating database...');
-    await new Promise<void>((resolve, reject) => {
-      const psql = spawn('psql', ['-h', dbConfig!.host, '-p', dbConfig!.port, '-U', dbConfig!.user, '-d', 'postgres', '-c', `CREATE DATABASE ${dbConfig!.database} TEMPLATE template0;`], { env });
-      psql.on('close', (code) => code === 0 ? resolve() : reject(new Error('Failed to create database')));
-      psql.on('error', reject);
+      const ddl = spawn('mysql', [
+        '-h', dbConfig!.host, '-P', dbConfig!.port, '-u', dbConfig!.user,
+        '-e', `DROP DATABASE IF EXISTS \`${dbConfig!.database}\`; CREATE DATABASE \`${dbConfig!.database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;`,
+      ], { env });
+      ddl.on('close', (code) => code === 0 ? resolve() : reject(new Error('Failed to recreate database')));
+      ddl.on('error', reject);
     });
 
     updateJobStatus(jobId, 'running', 'Restoring database...');
-    const psqlResult = await new Promise<{ exitCode: number; stdout: string; stderr: string }>((resolve, reject) => {
-      const psql = spawn('psql', ['-h', dbConfig!.host, '-p', dbConfig!.port, '-U', dbConfig!.user, '-d', dbConfig!.database, '-f', sqlFilePath!], { env });
+    const sqlResult = await new Promise<{ exitCode: number; stdout: string; stderr: string }>((resolve, reject) => {
+      const client = spawn('mysql', ['-h', dbConfig!.host, '-P', dbConfig!.port, '-u', dbConfig!.user, dbConfig!.database], { env });
+      const sqlFs = require('fs');
+      const readStream = sqlFs.createReadStream(sqlFilePath!);
+      readStream.pipe(client.stdin);
 
       let stdout = '';
       let stderr = '';
 
-      psql.stdout.on('data', (data) => {
+      client.stdout.on('data', (data) => {
         stdout += data.toString();
         updateJobStatus(jobId, 'running', data.toString());
       });
 
-      psql.stderr.on('data', (data) => {
+      client.stderr.on('data', (data) => {
         stderr += data.toString();
         updateJobStatus(jobId, 'running', data.toString());
       });
 
-      psql.on('close', (code) => resolve({ exitCode: code ?? 1, stdout, stderr }));
-      psql.on('error', reject);
+      client.on('close', (code) => resolve({ exitCode: code ?? 1, stdout, stderr }));
+      client.on('error', reject);
     });
 
-    if (psqlResult.exitCode !== 0) {
-      throw new Error(`psql failed with exit code ${psqlResult.exitCode}: ${psqlResult.stderr}`);
+    if (sqlResult.exitCode !== 0) {
+      throw new Error(`mysql failed with exit code ${sqlResult.exitCode}: ${sqlResult.stderr}`);
     }
 
     const volumesDir = path.join(extractDir, 'volumes');
@@ -1268,9 +1288,9 @@ const restoreFromTarGz = async (sourcePath: string, jobId: string, dbConfig: Ret
 
     updateJobStatus(jobId, 'running', 'Running ANALYZE...');
     await new Promise<void>((resolve, reject) => {
-      const psql = spawn('psql', ['-h', dbConfig!.host, '-p', dbConfig!.port, '-U', dbConfig!.user, '-d', dbConfig!.database, '-c', 'ANALYZE;'], { env });
-      psql.on('close', (code) => code === 0 ? resolve() : reject(new Error('ANALYZE failed')));
-      psql.on('error', reject);
+      const client = spawn('mysql', ['-h', dbConfig!.host, '-P', dbConfig!.port, '-u', dbConfig!.user, dbConfig!.database, '-e', 'ANALYZE TABLE transactions, transaction_items, receipts, invoices, settings;'], { env });
+      client.on('close', (code) => code === 0 ? resolve() : reject(new Error('ANALYZE failed')));
+      client.on('error', reject);
     });
 
     await applyMigrations(jobId);

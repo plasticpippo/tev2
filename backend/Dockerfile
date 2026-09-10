@@ -23,8 +23,8 @@ WORKDIR /app
 # Copy package files
 COPY backend/package*.json ./
 
-# Install system dependencies for Prisma, PostgreSQL client, and Puppeteer/Chromium
-RUN apk add --no-cache openssl libssl3 libc6-compat wget postgresql-client \
+# Install system dependencies for Prisma, MySQL client, and Puppeteer/Chromium
+RUN apk add --no-cache openssl libssl3 libc6-compat wget mysql-client \
     chromium \
     nss \
     freetype \

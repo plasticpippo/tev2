@@ -21,51 +21,43 @@ const CACHE_ENABLED = process.env.PDF_CACHE_ENABLED !== 'false';
 const CACHE_TTL = parseInt(process.env.PDF_CACHE_TTL || '3600', 10);
 
 const pdfCache: Map<string, PDFCacheEntry> = new Map();
-let browserInstance: Browser | null = null;
-let browserLaunchPromise: Promise<Browser> | null = null;
+const MAX_CACHE_ENTRIES = parseInt(process.env.PDF_CACHE_MAX_ENTRIES || '20', 10);
 
-async function getBrowser(): Promise<Browser> {
-  if (browserInstance && browserInstance.isConnected()) {
-    return browserInstance;
-  }
+// Launch-per-job, serialized: one Chromium at a time, always closed in
+// finally. Costs ~200-300MB only while a PDF is actually rendering (all in
+// the background queue worker) and zero resident between jobs — the stateless/
+// low-RAM deployment profile. Launch latency (~1s) is invisible behind the
+// 30s-generation queue poll.
+let renderChain: Promise<unknown> = Promise.resolve();
 
-  if (browserLaunchPromise) {
-    return browserLaunchPromise;
-  }
-
-  browserLaunchPromise = puppeteer.launch({
-    headless: true,
-    args: [
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
-      '--disable-dev-shm-usage',
-      '--disable-gpu',
-      '--disable-software-rasterizer',
-      '--disable-extensions',
-    ],
-    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
+async function renderWithBrowser<T>(fn: (browser: Browser) => Promise<T>): Promise<T> {
+  const run = renderChain.then(async () => {
+    const browser = await puppeteer.launch({
+      headless: true,
+      args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage',
+        '--disable-gpu',
+        '--disable-software-rasterizer',
+        '--disable-extensions',
+      ],
+      executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
+    });
+    try {
+      return await fn(browser);
+    } finally {
+      await browser.close().catch(() => { /* already gone */ });
+    }
   });
-
-  // Clear the promise even when launch rejects, otherwise every later call
-  // would return the same rejected promise and PDF generation stays broken
-  // until the process restarts
-  try {
-    browserInstance = await browserLaunchPromise;
-  } finally {
-    browserLaunchPromise = null;
-  }
-
-  return browserInstance!;
+  // Keep the chain usable even if this link rejects
+  renderChain = run.then(() => undefined, () => undefined);
+  return run;
 }
 
 export async function closeBrowser(): Promise<void> {
-  // Also drop a pending (possibly rejected) launch so the next caller
-  // starts a fresh launch instead of reusing it
-  browserLaunchPromise = null;
-  if (browserInstance) {
-    await browserInstance.close();
-    browserInstance = null;
-  }
+  // Launch-per-job: nothing persistent to close. Kept for API compatibility
+  // (graceful shutdown and tests still import it).
 }
 
 function mapToPuppeteerOptions(options: PDFOptions): PuppeteerPDFOptions {
@@ -116,29 +108,30 @@ export async function generatePDF(
   htmlContent: string,
   options: PDFOptions = {}
 ): Promise<Buffer> {
-  const browser = await getBrowser();
-  let page: Page | null = null;
+  return renderWithBrowser(async (browser) => {
+    let page: Page | null = null;
 
-  try {
-    page = await browser.newPage();
+    try {
+      page = await browser.newPage();
 
-    await page.setContent(htmlContent, {
-      waitUntil: 'load',
-      timeout: 10000,
-    });
+      await page.setContent(htmlContent, {
+        waitUntil: 'load',
+        timeout: 10000,
+      });
 
-    await page.waitForNetworkIdle({ timeout: 10000 });
+      await page.waitForNetworkIdle({ timeout: 10000 });
 
-    const puppeteerOpts = mapToPuppeteerOptions(options);
-    const pdfArrayBuffer = await page.pdf(puppeteerOpts);
-    const pdfBuffer = Buffer.from(pdfArrayBuffer);
+      const puppeteerOpts = mapToPuppeteerOptions(options);
+      const pdfArrayBuffer = await page.pdf(puppeteerOpts);
+      const pdfBuffer = Buffer.from(pdfArrayBuffer);
 
-    return pdfBuffer;
-  } finally {
-    if (page) {
-      await page.close();
+      return pdfBuffer;
+    } finally {
+      if (page) {
+        await page.close();
+      }
     }
-  }
+  });
 }
 
 export async function renderTemplate(
@@ -175,6 +168,13 @@ export async function generatePDFWithTemplate(
       expiresAt: new Date(Date.now() + CACHE_TTL * 1000),
       hitCount: 0,
     };
+    // Bound the cache: evict oldest-inserted entries past the cap so the Map
+    // can never grow unbounded on a long-lived process
+    while (pdfCache.size >= MAX_CACHE_ENTRIES) {
+      const oldestKey = pdfCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      pdfCache.delete(oldestKey);
+    }
     pdfCache.set(cacheKey, entry);
   }
 
