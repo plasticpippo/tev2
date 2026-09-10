@@ -76,7 +76,9 @@ export const login = async (username: string, password: string): Promise<User> =
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
       const errorMessage = errorData.error || i18n.t('api.httpError', { status: response.status });
-      throw new Error(errorMessage);
+      const err = new Error(errorMessage) as Error & { status?: number };
+      err.status = response.status;
+      throw err;
     }
     const userData = await response.json();
     // Store user + token in the persisted-state envelope for API authentication

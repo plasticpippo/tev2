@@ -43,21 +43,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
         await onLogin(user);
       }
     } catch (err: any) {
-      // Check if it's a network error or server error
-      // The backend returns error messages like "Invalid credentials" directly
-      const errorMessage = err.message?.toLowerCase() || '';
-      if (errorMessage.includes('401') || errorMessage.includes('invalid credentials')) {
+      // Branch on the stable HTTP status set by userService.login
+      // (backend returns { error } with 400/401/429/500), never on message text.
+      if (err.status === 401) {
         setError(t('errors.invalidCredentials'));
-      } else if (errorMessage.includes('400') || errorMessage.includes('missing')) {
+      } else if (err.status === 400) {
         setError(t('errors.missingCredentials'));
-      } else if (errorMessage.includes('500') || errorMessage.includes('server')) {
+      } else if (err.status === 429) {
+        setError(t('errors.tooManyAttempts'));
+      } else if (err.status && err.status >= 500) {
         setError(t('errors.serverError'));
-      } else if (err.message) {
-        // For other known error messages, use the translated version if available
-        // Otherwise fall back to the original message
+      } else if (err.message && !err.message.includes('Failed to fetch')) {
         setError(t('errors.loginFailed'));
       } else {
-        setError(t('errors.loginFailed'));
+        setError(t('errors.networkError'));
       }
     } finally {
         setIsLoading(false);
