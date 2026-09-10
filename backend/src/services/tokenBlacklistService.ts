@@ -61,7 +61,10 @@ export async function isTokenRevoked(
       select: { tokensRevokedAt: true }
     });
 
-    if (user?.tokensRevokedAt && tokenIssuedAt < user.tokensRevokedAt) {
+    // A missing user row means the account was deleted: every token signed for
+    // it is dead. Bumping tokensRevokedAt in the delete handler cannot cover
+    // this — the row (and the timestamp) is gone after prisma.user.delete.
+    if (!user || (user.tokensRevokedAt && tokenIssuedAt < user.tokensRevokedAt)) {
       return true;
     }
   }
