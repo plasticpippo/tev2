@@ -13,16 +13,17 @@ import {
   CustomerPagination,
 } from '../types/customer';
 
+const nullableOptional = (schema: z.ZodString) => schema.nullable().optional();
 const createCustomerSchema = z.object({
   name: z.string().min(1, "Name is required").max(200),
-  email: z.string().email("Invalid email format").max(255).nullable().or(z.literal('')),
-  phone: z.string().max(50).nullable(),
-  vatNumber: z.string().max(50).nullable(),
-  address: z.string().max(500).nullable(),
-  city: z.string().max(100).nullable(),
-  postalCode: z.string().max(20).nullable(),
-  country: z.string().max(100).nullable(),
-  notes: z.string().max(1000).nullable(),
+  email: z.string().email("Invalid email format").max(255).nullable().or(z.literal('')).optional(),
+  phone: nullableOptional(z.string().max(50)),
+  vatNumber: nullableOptional(z.string().max(50)),
+  address: nullableOptional(z.string().max(500)),
+  city: nullableOptional(z.string().max(100)),
+  postalCode: nullableOptional(z.string().max(20)),
+  country: nullableOptional(z.string().max(100)),
+  notes: nullableOptional(z.string().max(1000)),
 });
 
 const validateVATNumber = (vat: string | undefined): boolean => {
