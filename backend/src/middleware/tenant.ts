@@ -3,8 +3,10 @@ import { resolveSlugFromHost, isCloudMode, runWithTenantContext } from '../servi
 import { getTenantBySlug, TENANT_STATUS } from '../services/tenantService';
 import '../types';
 
-// Paths that bypass tenant resolution (health probes + public tenant lookup).
-const BYPASS_PATHS = new Set(['/api/health', '/api/health/pdfs', '/api/version', '/api/tenant-info']);
+// Paths that bypass tenant resolution (health probes only). /api/tenant-info
+// is deliberately NOT here: it needs the resolved tenant (req.tenant) to
+// answer, and unresolvable hosts must still 404 cleanly through the handler.
+const BYPASS_PATHS = new Set(['/api/health', '/api/health/pdfs', '/api/version']);
 
 interface CacheEntry {
   tenant: { id: number; slug: string; name: string; status: string } | null;
