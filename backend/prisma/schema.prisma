@@ -471,8 +471,8 @@ model OrderActivityLog {
 }
 
 model Settings {
-  // Singleton row: fixed at id = 1 (enforced by migration check constraint).
-  id Int @id @default(1)
+  // One row per tenant (tenantId unique); id autoincrements.
+  id Int @id @default(autoincrement())
   taxMode String
   autoStartTime String
   businessDayEndHour String @default("06:00")

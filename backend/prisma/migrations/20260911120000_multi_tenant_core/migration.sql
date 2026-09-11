@@ -312,6 +312,8 @@ ALTER TABLE `stock_adjustments` MODIFY `tenantId` INTEGER NOT NULL;
 ALTER TABLE `order_activity_logs` MODIFY `tenantId` INTEGER NOT NULL;
 
 ALTER TABLE `settings` MODIFY `tenantId` INTEGER NOT NULL;
+-- Drop the singleton DEFAULT '1' on settings.id so each tenant's Settings row gets its own PK
+ALTER TABLE `settings` MODIFY `id` INTEGER NOT NULL AUTO_INCREMENT;
 
 ALTER TABLE `tax_rates` MODIFY `tenantId` INTEGER NOT NULL;
 
