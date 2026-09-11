@@ -279,7 +279,8 @@
     },
     "errors": {
       "failedToSave": "Impossibile salvare l'utente. Verifica i dati e riprova.",
-      "duplicateUsername": "Esiste già un utente con questo nome utente."
+      "duplicateUsername": "Esiste già un utente con questo nome utente.",
+      "deleteFailed": "Eliminazione dell'utente non riuscita"
     }
   },
   "tills": {

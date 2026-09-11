@@ -154,6 +154,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({ users, transacti
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | undefined>(undefined);
   const [deletingUser, setDeletingUser] = useState<User | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [reportingUser, setReportingUser] = useState<User | null>(null);
 
   // Quick-action deep link: /users?new=1 opens the create modal once
@@ -173,7 +174,11 @@ export const UserManagement: React.FC<UserManagementProps> = ({ users, transacti
 
   const confirmDelete = async () => {
     if (deletingUser) {
-        await userApi.deleteUser(deletingUser.id);
+        const result = await userApi.deleteUser(deletingUser.id);
+        if (!result.success) {
+            setDeleteError(result.message || t('users.errors.deleteFailed'));
+            return;
+        }
         setDeletingUser(null);
         onDataUpdate();
     }
@@ -233,6 +238,9 @@ export const UserManagement: React.FC<UserManagementProps> = ({ users, transacti
 
   return (
     <div className="h-full flex flex-col">
+      {deleteError && (
+        <ErrorMessage message={deleteError} type="error" onClear={() => setDeleteError(null)} showClear={true} />
+      )}
       <div className="flex-shrink-0">
         <PageHeader
           title={t('users.title')}
@@ -276,7 +284,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({ users, transacti
         title={t('confirmation.confirmDelete', { ns: 'common' })}
         message={t('users.confirmDelete', { name: deletingUser?.name })}
         onConfirm={confirmDelete}
-        onCancel={() => setDeletingUser(null)}
+        onCancel={() => { setDeletingUser(null); setDeleteError(null); }}
       />
     </div>
   );

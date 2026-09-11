@@ -229,7 +229,8 @@
     },
     "errors": {
       "failedToSave": "Failed to save user. Please check the details and try again.",
-      "duplicateUsername": "A user with this username already exists."
+      "duplicateUsername": "A user with this username already exists.",
+      "deleteFailed": "Failed to delete user"
     }
   },
   "tills": {
