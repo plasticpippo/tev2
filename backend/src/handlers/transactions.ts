@@ -956,7 +956,12 @@ transactionsRouter.get('/inventory-audit', authenticateToken, requireRole(['ADMI
       dateFilter.gte = new Date(from as string);
     }
     if (to) {
-      dateFilter.lte = new Date(to as string);
+      // Date-only 'to' (YYYY-MM-DD) means end of that day; full timestamps pass through unchanged
+      const toDate = new Date(to as string);
+      if (/^\d{4}-\d{2}-\d{2}$/.test((to as string).trim())) {
+        toDate.setHours(23, 59, 59, 999);
+      }
+      dateFilter.lte = toDate;
     }
 
     const transactions = await prisma.transaction.findMany({
