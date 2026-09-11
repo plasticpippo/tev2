@@ -37,6 +37,14 @@ describe('tokenBlacklistService — fail-closed revocation check (item 15)', () 
     ).resolves.toBe(false);
   });
 
+  it('treats a deleted user as revoked (fail-closed, H2)', async () => {
+    mockedPrisma.revokedToken.findUnique.mockResolvedValue(null);
+    mockedPrisma.user.findUnique.mockResolvedValue(null);
+    await expect(
+      isTokenRevoked('some-token', 999, new Date())
+    ).resolves.toBe(true);
+  });
+
   it('propagates DB errors from the tokensRevokedAt lookup too', async () => {
     mockedPrisma.revokedToken.findUnique.mockResolvedValue(null);
     mockedPrisma.user.findUnique.mockRejectedValue(new Error('db down'));

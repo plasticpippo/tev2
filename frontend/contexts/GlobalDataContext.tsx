@@ -134,6 +134,13 @@ export const GlobalDataProvider: React.FC<GlobalDataProviderProps> = ({ children
       // Typed per-slot (Promise.allSettled keeps tuple positions; .map would not).
       function unwrap<T>(result: PromiseSettledResult<T>, fallback: T, serviceName: string): T {
         if (result.status === 'fulfilled') {
+          // An API/cache response that isn't an array where one is expected
+          // (e.g. an error object) must not reach consumers like .filter/.reduce.
+          if (Array.isArray(fallback) && !Array.isArray(result.value)) {
+            console.error(`Failed to load ${serviceName}: non-array response`);
+            failures.push(serviceName);
+            return fallback;
+          }
           return result.value;
         }
         console.error(`Failed to load ${serviceName}:`, result.reason);
