@@ -79,7 +79,9 @@ export interface InventoryCountDetail extends InventoryCountSummary {
     unitCost: number;
     extendedValue: number;
     notes: string | null;
+    /** Name comes from the API's Prisma include: items.stockItem.name */
     stockItemName?: string;
+    stockItem?: { name: string };
   }[];
 }
 

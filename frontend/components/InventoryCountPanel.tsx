@@ -522,7 +522,7 @@ const InventoryCountPanel: React.FC = () => {
                                 {expandedDetail.items.map((item) => (
                                   <tr key={item.id}>
                                     <td className="px-3 py-2 text-sm text-white">
-                                      {item.stockItemName || item.stockItemId}
+                                      {item.stockItem?.name || item.stockItemName || item.stockItemId}
                                     </td>
                                     <td className="px-3 py-2 text-sm text-white">{item.quantity}</td>
                                     <td className="px-3 py-2 text-sm text-white">
