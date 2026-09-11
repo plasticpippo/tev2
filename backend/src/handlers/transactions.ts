@@ -1,3 +1,4 @@
+import { getTenantContext } from '../services/tenantContext';
 import express, { Request, Response } from 'express';
 import { db } from '../db';
 import type { OrderItem } from '../types';
@@ -385,6 +386,7 @@ for (const item of items) {
 // 3. Create the transaction with idempotency key and cost data
 const transaction = await tx.transaction.create({
   data: {
+    tenantId: getTenantContext() ?? 1,
     items: items,
     subtotal: calculatedSubtotal,
     tax: validatedTax,
@@ -413,7 +415,8 @@ if (ledgerRows.length > 0) {
   await tx.stockConsumptionLedger.createMany({
     data: ledgerRows.map(row => ({
       ...row,
-      transactionId: transaction.id
+      transactionId: transaction.id,
+      tenantId: getTenantContext() ?? 1
     }))
   });
 }
@@ -424,6 +427,7 @@ if (ledgerRows.length > 0) {
           const itemCost = itemCostMap.get(item.variantId);
           const names = productVariantNames.get(item.variantId);
           return {
+            tenantId: getTenantContext() ?? 1,
             transactionId: transaction.id,
             productId: item.productId,
             variantId: item.variantId,
@@ -441,6 +445,7 @@ if (ledgerRows.length > 0) {
       // 3c. Create audit log for transaction creation
       await tx.transactionAuditLog.create({
         data: {
+          tenantId: getTenantContext() ?? 1,
           transactionId: transaction.id,
           action: 'create',
           newValues: {
@@ -1285,6 +1290,7 @@ transactionsRouter.post(
             // Create linked stock adjustment for audit trail
             await tx.stockAdjustment.create({
               data: {
+                tenantId: getTenantContext() ?? 1,
                 stockItemId,
                 itemName: stockItem.name,
                 quantity: restoration.quantity,
@@ -1314,6 +1320,7 @@ transactionsRouter.post(
         // 6. Create audit log for transaction void
         await tx.transactionAuditLog.create({
           data: {
+            tenantId: getTenantContext() ?? 1,
             transactionId: Number(id),
             action: 'void',
             oldValues: {

@@ -1,3 +1,4 @@
+import { getTenantContext } from '../services/tenantContext';
 import express, { Request, Response } from 'express';
 import { db } from '../db';
 import type { StockItem } from '../types';
@@ -74,6 +75,7 @@ stockItemsRouter.post('/', authenticateToken, requireAdmin, async (req: Request,
     
     const stockItem = await db.stockItem.create({
       data: {
+        tenantId: getTenantContext() ?? 1,
         name,
         quantity,
         type,
@@ -207,6 +209,7 @@ stockItemsRouter.put('/update-levels', authenticateToken, requireRole(['ADMIN', 
 
         await tx.stockAdjustment.create({
           data: {
+            tenantId: getTenantContext() ?? 1,
             stockItemId,
             itemName: currentItem!.name,
             quantity: -quantity,
@@ -502,6 +505,7 @@ stockItemsRouter.delete('/cleanup-orphaned', authenticateToken, requireAdmin, as
     // consumed; keep an auditable copy in the version history
     await db.stockConsumptionVersion.createMany({
       data: orphanedConsumptions.map((oc: StockConsumption & { variant: ProductVariant & { product: Product } }) => ({
+        tenantId: getTenantContext() ?? 1,
         variantId: oc.variantId,
         variantName: oc.variant.name,
         productId: oc.variant.productId,
@@ -616,6 +620,7 @@ stockItemsRouter.post('/validate-integrity', authenticateToken, requireAdmin, as
         // Snapshot before delete (auditable copy of what was consumed)
         await tx.stockConsumptionVersion.createMany({
           data: orphanedConsumptions.map((oc) => ({
+            tenantId: getTenantContext() ?? 1,
             variantId: oc.variantId,
             variantName: oc.variant.name,
             productId: oc.variant.productId,
@@ -647,6 +652,7 @@ stockItemsRouter.post('/validate-integrity', authenticateToken, requireAdmin, as
 
         await tx.stockAdjustment.create({
           data: {
+            tenantId: getTenantContext() ?? 1,
             stockItemId: item.id,
             itemName: item.name,
             quantity: adjustment,

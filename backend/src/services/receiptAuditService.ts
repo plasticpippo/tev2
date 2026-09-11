@@ -13,6 +13,7 @@
  * All timestamps are stored in UTC for consistency.
  */
 
+import { getTenantContext } from './tenantContext';
 import { db } from '../db';
 import { ReceiptAuditAction } from '@prisma/client';
 import { logAuditEvent } from '../utils/logger';
@@ -55,6 +56,7 @@ export async function logReceiptAudit(
     // Create the audit log entry in the database
     await db.receiptAuditLog.create({
       data: {
+        tenantId: getTenantContext() ?? 1,
         receiptId,
         action,
         oldValues: data?.oldValues ?? undefined,

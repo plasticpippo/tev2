@@ -110,6 +110,7 @@ export async function createInvoiceFromTransaction(
 
       return tx.invoice.create({
         data: {
+          tenantId: transaction.tenantId,
           invoiceNumber: `DRAFT-${randomUUID()}`,
           transactionId,
           customerId: input.customerId ?? null,
@@ -217,6 +218,7 @@ export async function createInvoiceFromPayment(options: {
 
       const created = await tx.invoice.create({
         data: {
+          tenantId: transaction.tenantId,
           invoiceNumber,
           transactionId,
           customerId,

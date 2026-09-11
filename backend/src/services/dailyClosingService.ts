@@ -1,3 +1,4 @@
+import { getTenantContext } from './tenantContext';
 import { db } from '../db';
 import { addMoney, subtractMoney, decimalToNumber } from '../utils/money';
 
@@ -143,6 +144,7 @@ export const createDailyClosing = async (
   // Create the daily closing record
   const dailyClosing = await prismaClient.dailyClosing.create({
     data: {
+      tenantId: getTenantContext() ?? 1,
       closedAt,
       summary: summary as any,
       userId

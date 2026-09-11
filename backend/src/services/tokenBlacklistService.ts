@@ -1,3 +1,4 @@
+import { getTenantContext } from './tenantContext';
 import { db } from '../db';
 import { createHash } from 'crypto';
 
@@ -21,6 +22,7 @@ export async function revokeToken(token: string, userId: string, expiresAt: Date
   
   await db.revokedToken.create({
     data: {
+      tenantId: getTenantContext() ?? 1,
       tokenDigest,
       userId: parseInt(userId, 10),
       expiresAt,
@@ -45,7 +47,7 @@ export async function isTokenRevoked(
   // Fail-closed: errors propagate to authenticateToken, which rejects with 401.
   // Swallowing them here (previous `catch { return false }`) let revoked tokens
   // through whenever the blacklist lookup threw (e.g. transient DB outage).
-  const revokedToken = await db.revokedToken.findUnique({
+  const revokedToken = await db.revokedToken.findFirst({
     where: {
       tokenDigest,
     },

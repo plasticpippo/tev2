@@ -1,3 +1,4 @@
+import { getTenantContext } from '../services/tenantContext';
 import { Request, Response, Router } from 'express';
 import { db } from '../db';
 import { Prisma, TaxRate } from '@prisma/client';
@@ -165,6 +166,7 @@ export const createTaxRate = async (req: Request, res: Response) => {
 
       return tx.taxRate.create({
         data: {
+          tenantId: getTenantContext() ?? 1,
           name: name.trim(),
           rate: rateNumber,
           description: description?.trim() || null,

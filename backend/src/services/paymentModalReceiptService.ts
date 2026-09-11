@@ -136,6 +136,7 @@ export async function createReceiptFromPayment(
         preExisting: false,
         receipt: await tx.receipt.create({
           data: {
+            tenantId: transaction.tenantId,
             receiptNumber,
             transactionId,
             status: 'issued',
@@ -164,6 +165,7 @@ export async function createReceiptFromPayment(
       preExisting: false,
       receipt: await tx.receipt.create({
         data: {
+          tenantId: transaction.tenantId,
           receiptNumber: `DRAFT-${randomUUID()}`,
           transactionId,
           status: 'draft',

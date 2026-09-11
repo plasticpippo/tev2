@@ -9,6 +9,7 @@ import { requireAdmin } from '../middleware/authorization';
 import { backupUpload } from '../middleware/upload';
 import { logError, logInfo } from '../utils/logger';
 import { db } from '../db';
+import { getTenantContext } from '../services/tenantContext';
 import '../types';
 
 const execFileAsync = promisify(execFile);
@@ -74,9 +75,9 @@ const generateJobId = (): string => {
 };
 
 const createJob = (type: 'backup' | 'restore'): { id: string } => {
-  const job = { id: generateJobId() };
+  const job = { id: generateJobId(), tenantId: getTenantContext() ?? 1 };
   enqueueJobWrite(job.id, () =>
-    db.backupJob.create({ data: { id: job.id, type, status: 'pending' } })
+    db.backupJob.create({ data: { tenantId: job.tenantId, id: job.id, type, status: 'pending' } })
   );
   return job;
 };

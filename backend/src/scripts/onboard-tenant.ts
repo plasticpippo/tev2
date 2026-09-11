@@ -107,7 +107,7 @@ async function main(): Promise<void> {
 
     const hashed = await hashPassword(adminPassword);
     const admin = await prisma.user.create({
-      data: { name: `Admin ${name}`, username: adminUsername, password: hashed, role: 'Admin' },
+      data: { tenantId: tenant.id, name: `Admin ${name}`, username: adminUsername, password: hashed, role: 'Admin' },
     });
     console.log(`Created tenant: id=${tenant.id} slug=${slug} timezone=${timezone}`);
     console.log(`Created settings row: id from defaults of tenant 1`);

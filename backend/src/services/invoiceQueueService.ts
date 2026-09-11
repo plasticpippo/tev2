@@ -1,3 +1,4 @@
+import { getTenantContext } from './tenantContext';
 import { db } from '../db';
 import { logInfo, logError } from '../utils/logger';
 
@@ -44,6 +45,7 @@ export async function addInvoiceToQueue(invoiceId: number): Promise<InvoiceGener
 
   const queueEntry = await db.invoiceGenerationQueue.create({
     data: {
+      tenantId: getTenantContext() ?? 1,
       invoiceId,
       status: 'pending',
       nextAttemptAt: new Date(),

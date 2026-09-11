@@ -1,3 +1,4 @@
+import { getTenantContext } from '../services/tenantContext';
 import { Router, Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { db } from '../db';
@@ -113,6 +114,7 @@ router.post('/', authenticateToken, requireAdmin, async (req: Request, res: Resp
 
     const newTable = await db.table.create({
       data: {
+        tenantId: getTenantContext() ?? 1,
         name: sanitizedName,
         roomId,
         x: x !== undefined ? parseFloat(x.toString()) : 50,

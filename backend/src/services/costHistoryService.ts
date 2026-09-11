@@ -1,3 +1,4 @@
+import { getTenantContext } from './tenantContext';
 import { db } from '../db';
 import { Decimal } from '@prisma/client/runtime/library';
 import { decimalToNumber, roundMoney, subtractCost, divideCost, roundCost } from '../utils/money';
@@ -46,6 +47,7 @@ export async function updateIngredientCost(
 
         const costHistory = await tx.costHistory.create({
             data: {
+                tenantId: getTenantContext() ?? 1,
                 stockItemId,
                 previousCost: new Decimal(roundCost(previousCost)),
                 newCost: new Decimal(roundCost(newCost)),

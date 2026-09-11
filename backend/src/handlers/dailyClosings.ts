@@ -1,3 +1,4 @@
+import { getTenantContext } from '../services/tenantContext';
 import express, { Request, Response } from 'express';
 import { db } from '../db';
 import type { DailyClosing } from '../types';
@@ -192,6 +193,7 @@ dailyClosingsRouter.post('/', authenticateToken, requireAdmin, async (req: Reque
     const dailyClosing = await db.$transaction(async (tx) => {
       const created = await tx.dailyClosing.create({
         data: {
+          tenantId: getTenantContext() ?? 1,
           closedAt: new Date(closedAt),
           summary: summary as any, // Type assertion to handle JSON serialization
           userId: userId

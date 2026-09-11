@@ -1,3 +1,4 @@
+import { getTenantContext } from '../services/tenantContext';
 import express, { Request, Response } from 'express';
 import { db } from '../db';
 import type { Till } from '../types';
@@ -58,6 +59,7 @@ tillsRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res:
     
     const till = await db.till.create({
       data: {
+        tenantId: getTenantContext() ?? 1,
         name
       }
     });

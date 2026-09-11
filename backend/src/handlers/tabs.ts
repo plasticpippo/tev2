@@ -1,3 +1,4 @@
+import { getTenantContext } from '../services/tenantContext';
 import express, { Request, Response } from 'express';
 import { db } from '../db';
 import { logInfo, logError, logWarn } from '../utils/logger';
@@ -148,6 +149,7 @@ tabsRouter.post('/', authenticateToken, async (req: Request, res: Response) => {
       // Create the tab
       const newTab = await tx.tab.create({
         data: {
+          tenantId: getTenantContext() ?? 1,
           name: finalName,
           items: JSON.stringify(items || []),
           tillId,
@@ -258,6 +260,7 @@ tabsRouter.put('/transfer', (req: Request, res: Response, next) => {
         // Create new destination tab
         destinationTab = await tx.tab.create({
           data: {
+            tenantId: getTenantContext() ?? 1,
             name: destination.name.trim(),
             items: JSON.stringify([]),
             tillId: destination.tillId,

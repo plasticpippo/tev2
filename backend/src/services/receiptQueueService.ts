@@ -1,3 +1,4 @@
+import { getTenantContext } from './tenantContext';
 import { db } from '../db';
 import { logInfo, logError } from '../utils/logger';
 
@@ -44,6 +45,7 @@ export async function addToQueue(receiptId: number): Promise<ReceiptGenerationQu
 
   const queueEntry = await db.receiptGenerationQueue.create({
     data: {
+      tenantId: getTenantContext() ?? 1,
       receiptId,
       status: 'pending',
       nextAttemptAt: new Date(),

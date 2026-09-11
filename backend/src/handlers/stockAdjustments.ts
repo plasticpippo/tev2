@@ -1,3 +1,4 @@
+import { getTenantContext } from '../services/tenantContext';
 import express, { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { db } from '../db';
@@ -103,6 +104,7 @@ stockAdjustmentsRouter.post('/', authenticateToken, requireAdmin, async (req: Re
       // Create the stock adjustment record
       return tx.stockAdjustment.create({
         data: {
+          tenantId: getTenantContext() ?? 1,
           stockItemId,
           itemName,
           quantity,

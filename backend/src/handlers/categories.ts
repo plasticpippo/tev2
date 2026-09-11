@@ -1,3 +1,4 @@
+import { getTenantContext } from '../services/tenantContext';
 import express, { Request, Response } from 'express';
 import { db } from '../db';
 import type { Category } from '../types';
@@ -102,6 +103,7 @@ categoriesRouter.post('/', authenticateToken, requireAdmin, async (req: Request,
     
     const category = await db.category.create({
       data: {
+        tenantId: getTenantContext() ?? 1,
         name,
         visibleTillIds: visibleTillIds || [],
         sortOrder: newSortOrder

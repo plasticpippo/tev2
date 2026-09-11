@@ -13,7 +13,7 @@ import path from 'path';
 import fs from 'fs/promises';
 import crypto from 'crypto';
 import { sanitizeFilename } from '../utils/sanitization';
-import { getTenantId } from './tenantContext';
+import { getTenantContext } from './tenantContext';
 
 // Legacy single-tenant roots (also the defaults when no tenant context is
 // active, e.g. startup jobs). PDF_STORAGE_PATH stays the ROOT: per-tenant
@@ -35,7 +35,7 @@ function tenantStorageRoot(tenantId: number): string {
 function storagePathFor(kind: PDFStorageKind = 'receipt'): string {
   // Absent tenant context → default 1 → legacy paths used verbatim (existing
   // volumes stay valid; PDF_STORAGE_PATH keeps its old exact-dir meaning).
-  const tenantId = getTenantId();
+  const tenantId = getTenantContext() ?? 1;
   if (tenantId === 1) {
     return kind === 'invoice' ? INVOICE_STORAGE_PATH : STORAGE_PATH;
   }

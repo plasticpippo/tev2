@@ -1,3 +1,4 @@
+import { getTenantContext } from '../services/tenantContext';
 import express, { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { db } from '../db';
@@ -191,6 +192,7 @@ orderSessionsRouter.post('/current', authenticateToken, async (req: Request, res
           // Create a new order session
           orderSession = await tx.orderSession.create({
             data: {
+              tenantId: getTenantContext() ?? 1,
               userId,
               items: JSON.stringify(items),
               status: 'active',

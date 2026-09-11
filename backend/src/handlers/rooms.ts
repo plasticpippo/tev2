@@ -1,3 +1,4 @@
+import { getTenantContext } from '../services/tenantContext';
 import { Router, Request, Response } from 'express';
 import { db } from '../db';
 import { authenticateToken } from '../middleware/auth';
@@ -118,6 +119,7 @@ router.post('/', authenticateToken, requireAdmin, async (req: Request, res: Resp
 
     const newRoom = await db.room.create({
       data: {
+        tenantId: getTenantContext() ?? 1,
         name: sanitizedName,
         description: sanitizedDescription,
       },

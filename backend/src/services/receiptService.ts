@@ -212,6 +212,7 @@ export async function createReceiptFromTransaction(
 
     return tx.receipt.create({
       data: {
+        tenantId: transaction.tenantId,
         receiptNumber: `DRAFT-${randomUUID()}`,
         transactionId,
         customerId: input.customerId ?? null,
@@ -805,6 +806,7 @@ export async function sendReceiptEmail(
     // No concurrent job, create new one
     return await tx.emailQueue.create({
       data: {
+        tenantId: receipt.tenantId,
         receiptId,
         recipientEmail: input.email,
         subject,

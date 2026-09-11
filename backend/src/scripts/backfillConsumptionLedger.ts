@@ -16,10 +16,12 @@
  */
 
 import { prisma } from '../prisma';
+import { runAsTenant } from '../services/tenantContext';
 import { parseTransactionItems } from '../utils/jsonParser';
 import { CONSUMED_TRANSACTION_STATUSES_MUTABLE } from '../utils/transaction';
 
 interface LedgerRow {
+  tenantId: number;
   transactionId: number;
   stockItemId: string;
   variantId: number;
@@ -49,6 +51,7 @@ async function backfillConsumptionLedger() {
       id: true,
       createdAt: true,
       items: true,
+      tenantId: true,
     },
   });
   
@@ -94,6 +97,7 @@ async function backfillConsumptionLedger() {
         
         for (const snap of snapshotsForVariant) {
           ledgerRows.push({
+            tenantId: transaction.tenantId,
             transactionId: txId,
             stockItemId: snap.stockItemId,
             variantId: snap.variantId,
@@ -131,6 +135,7 @@ async function backfillConsumptionLedger() {
         for (const sc of currentRecipe) {
           const variant = sc.variant;
           ledgerRows.push({
+            tenantId: transaction.tenantId,
             transactionId: txId,
             stockItemId: sc.stockItemId,
             variantId: variant.id,
@@ -151,10 +156,12 @@ async function backfillConsumptionLedger() {
       if (dryRun) {
         console.log(`[dry-run] transaction ${txId}: would create ${ledgerRows.length} ledger rows`);
       } else {
-        await prisma.stockConsumptionLedger.createMany({
-          data: ledgerRows,
-          skipDuplicates: true,
-        });
+        await runAsTenant(transaction.tenantId, () =>
+          prisma.stockConsumptionLedger.createMany({
+            data: ledgerRows,
+            skipDuplicates: true,
+          })
+        );
       }
 
       totalRowsCreated += ledgerRows.length;

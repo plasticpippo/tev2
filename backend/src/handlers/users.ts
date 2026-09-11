@@ -1,3 +1,4 @@
+import { getTenantContext } from '../services/tenantContext';
 import express, { Request, Response } from 'express';
 import { SignJWT, jwtVerify } from 'jose';
 import { db } from '../db';
@@ -89,7 +90,7 @@ usersRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res:
     }
     
     // Check if username already exists
-    const existingUser = await db.user.findUnique({
+    const existingUser = await db.user.findFirst({
       where: { username }
     });
     
@@ -102,6 +103,7 @@ usersRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res:
     
     const user = await db.user.create({
       data: {
+        tenantId: getTenantContext() ?? 1,
         name,
         username,
         password: hashedPassword,
@@ -295,7 +297,7 @@ usersRouter.post('/login', authRateLimiter, async (req: Request, res: Response) 
     // Find user by username only
     // TENANT-MERGE: switch to tenant-scoped user lookup once User.tenantId
     // exists: db.user.findFirst({ where: { tenantId: getTenantId(req), username } })
-    const user = await db.user.findUnique({
+    const user = await db.user.findFirst({
       where: {
         username
       }

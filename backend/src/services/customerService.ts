@@ -1,3 +1,4 @@
+import { getTenantContext } from './tenantContext';
 import { db } from '../db';
 import {
   CreateCustomerInput,
@@ -60,6 +61,7 @@ export async function createCustomer(
 ): Promise<CustomerResponseDTO> {
   const customer = await db.customer.create({
     data: {
+      tenantId: getTenantContext() ?? 1,
       name: data.name,
       email: data.email ?? null,
       phone: data.phone ?? null,
