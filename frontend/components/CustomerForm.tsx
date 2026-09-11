@@ -78,8 +78,8 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
 
     if (!validateForm()) {
       return;
@@ -300,7 +300,8 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
           </button>
         )}
         <button
-          type="submit"
+          type="button"
+          onClick={() => { void handleSubmit(); }}
           disabled={isFormDisabled}
             className={`${onCancel ? 'flex-1' : 'w-full'} bg-amber-500 hover:bg-amber-400 text-white font-bold py-2 px-4 rounded-md transition disabled:opacity-50 disabled:cursor-not-allowed`}
         >
