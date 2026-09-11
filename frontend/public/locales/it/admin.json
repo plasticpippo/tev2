@@ -1409,7 +1409,8 @@
       "current": "Aggiornato",
       "stale": "Da aggiornare",
       "outdated": "Scaduto"
-    }
+    },
+    "noRecipe": "Nessuna ricetta"
   },
   "profitAnalytics": {
     "title": "Analisi di Profitto",

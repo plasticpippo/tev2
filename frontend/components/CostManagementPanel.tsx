@@ -460,7 +460,11 @@ const VariantCostsTab: React.FC = () => {
                     <td className="px-4 py-3 text-sm text-white border-t border-slate-700">{v.productName}</td>
                     <td className="px-4 py-3 text-sm text-white border-t border-slate-700">{(v as any).categoryName || ''}</td>
                     <td className="px-4 py-3 text-sm text-white border-t border-slate-700">{formatCurrency(v.price)}</td>
-                    <td className="px-4 py-3 text-sm text-white border-t border-slate-700">{v.theoreticalCost !== null ? formatCost(v.theoreticalCost) : 'N/A'}</td>
+                    <td className="px-4 py-3 text-sm text-white border-t border-slate-700">
+                      {v.theoreticalCost !== null
+                        ? formatCost(v.theoreticalCost)
+                        : <span className="text-slate-400" title={t('costManagement.noRecipe')}>{t('costManagement.noRecipe')}</span>}
+                    </td>
                     <td className="px-4 py-3 text-sm text-white border-t border-slate-700">
                       {v.currentMargin !== null ? `${Number(v.currentMargin).toFixed(1)}%` : 'N/A'}
                     </td>
