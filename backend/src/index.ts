@@ -7,6 +7,7 @@ import { router } from './router';
 import { initPrisma, checkDatabaseHealth, closePrisma } from './prisma';
 import { validateJwtSecret } from './utils/jwtSecretValidation';
 import { correlationIdMiddleware, requestLoggerMiddleware, logInfo, logError } from './utils/logger';
+import { tenantMiddleware } from './middleware/tenant';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import i18n, { initI18n } from './i18n';
 import { initializeScheduler, stopScheduler } from './services/businessDayScheduler';
@@ -169,6 +170,11 @@ app.set('trust proxy', 1);
 
 // Add correlation ID middleware - MUST be first to track all requests
 app.use(correlationIdMiddleware);
+
+// Tenant resolution - early, before router: Host -> slug -> tenant, and wraps
+// the rest of the chain in the AsyncLocalStorage tenant context that the
+// fail-closed Prisma extension reads.
+app.use(tenantMiddleware);
 
 // Enable CORS with configured options - MUST be before rate limiting
 // to ensure CORS headers are present even on rate-limited responses

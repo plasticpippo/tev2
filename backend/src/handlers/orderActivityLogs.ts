@@ -1,5 +1,5 @@
 import express, { Request, Response } from 'express';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import type { OrderActivityLog } from '../types';
 import { logWarn, logError } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
@@ -10,7 +10,7 @@ export const orderActivityLogsRouter = express.Router();
 orderActivityLogsRouter.get('/', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const orderActivityLogs = await prisma.orderActivityLog.findMany({
+    const orderActivityLogs = await db.orderActivityLog.findMany({
       orderBy: { createdAt: 'desc' },
       take: 100  // Limit to last 10 logs for performance
     });
@@ -58,7 +58,7 @@ orderActivityLogsRouter.get('/:id', authenticateToken, async (req: Request, res:
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
-    const orderActivityLog = await prisma.orderActivityLog.findUnique({
+    const orderActivityLog = await db.orderActivityLog.findUnique({
       where: { id: Number(id) }
     });
     
@@ -109,7 +109,7 @@ orderActivityLogsRouter.post('/', authenticateToken, async (req: Request, res: R
   try {
     const { action, details, userId, userName } = req.body as Omit<OrderActivityLog, 'id' | 'createdAt'>;
     
-    const orderActivityLog = await prisma.orderActivityLog.create({
+    const orderActivityLog = await db.orderActivityLog.create({
       data: {
         action,
         // Store details as JSON string if it's an object/array, otherwise store as string

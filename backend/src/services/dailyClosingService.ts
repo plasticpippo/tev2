@@ -1,7 +1,7 @@
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { addMoney, subtractMoney, decimalToNumber } from '../utils/money';
 
-type TransactionClient = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+type TransactionClient = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 
 const VALID_PAYMENT_METHODS = ['cash', 'card', 'bank_transfer', 'other', 'split'] as const;
 
@@ -38,7 +38,7 @@ export const calculateDailyClosingSummary = async (
   tx?: TransactionClient
 ): Promise<ClosingSummary> => {
   // Get all transactions within the specified date range (excluding voided)
-  const prismaClient = tx || prisma;
+  const prismaClient = tx || db;
   const transactions = await prismaClient.transaction.findMany({
     where: {
       createdAt: {
@@ -129,7 +129,7 @@ export const createDailyClosing = async (
   startDate?: Date,
   tx?: TransactionClient
 ): Promise<number> => {
-  const prismaClient = tx || prisma;
+  const prismaClient = tx || db;
 
   // If startDate is not provided, use the beginning of the day
   const summaryStartDate = startDate || new Date(closedAt);

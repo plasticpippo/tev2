@@ -1,4 +1,4 @@
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { createHash } from 'crypto';
 
 /**
@@ -19,7 +19,7 @@ function hashToken(token: string): string {
 export async function revokeToken(token: string, userId: string, expiresAt: Date): Promise<void> {
   const tokenDigest = hashToken(token);
   
-  await prisma.revokedToken.create({
+  await db.revokedToken.create({
     data: {
       tokenDigest,
       userId: parseInt(userId, 10),
@@ -45,7 +45,7 @@ export async function isTokenRevoked(
   // Fail-closed: errors propagate to authenticateToken, which rejects with 401.
   // Swallowing them here (previous `catch { return false }`) let revoked tokens
   // through whenever the blacklist lookup threw (e.g. transient DB outage).
-  const revokedToken = await prisma.revokedToken.findUnique({
+  const revokedToken = await db.revokedToken.findUnique({
     where: {
       tokenDigest,
     },
@@ -56,14 +56,14 @@ export async function isTokenRevoked(
   }
 
   if (userId && tokenIssuedAt) {
-    const user = await prisma.user.findUnique({
+    const user = await db.user.findUnique({
       where: { id: userId },
       select: { tokensRevokedAt: true }
     });
 
     // A missing user row means the account was deleted: every token signed for
     // it is dead. Bumping tokensRevokedAt in the delete handler cannot cover
-    // this — the row (and the timestamp) is gone after prisma.user.delete.
+    // this — the row (and the timestamp) is gone after db.user.delete.
     if (!user || (user.tokensRevokedAt && tokenIssuedAt < user.tokensRevokedAt)) {
       return true;
     }
@@ -77,7 +77,7 @@ export async function isTokenRevoked(
  * @param userId - The ID of the user whose tokens should be revoked
  */
 export async function revokeAllUserTokens(userId: string): Promise<void> {
-  await prisma.user.update({
+  await db.user.update({
     where: {
       id: parseInt(userId, 10),
     },
@@ -92,7 +92,7 @@ export async function revokeAllUserTokens(userId: string): Promise<void> {
  * @returns The count of deleted records
  */
 export async function cleanupExpiredTokens(): Promise<number> {
-  const result = await prisma.revokedToken.deleteMany({
+  const result = await db.revokedToken.deleteMany({
     where: {
       expiresAt: {
         lt: new Date(),

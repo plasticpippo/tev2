@@ -72,6 +72,43 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
       return res.status(401).json({ error: t('errors.auth.tokenRevoked') });
     }
 
+    // ------------------------------------------------------------------
+    // Tenant claim enforcement
+    // - Token WITH tenantId: must match the request's resolved tenant
+    //   (req.tenantId set by tenant middleware) — mismatch = 401.
+    // - Token WITHOUT tenantId (legacy):
+    //   * cloud mode: fail closed — 401 (legacy tokens must re-login).
+    //   * single-tenant mode: accepted for backward compat (the deploy has
+    //     exactly one tenant, typically id 1); it's still checked against
+    //     req.tenantId if the tenant middleware resolved one.
+    // ------------------------------------------------------------------
+    const tokenTenantId = payload.tenantId !== undefined ? Number(payload.tenantId) : undefined;
+    if (tokenTenantId === undefined) {
+      if (process.env.CLOUD_MODE === '1') {
+        logSecurityAlert(
+          'TOKEN_TENANT_MISMATCH',
+          'Legacy token without tenantId rejected in cloud mode',
+          { correlationId: (req as any).correlationId, userId: payload.id, username: payload.username },
+          'high'
+        );
+        return res.status(401).json({ error: t('errors.auth.invalidOrExpiredToken') });
+      }
+    } else if (req.tenantId !== undefined && tokenTenantId !== req.tenantId) {
+      logSecurityAlert(
+        'TOKEN_TENANT_MISMATCH',
+        'Token tenant does not match request tenant',
+        {
+          correlationId: (req as any).correlationId,
+          userId: payload.id,
+          username: payload.username,
+          path: req.path,
+          method: req.method
+        },
+        'high'
+      );
+      return res.status(401).json({ error: t('errors.auth.invalidOrExpiredToken') });
+    }
+
     // Attach decoded user info to req.user
     req.user = {
       id: payload.id as number,

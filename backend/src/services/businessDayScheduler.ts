@@ -8,10 +8,11 @@
  */
 
 import cron, { ScheduledTask } from 'node-cron';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { createDailyClosing } from './dailyClosingService';
 import { parseTimeString } from '../utils/businessDay';
 import { logInfo, logError } from '../utils/logger';
+import { runAsTenant } from './tenantContext';
 
 // Scheduler state
 let scheduledJob: ScheduledTask | null = null;
@@ -30,7 +31,10 @@ export function initializeScheduler(): void {
   
   // Schedule a check every minute
   scheduledJob = cron.schedule('* * * * *', async () => {
-    await checkAndPerformAutoClose();
+    // Workers run outside any request; fail-closed extension requires a tenant
+    // context. TENANT-MERGE: iterate tenants from the Tenant table and call
+    // runAsTenant per tenant instead of hardcoded 1.
+    await runAsTenant(1, () => checkAndPerformAutoClose());
   }, {
     timezone: TIMEZONE
   });
@@ -127,7 +131,7 @@ async function getSettings(): Promise<{
     };
   }
   
-  const settings = await prisma.settings.findFirst();
+  const settings = await db.settings.findFirst();
   
   if (settings) {
     settingsCache = {
@@ -232,13 +236,13 @@ async function performAutomaticClosing(autoStartTime: string, businessDayEndHour
     logInfo(`Closing business day from ${businessDayStart.toISOString()} to ${businessDayEnd.toISOString()}`);
     
     // Get or create a system user for automatic closings
-    let systemUser = await prisma.user.findFirst({
+    let systemUser = await db.user.findFirst({
       where: { username: 'system' }
     });
     
     if (!systemUser) {
       // Find any admin user to attribute the closing to
-      const adminUser = await prisma.user.findFirst({
+      const adminUser = await db.user.findFirst({
         where: { role: 'Admin' }
       });
       
@@ -251,7 +255,7 @@ async function performAutomaticClosing(autoStartTime: string, businessDayEndHour
     }
     
     // Wrap the closing operations in a transaction to ensure atomicity
-    const closingId = await prisma.$transaction(async (tx) => {
+    const closingId = await db.$transaction(async (tx) => {
       const id = await createDailyClosing(
         businessDayEnd,
         systemUser.id,

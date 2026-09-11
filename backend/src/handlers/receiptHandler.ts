@@ -37,7 +37,7 @@ import {
   getReceiptAuditLogs,
   listAuditLogs,
 } from '../services/receiptAuditService';
-import { prisma } from '../prisma';
+import { db } from '../db';
 
 export const receiptsRouter = express.Router();
 
@@ -54,7 +54,7 @@ receiptsRouter.get('/pending', authenticateToken, async (req: Request, res: Resp
 
     const isAdmin = isAdminRole(userRole);
 
-    const receipts = await prisma.receipt.findMany({
+    const receipts = await db.receipt.findMany({
       where: {
         generationStatus: { in: ['pending', 'failed'] },
         ...(isAdmin ? {} : { issuedBy: userId }),
@@ -100,7 +100,7 @@ receiptsRouter.get('/email-queue/overview', authenticateToken, requireAdmin, asy
     const limitNum = Math.min(parseInt(String(limit), 10) || 20, 100);
 
     const [jobs, totalCount] = await Promise.all([
-      prisma.emailQueue.findMany({
+      db.emailQueue.findMany({
         where,
         orderBy: { createdAt: 'desc' },
         skip: (pageNum - 1) * limitNum,
@@ -125,7 +125,7 @@ receiptsRouter.get('/email-queue/overview', authenticateToken, requireAdmin, asy
           },
         },
       }),
-      prisma.emailQueue.count({ where }),
+      db.emailQueue.count({ where }),
     ]);
 
     const totalPages = Math.ceil(totalCount / limitNum);
@@ -190,7 +190,7 @@ receiptsRouter.post('/:id/retry', authenticateToken, requireRole(['ADMIN']), asy
 
     // Keep the receipt itself in sync with the re-queued entry (and the
     // audit entry below, which already reports 'pending')
-    await prisma.receipt.update({
+    await db.receipt.update({
       where: { id: Number(id) },
       data: { generationStatus: 'pending' },
     });
@@ -864,7 +864,7 @@ receiptsRouter.get('/:id/email-jobs', authenticateToken, async (req: Request, re
       return res.status(404).json({ error: t('receipts.notFound') });
     }
 
-    const emailJobs = await prisma.emailQueue.findMany({
+    const emailJobs = await db.emailQueue.findMany({
       where: { receiptId: Number(id) },
       orderBy: { createdAt: 'desc' },
       select: {

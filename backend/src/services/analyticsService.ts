@@ -1,4 +1,4 @@
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { AnalyticsParams } from '../utils/validation';
 import { getBusinessDayRange, parseTimeString, getHoursInBusinessDay } from '../utils/businessDay';
 import { addMoney, roundMoney, divideMoney, multiplyMoney, subtractMoney, decimalToNumber, addCost, multiplyCost } from '../utils/money';
@@ -110,13 +110,13 @@ export const aggregateProductPerformance = async (
   whereClause.status = { not: 'voided' };
 
   // Get all transactions that match the criteria (rows = item source of truth)
-  const transactions = await prisma.transaction.findMany({
+  const transactions = await db.transaction.findMany({
     where: whereClause,
     include: { transactionItems: true },
   });
 
   // Extract products and categories to map product IDs to names and categories
-  const products = await prisma.product.findMany({
+  const products = await db.product.findMany({
     include: {
       category: true,
     },
@@ -327,7 +327,7 @@ export const aggregateHourlySales = async (
   });
   
   // Fetch transactions within the business day (excluding voided)
-  const transactions = await prisma.transaction.findMany({
+  const transactions = await db.transaction.findMany({
     where: {
       createdAt: {
         gte: start,
@@ -625,7 +625,7 @@ export const getProfitSummary = async (
 ): Promise<ProfitSummary> => {
   const { start, end } = computePeriodDates(startDate, endDate);
 
-  const transactions = await prisma.transaction.findMany({
+  const transactions = await db.transaction.findMany({
     where: {
       createdAt: { gte: start, lte: end },
       status: 'completed',
@@ -723,13 +723,13 @@ export const getMarginByCategory = async (
   const { start, end } = computePeriodDates(startDate, endDate);
 
   const [transactions, products] = await Promise.all([
-    prisma.transaction.findMany({
+    db.transaction.findMany({
       where: {
         createdAt: { gte: start, lte: end },
         status: 'completed',
       },
     }),
-    prisma.product.findMany({
+    db.product.findMany({
       include: { category: true },
     }),
   ]);
@@ -816,14 +816,14 @@ export const getMarginByProduct = async (
   const { start, end } = computePeriodDates(startDate, endDate);
 
   const [transactions, variants] = await Promise.all([
-    prisma.transaction.findMany({
+    db.transaction.findMany({
       where: {
         createdAt: { gte: start, lte: end },
         status: 'completed',
       },
       include: { transactionItems: true },
     }),
-    prisma.productVariant.findMany({
+    db.productVariant.findMany({
       include: {
         product: {
           include: { category: true },
@@ -951,7 +951,7 @@ export const getMarginTrend = async (
   }
 
   // Single query for the entire period
-  const transactions = await prisma.transaction.findMany({
+  const transactions = await db.transaction.findMany({
     where: {
       createdAt: { gte: start, lte: end },
       status: 'completed',

@@ -1,5 +1,5 @@
 import express, { Request, Response } from 'express';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { logError } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
 import { CONSUMED_TRANSACTION_STATUSES_MUTABLE } from '../utils/transaction';
@@ -44,7 +44,7 @@ consumptionReportsRouter.get('/itemised', authenticateToken, async (req: Request
       where.categoryId = Number(categoryId);
     }
 
-    const ledgerRows = await prisma.stockConsumptionLedger.findMany({
+    const ledgerRows = await db.stockConsumptionLedger.findMany({
       where,
       include: {
         stockItem: true

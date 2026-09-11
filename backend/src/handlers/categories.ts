@@ -1,5 +1,5 @@
 import express, { Request, Response } from 'express';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import type { Category } from '../types';
 import { validateCategory, validateCategoryName, validateCategorySortOrder } from '../utils/validation';
 import { logError } from '../utils/logger';
@@ -20,7 +20,7 @@ categoriesRouter.get('/', authenticateToken, async (req: Request, res: Response)
     // Use ?includeSystem=true to include them for POS view
     const where = includeSystem ? {} : { id: { gt: 0 } };
     
-    const categories = await prisma.category.findMany({
+    const categories = await db.category.findMany({
       where,
       orderBy: [
         { sortOrder: 'asc' },
@@ -47,7 +47,7 @@ categoriesRouter.get('/:id', authenticateToken, async (req: Request, res: Respon
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
-    const category = await prisma.category.findUnique({
+    const category = await db.category.findUnique({
       where: { id: Number(id) },
       select: {
         id: true,
@@ -93,14 +93,14 @@ categoriesRouter.post('/', authenticateToken, requireAdmin, async (req: Request,
     // If sortOrder is not provided, compute max(sortOrder) + 1 over existing categories
     let newSortOrder = sortOrder;
     if (newSortOrder === undefined) {
-      const maxCategory = await prisma.category.findFirst({
+      const maxCategory = await db.category.findFirst({
         orderBy: { sortOrder: 'desc' },
         select: { sortOrder: true }
       });
       newSortOrder = (maxCategory?.sortOrder ?? -1) + 1;
     }
     
-    const category = await prisma.category.create({
+    const category = await db.category.create({
       data: {
         name,
         visibleTillIds: visibleTillIds || [],
@@ -164,7 +164,7 @@ categoriesRouter.put('/:id', authenticateToken, requireAdmin, async (req: Reques
       data.sortOrder = sortOrder;
     }
     
-    const category = await prisma.category.update({
+    const category = await db.category.update({
       where: { id: Number(id) },
       data,
       select: {
@@ -198,7 +198,7 @@ categoriesRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Req
     }
     
     // Check if category has associated products
-    const products = await prisma.product.count({
+    const products = await db.product.count({
       where: { categoryId: Number(id) }
     });
     
@@ -209,7 +209,7 @@ categoriesRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Req
     }
     
     // Check if category has associated shared layouts
-    const sharedLayouts = await prisma.sharedLayout.count({
+    const sharedLayouts = await db.sharedLayout.count({
       where: { categoryId: Number(id) }
     });
     
@@ -219,7 +219,7 @@ categoriesRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Req
       });
     }
     
-    await prisma.category.delete({
+    await db.category.delete({
       where: { id: Number(id) }
     });
     

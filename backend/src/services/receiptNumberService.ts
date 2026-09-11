@@ -1,7 +1,7 @@
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { Settings } from '@prisma/client';
 
-type TransactionClient = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+type TransactionClient = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 
 function formatReceiptNumber(prefix: string, number: number, length: number): string {
   const paddedNumber = number.toString().padStart(length, '0');
@@ -64,7 +64,7 @@ async function generateNextReceiptNumberInternal(tx: TransactionClient, tenantId
 }
 
 export async function generateNextReceiptNumber(tenantId: number): Promise<string> {
-  return await prisma.$transaction(async (tx) => {
+  return await db.$transaction(async (tx) => {
     return generateNextReceiptNumberInternal(tx, tenantId);
   });
 }

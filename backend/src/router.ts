@@ -63,6 +63,15 @@ router.get('/health', (req, res) => {
   res.status(200).json({ status: 'API is running', timestamp: new Date().toISOString() });
 });
 
+// Public tenant info — resolved by tenant middleware (bypasses auth, and is in
+// its bypass list so unresolvable hosts still get a clean JSON response here).
+router.get('/tenant-info', (req, res) => {
+  if (!req.tenant) {
+    return res.status(404).json({ error: 'Unknown tenant' });
+  }
+  res.json({ slug: req.tenant.slug, name: req.tenant.name });
+});
+
 router.get('/health/pdfs', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const HEALTH_CHECK_MISSING_PDF_THRESHOLD = parseInt(

@@ -1,5 +1,5 @@
 import { STORAGE_PATH } from '../config/storage';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import fs from 'fs/promises';
 import path from 'path';
 import { logInfo, logError } from '../utils/logger';
@@ -22,7 +22,7 @@ export async function recoverMissingPDFs(limit: number = 50): Promise<{
 }> {
   logInfo('Starting PDF recovery process');
 
-  const receiptsWithPDF = await prisma.receipt.findMany({
+  const receiptsWithPDF = await db.receipt.findMany({
     where: {
       status: 'issued',
       pdfPath: { not: null },
@@ -58,7 +58,7 @@ export async function recoverMissingPDFs(limit: number = 50): Promise<{
       });
 
       try {
-        const fullReceipt = await prisma.receipt.findUnique({
+        const fullReceipt = await db.receipt.findUnique({
           where: { id: receipt.id },
           select: {
             id: true,
@@ -104,7 +104,7 @@ export async function recoverMissingPDFs(limit: number = 50): Promise<{
 
         await savePDFToStorage(pdfResult.buffer, pdfResult.filename);
 
-        await prisma.receipt.update({
+        await db.receipt.update({
           where: { id: receipt.id },
           data: {
             pdfGeneratedAt: pdfResult.generatedAt,

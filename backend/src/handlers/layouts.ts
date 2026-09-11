@@ -1,5 +1,5 @@
 import express, { Request, Response } from 'express';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { authenticateToken } from '../middleware/auth';
 import { isAdminRole } from '../middleware/authorization';
 import { verifyLayoutOwnership } from '../middleware/authorization';
@@ -28,7 +28,7 @@ layoutsRouter.get('/till/:tillId/category/:categoryId', authenticateToken, async
     // Parse categoryId to ensure it's a number
     const parsedCategoryId = Number(categoryId);
     
-    const layouts = await prisma.variantLayout.findMany({
+    const layouts = await db.variantLayout.findMany({
       where: {
         tillId: Number(tillId),
         categoryId: parsedCategoryId
@@ -89,7 +89,7 @@ layoutsRouter.post('/till/:tillId/category/:categoryId', authenticateToken, writ
     }
     
     // Verify till exists
-    const till = await prisma.till.findUnique({
+    const till = await db.till.findUnique({
       where: { id: Number(tillId) }
     });
     
@@ -103,7 +103,7 @@ layoutsRouter.post('/till/:tillId/category/:categoryId', authenticateToken, writ
     // Note: We allow negative category IDs for pseudo-categories like Favourites (ID: -1)
     // Verify category exists only for positive IDs
     if (parsedCategoryId > 0) {
-      const category = await prisma.category.findUnique({
+      const category = await db.category.findUnique({
         where: { id: parsedCategoryId }
       });
       
@@ -114,7 +114,7 @@ layoutsRouter.post('/till/:tillId/category/:categoryId', authenticateToken, writ
     // If categoryId is -1, it's the Favourites pseudo-category - allow it
     
     // Use transaction to replace all positions for this till+category
-    const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const result = await db.$transaction(async (tx: Prisma.TransactionClient) => {
       // Delete existing layouts for this till+category
       await tx.variantLayout.deleteMany({
         where: {
@@ -170,7 +170,7 @@ layoutsRouter.delete('/till/:tillId/category/:categoryId', authenticateToken, wr
     const parsedTillId = Number(tillId);
     
     // Check ownership: find one layout to verify ownership
-    const existingLayout = await prisma.variantLayout.findFirst({
+    const existingLayout = await db.variantLayout.findFirst({
       where: {
         tillId: parsedTillId,
         categoryId: parsedCategoryId
@@ -188,7 +188,7 @@ layoutsRouter.delete('/till/:tillId/category/:categoryId', authenticateToken, wr
     }
     
     // Note: We allow negative category IDs for pseudo-categories like Favourites (ID: -1)
-    await prisma.variantLayout.deleteMany({
+    await db.variantLayout.deleteMany({
       where: {
         tillId: parsedTillId,
         categoryId: parsedCategoryId
@@ -221,7 +221,7 @@ layoutsRouter.get('/shared', authenticateToken, async (req: Request, res: Respon
       whereClause = { categoryId: parsedCategoryId };
     }
     
-    const sharedLayouts = await prisma.sharedLayout.findMany({
+    const sharedLayouts = await db.sharedLayout.findMany({
       where: whereClause,
       include: {
         positions: {
@@ -253,7 +253,7 @@ layoutsRouter.get('/shared/:id', authenticateToken, async (req: Request, res: Re
   try {
     const { id } = req.params;
     
-    const sharedLayout = await prisma.sharedLayout.findUnique({
+    const sharedLayout = await db.sharedLayout.findUnique({
       where: { id: Number(id) },
       include: {
         positions: {
@@ -344,7 +344,7 @@ layoutsRouter.post('/shared', authenticateToken, writeLimiter, async (req: Reque
     // Note: For shared layouts, we allow negative category IDs for pseudo-categories like Favourites (ID: -1)
     // Verify category exists only for positive IDs
     if (categoryId > 0) {
-      const category = await prisma.category.findUnique({
+      const category = await db.category.findUnique({
         where: { id: categoryId }
       });
       
@@ -354,7 +354,7 @@ layoutsRouter.post('/shared', authenticateToken, writeLimiter, async (req: Reque
     }
     
     // Create shared layout with positions
-    const sharedLayout = await prisma.sharedLayout.create({
+    const sharedLayout = await db.sharedLayout.create({
       data: {
         name: sanitizedName,
         categoryId,
@@ -395,7 +395,7 @@ layoutsRouter.put('/shared/:id', authenticateToken, verifyLayoutOwnership, write
     };
     
     // Check if shared layout exists
-    const existing = await prisma.sharedLayout.findUnique({
+    const existing = await db.sharedLayout.findUnique({
       where: { id: Number(id) }
     });
     
@@ -450,7 +450,7 @@ layoutsRouter.put('/shared/:id', authenticateToken, verifyLayoutOwnership, write
     }
     
     // Update in transaction
-    const updated = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const updated = await db.$transaction(async (tx: Prisma.TransactionClient) => {
       // Update name if provided
       const updateData: any = {};
       if (sanitizedName !== undefined) {
@@ -514,7 +514,7 @@ layoutsRouter.delete('/shared/:id', authenticateToken, verifyLayoutOwnership, wr
     const { id } = req.params;
     
     // Check if exists
-    const existing = await prisma.sharedLayout.findUnique({
+    const existing = await db.sharedLayout.findUnique({
       where: { id: Number(id) }
     });
     
@@ -523,7 +523,7 @@ layoutsRouter.delete('/shared/:id', authenticateToken, verifyLayoutOwnership, wr
     }
     
     // Delete (positions will cascade delete)
-    await prisma.sharedLayout.delete({
+    await db.sharedLayout.delete({
       where: { id: Number(id) }
     });
     
@@ -545,7 +545,7 @@ layoutsRouter.post('/shared/:id/load-to-till/:tillId', authenticateToken, async 
     const { id, tillId } = req.params;
     
     // Fetch shared layout with positions
-    const sharedLayout = await prisma.sharedLayout.findUnique({
+    const sharedLayout = await db.sharedLayout.findUnique({
       where: { id: Number(id) },
       include: { positions: true }
     });
@@ -555,7 +555,7 @@ layoutsRouter.post('/shared/:id/load-to-till/:tillId', authenticateToken, async 
     }
     
     // Verify till exists
-    const till = await prisma.till.findUnique({
+    const till = await db.till.findUnique({
       where: { id: Number(tillId) }
     });
     
@@ -564,7 +564,7 @@ layoutsRouter.post('/shared/:id/load-to-till/:tillId', authenticateToken, async 
     }
     
     // Copy shared layout positions to till-specific layout
-    const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const result = await db.$transaction(async (tx: Prisma.TransactionClient) => {
       // Delete existing layouts for this till+category
       await tx.variantLayout.deleteMany({
         where: {

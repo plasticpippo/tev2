@@ -1,6 +1,6 @@
 import express, { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import type { OrderSession } from '../types';
 import { logError, logDebug } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
@@ -21,7 +21,7 @@ orderSessionsRouter.get('/current', authenticateToken, async (req: Request, res:
     logDebug('[GET /api/order-sessions/current] Fetching session', { userId, correlationId: (req as any).correlationId });
 
     // Use a transaction to ensure atomic session restoration
-    const orderSession = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const orderSession = await db.$transaction(async (tx: Prisma.TransactionClient) => {
       // First try to find an active session
       let session = await tx.orderSession.findFirst({
         where: {
@@ -114,7 +114,7 @@ orderSessionsRouter.post('/current', authenticateToken, async (req: Request, res
     logDebug('[POST /api/order-sessions/current] Request received', { userId, itemsCount: items?.length || 0, correlationId: (req as any).correlationId });
 
     // Use a transaction to ensure atomic session operations
-    const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const result = await db.$transaction(async (tx: Prisma.TransactionClient) => {
       // Check if the user already has an active order session
       let orderSession = await tx.orderSession.findFirst({
         where: {
@@ -235,7 +235,7 @@ orderSessionsRouter.put('/current', authenticateToken, async (req: Request, res:
     const { items } = req.body as { items: OrderSession['items'] };
 
     // Use transaction to prevent race conditions
-    const updatedOrderSession = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const updatedOrderSession = await db.$transaction(async (tx: Prisma.TransactionClient) => {
       // Find the user's active order session
       const orderSession = await tx.orderSession.findFirst({
         where: {
@@ -290,7 +290,7 @@ orderSessionsRouter.put('/current/logout', authenticateToken, async (req: Reques
     logDebug('[PUT /api/order-sessions/current/logout] Logout request received', { userId, correlationId: (req as any).correlationId });
 
     // Use transaction to prevent race conditions
-    const updatedOrderSession = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const updatedOrderSession = await db.$transaction(async (tx: Prisma.TransactionClient) => {
       // Find the user's active order session
       const orderSession = await tx.orderSession.findFirst({
         where: {
@@ -353,7 +353,7 @@ orderSessionsRouter.put('/current/complete', authenticateToken, async (req: Requ
     }
 
     // Use transaction to prevent race conditions
-    const updatedOrderSession = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const updatedOrderSession = await db.$transaction(async (tx: Prisma.TransactionClient) => {
       // Find the user's active order session
       const orderSession = await tx.orderSession.findFirst({
         where: {
@@ -406,7 +406,7 @@ orderSessionsRouter.put('/current/assign-tab', authenticateToken, async (req: Re
     }
 
     // Use transaction to prevent race conditions
-    const updatedOrderSession = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const updatedOrderSession = await db.$transaction(async (tx: Prisma.TransactionClient) => {
       // Find the user's active order session
       const orderSession = await tx.orderSession.findFirst({
         where: {

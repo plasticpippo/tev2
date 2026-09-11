@@ -1,6 +1,6 @@
 import express, { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import type { StockAdjustment as StockAdjustmentType } from '../types';
 import { logError } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
@@ -12,7 +12,7 @@ export const stockAdjustmentsRouter = express.Router();
 stockAdjustmentsRouter.get('/', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const stockAdjustments = await prisma.stockAdjustment.findMany({
+    const stockAdjustments = await db.stockAdjustment.findMany({
       orderBy: { createdAt: 'desc' }
     });
     res.json(stockAdjustments);
@@ -31,7 +31,7 @@ stockAdjustmentsRouter.get('/:id', authenticateToken, async (req: Request, res: 
     const { id } = req.params;
     
     // Stock adjustment ID is integer-based, so convert to number
-    const stockAdjustment = await prisma.stockAdjustment.findUnique({
+    const stockAdjustment = await db.stockAdjustment.findUnique({
       where: { id: Number(id) }
     });
     
@@ -61,7 +61,7 @@ stockAdjustmentsRouter.post('/', authenticateToken, requireAdmin, async (req: Re
     }
     
     // Validate that the stock item exists
-    const stockItem = await prisma.stockItem.findUnique({
+    const stockItem = await db.stockItem.findUnique({
       where: { id: stockItemId }
     });
     
@@ -71,7 +71,7 @@ stockAdjustmentsRouter.post('/', authenticateToken, requireAdmin, async (req: Re
     
     // Use atomic transaction to ensure both stock update and adjustment record are created together
     // This prevents data inconsistency if the server crashes between operations
-    const stockAdjustment = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const stockAdjustment = await db.$transaction(async (tx: Prisma.TransactionClient) => {
       // Atomic guarded quantity update: the row is only decremented when it
       // currently holds at least |quantity|. A concurrent adjustment can no
       // longer slip between the read and the write (no negative stock / lost
@@ -117,7 +117,7 @@ stockAdjustmentsRouter.post('/', authenticateToken, requireAdmin, async (req: Re
     res.status(201).json(stockAdjustment);
   } catch (error) {
     if (error instanceof Error && error.message === 'INSUFFICIENT_STOCK') {
-      const currentItem = await prisma.stockItem.findUnique({
+      const currentItem = await db.stockItem.findUnique({
         where: { id: stockItemId },
         select: { quantity: true, name: true }
       });
@@ -135,7 +135,7 @@ stockAdjustmentsRouter.get('/orphaned-references', authenticateToken, async (req
   const t = req.t.bind(req);
   try {
     // Find all stock adjustment records
-    const allStockAdjustments = await prisma.stockAdjustment.findMany({
+    const allStockAdjustments = await db.stockAdjustment.findMany({
       select: {
         id: true,
         stockItemId: true,
@@ -150,7 +150,7 @@ stockAdjustmentsRouter.get('/orphaned-references', authenticateToken, async (req
     const referencedStockItemIds = allStockAdjustments.map((adjustment: { id: number; stockItemId: string; itemName: string; quantity: number; reason: string; userName: string }) => adjustment.stockItemId);
     
     // Find all stock items that exist in the database
-    const existingStockItems = await prisma.stockItem.findMany({
+    const existingStockItems = await db.stockItem.findMany({
       where: {
         id: { in: referencedStockItemIds }
       },
@@ -177,7 +177,7 @@ stockAdjustmentsRouter.delete('/cleanup-orphaned', authenticateToken, requireAdm
   const t = req.t.bind(req);
   try {
     // Find all stock adjustment records
-    const allStockAdjustments = await prisma.stockAdjustment.findMany({
+    const allStockAdjustments = await db.stockAdjustment.findMany({
       select: {
         id: true,
         stockItemId: true,
@@ -192,7 +192,7 @@ stockAdjustmentsRouter.delete('/cleanup-orphaned', authenticateToken, requireAdm
     const referencedStockItemIds = allStockAdjustments.map((adjustment: { id: number; stockItemId: string; itemName: string; quantity: number; reason: string; userName: string }) => adjustment.stockItemId);
     
     // Find all stock items that exist in the database
-    const existingStockItems = await prisma.stockItem.findMany({
+    const existingStockItems = await db.stockItem.findMany({
       where: {
         id: { in: referencedStockItemIds }
       },
@@ -216,7 +216,7 @@ stockAdjustmentsRouter.delete('/cleanup-orphaned', authenticateToken, requireAdm
     const orphanedIds = orphanedAdjustments.map((oc: { id: number; stockItemId: string; itemName: string; quantity: number; reason: string; userName: string }) => oc.id);
     
     // Delete the orphaned adjustment records
-    await prisma.stockAdjustment.deleteMany({
+    await db.stockAdjustment.deleteMany({
       where: {
         id: { in: orphanedIds }
       }
@@ -240,7 +240,7 @@ stockAdjustmentsRouter.get('/validate-integrity', authenticateToken, async (req:
   const t = req.t.bind(req);
   try {
     // Find all stock adjustment records
-    const allStockAdjustments = await prisma.stockAdjustment.findMany({
+    const allStockAdjustments = await db.stockAdjustment.findMany({
       select: {
         id: true,
         stockItemId: true,
@@ -255,7 +255,7 @@ stockAdjustmentsRouter.get('/validate-integrity', authenticateToken, async (req:
     const referencedStockItemIds = allStockAdjustments.map((adjustment: { id: number; stockItemId: string; itemName: string; quantity: number; reason: string; userName: string }) => adjustment.stockItemId);
     
     // Find all stock items that exist in the database
-    const existingStockItems = await prisma.stockItem.findMany({
+    const existingStockItems = await db.stockItem.findMany({
       where: {
         id: { in: referencedStockItemIds }
       },

@@ -1,4 +1,4 @@
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { generateNextReceiptNumberWithTx } from './receiptNumberService';
@@ -28,12 +28,12 @@ interface ReceiptCreationResult {
 }
 
 export async function canIssueReceiptFromPaymentModal(): Promise<boolean> {
-  const settings = await prisma.settings.findFirst();
+  const settings = await db.settings.findFirst();
   return settings?.allowReceiptFromPaymentModal ?? true;
 }
 
 export async function getUserReceiptPreference(userId: number): Promise<'immediate' | 'draft' | null> {
-  const user = await prisma.user.findUnique({
+  const user = await db.user.findUnique({
     where: { id: userId },
     select: { receiptFromPaymentDefault: true },
   });
@@ -42,7 +42,7 @@ export async function getUserReceiptPreference(userId: number): Promise<'immedia
     return user.receiptFromPaymentDefault ? 'immediate' : 'draft';
   }
 
-  const settings = await prisma.settings.findFirst();
+  const settings = await db.settings.findFirst();
   if (settings?.receiptIssueMode) {
     return settings.receiptIssueMode as 'immediate' | 'draft';
   }
@@ -55,7 +55,7 @@ export async function createReceiptFromPayment(
 ): Promise<ReceiptCreationResult> {
   const { transactionId, userId, issueMode } = options;
 
-  const transaction = await prisma.transaction.findUnique({
+  const transaction = await db.transaction.findUnique({
     where: { id: transactionId },
   });
 
@@ -63,7 +63,7 @@ export async function createReceiptFromPayment(
     throw new Error('Transaction not found');
   }
 
-  const settings = await prisma.settings.findFirst();
+  const settings = await db.settings.findFirst();
   const taxMode = (settings?.taxMode || 'exclusive') as 'inclusive' | 'exclusive' | 'none';
 
   // For PDF generation, we need an absolute URL for the logo
@@ -189,7 +189,7 @@ export async function createReceiptFromPayment(
     // Lost a race with a concurrent creation for the same transaction -
     // report the winner (idempotent double-submit), mirror invoiceService
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-      const existing = await prisma.receipt.findUnique({ where: { transactionId } });
+      const existing = await db.receipt.findUnique({ where: { transactionId } });
       if (existing) {
         return { receipt: existing, preExisting: true };
       }
@@ -215,7 +215,7 @@ export async function createReceiptFromPayment(
       const pdfResult = await renderReceiptPDF(templateData);
       await savePDFToStorage(pdfResult.buffer, pdfResult.filename);
 
-      const updatedReceipt = await prisma.receipt.update({
+      const updatedReceipt = await db.receipt.update({
         where: { id: receipt.id },
         data: {
           pdfPath: pdfResult.filename,
@@ -269,7 +269,7 @@ async function triggerAutoEmail(
   if (!customerEmail) return;
 
   try {
-    const settings = await prisma.settings.findFirst();
+    const settings = await db.settings.findFirst();
     if (!settings?.autoEmailReceipts || !settings.emailEnabled) return;
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

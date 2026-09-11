@@ -11,6 +11,8 @@ declare global {
         role: string;
       };
       layout?: VariantLayout | SharedLayout;
+      tenantId?: number;
+      tenant?: { id: number; slug: string; name: string; status: string };
     }
   }
 }

@@ -1,5 +1,5 @@
 import express, { Request, Response } from 'express';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import type { StockItem } from '../types';
 import { Prisma, StockItem as PrismaStockItem, StockConsumption, ProductVariant, Product } from '@prisma/client';
 import { validateStockItem, validateStockItemName, validateStockItemQuantity, validateStockItemBaseUnit, validatePurchasingUnit } from '../utils/validation';
@@ -14,7 +14,7 @@ export const stockItemsRouter = express.Router();
 stockItemsRouter.get('/', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const stockItems = await prisma.stockItem.findMany();
+    const stockItems = await db.stockItem.findMany();
     // Parse the purchasingUnits JSON string back to array
     const stockItemsWithParsedUnits = stockItems.map((item: PrismaStockItem) => ({
       ...item,
@@ -39,7 +39,7 @@ stockItemsRouter.get('/:id', authenticateToken, async (req: Request, res: Respon
       return res.status(400).json({ error: t('errors:stockItems.invalidIdFormat') });
     }
     
-    const stockItem = await prisma.stockItem.findUnique({
+    const stockItem = await db.stockItem.findUnique({
       where: { id }
     });
     
@@ -72,7 +72,7 @@ stockItemsRouter.post('/', authenticateToken, requireAdmin, async (req: Request,
       return res.status(400).json({ error: t('errors:stockItems.validationFailed'), details: validation.errors });
     }
     
-    const stockItem = await prisma.stockItem.create({
+    const stockItem = await db.stockItem.create({
       data: {
         name,
         quantity,
@@ -116,7 +116,7 @@ stockItemsRouter.put('/update-levels', authenticateToken, requireRole(['ADMIN', 
     }
 
     // Get all existing stock items in a single query
-    const existingStockItems = await prisma.stockItem.findMany({
+    const existingStockItems = await db.stockItem.findMany({
       where: { id: { in: stockItemIds } }
     });
     
@@ -169,7 +169,7 @@ stockItemsRouter.put('/update-levels', authenticateToken, requireRole(['ADMIN', 
     }
     
     // Use a transaction to ensure ALL stock updates succeed or ALL rollback
-    await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    await db.$transaction(async (tx: Prisma.TransactionClient) => {
       for (const { stockItemId, quantity } of validConsumptions) {
         // Atomic guarded decrement: the row only moves when it currently
         // holds >= quantity, so a concurrent writer can't slip in between
@@ -302,7 +302,7 @@ stockItemsRouter.put('/:id', authenticateToken, requireAdmin, async (req: Reques
     
     // If updateData is empty, return early to avoid Prisma error
     if (Object.keys(updateData).length === 0) {
-      const stockItem = await prisma.stockItem.findUnique({
+      const stockItem = await db.stockItem.findUnique({
         where: { id }
       });
       
@@ -313,7 +313,7 @@ stockItemsRouter.put('/:id', authenticateToken, requireAdmin, async (req: Reques
       return res.json(stockItem);
     }
     
-    const stockItem = await prisma.stockItem.update({
+    const stockItem = await db.stockItem.update({
       where: { id },
       data: updateData
     });
@@ -336,7 +336,7 @@ stockItemsRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Req
       return res.status(400).json({ error: t('errors:stockItems.invalidIdFormat') });
     }
 
-    await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    await db.$transaction(async (tx: Prisma.TransactionClient) => {
       // Check ALL referencing models in parallel
       const [stockConsumptions, stockAdjustments, costHistory, inventoryCountItems, varianceReportItems, ledgerRows] = await Promise.all([
         tx.stockConsumption.count({ where: { stockItemId: id } }),
@@ -403,7 +403,7 @@ stockItemsRouter.get('/orphaned-references', authenticateToken, async (req: Requ
   try {
     // Find stock consumption records that reference stock items that don't exist
     // First get all stock consumption records
-    const allStockConsumptions = await prisma.stockConsumption.findMany({
+    const allStockConsumptions = await db.stockConsumption.findMany({
       include: {
         variant: {
           include: {
@@ -415,7 +415,7 @@ stockItemsRouter.get('/orphaned-references', authenticateToken, async (req: Requ
     
     // Then check which stock items exist
     const stockItemIds = [...new Set(allStockConsumptions.map((sc: StockConsumption & { variant: ProductVariant & { product: Product } }) => sc.stockItemId))];
-    const existingStockItems = await prisma.stockItem.findMany({
+    const existingStockItems = await db.stockItem.findMany({
       where: {
         id: { in: stockItemIds }
       },
@@ -452,7 +452,7 @@ stockItemsRouter.delete('/cleanup-orphaned', authenticateToken, requireAdmin, as
   try {
     // Find orphaned stock consumption records
     // Get all stock consumption records with related data
-    const allStockConsumptions = await prisma.stockConsumption.findMany({
+    const allStockConsumptions = await db.stockConsumption.findMany({
       include: {
         variant: {
           include: {
@@ -464,7 +464,7 @@ stockItemsRouter.delete('/cleanup-orphaned', authenticateToken, requireAdmin, as
     
     // Then check which stock items exist
     const stockItemIds = [...new Set(allStockConsumptions.map((sc: StockConsumption & { variant: ProductVariant & { product: Product } }) => sc.stockItemId))];
-    const existingStockItems = await prisma.stockItem.findMany({
+    const existingStockItems = await db.stockItem.findMany({
       where: {
         id: { in: stockItemIds }
       },
@@ -500,7 +500,7 @@ stockItemsRouter.delete('/cleanup-orphaned', authenticateToken, requireAdmin, as
 
     // Snapshot before delete: orphaned rows still describe what a variant
     // consumed; keep an auditable copy in the version history
-    await prisma.stockConsumptionVersion.createMany({
+    await db.stockConsumptionVersion.createMany({
       data: orphanedConsumptions.map((oc: StockConsumption & { variant: ProductVariant & { product: Product } }) => ({
         variantId: oc.variantId,
         variantName: oc.variant.name,
@@ -514,7 +514,7 @@ stockItemsRouter.delete('/cleanup-orphaned', authenticateToken, requireAdmin, as
     });
 
     // Delete the orphaned consumption records
-    await prisma.stockConsumption.deleteMany({
+    await db.stockConsumption.deleteMany({
       where: {
         id: { in: orphanedIds }
       }
@@ -538,7 +538,7 @@ stockItemsRouter.post('/validate-integrity', authenticateToken, requireAdmin, as
     // --- Detection phase (same as GET endpoint) ---
 
     // Check for orphaned stock consumption references
-    const allStockConsumptions = await prisma.stockConsumption.findMany({
+    const allStockConsumptions = await db.stockConsumption.findMany({
       include: {
         variant: {
           include: {
@@ -549,7 +549,7 @@ stockItemsRouter.post('/validate-integrity', authenticateToken, requireAdmin, as
     });
 
     const stockItemIds = [...new Set(allStockConsumptions.map((sc) => sc.stockItemId))];
-    const existingStockItems = await prisma.stockItem.findMany({
+    const existingStockItems = await db.stockItem.findMany({
       where: { id: { in: stockItemIds } },
       select: { id: true }
     });
@@ -568,12 +568,12 @@ stockItemsRouter.post('/validate-integrity', authenticateToken, requireAdmin, as
     }));
 
     // Check for stock items with negative quantities
-    const negativeStockItems = await prisma.stockItem.findMany({
+    const negativeStockItems = await db.stockItem.findMany({
       where: { quantity: { lt: 0 } }
     });
 
     // Variants without consumption (informational only, not fixed)
-    const variantsWithoutConsumption = await prisma.productVariant.findMany({
+    const variantsWithoutConsumption = await db.productVariant.findMany({
       where: { stockConsumption: { none: {} } },
       include: { product: true }
     });
@@ -605,7 +605,7 @@ stockItemsRouter.post('/validate-integrity', authenticateToken, requireAdmin, as
     }
 
     // --- Correction phase ---
-    const fixResults = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const fixResults = await db.$transaction(async (tx: Prisma.TransactionClient) => {
       // Fix 1: Delete orphaned stock consumption records
       let orphanedDeletedCount = 0;
       const deletedOrphanedRecords: typeof formattedOrphanedConsumptions = [];
@@ -699,7 +699,7 @@ stockItemsRouter.get('/validate-integrity', authenticateToken, async (req: Reque
   try {
     // Check for orphaned stock consumption references
     // Get all stock consumption records with related data
-    const allStockConsumptions = await prisma.stockConsumption.findMany({
+    const allStockConsumptions = await db.stockConsumption.findMany({
       include: {
         variant: {
           include: {
@@ -711,7 +711,7 @@ stockItemsRouter.get('/validate-integrity', authenticateToken, async (req: Reque
     
     // Then check which stock items exist
     const stockItemIds = [...new Set(allStockConsumptions.map((sc: StockConsumption & { variant: ProductVariant & { product: Product } }) => sc.stockItemId))];
-    const existingStockItems = await prisma.stockItem.findMany({
+    const existingStockItems = await db.stockItem.findMany({
       where: {
         id: { in: stockItemIds }
       },
@@ -736,7 +736,7 @@ stockItemsRouter.get('/validate-integrity', authenticateToken, async (req: Reque
     }));
     
     // Check for stock items with negative quantities
-    const negativeStockItems = await prisma.stockItem.findMany({
+    const negativeStockItems = await db.stockItem.findMany({
       where: {
         quantity: {
           lt: 0
@@ -745,7 +745,7 @@ stockItemsRouter.get('/validate-integrity', authenticateToken, async (req: Reque
     });
     
     // Check for product variants that have no stock consumption records (might be valid, but worth noting)
-    const variantsWithoutConsumption = await prisma.productVariant.findMany({
+    const variantsWithoutConsumption = await db.productVariant.findMany({
       where: {
         stockConsumption: {
           none: {}

@@ -1,5 +1,5 @@
 import nodemailer from 'nodemailer';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { logError, logInfo, logDebug } from '../utils/logger';
 import i18n from '../i18n';
 
@@ -55,7 +55,7 @@ function getConfigChecksum(config: EmailConfig): string {
 }
 
 export async function getEmailConfig(): Promise<EmailConfig> {
-  const settings = await prisma.settings.findFirst();
+  const settings = await db.settings.findFirst();
 
   if (!settings) {
     return {

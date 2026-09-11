@@ -13,7 +13,7 @@
  * All timestamps are stored in UTC for consistency.
  */
 
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { ReceiptAuditAction } from '@prisma/client';
 import { logAuditEvent } from '../utils/logger';
 
@@ -53,7 +53,7 @@ export async function logReceiptAudit(
 ): Promise<void> {
   try {
     // Create the audit log entry in the database
-    await prisma.receiptAuditLog.create({
+    await db.receiptAuditLog.create({
       data: {
         receiptId,
         action,
@@ -128,13 +128,13 @@ export async function getReceiptAuditLogs(
   const offset = (page - 1) * limit;
 
   const [logs, totalCount] = await Promise.all([
-    prisma.receiptAuditLog.findMany({
+    db.receiptAuditLog.findMany({
       where: { receiptId },
       orderBy: { createdAt: 'desc' },
       skip: offset,
       take: limit,
     }),
-    prisma.receiptAuditLog.count({ where: { receiptId } }),
+    db.receiptAuditLog.count({ where: { receiptId } }),
   ]);
 
   const totalPages = Math.ceil(totalCount / limit);
@@ -235,13 +235,13 @@ export async function listAuditLogs(
   }
 
   const [logs, totalCount] = await Promise.all([
-    prisma.receiptAuditLog.findMany({
+    db.receiptAuditLog.findMany({
       where,
       orderBy: { createdAt: 'desc' },
       skip: offset,
       take: limit,
     }),
-    prisma.receiptAuditLog.count({ where }),
+    db.receiptAuditLog.count({ where }),
   ]);
 
   const totalPages = Math.ceil(totalCount / limit);

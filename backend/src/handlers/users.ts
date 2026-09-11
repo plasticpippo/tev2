@@ -1,6 +1,6 @@
 import express, { Request, Response } from 'express';
 import { SignJWT, jwtVerify } from 'jose';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import type { User } from '../types';
 import { hashPassword, comparePassword, needsRehash } from '../utils/password';
 import { authenticateToken } from '../middleware/auth';
@@ -33,7 +33,7 @@ const DUMMY_PASSWORD_HASH: Promise<string> = hashPassword('timing-equalization-d
 usersRouter.get('/', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const users = await prisma.user.findMany();
+    const users = await db.user.findMany();
     // Transform users to DTOs to exclude sensitive fields
     const userDTOs = toUserDTOArray(users);
     res.json(userDTOs);
@@ -50,7 +50,7 @@ usersRouter.get('/:id', authenticateToken, async (req: Request, res: Response) =
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
-    const user = await prisma.user.findUnique({
+    const user = await db.user.findUnique({
       where: { id: Number(id) }
     });
     
@@ -89,7 +89,7 @@ usersRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res:
     }
     
     // Check if username already exists
-    const existingUser = await prisma.user.findUnique({
+    const existingUser = await db.user.findUnique({
       where: { username }
     });
     
@@ -100,7 +100,7 @@ usersRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res:
     // Hash the password before storing
     const hashedPassword = await hashPassword(password);
     
-    const user = await prisma.user.create({
+    const user = await db.user.create({
       data: {
         name,
         username,
@@ -168,7 +168,7 @@ usersRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =
     }
 
     // Get current user data for audit logging before update
-    const currentUser = await prisma.user.findUnique({
+    const currentUser = await db.user.findUnique({
       where: { id: targetUserId },
       select: { role: true }
     });
@@ -199,7 +199,7 @@ usersRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =
           return res.status(400).json({ error: 'currentPassword is required to change the password' });
         }
 
-        const targetUser = await prisma.user.findUnique({
+        const targetUser = await db.user.findUnique({
           where: { id: targetUserId },
           select: { password: true },
         });
@@ -220,7 +220,7 @@ usersRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =
       updateData.password = await hashPassword(password);
     }
     
-    const user = await prisma.user.update({
+    const user = await db.user.update({
       where: { id: targetUserId },
       data: updateData
     });
@@ -260,7 +260,7 @@ usersRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request,
     const { id } = req.params;
     
     // Get user info before deletion for logging
-    const user = await prisma.user.findUnique({
+    const user = await db.user.findUnique({
       where: { id: Number(id) }
     });
     
@@ -269,7 +269,7 @@ usersRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request,
       logDataAccess('user', user.id, 'DELETE', req.user?.id, req.user?.username);
     }
     
-    await prisma.user.delete({
+    await db.user.delete({
       where: { id: Number(id) }
     });
     
@@ -293,7 +293,9 @@ usersRouter.post('/login', authRateLimiter, async (req: Request, res: Response) 
     }
     
     // Find user by username only
-    const user = await prisma.user.findUnique({
+    // TENANT-MERGE: switch to tenant-scoped user lookup once User.tenantId
+    // exists: db.user.findFirst({ where: { tenantId: getTenantId(req), username } })
+    const user = await db.user.findUnique({
       where: {
         username
       }
@@ -330,7 +332,10 @@ usersRouter.post('/login', authRateLimiter, async (req: Request, res: Response) 
     const token = await new SignJWT({
       id: user.id,
       username: user.username,
-      role: user.role
+      role: user.role,
+      // TENANT-MERGE: user.tenantId becomes a real column post-merge; until
+      // then every user belongs to tenant 1 (single-tenant default).
+      tenantId: (user as any).tenantId ?? 1
     })
       .setProtectedHeader({ alg: 'HS256' })
       .setIssuedAt()
@@ -342,7 +347,7 @@ usersRouter.post('/login', authRateLimiter, async (req: Request, res: Response) 
     if (needsRehash(user.password)) {
       try {
         const newHash = await hashPassword(password);
-        await prisma.user.update({ where: { id: user.id }, data: { password: newHash } });
+        await db.user.update({ where: { id: user.id }, data: { password: newHash } });
       } catch (rehashError) {
         logError(rehashError instanceof Error ? rehashError : 'Password rehash failed', {
           correlationId: (req as any).correlationId,
@@ -432,7 +437,7 @@ usersRouter.get('/:id/receipt-preference', authenticateToken, async (req: Reques
       return res.status(400).json({ error: t('users.invalidId') });
     }
 
-    const user = await prisma.user.findUnique({
+    const user = await db.user.findUnique({
       where: { id: targetUserId },
       select: { receiptFromPaymentDefault: true }
     });
@@ -473,7 +478,7 @@ usersRouter.put('/:id/receipt-preference', authenticateToken, async (req: Reques
       return res.status(400).json({ error: t('users.invalidReceiptPreference') });
     }
 
-    const existingUser = await prisma.user.findUnique({
+    const existingUser = await db.user.findUnique({
       where: { id: targetUserId }
     });
 
@@ -481,7 +486,7 @@ usersRouter.put('/:id/receipt-preference', authenticateToken, async (req: Reques
       return res.status(404).json({ error: t('users.notFound') });
     }
 
-    const user = await prisma.user.update({
+    const user = await db.user.update({
       where: { id: targetUserId },
       data: { receiptFromPaymentDefault: receiptFromPaymentDefault ?? null }
     });

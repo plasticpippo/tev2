@@ -1,6 +1,7 @@
 import { STORAGE_PATH } from '../config/storage';
 import cron, { ScheduledTask } from 'node-cron';
-import { prisma } from '../prisma';
+import { db } from '../db';
+import { runAsTenant } from './tenantContext';
 import { sendEmail, closeTransporter } from './emailService';
 import { logInfo, logError } from '../utils/logger';
 import fs from 'fs/promises';
@@ -31,7 +32,10 @@ export function initializeEmailWorker(): void {
   logInfo('Initializing email queue worker...');
 
   scheduledJob = cron.schedule(POLL_INTERVAL, async () => {
-    await processQueue();
+    // Workers run outside any request; fail-closed extension requires a tenant
+    // context. TENANT-MERGE: iterate tenants from the Tenant table and call
+    // runAsTenant per tenant instead of hardcoded 1.
+    await runAsTenant(1, () => processQueue());
   });
 
   logInfo('Email queue worker initialized (polling every 30 seconds)');
@@ -60,7 +64,7 @@ async function processQueue(): Promise<void> {
     // leaves jobs in 'processing' forever. processedAt holds the claim lease
     // time, so anything still 'processing' with a lease older than
     // STUCK_PROCESSING_MS is requeued to 'pending' for another attempt.
-    const reaped = await prisma.emailQueue.updateMany({
+    const reaped = await db.emailQueue.updateMany({
       where: {
         status: 'processing',
         processedAt: { lt: new Date(Date.now() - STUCK_PROCESSING_MS) },
@@ -71,7 +75,7 @@ async function processQueue(): Promise<void> {
       logInfo(`Email queue reaper requeued ${reaped.count} stuck job(s) back to pending`);
     }
 
-    const jobs = await prisma.emailQueue.findMany({
+    const jobs = await db.emailQueue.findMany({
       where: {
         status: 'pending',
         OR: [
@@ -97,7 +101,7 @@ async function processQueue(): Promise<void> {
 }
 
 async function processJob(
-  job: Awaited<ReturnType<typeof prisma.emailQueue.findUnique>> & { id: string },
+  job: Awaited<ReturnType<typeof db.emailQueue.findUnique>> & { id: string },
 ): Promise<void> {
   try {
     // Atomic claim: only flip pending→processing if still pending. A second
@@ -106,7 +110,7 @@ async function processJob(
     // processedAt doubles as the claim lease timestamp for the reaper (it is
     // overwritten with the true completion time on sent/failed).
     const claimedAt = new Date();
-    const claim = await prisma.emailQueue.updateMany({
+    const claim = await db.emailQueue.updateMany({
       where: { id: job.id, status: 'pending' },
       data: { status: 'processing', processedAt: claimedAt },
     });
@@ -133,7 +137,7 @@ async function processJob(
           receiptId: job.receiptId,
         });
 
-        await prisma.$transaction(async (tx) => {
+        await db.$transaction(async (tx) => {
           await tx.emailQueue.update({
             where: { id: job.id },
             data: {
@@ -178,7 +182,7 @@ async function processJob(
     const result = await sendEmail(options);
 
     if (result.success) {
-      await prisma.$transaction(async (tx) => {
+      await db.$transaction(async (tx) => {
         await tx.emailQueue.update({
           where: { id: job.id },
           data: {
@@ -205,7 +209,7 @@ async function processJob(
       const errorMessage = result.error ?? 'Unknown error';
 
       if (newAttempts >= job.maxAttempts) {
-        await prisma.$transaction(async (tx) => {
+        await db.$transaction(async (tx) => {
           await tx.emailQueue.update({
             where: { id: job.id },
             data: {
@@ -231,7 +235,7 @@ async function processJob(
         const backoffIndex = Math.min(newAttempts - 1, BACKOFF_DELAYS.length - 1);
         const nextAttemptAt = new Date(Date.now() + BACKOFF_DELAYS[backoffIndex]);
 
-        await prisma.$transaction(async (tx) => {
+        await db.$transaction(async (tx) => {
           await tx.emailQueue.update({
             where: { id: job.id },
             data: {
@@ -259,7 +263,7 @@ async function processJob(
     logError(`Unexpected error processing email job ${job.id}: ${errorMessage}`);
 
     try {
-      await prisma.$transaction(async (tx) => {
+      await db.$transaction(async (tx) => {
         await tx.emailQueue.update({
           where: { id: job.id },
           data: {

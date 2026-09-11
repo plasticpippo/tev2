@@ -1,5 +1,5 @@
 import express, { Request, Response } from 'express';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import type { Till } from '../types';
 import { validateTill, validateTillName } from '../utils/validation';
 import { logError } from '../utils/logger';
@@ -12,7 +12,7 @@ export const tillsRouter = express.Router();
 tillsRouter.get('/', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const tills = await prisma.till.findMany();
+    const tills = await db.till.findMany();
     res.json(tills);
   } catch (error) {
     logError(error instanceof Error ? error : t('tills.log.fetchError'), {
@@ -27,7 +27,7 @@ tillsRouter.get('/:id', authenticateToken, async (req: Request, res: Response) =
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
-    const till = await prisma.till.findUnique({
+    const till = await db.till.findUnique({
       where: { id: Number(id) }
     });
     
@@ -56,7 +56,7 @@ tillsRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res:
       return res.status(400).json({ error: t('tills.validationFailed'), details: validation.errors });
     }
     
-    const till = await prisma.till.create({
+    const till = await db.till.create({
       data: {
         name
       }
@@ -86,7 +86,7 @@ tillsRouter.put('/:id', authenticateToken, requireAdmin, async (req: Request, re
       }
     }
     
-    const till = await prisma.till.update({
+    const till = await db.till.update({
       where: { id: Number(id) },
       data: {
         name
@@ -109,7 +109,7 @@ tillsRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request,
     const { id } = req.params;
     const tillId = Number(id);
 
-    const till = await prisma.till.findUnique({ where: { id: tillId } });
+    const till = await db.till.findUnique({ where: { id: tillId } });
     if (!till) {
       return res.status(404).json({ error: t('tills.notFound') });
     }
@@ -118,10 +118,10 @@ tillsRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request,
     // it — transactions store tillId without a FK relation, so deleting would
     // orphan them (and break receipts/reports referencing the till).
     const [txCount, checkCount, tabCount, layoutCount] = await Promise.all([
-      prisma.transaction.count({ where: { tillId } }),
-      prisma.tableCheck.count({ where: { tillId } }),
-      prisma.tab.count({ where: { tillId } }),
-      prisma.variantLayout.count({ where: { tillId } }),
+      db.transaction.count({ where: { tillId } }),
+      db.tableCheck.count({ where: { tillId } }),
+      db.tab.count({ where: { tillId } }),
+      db.variantLayout.count({ where: { tillId } }),
     ]);
     if (txCount > 0 || checkCount > 0 || tabCount > 0 || layoutCount > 0) {
       return res.status(409).json({
@@ -136,7 +136,7 @@ tillsRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request,
     }
 
     // Remove this till from all category visibleTillIds arrays
-    const allCategories = await prisma.category.findMany({
+    const allCategories = await db.category.findMany({
       select: {
         id: true,
         visibleTillIds: true
@@ -163,7 +163,7 @@ tillsRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request,
           
           const updatedVisibleTillIds = visibleTillIdsArray.filter((tillId: number) => tillId !== Number(id));
           
-          await prisma.category.update({
+          await db.category.update({
             where: { id: category.id },
             data: {
               visibleTillIds: JSON.stringify(updatedVisibleTillIds)
@@ -173,7 +173,7 @@ tillsRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request,
       }
     }
     
-    await prisma.till.delete({
+    await db.till.delete({
       where: { id: tillId }
     });
     

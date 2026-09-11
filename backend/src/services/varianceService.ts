@@ -1,4 +1,4 @@
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { Decimal } from '@prisma/client/runtime/library';
 import {
   decimalToNumber,
@@ -151,13 +151,13 @@ export async function generateVarianceReport(
     let endingCount: { id: number; countDate: Date } | null = null;
 
     if (beginningCountId) {
-      const bc = await prisma.inventoryCount.findUnique({
+      const bc = await db.inventoryCount.findUnique({
         where: { id: beginningCountId },
         select: { id: true, countDate: true },
       });
       if (bc) beginningCount = { id: bc.id, countDate: bc.countDate };
     } else {
-      const bc = await prisma.inventoryCount.findFirst({
+      const bc = await db.inventoryCount.findFirst({
         where: {
           status: 'approved',
           countDate: { lte: periodStart },
@@ -169,13 +169,13 @@ export async function generateVarianceReport(
     }
 
     if (endingCountId) {
-      const ec = await prisma.inventoryCount.findUnique({
+      const ec = await db.inventoryCount.findUnique({
         where: { id: endingCountId },
         select: { id: true, countDate: true },
       });
       if (ec) endingCount = { id: ec.id, countDate: ec.countDate };
     } else {
-      const ec = await prisma.inventoryCount.findFirst({
+      const ec = await db.inventoryCount.findFirst({
         where: {
           status: 'approved',
           countDate: { gte: periodEnd },
@@ -190,7 +190,7 @@ export async function generateVarianceReport(
     const endingItems = new Map<string, number>();
 
     if (beginningCount) {
-      const items = await prisma.inventoryCountItem.findMany({
+      const items = await db.inventoryCountItem.findMany({
         where: { inventoryCountId: beginningCount.id },
       });
       for (const item of items) {
@@ -199,7 +199,7 @@ export async function generateVarianceReport(
     }
 
     if (endingCount) {
-      const items = await prisma.inventoryCountItem.findMany({
+      const items = await db.inventoryCountItem.findMany({
         where: { inventoryCountId: endingCount.id },
       });
       for (const item of items) {
@@ -208,7 +208,7 @@ export async function generateVarianceReport(
     }
 
     const stockAdditions = new Map<string, number>();
-    const adjustments = await prisma.stockAdjustment.findMany({
+    const adjustments = await db.stockAdjustment.findMany({
       where: {
         createdAt: { gte: periodStart, lte: periodEnd },
         quantity: { gt: 0 },
@@ -219,7 +219,7 @@ export async function generateVarianceReport(
       stockAdditions.set(adj.stockItemId, current + adj.quantity);
     }
 
-    const ledgerRows = await prisma.stockConsumptionLedger.findMany({
+    const ledgerRows = await db.stockConsumptionLedger.findMany({
       where: {
         transaction: {
           status: { in: CONSUMED_TRANSACTION_STATUSES_MUTABLE },
@@ -243,7 +243,7 @@ export async function generateVarianceReport(
 
     const allStockItemIdArr = Array.from(allStockItemIds);
 
-    const stockItems = await prisma.stockItem.findMany({
+    const stockItems = await db.stockItem.findMany({
       where: { id: { in: allStockItemIdArr } },
     });
     const stockItemMap = new Map(stockItems.map((si) => [si.id, si]));
@@ -329,7 +329,7 @@ export async function generateVarianceReport(
       );
     }
 
-    const report = await prisma.$transaction(async (tx) => {
+    const report = await db.$transaction(async (tx) => {
       const created = await tx.varianceReport.create({
         data: {
           periodStart,
@@ -398,7 +398,7 @@ export async function getVarianceReport(
   reportId: number
 ): Promise<VarianceReportDetail | null> {
   try {
-    const report = await prisma.varianceReport.findUnique({
+    const report = await db.varianceReport.findUnique({
       where: { id: reportId },
       include: {
         user: true,
@@ -416,7 +416,7 @@ export async function getVarianceReport(
     let endingCount: { id: number; countDate: Date } | null = null;
 
     if (report.beginningCountId) {
-      const bc = await prisma.inventoryCount.findUnique({
+      const bc = await db.inventoryCount.findUnique({
         where: { id: report.beginningCountId },
         select: { id: true, countDate: true },
       });
@@ -424,7 +424,7 @@ export async function getVarianceReport(
     }
 
     if (report.endingCountId) {
-      const ec = await prisma.inventoryCount.findUnique({
+      const ec = await db.inventoryCount.findUnique({
         where: { id: report.endingCountId },
         select: { id: true, countDate: true },
       });
@@ -452,7 +452,7 @@ export async function getVarianceReports(
     const skip = (page - 1) * limit;
 
     const [reports, totalCount] = await Promise.all([
-      prisma.varianceReport.findMany({
+      db.varianceReport.findMany({
         skip,
         take: limit,
         orderBy: { createdAt: 'desc' },
@@ -461,7 +461,7 @@ export async function getVarianceReports(
           items: true,
         },
       }),
-      prisma.varianceReport.count(),
+      db.varianceReport.count(),
     ]);
 
     const reportItems: VarianceReportListItem[] = reports.map((r) => ({
@@ -502,7 +502,7 @@ export async function updateVarianceReportStatus(
       throw new Error('reviewedBy is required when setting status to reviewed or final');
     }
 
-    const existing = await prisma.varianceReport.findUnique({
+    const existing = await db.varianceReport.findUnique({
       where: { id: reportId },
     });
     if (!existing) {
@@ -531,7 +531,7 @@ export async function updateVarianceReportStatus(
       updateData.reviewedBy = reviewedBy;
     }
 
-    const updated = await prisma.varianceReport.update({
+    const updated = await db.varianceReport.update({
       where: { id: reportId },
       data: updateData,
       include: {

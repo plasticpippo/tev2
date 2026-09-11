@@ -1,7 +1,7 @@
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { Settings } from '@prisma/client';
 
-type TransactionClient = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+type TransactionClient = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 
 /**
  * Formats an invoice number. When year sequencing is enabled the number
@@ -80,7 +80,7 @@ async function generateNextInvoiceNumberInternal(tx: TransactionClient, tenantId
 }
 
 export async function generateNextInvoiceNumber(tenantId: number): Promise<string> {
-  return await prisma.$transaction(async (tx) => {
+  return await db.$transaction(async (tx) => {
     return generateNextInvoiceNumberInternal(tx, tenantId);
   });
 }

@@ -21,6 +21,7 @@ import * as invoiceService from './invoiceService';
 import { renderReceiptPDF, prepareReceiptTemplateData } from './receiptTemplateService';
 import { prepareInvoiceTemplateData, generateInvoicePDF } from './invoiceTemplateService';
 import { savePDFToStorage } from './pdfService';
+import { runAsTenant } from './tenantContext';
 
 const BATCH_SIZE = 10;
 const POLL_INTERVAL = '*/30 * * * * *';
@@ -33,8 +34,10 @@ export function initializeGenerationWorker(): void {
   logInfo('Initializing document generation queue worker...');
 
   scheduledJob = cron.schedule(POLL_INTERVAL, () => {
-    // Track the batch so shutdown can drain it
-    inFlightBatch = processQueue();
+    // Workers run outside any request; fail-closed extension requires a tenant
+    // context. TENANT-MERGE: iterate tenants from the Tenant table and call
+    // runAsTenant per tenant instead of hardcoded 1.
+    inFlightBatch = runAsTenant(1, () => processQueue());
   });
 
   logInfo('Document generation queue worker initialized (polling every 30 seconds)');
