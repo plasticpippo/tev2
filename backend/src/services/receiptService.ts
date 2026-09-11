@@ -401,7 +401,7 @@ export async function issueDraftReceipt(
     }
 
     // Number is allocated only after the claim, so the race loser burns none
-    const receiptNumber = await generateNextReceiptNumberWithTx(tx);
+    const receiptNumber = await generateNextReceiptNumberWithTx(tx, receipt.tenantId);
 
     return tx.receipt.update({
       where: { id },

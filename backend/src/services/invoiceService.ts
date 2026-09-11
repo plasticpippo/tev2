@@ -213,7 +213,7 @@ export async function createInvoiceFromPayment(options: {
         throw new Error('Receipt already exists for this transaction');
       }
 
-      const invoiceNumber = await generateNextInvoiceNumberWithTx(tx);
+      const invoiceNumber = await generateNextInvoiceNumberWithTx(tx, transaction.tenantId);
 
       const created = await tx.invoice.create({
         data: {
@@ -492,7 +492,7 @@ export async function issueInvoice(
     }
 
     // Number is allocated only after the claim, so the race loser burns none
-    const invoiceNumber = await generateNextInvoiceNumberWithTx(tx);
+    const invoiceNumber = await generateNextInvoiceNumberWithTx(tx, invoice.tenantId);
 
     return tx.invoice.update({
       where: { id },

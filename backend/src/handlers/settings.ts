@@ -9,6 +9,7 @@ import { getSchedulerStatus, clearSettingsCache } from '../services/businessDayS
 import { Settings as PrismaSettings, TaxRate as PrismaTaxRate } from '@prisma/client';
 import { testSmtpConnection, getEmailConfig } from '../services/emailService';
 import { upload } from '../middleware/upload';
+import { getTenantId } from '../middleware/tenant';
 import { processLogo, deleteLogo, getLogoUrl } from '../services/logoUploadService';
 
 export const settingsRouter = express.Router();
@@ -49,9 +50,9 @@ function formatTaxRate(taxRate: PrismaTaxRate | null) {
 settingsRouter.get('/', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    // Get the singleton settings record (id fixed at 1) with default tax rate
+    // Get the tenant's settings row with default tax rate
     const settings = await prisma.settings.findUnique({
-      where: { id: 1 },
+      where: { tenantId: getTenantId(req) },
       include: {
         defaultTaxRate: true,
       },
@@ -218,7 +219,7 @@ settingsRouter.post('/logo', authenticateToken, requireAdmin, upload.single('log
       return;
     }
 
-    const existingSettings = await prisma.settings.findUnique({ where: { id: 1 } });
+    const existingSettings = await prisma.settings.findUnique({ where: { tenantId: getTenantId(req) } });
 
     if (existingSettings) {
       await prisma.settings.update({
@@ -228,6 +229,7 @@ settingsRouter.post('/logo', authenticateToken, requireAdmin, upload.single('log
     } else {
       await prisma.settings.create({
         data: {
+          tenantId: getTenantId(req),
           taxMode: 'none',
           autoStartTime: '06:00',
           businessDayEndHour: '06:00',
@@ -257,7 +259,7 @@ settingsRouter.post('/logo', authenticateToken, requireAdmin, upload.single('log
 settingsRouter.delete('/logo', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const existingSettings = await prisma.settings.findUnique({ where: { id: 1 } });
+    const existingSettings = await prisma.settings.findUnique({ where: { tenantId: getTenantId(req) } });
 
     if (!existingSettings || !existingSettings.businessLogoPath) {
       res.status(404).json({ error: t('errors:settings.noLogoFound') });
@@ -371,8 +373,9 @@ settingsRouter.put('/', authenticateToken, requireAdmin, async (req: Request, re
       }
     }
 
-    // Get the singleton settings record (id fixed at 1) or create it
-    const existingSettings = await prisma.settings.findUnique({ where: { id: 1 } });
+    // Get the tenant's settings row or create it
+    const tenantId = getTenantId(req);
+    const existingSettings = await prisma.settings.findUnique({ where: { tenantId } });
 
     // Fiscal counter monotonicity: the receipt/invoice current numbers are
     // gap-integrity sequences — once issued, a number can never be rewound or
@@ -451,6 +454,7 @@ emailSmtpSecure: email?.smtpSecure !== undefined ? email.smtpSecure : existingSe
       // Create new settings record
       settings = await prisma.settings.create({
         data: {
+          tenantId,
           taxMode: tax?.mode ?? 'none',
           defaultTaxRateId: tax?.defaultTaxRateId ?? null,
           autoStartTime: businessDay?.autoStartTime ?? '06:00',

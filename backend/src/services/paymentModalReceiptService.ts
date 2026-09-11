@@ -130,7 +130,7 @@ export async function createReceiptFromPayment(
     }
 
     if (issueMode === 'immediate') {
-      const receiptNumber = await generateNextReceiptNumberWithTx(tx);
+      const receiptNumber = await generateNextReceiptNumberWithTx(tx, transaction.tenantId);
 
       return {
         preExisting: false,
