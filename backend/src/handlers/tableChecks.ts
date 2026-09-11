@@ -1,5 +1,5 @@
 import express, { Request, Response } from 'express';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import type { OrderItem } from '../types';
 import { logInfo, logError } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
@@ -51,7 +51,7 @@ tableChecksRouter.get('/', authenticateToken, async (req: Request, res: Response
   try {
     const { tableId } = req.query;
     const where = tableId ? { tableId: String(tableId) } : {};
-    const checks = await prisma.tableCheck.findMany({
+    const checks = await db.tableCheck.findMany({
       where,
       include: { table: true },
       orderBy: { createdAt: 'asc' },
@@ -70,7 +70,7 @@ tableChecksRouter.get('/:id', authenticateToken, async (req: Request, res: Respo
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
-    const check = await prisma.tableCheck.findUnique({
+    const check = await db.tableCheck.findUnique({
       where: { id },
       include: { table: true },
     });
@@ -104,7 +104,7 @@ tableChecksRouter.post('/', authenticateToken, async (req: Request, res: Respons
       return res.status(400).json({ error: t('errors:tableChecks.validationFailed'), details: validation.errors });
     }
 
-    const check = await prisma.$transaction(async (tx) => {
+    const check = await db.$transaction(async (tx) => {
       const table = await tx.table.findUnique({
         where: { id: tableId },
         select: { id: true, status: true },
@@ -193,7 +193,7 @@ tableChecksRouter.put('/transfer', authenticateToken, async (req: Request, res: 
       return res.status(400).json({ error: t('errors:tableChecks.validationFailed'), details: validation.errors });
     }
 
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await db.$transaction(async (tx) => {
       // ---- Load source ----
       const sourceRow = source.kind === 'check'
         ? await tx.tableCheck.findUnique({ where: { id: source.id }, select: { id: true, tableId: true, items: true, version: true } })
@@ -353,7 +353,7 @@ tableChecksRouter.put('/:id', authenticateToken, async (req: Request, res: Respo
       return res.status(400).json({ error: t('errors:tableChecks.validationFailed'), details: validation.errors });
     }
 
-    const updated = await prisma.$transaction(async (tx) => {
+    const updated = await db.$transaction(async (tx) => {
       const updateResult = await tx.tableCheck.updateMany({
         where: { id, version },
         data: {
@@ -393,7 +393,7 @@ tableChecksRouter.put('/:id/request-bill', authenticateToken, async (req: Reques
   try {
     const { id } = req.params;
 
-    const tableId = await prisma.$transaction(async (tx) => {
+    const tableId = await db.$transaction(async (tx) => {
       const check = await tx.tableCheck.findUnique({
         where: { id },
         select: { id: true, tableId: true, status: true },
@@ -458,7 +458,7 @@ tableChecksRouter.post('/:id/items', authenticateToken, async (req: Request, res
       return res.status(400).json({ error: t('errors:tableChecks.validationFailed'), details: validation.errors });
     }
 
-    const updated = await prisma.$transaction(async (tx) => {
+    const updated = await db.$transaction(async (tx) => {
       const check = await tx.tableCheck.findUnique({ where: { id } });
       if (!check) {
         throw new Error('errors:tableChecks.notFound');
@@ -503,7 +503,7 @@ tableChecksRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Re
   try {
     const { id } = req.params;
 
-    await prisma.$transaction(async (tx) => {
+    await db.$transaction(async (tx) => {
       const check = await tx.tableCheck.findUnique({
         where: { id },
         select: { id: true, tableId: true },

@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
 import { validateRoomName } from '../utils/validation';
@@ -22,7 +22,7 @@ router.use((req, res, next) => {
 router.get('/', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const rooms = await prisma.room.findMany({
+    const rooms = await db.room.findMany({
       include: {
         tables: true, // Include associated tables
       },
@@ -45,7 +45,7 @@ router.get('/:id', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
-    const room = await prisma.room.findUnique({
+    const room = await db.room.findUnique({
       where: { id },
       include: {
         tables: true, // Include associated tables
@@ -99,7 +99,7 @@ router.post('/', authenticateToken, requireAdmin, async (req: Request, res: Resp
     }
 
     // Check for duplicate room names
-    const existingRoomWithSameName = await prisma.room.findFirst({
+    const existingRoomWithSameName = await db.room.findFirst({
       where: {
         name: {
           equals: sanitizedName // Case insensitive comparison
@@ -116,7 +116,7 @@ router.post('/', authenticateToken, requireAdmin, async (req: Request, res: Resp
       return res.status(400).json({ error: t('errors:rooms.descriptionTooLong') });
     }
 
-    const newRoom = await prisma.room.create({
+    const newRoom = await db.room.create({
       data: {
         name: sanitizedName,
         description: sanitizedDescription,
@@ -143,7 +143,7 @@ router.put('/:id', authenticateToken, requireAdmin, async (req: Request, res: Re
     const { name, description } = req.body;
 
     // Find the room to update
-    const room = await prisma.room.findUnique({
+    const room = await db.room.findUnique({
       where: { id },
     });
 
@@ -179,7 +179,7 @@ router.put('/:id', authenticateToken, requireAdmin, async (req: Request, res: Re
       }
 
       // Check for duplicate room names (excluding the current room)
-      const existingRoomWithSameName = await prisma.room.findFirst({
+      const existingRoomWithSameName = await db.room.findFirst({
         where: {
           name: {
             equals: sanitizedName // Case insensitive comparison
@@ -200,7 +200,7 @@ router.put('/:id', authenticateToken, requireAdmin, async (req: Request, res: Re
       return res.status(400).json({ error: t('errors:rooms.descriptionTooLong') });
     }
 
-    const updatedRoom = await prisma.room.update({
+    const updatedRoom = await db.room.update({
       where: { id },
       data: {
         ...(sanitizedName !== undefined && { name: sanitizedName }),
@@ -226,7 +226,7 @@ router.delete('/:id', authenticateToken, requireAdmin, async (req: Request, res:
   try {
     const { id } = req.params;
 
-    const room = await prisma.room.findUnique({
+    const room = await db.room.findUnique({
       where: { id },
     });
 
@@ -235,7 +235,7 @@ router.delete('/:id', authenticateToken, requireAdmin, async (req: Request, res:
     }
 
     // Check if room has any tables assigned to it
-    const tables = await prisma.table.count({
+    const tables = await db.table.count({
       where: {
         roomId: id,
       },
@@ -248,7 +248,7 @@ router.delete('/:id', authenticateToken, requireAdmin, async (req: Request, res:
       });
     }
 
-    await prisma.room.delete({
+    await db.room.delete({
       where: { id },
     });
 

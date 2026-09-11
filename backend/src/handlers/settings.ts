@@ -1,6 +1,6 @@
 import express, { Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import type { Settings } from '../types';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
@@ -50,7 +50,7 @@ settingsRouter.get('/', authenticateToken, async (req: Request, res: Response) =
   const t = req.t.bind(req);
   try {
     // Get the singleton settings record (id fixed at 1) with default tax rate
-    const settings = await prisma.settings.findUnique({
+    const settings = await db.settings.findUnique({
       where: { id: 1 },
       include: {
         defaultTaxRate: true,
@@ -218,15 +218,15 @@ settingsRouter.post('/logo', authenticateToken, requireAdmin, upload.single('log
       return;
     }
 
-    const existingSettings = await prisma.settings.findUnique({ where: { id: 1 } });
+    const existingSettings = await db.settings.findUnique({ where: { id: 1 } });
 
     if (existingSettings) {
-      await prisma.settings.update({
+      await db.settings.update({
         where: { id: existingSettings.id },
         data: { businessLogoPath: uploadResult.path },
       });
     } else {
-      await prisma.settings.create({
+      await db.settings.create({
         data: {
           taxMode: 'none',
           autoStartTime: '06:00',
@@ -257,7 +257,7 @@ settingsRouter.post('/logo', authenticateToken, requireAdmin, upload.single('log
 settingsRouter.delete('/logo', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const existingSettings = await prisma.settings.findUnique({ where: { id: 1 } });
+    const existingSettings = await db.settings.findUnique({ where: { id: 1 } });
 
     if (!existingSettings || !existingSettings.businessLogoPath) {
       res.status(404).json({ error: t('errors:settings.noLogoFound') });
@@ -267,7 +267,7 @@ settingsRouter.delete('/logo', authenticateToken, requireAdmin, async (req: Requ
     const oldLogoPath = existingSettings.businessLogoPath;
     await deleteLogo(oldLogoPath);
 
-    await prisma.settings.update({
+    await db.settings.update({
       where: { id: existingSettings.id },
       data: { businessLogoPath: null },
     });
@@ -306,7 +306,7 @@ settingsRouter.put('/', authenticateToken, requireAdmin, async (req: Request, re
 
     // Validate defaultTaxRateId if provided
     if (tax?.defaultTaxRateId !== undefined && tax.defaultTaxRateId !== null) {
-      const taxRate = await prisma.taxRate.findFirst({
+      const taxRate = await db.taxRate.findFirst({
         where: { id: tax.defaultTaxRateId },
       });
 
@@ -372,7 +372,7 @@ settingsRouter.put('/', authenticateToken, requireAdmin, async (req: Request, re
     }
 
     // Get the singleton settings record (id fixed at 1) or create it
-    const existingSettings = await prisma.settings.findUnique({ where: { id: 1 } });
+    const existingSettings = await db.settings.findUnique({ where: { id: 1 } });
 
     // Fiscal counter monotonicity: the receipt/invoice current numbers are
     // gap-integrity sequences — once issued, a number can never be rewound or
@@ -399,7 +399,7 @@ settingsRouter.put('/', authenticateToken, requireAdmin, async (req: Request, re
 
     if (existingSettings) {
       // Update existing settings
-      settings = await prisma.settings.update({
+      settings = await db.settings.update({
         where: { id: existingSettings.id },
         data: {
           taxMode: tax?.mode,
@@ -449,7 +449,7 @@ emailSmtpSecure: email?.smtpSecure !== undefined ? email.smtpSecure : existingSe
     }) as SettingsWithTaxRate;
     } else {
       // Create new settings record
-      settings = await prisma.settings.create({
+      settings = await db.settings.create({
         data: {
           taxMode: tax?.mode ?? 'none',
           defaultTaxRateId: tax?.defaultTaxRateId ?? null,

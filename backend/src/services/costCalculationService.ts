@@ -1,4 +1,4 @@
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { Decimal } from '@prisma/client/runtime/library';
 import { decimalToNumber, roundMoney, multiplyCost, addCost, roundCost } from '../utils/money';
 import {
@@ -11,7 +11,7 @@ import {
 } from '../types/cost';
 
 export async function calculateVariantCost(variantId: number): Promise<number | null> {
-  const variant = await prisma.productVariant.findUnique({
+  const variant = await db.productVariant.findUnique({
     where: { id: variantId },
     include: {
       stockConsumption: {
@@ -102,7 +102,7 @@ export async function calculateTransactionCost(
 }
 
 export async function updateVariantTheoreticalCost(variantId: number): Promise<VariantCostUpdate | null> {
-  const variant = await prisma.productVariant.findUnique({
+  const variant = await db.productVariant.findUnique({
     where: { id: variantId },
     include: {
       product: true,
@@ -125,7 +125,7 @@ export async function updateVariantTheoreticalCost(variantId: number): Promise<V
 
   const costStatus = theoreticalCost !== null ? 'current' : 'pending';
 
-  await prisma.productVariant.update({
+  await db.productVariant.update({
     where: { id: variantId },
     data: {
       theoreticalCost: theoreticalCost !== null ? new Decimal(theoreticalCost) : null,
@@ -145,7 +145,7 @@ export async function updateVariantTheoreticalCost(variantId: number): Promise<V
 }
 
 export async function getVariantCostBreakdown(variantId: number): Promise<CostBreakdown | null> {
-  const variant = await prisma.productVariant.findUnique({
+  const variant = await db.productVariant.findUnique({
     where: { id: variantId },
     include: {
       product: true,
@@ -211,7 +211,7 @@ export async function recalculateAllVariantCosts(): Promise<{
   failed: number;
   skipped: number;
 }> {
-  const variants = await prisma.productVariant.findMany({
+  const variants = await db.productVariant.findMany({
     select: { id: true },
   });
 

@@ -1,4 +1,4 @@
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { Decimal } from '@prisma/client/runtime/library';
 import { decimalToNumber, roundMoney, subtractCost, divideCost, roundCost } from '../utils/money';
 import {
@@ -23,7 +23,7 @@ export async function updateIngredientCost(
         throw new Error('Reason is required for cost updates');
     }
 
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await db.$transaction(async (tx) => {
         const stockItem = await tx.stockItem.findUnique({
             where: { id: stockItemId },
         });
@@ -73,7 +73,7 @@ export async function updateIngredientCost(
         return costHistory;
     });
 
-    const variantsUsingIngredient = await prisma.stockConsumption.findMany({
+    const variantsUsingIngredient = await db.stockConsumption.findMany({
         where: { stockItemId },
         select: { variantId: true },
     });
@@ -92,7 +92,7 @@ export async function updateIngredientCost(
 }
 
 export async function getCostHistory(stockItemId: string): Promise<CostHistoryWithDetailsDTO[]> {
-    const history = await prisma.costHistory.findMany({
+    const history = await db.costHistory.findMany({
         where: { stockItemId },
         include: {
             stockItem: true,
@@ -105,7 +105,7 @@ export async function getCostHistory(stockItemId: string): Promise<CostHistoryWi
 }
 
 export async function getCostHistoryById(id: number): Promise<CostHistoryWithDetailsDTO | null> {
-    const history = await prisma.costHistory.findUnique({
+    const history = await db.costHistory.findUnique({
         where: { id },
         include: {
             stockItem: true,
@@ -121,7 +121,7 @@ export async function getCostHistoryById(id: number): Promise<CostHistoryWithDet
 }
 
 export async function getRecentCostChanges(limit: number = 20): Promise<CostHistoryWithDetailsDTO[]> {
-    const history = await prisma.costHistory.findMany({
+    const history = await db.costHistory.findMany({
         take: limit,
         include: {
             stockItem: true,
@@ -137,7 +137,7 @@ export async function revertCostChange(
     historyId: number,
     userId: number
 ): Promise<CostHistoryWithDetailsDTO> {
-    const originalHistory = await prisma.costHistory.findUnique({
+    const originalHistory = await db.costHistory.findUnique({
         where: { id: historyId },
         include: {
             stockItem: true,

@@ -1,4 +1,4 @@
-import { prisma } from '../prisma';
+import { db } from '../db';
 import {
   CreateCustomerInput,
   UpdateCustomerInput,
@@ -58,7 +58,7 @@ export async function createCustomer(
   data: CreateCustomerInput,
   userId: number
 ): Promise<CustomerResponseDTO> {
-  const customer = await prisma.customer.create({
+  const customer = await db.customer.create({
     data: {
       name: data.name,
       email: data.email ?? null,
@@ -84,7 +84,7 @@ export async function createCustomer(
 }
 
 export async function getCustomerById(id: number): Promise<CustomerResponseDTO | null> {
-  const customer = await prisma.customer.findFirst({
+  const customer = await db.customer.findFirst({
     where: {
       id,
       deletedAt: null,
@@ -144,10 +144,10 @@ export async function listCustomers(
     }
   }
   
-  const totalCount = await prisma.customer.count({ where });
+  const totalCount = await db.customer.count({ where });
   const totalPages = Math.ceil(totalCount / limit);
   
-  const customers = await prisma.customer.findMany({
+  const customers = await db.customer.findMany({
     where,
     orderBy: {
       [sortBy]: sortOrder,
@@ -178,7 +178,7 @@ export async function updateCustomer(
   id: number,
   data: UpdateCustomerInput
 ): Promise<CustomerResponseDTO | null> {
-  const existingCustomer = await prisma.customer.findFirst({
+  const existingCustomer = await db.customer.findFirst({
     where: { id, deletedAt: null },
   });
 
@@ -186,7 +186,7 @@ export async function updateCustomer(
     return null;
   }
 
-  const customer = await prisma.customer.update({
+  const customer = await db.customer.update({
     where: { id },
     data: {
       ...(data.name !== undefined && { name: data.name }),
@@ -212,7 +212,7 @@ export async function updateCustomer(
 }
 
 export async function softDeleteCustomer(id: number): Promise<CustomerResponseDTO | null> {
-  const existingCustomer = await prisma.customer.findFirst({
+  const existingCustomer = await db.customer.findFirst({
     where: { id, deletedAt: null },
   });
 
@@ -220,7 +220,7 @@ export async function softDeleteCustomer(id: number): Promise<CustomerResponseDT
     return null;
   }
 
-  const customer = await prisma.customer.update({
+  const customer = await db.customer.update({
     where: { id },
     data: {
       deletedAt: new Date(),
@@ -241,7 +241,7 @@ export async function checkDuplicateCustomer(
   name: string,
   email?: string | null
 ): Promise<CustomerDuplicateCheck> {
-  const potentialDuplicates = await prisma.customer.findMany({
+  const potentialDuplicates = await db.customer.findMany({
     where: {
       deletedAt: null,
       OR: [
@@ -276,7 +276,7 @@ export async function searchCustomers(
   query: string,
   limit: number = 10
 ): Promise<CustomerResponseDTO[]> {
-  const customers = await prisma.customer.findMany({
+  const customers = await db.customer.findMany({
     where: {
       deletedAt: null,
       isActive: true,
@@ -298,7 +298,7 @@ export async function checkEmailUniqueness(
   email: string,
   excludeId?: number
 ): Promise<boolean> {
-  const existing = await prisma.customer.findFirst({
+  const existing = await db.customer.findFirst({
     where: {
       email: email,
       deletedAt: null,

@@ -1,7 +1,7 @@
 import express, { Request, Response } from 'express';
 import { Prisma, ProductVariant, StockConsumption, TaxRate } from '@prisma/client';
 import { randomUUID } from 'crypto';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import type { Product, ProductVariant as ProductVariantBody } from '../types';
 import { validateProduct, validateProductName, validateCategoryId, validateProductVariant } from '../utils/validation';
 import { logError } from '../utils/logger';
@@ -49,7 +49,7 @@ productsRouter.get('/search', authenticateToken, async (req: Request, res: Respo
       return res.json([]);
     }
 
-    const products = await prisma.product.findMany({
+    const products = await db.product.findMany({
       where: {
         OR: [
           { name: { contains: searchQuery } },
@@ -93,7 +93,7 @@ productsRouter.get('/search', authenticateToken, async (req: Request, res: Respo
 productsRouter.get('/', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const products = await prisma.product.findMany({
+    const products = await db.product.findMany({
       include: {
         variants: {
           include: {
@@ -124,7 +124,7 @@ productsRouter.get('/:id', authenticateToken, async (req: Request, res: Response
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
-    const product = await prisma.product.findUnique({
+    const product = await db.product.findUnique({
       where: { id: Number(id) },
       include: {
         variants: {
@@ -168,7 +168,7 @@ productsRouter.post('/', authenticateToken, requireAdmin, async (req: Request, r
     }
     
     // Validate category exists
-    const category = await prisma.category.findUnique({
+    const category = await db.category.findUnique({
       where: { id: categoryId }
     });
     
@@ -183,7 +183,7 @@ productsRouter.post('/', authenticateToken, requireAdmin, async (req: Request, r
         .filter((id): id is number => id !== undefined && id !== null);
       
       if (taxRateIds.length > 0) {
-        const taxRates = await prisma.taxRate.findMany({
+        const taxRates = await db.taxRate.findMany({
           where: { id: { in: taxRateIds } }
         });
         
@@ -221,7 +221,7 @@ productsRouter.post('/', authenticateToken, requireAdmin, async (req: Request, r
       
       // Check if all referenced stock items exist
       if (allStockItemIds.length > 0) {
-        const existingStockItems = await prisma.stockItem.findMany({
+        const existingStockItems = await db.stockItem.findMany({
           where: { id: { in: allStockItemIds } },
           select: { id: true }
         });
@@ -237,7 +237,7 @@ productsRouter.post('/', authenticateToken, requireAdmin, async (req: Request, r
       }
     }
     
-    const product = await prisma.product.create({
+    const product = await db.product.create({
       data: {
         name,
         categoryId,
@@ -321,7 +321,7 @@ productsRouter.put('/:id', authenticateToken, requireAdmin, async (req: Request,
     
     // If categoryId is provided, validate that it exists
     if (categoryId !== undefined) {
-      const category = await prisma.category.findUnique({
+      const category = await db.category.findUnique({
         where: { id: categoryId }
       });
       
@@ -337,7 +337,7 @@ productsRouter.put('/:id', authenticateToken, requireAdmin, async (req: Request,
         .filter((id): id is number => id !== undefined && id !== null);
       
       if (taxRateIds.length > 0) {
-        const taxRates = await prisma.taxRate.findMany({
+        const taxRates = await db.taxRate.findMany({
           where: { id: { in: taxRateIds } }
         });
         
@@ -375,7 +375,7 @@ productsRouter.put('/:id', authenticateToken, requireAdmin, async (req: Request,
       
       // Check if all referenced stock items exist
       if (allStockItemIds.length > 0) {
-        const existingStockItems = await prisma.stockItem.findMany({
+        const existingStockItems = await db.stockItem.findMany({
           where: { id: { in: allStockItemIds } },
           select: { id: true }
         });
@@ -392,7 +392,7 @@ productsRouter.put('/:id', authenticateToken, requireAdmin, async (req: Request,
     }
     
     // Start a transaction to ensure data consistency
-    const product = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const product = await db.$transaction(async (tx: Prisma.TransactionClient) => {
       // Update the product fields
       const updatedProduct = await tx.product.update({
         where: { id: Number(id) },
@@ -519,7 +519,7 @@ productsRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Reque
     const productId = Number(id);
 
     // Check existence first - return 404 if not found
-    const product = await prisma.product.findUnique({
+    const product = await db.product.findUnique({
       where: { id: productId },
       include: {
         variants: {
@@ -539,7 +539,7 @@ productsRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Reque
       return res.status(404).json({ error: t('errors:products.notFound') });
     }
 
-    await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    await db.$transaction(async (tx: Prisma.TransactionClient) => {
       // Snapshot stock consumptions to version history (audit trail)
       const allConsumptions = product.variants.flatMap(v =>
         v.stockConsumption.map(sc => ({

@@ -1,4 +1,4 @@
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { logInfo, logError } from '../utils/logger';
 import { randomUUID } from 'crypto';
 import {
@@ -34,7 +34,7 @@ export function isUniqueConstraintViolation(error: unknown): boolean {
 }
 
 export async function getBusinessSnapshot(): Promise<BusinessSnapshot> {
-  const settings = await prisma.settings.findFirst();
+  const settings = await db.settings.findFirst();
 
   if (!settings) {
     return {
@@ -75,7 +75,7 @@ export async function getBusinessSnapshot(): Promise<BusinessSnapshot> {
 }
 
 async function getCustomerSnapshot(customerId: number): Promise<CustomerSnapshot | null> {
-  const customer = await prisma.customer.findFirst({
+  const customer = await db.customer.findFirst({
     where: { id: customerId, deletedAt: null },
   });
   
@@ -176,7 +176,7 @@ export async function createReceiptFromTransaction(
   userId: number,
   input: CreateReceiptInput
 ): Promise<ReceiptResponseDTO> {
-  const transaction = await prisma.transaction.findUnique({
+  const transaction = await db.transaction.findUnique({
     where: { id: transactionId },
   });
 
@@ -184,7 +184,7 @@ export async function createReceiptFromTransaction(
     throw new Error('Transaction not found');
   }
 
-  const settings = await prisma.settings.findFirst();
+  const settings = await db.settings.findFirst();
   const taxMode = (settings?.taxMode || 'exclusive') as 'inclusive' | 'exclusive' | 'none';
 
   const businessSnapshot = await getBusinessSnapshot();
@@ -247,7 +247,7 @@ export async function createReceiptFromTransaction(
 }
 
 export async function getReceiptById(id: number): Promise<ReceiptResponseDTO | null> {
-  const receipt = await prisma.receipt.findUnique({
+  const receipt = await db.receipt.findUnique({
     where: { id },
   });
   
@@ -255,7 +255,7 @@ export async function getReceiptById(id: number): Promise<ReceiptResponseDTO | n
 }
 
 export async function getReceiptByNumber(receiptNumber: string): Promise<ReceiptResponseDTO | null> {
-  const receipt = await prisma.receipt.findFirst({
+  const receipt = await db.receipt.findFirst({
     where: { receiptNumber },
   });
   
@@ -263,7 +263,7 @@ export async function getReceiptByNumber(receiptNumber: string): Promise<Receipt
 }
 
 export async function getReceiptByTransactionId(transactionId: number): Promise<ReceiptResponseDTO | null> {
-  const receipt = await prisma.receipt.findFirst({
+  const receipt = await db.receipt.findFirst({
     where: { transactionId },
   });
   
@@ -338,10 +338,10 @@ export async function listReceipts(
     ];
   }
   
-  const totalCount = await prisma.receipt.count({ where });
+  const totalCount = await db.receipt.count({ where });
   const totalPages = Math.ceil(totalCount / limit);
   
-  const receipts = await prisma.receipt.findMany({
+  const receipts = await db.receipt.findMany({
     where,
     orderBy: { [sortBy]: sortOrder },
     skip: (page - 1) * limit,
@@ -366,7 +366,7 @@ export async function issueDraftReceipt(
   userId: number,
   input?: IssueReceiptInput
 ): Promise<ReceiptResponseDTO> {
-  const receipt = await prisma.receipt.findUnique({
+  const receipt = await db.receipt.findUnique({
     where: { id },
   });
 
@@ -388,7 +388,7 @@ export async function issueDraftReceipt(
     customerSnapshot = receipt.customerSnapshot;
   }
 
-  const updatedReceipt = await prisma.$transaction(async (tx) => {
+  const updatedReceipt = await db.$transaction(async (tx) => {
     // Claim the receipt atomically: the status guard makes a concurrent
     // double-issue fail here instead of both allocating a fiscal number
     const claim = await tx.receipt.updateMany({
@@ -424,7 +424,7 @@ export async function issueDraftReceipt(
     const pdfResult = await renderReceiptPDF(templateData);
     await savePDFToStorage(pdfResult.buffer, pdfResult.filename);
 
-    const finalReceipt = await prisma.receipt.update({
+    const finalReceipt = await db.receipt.update({
       where: { id },
       data: {
         pdfPath: pdfResult.filename,
@@ -446,7 +446,7 @@ export async function issueDraftReceipt(
     // (no DRAFT-uuid rewrite). Park the receipt in the generation queue,
     // which already retries with backoff.
     try {
-      await prisma.receipt.update({
+      await db.receipt.update({
         where: { id },
         data: {
           generationStatus: 'pending',
@@ -476,7 +476,7 @@ function triggerAutoEmail(
   // Fire-and-forget: do not await, errors are caught internally
   (async () => {
     try {
-      const emailSettings = await prisma.settings.findFirst();
+      const emailSettings = await db.settings.findFirst();
       if (!emailSettings?.autoEmailReceipts || !emailSettings.emailEnabled) return;
 
       await sendReceiptEmail(receiptId, { email: customerSnapshot.email! }, userId);
@@ -490,7 +490,7 @@ function triggerAutoEmail(
 
       // Update receipt to surface the failure to users
       try {
-        await prisma.receipt.update({
+        await db.receipt.update({
           where: { id: receiptId },
           data: {
             emailStatus: 'failed',
@@ -512,7 +512,7 @@ export async function voidReceipt(
   userId: number,
   input: VoidReceiptInput
 ): Promise<ReceiptResponseDTO> {
-  const receipt = await prisma.receipt.findUnique({
+  const receipt = await db.receipt.findUnique({
     where: { id },
   });
   
@@ -529,7 +529,7 @@ export async function voidReceipt(
   }
   
   // Atomic claim: only one concurrent void can flip 'issued'→'voided'
-  const claim = await prisma.receipt.updateMany({
+  const claim = await db.receipt.updateMany({
     where: { id, status: 'issued' },
     data: {
       status: 'voided',
@@ -547,7 +547,7 @@ export async function voidReceipt(
     throw new Error('Only issued receipts can be voided');
   }
 
-  const updatedReceipt = await prisma.receipt.findUnique({
+  const updatedReceipt = await db.receipt.findUnique({
     where: { id },
   });
 
@@ -581,7 +581,7 @@ export async function updateDraftReceipt(
   id: number,
   data: UpdateReceiptInput
 ): Promise<ReceiptResponseDTO> {
-  const receipt = await prisma.receipt.findUnique({
+  const receipt = await db.receipt.findUnique({
     where: { id },
   });
   
@@ -601,7 +601,7 @@ export async function updateDraftReceipt(
     customerSnapshot = receipt.customerSnapshot;
   }
 
-  const updatedReceipt = await prisma.receipt.update({
+  const updatedReceipt = await db.receipt.update({
     where: { id },
     data: {
       ...(data.customerId !== undefined && { customerId: data.customerId }),
@@ -613,7 +613,7 @@ export async function updateDraftReceipt(
   
   // Guard against a concurrent issue racing this edit: the issue flow flips
   // status to 'issuing'/'issued', so a stale draft update must not land after
-  const still = await prisma.receipt.updateMany({
+  const still = await db.receipt.updateMany({
     where: { id, status: 'draft' },
     data: {},
   });
@@ -630,12 +630,12 @@ export async function updateReceiptPdfPath(
   pdfPath: string,
   pdfGeneratedAt: Date
 ): Promise<ReceiptResponseDTO> {
-  const current = await prisma.receipt.findUnique({
+  const current = await db.receipt.findUnique({
     where: { id },
     select: { status: true },
   });
 
-  const receipt = await prisma.receipt.update({
+  const receipt = await db.receipt.update({
     where: { id },
     data: {
       pdfPath,
@@ -670,7 +670,7 @@ export async function sendReceiptEmail(
   input: SendReceiptEmailInput,
   _userId: number
 ): Promise<SendReceiptEmailResult> {
-  const receipt = await prisma.receipt.findUnique({
+  const receipt = await db.receipt.findUnique({
     where: { id: receiptId },
   });
 
@@ -686,7 +686,7 @@ export async function sendReceiptEmail(
     throw new Error('RECEIPT_VOIDED');
   }
 
-  const settings = await prisma.settings.findFirst();
+  const settings = await db.settings.findFirst();
   if (!settings || !settings.emailEnabled) {
     throw new Error('EMAIL_SERVICE_DISABLED');
   }
@@ -697,7 +697,7 @@ export async function sendReceiptEmail(
   }
 
   // Check for existing pending/processing jobs to prevent duplicates
-  const existingJob = await prisma.emailQueue.findFirst({
+  const existingJob = await db.emailQueue.findFirst({
     where: {
       receiptId,
       status: { in: ['pending', 'processing'] },
@@ -789,7 +789,7 @@ export async function sendReceiptEmail(
   const includePdf = input.includePdf !== false;
 
   // Create email job with final check to prevent race condition
-  const emailJob = await prisma.$transaction(async (tx) => {
+  const emailJob = await db.$transaction(async (tx) => {
     // Check for concurrent job creation that might have occurred while rendering templates
     const concurrentJob = await tx.emailQueue.findFirst({
       where: {

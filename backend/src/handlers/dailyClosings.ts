@@ -1,5 +1,5 @@
 import express, { Request, Response } from 'express';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import type { DailyClosing } from '../types';
 import { calculateDailyClosingSummary } from '../services/dailyClosingService';
 import { logError } from '../utils/logger';
@@ -30,7 +30,7 @@ dailyClosingsRouter.get('/', authenticateToken, async (req: Request, res: Respon
     }
 
     // Get daily closings without including user data to avoid potential sensitive data exposure
-    const dailyClosings = await prisma.dailyClosing.findMany({
+    const dailyClosings = await db.dailyClosing.findMany({
       where: filter,
       // Remove user inclusion to prevent potential sensitive data exposure
       orderBy: {
@@ -41,7 +41,7 @@ dailyClosingsRouter.get('/', authenticateToken, async (req: Request, res: Respon
     // For each daily closing, fetch only the necessary user data safely
     const result: DailyClosing[] = await Promise.all(dailyClosings.map(async (closing: any) => {
       // Fetch only the safe user data we need
-      const user = await prisma.user.findUnique({
+      const user = await db.user.findUnique({
         where: { id: closing.userId },
         select: {
           id: true,
@@ -74,7 +74,7 @@ dailyClosingsRouter.get('/:id', authenticateToken, async (req: Request, res: Res
   try {
     const { id } = req.params;
 
-    const dailyClosing = await prisma.dailyClosing.findUnique({
+    const dailyClosing = await db.dailyClosing.findUnique({
       where: { id: Number(id) }
     });
 
@@ -84,7 +84,7 @@ dailyClosingsRouter.get('/:id', authenticateToken, async (req: Request, res: Res
     }
 
     // Fetch only the safe user data we need
-    const user = await prisma.user.findUnique({
+    const user = await db.user.findUnique({
       where: { id: dailyClosing.userId },
       select: {
         id: true,
@@ -123,7 +123,7 @@ dailyClosingsRouter.post('/', authenticateToken, requireAdmin, async (req: Reque
     }
 
     // Get current settings to determine the business day start
-    const settings = await prisma.settings.findFirst();
+    const settings = await db.settings.findFirst();
     if (!settings) {
       res.status(500).json({ error: t('errors:settings.notFound') });
       return;
@@ -160,7 +160,7 @@ dailyClosingsRouter.post('/', authenticateToken, requireAdmin, async (req: Reque
     // Scope is the cutoff-based business day (ignoring the lastManualClose
     // marker, which is the previous close itself): any closing already
     // recorded at/after this business day's start means the day is closed.
-    const existingClosing = await prisma.dailyClosing.findFirst({
+    const existingClosing = await db.dailyClosing.findFirst({
       where: { closedAt: { gte: businessDayStart } },
       select: { id: true, closedAt: true }
     });
@@ -189,7 +189,7 @@ dailyClosingsRouter.post('/', authenticateToken, requireAdmin, async (req: Reque
     // if the process dies between the two writes, a recorded closing without
     // the lastManualClose marker would make the next close double-count the
     // same transactions. Summary computation is read-only and stays outside.
-    const dailyClosing = await prisma.$transaction(async (tx) => {
+    const dailyClosing = await db.$transaction(async (tx) => {
       const created = await tx.dailyClosing.create({
         data: {
           closedAt: new Date(closedAt),
@@ -218,7 +218,7 @@ dailyClosingsRouter.post('/', authenticateToken, requireAdmin, async (req: Reque
     });
 
     // Fetch only the safe user data we need
-    const user = await prisma.user.findUnique({
+    const user = await db.user.findUnique({
       where: { id: dailyClosing.userId },
       select: {
         id: true,

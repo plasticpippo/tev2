@@ -1,4 +1,4 @@
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { logError, logInfo } from '../utils/logger';
 import { randomUUID } from 'crypto';
 import {
@@ -27,7 +27,7 @@ function isUniqueConstraintViolation(error: unknown): boolean {
 }
 
 async function getInvoiceCustomerSnapshot(customerId: number): Promise<InvoiceCustomerSnapshot | null> {
-  const customer = await prisma.customer.findFirst({
+  const customer = await db.customer.findFirst({
     where: { id: customerId, deletedAt: null },
   });
 
@@ -50,7 +50,7 @@ async function getInvoiceCustomerSnapshot(customerId: number): Promise<InvoiceCu
 }
 
 async function computeDueDate(issuedAt: Date): Promise<Date> {
-  const settings = await prisma.settings.findFirst();
+  const settings = await db.settings.findFirst();
   const termsDays = settings?.invoicePaymentTermsDays ?? 30;
   const due = new Date(issuedAt);
   due.setDate(due.getDate() + termsDays);
@@ -88,7 +88,7 @@ export async function createInvoiceFromTransaction(
   userId: number,
   input: CreateInvoiceInput
 ): Promise<InvoiceResponseDTO> {
-  const transaction = await prisma.transaction.findUnique({
+  const transaction = await db.transaction.findUnique({
     where: { id: transactionId },
   });
 
@@ -96,7 +96,7 @@ export async function createInvoiceFromTransaction(
     throw new Error('Transaction not found');
   }
 
-  const settings = await prisma.settings.findFirst();
+  const settings = await db.settings.findFirst();
   const taxMode = (settings?.taxMode || 'exclusive') as 'inclusive' | 'exclusive' | 'none';
 
   const businessSnapshot = await getBusinessSnapshot();
@@ -170,7 +170,7 @@ export async function createInvoiceFromPayment(options: {
 }): Promise<InvoiceCreationResult> {
   const { transactionId, userId, customerId } = options;
 
-  const transaction = await prisma.transaction.findUnique({
+  const transaction = await db.transaction.findUnique({
     where: { id: transactionId },
   });
 
@@ -184,7 +184,7 @@ export async function createInvoiceFromPayment(options: {
     throw new Error('Customer not found');
   }
 
-  const settings = await prisma.settings.findFirst();
+  const settings = await db.settings.findFirst();
   const taxMode = (settings?.taxMode || 'exclusive') as 'inclusive' | 'exclusive' | 'none';
 
   const businessSnapshot = await getBusinessSnapshot();
@@ -247,7 +247,7 @@ export async function createInvoiceFromPayment(options: {
     // Lost a race with a concurrent creation for the same transaction -
     // report the winner (idempotent double-submit)
     if (isUniqueConstraintViolation(error)) {
-      const existing = await prisma.invoice.findUnique({ where: { transactionId } });
+      const existing = await db.invoice.findUnique({ where: { transactionId } });
       if (existing) {
         return { invoice: existing, preExisting: true };
       }
@@ -272,7 +272,7 @@ export async function createInvoiceFromPayment(options: {
     const pdfResult = await generateInvoicePDF(templateData);
     await savePDFToStorage(pdfResult.buffer, pdfResult.filename, 'invoice');
 
-    const updatedInvoice = await prisma.invoice.update({
+    const updatedInvoice = await db.invoice.update({
       where: { id: invoice.id },
       data: {
         pdfPath: pdfResult.filename,
@@ -309,7 +309,7 @@ export async function createInvoiceFromPayment(options: {
 }
 
 export async function getInvoiceById(id: number): Promise<InvoiceResponseDTO | null> {
-  const invoice = await prisma.invoice.findUnique({
+  const invoice = await db.invoice.findUnique({
     where: { id },
   });
 
@@ -317,7 +317,7 @@ export async function getInvoiceById(id: number): Promise<InvoiceResponseDTO | n
 }
 
 export async function getInvoiceByTransactionId(transactionId: number): Promise<InvoiceResponseDTO | null> {
-  const invoice = await prisma.invoice.findFirst({
+  const invoice = await db.invoice.findFirst({
     where: { transactionId },
   });
 
@@ -370,10 +370,10 @@ export async function listInvoices(
     };
   }
 
-  const totalCount = await prisma.invoice.count({ where });
+  const totalCount = await db.invoice.count({ where });
   const totalPages = Math.ceil(totalCount / limit);
 
-  const invoices = await prisma.invoice.findMany({
+  const invoices = await db.invoice.findMany({
     where,
     orderBy: { [sortBy]: sortOrder },
     skip: (page - 1) * limit,
@@ -397,7 +397,7 @@ export async function updateDraftInvoice(
   id: number,
   input: UpdateInvoiceInput
 ): Promise<InvoiceResponseDTO> {
-  const invoice = await prisma.invoice.findUnique({
+  const invoice = await db.invoice.findUnique({
     where: { id },
   });
 
@@ -425,7 +425,7 @@ export async function updateDraftInvoice(
             };
           })();
 
-  const updatedInvoice = await prisma.invoice.update({
+  const updatedInvoice = await db.invoice.update({
     where: { id },
     data: {
       ...(customerData && {
@@ -447,7 +447,7 @@ export async function issueInvoice(
   userId: number,
   input?: IssueInvoiceInput
 ): Promise<InvoiceResponseDTO> {
-  const invoice = await prisma.invoice.findUnique({
+  const invoice = await db.invoice.findUnique({
     where: { id },
   });
 
@@ -479,7 +479,7 @@ export async function issueInvoice(
   const issuedAt = new Date();
   const dueDate = input?.dueDate ?? invoice.dueDate ?? await computeDueDate(issuedAt);
 
-  const updatedInvoice = await prisma.$transaction(async (tx) => {
+  const updatedInvoice = await db.$transaction(async (tx) => {
     // Claim the invoice atomically: the status guard makes a concurrent
     // double-issue fail here instead of both allocating a fiscal number
     const claim = await tx.invoice.updateMany({
@@ -520,7 +520,7 @@ export async function issueInvoice(
     const pdfResult = await generateInvoicePDF(templateData);
     await savePDFToStorage(pdfResult.buffer, pdfResult.filename, 'invoice');
 
-    const finalInvoice = await prisma.invoice.update({
+    const finalInvoice = await db.invoice.update({
       where: { id },
       data: {
         pdfPath: pdfResult.filename,
@@ -543,7 +543,7 @@ export async function issueInvoice(
     // (no DRAFT-uuid rewrite). Park the invoice in the generation queue,
     // which already retries with backoff.
     try {
-      await prisma.invoice.update({
+      await db.invoice.update({
         where: { id },
         data: {
           generationStatus: 'pending',
@@ -566,7 +566,7 @@ export async function voidInvoice(
   userId: number,
   input: VoidInvoiceInput
 ): Promise<InvoiceResponseDTO> {
-  const invoice = await prisma.invoice.findUnique({
+  const invoice = await db.invoice.findUnique({
     where: { id },
   });
 
@@ -583,7 +583,7 @@ export async function voidInvoice(
   }
 
   // Atomic claim: only one concurrent void can flip 'issued'→'voided'
-  const claim = await prisma.invoice.updateMany({
+  const claim = await db.invoice.updateMany({
     where: { id, status: 'issued' },
     data: {
       status: 'voided',
@@ -601,7 +601,7 @@ export async function voidInvoice(
     throw new Error('Only issued invoices can be voided');
   }
 
-  const updatedInvoice = await prisma.invoice.findUnique({
+  const updatedInvoice = await db.invoice.findUnique({
     where: { id },
   });
 
@@ -633,12 +633,12 @@ export async function updateInvoicePdfPath(
   pdfPath: string,
   pdfGeneratedAt: Date
 ): Promise<InvoiceResponseDTO> {
-  const current = await prisma.invoice.findUnique({
+  const current = await db.invoice.findUnique({
     where: { id },
     select: { status: true },
   });
 
-  const invoice = await prisma.invoice.update({
+  const invoice = await db.invoice.update({
     where: { id },
     data: {
       pdfPath,
@@ -654,7 +654,7 @@ export async function updateInvoicePdfPath(
 }
 
 export async function regenerateInvoicePdf(id: number): Promise<InvoiceResponseDTO> {
-  const invoice = await prisma.invoice.findUnique({
+  const invoice = await db.invoice.findUnique({
     where: { id },
   });
 

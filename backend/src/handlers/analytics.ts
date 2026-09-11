@@ -1,5 +1,5 @@
 import express, { Request, Response } from 'express';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { validateAnalyticsParams } from '../utils/validation';
 import { aggregateProductPerformance, aggregateHourlySales, compareHourlySales, getProfitSummary, getProfitComparison, getMarginByCategory, getMarginByProduct, getMarginTrend, getProfitDashboard } from '../services/analyticsService';
 import { logError } from '../utils/logger';
@@ -83,7 +83,7 @@ analyticsRouter.get('/hourly-sales', authenticateToken, requireAdmin, async (req
     }
     
     // Get settings for business day configuration
-    const settings = await prisma.settings.findFirst();
+    const settings = await db.settings.findFirst();
     
     if (!settings) {
       res.status(500).json({ error: t('errors.settings.notFound') });
@@ -123,7 +123,7 @@ analyticsRouter.get('/compare', authenticateToken, requireAdmin, async (req: Req
     }
     
     // Get settings for business day configuration
-    const settings = await prisma.settings.findFirst();
+    const settings = await db.settings.findFirst();
     
     if (!settings) {
       res.status(500).json({ error: t('errors.settings.notFound') });

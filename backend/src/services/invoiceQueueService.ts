@@ -1,4 +1,4 @@
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { logInfo, logError } from '../utils/logger';
 
 const BACKOFF_DELAYS = [
@@ -26,7 +26,7 @@ export interface InvoiceGenerationQueueEntry {
 }
 
 export async function addInvoiceToQueue(invoiceId: number): Promise<InvoiceGenerationQueueEntry> {
-  const invoice = await prisma.invoice.findUnique({
+  const invoice = await db.invoice.findUnique({
     where: { id: invoiceId },
   });
 
@@ -34,7 +34,7 @@ export async function addInvoiceToQueue(invoiceId: number): Promise<InvoiceGener
     throw new Error('Invoice not found');
   }
 
-  const existingEntry = await prisma.invoiceGenerationQueue.findUnique({
+  const existingEntry = await db.invoiceGenerationQueue.findUnique({
     where: { invoiceId },
   });
 
@@ -42,7 +42,7 @@ export async function addInvoiceToQueue(invoiceId: number): Promise<InvoiceGener
     return existingEntry;
   }
 
-  const queueEntry = await prisma.invoiceGenerationQueue.create({
+  const queueEntry = await db.invoiceGenerationQueue.create({
     data: {
       invoiceId,
       status: 'pending',
@@ -54,7 +54,7 @@ export async function addInvoiceToQueue(invoiceId: number): Promise<InvoiceGener
 }
 
 export async function getNextPendingInvoice(): Promise<InvoiceGenerationQueueEntry | null> {
-  const queueEntry = await prisma.invoiceGenerationQueue.findFirst({
+  const queueEntry = await db.invoiceGenerationQueue.findFirst({
     where: {
       status: 'pending',
       nextAttemptAt: { lte: new Date() },
@@ -71,7 +71,7 @@ export async function markInvoiceProcessing(queueId: number): Promise<InvoiceGen
   // Atomic claim: the status guard means only one caller can flip a pending
   // row to 'processing' - a concurrent claim (or a row already completed by
   // another path) loses and gets null
-  const claim = await prisma.invoiceGenerationQueue.updateMany({
+  const claim = await db.invoiceGenerationQueue.updateMany({
     where: { id: queueId, status: 'pending' },
     data: {
       status: 'processing',
@@ -82,7 +82,7 @@ export async function markInvoiceProcessing(queueId: number): Promise<InvoiceGen
     return null;
   }
 
-  return prisma.invoiceGenerationQueue.findUnique({
+  return db.invoiceGenerationQueue.findUnique({
     where: { id: queueId },
   });
 }
@@ -93,7 +93,7 @@ export async function markInvoiceProcessing(queueId: number): Promise<InvoiceGen
  * entry gets the full attempt budget again.
  */
 export async function resetInvoiceQueueForRetry(invoiceId: number): Promise<number> {
-  const result = await prisma.invoiceGenerationQueue.updateMany({
+  const result = await db.invoiceGenerationQueue.updateMany({
     where: { invoiceId, status: { in: ['pending', 'failed'] } },
     data: {
       status: 'pending',
@@ -113,7 +113,7 @@ export async function resetInvoiceQueueForRetry(invoiceId: number): Promise<numb
 export async function reclaimStuckInvoiceProcessing(): Promise<number> {
   const cutoff = new Date(Date.now() - STALE_PROCESSING_MS);
 
-  const result = await prisma.invoiceGenerationQueue.updateMany({
+  const result = await db.invoiceGenerationQueue.updateMany({
     where: {
       status: 'processing',
       updatedAt: { lt: cutoff },
@@ -132,7 +132,7 @@ export async function reclaimStuckInvoiceProcessing(): Promise<number> {
 }
 
 export async function markInvoiceCompleted(queueId: number): Promise<InvoiceGenerationQueueEntry | null> {
-  const queueEntry = await prisma.invoiceGenerationQueue.findUnique({
+  const queueEntry = await db.invoiceGenerationQueue.findUnique({
     where: { id: queueId },
   });
 
@@ -140,7 +140,7 @@ export async function markInvoiceCompleted(queueId: number): Promise<InvoiceGene
     return null;
   }
 
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     const updatedEntry = await tx.invoiceGenerationQueue.update({
       where: { id: queueId },
       data: {
@@ -162,7 +162,7 @@ export async function markInvoiceCompleted(queueId: number): Promise<InvoiceGene
 }
 
 export async function markInvoiceFailed(queueId: number, error: string): Promise<InvoiceGenerationQueueEntry | null> {
-  const queueEntry = await prisma.invoiceGenerationQueue.findUnique({
+  const queueEntry = await db.invoiceGenerationQueue.findUnique({
     where: { id: queueId },
   });
 
@@ -174,7 +174,7 @@ export async function markInvoiceFailed(queueId: number, error: string): Promise
   const maxAttempts = queueEntry.maxAttempts;
 
   if (newAttempts >= maxAttempts) {
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await db.$transaction(async (tx) => {
       const updatedEntry = await tx.invoiceGenerationQueue.update({
         where: { id: queueId },
         data: {
@@ -203,7 +203,7 @@ export async function markInvoiceFailed(queueId: number, error: string): Promise
   const backoffIndex = Math.min(newAttempts - 1, BACKOFF_DELAYS.length - 1);
   const nextAttemptAt = new Date(Date.now() + BACKOFF_DELAYS[backoffIndex]);
 
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     const updatedEntry = await tx.invoiceGenerationQueue.update({
       where: { id: queueId },
       data: {
@@ -236,7 +236,7 @@ export async function markInvoiceFailed(queueId: number, error: string): Promise
  */
 // ponytail: unbounded findMany per 30s tick — fine at bar scale; index if it ever matters.
 export async function reconcileOrphanedPendingInvoices(): Promise<number> {
-  const orphans = await prisma.invoice.findMany({
+  const orphans = await db.invoice.findMany({
     where: {
       generationStatus: 'pending',
       status: { in: ['issuing', 'issued'] },

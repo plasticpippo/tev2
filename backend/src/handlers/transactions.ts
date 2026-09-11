@@ -1,5 +1,5 @@
 import express, { Request, Response } from 'express';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import type { OrderItem } from '../types';
 import { Prisma, Transaction as PrismaTransaction } from '@prisma/client';
 import { logPaymentEvent, logError, logInfo, logDebug } from '../utils/logger';
@@ -62,7 +62,7 @@ transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADM
     let taxMode: 'inclusive' | 'exclusive' | 'none' = 'exclusive';
     let allowReceiptFromPaymentModal = true;
     try {
-      const settings = await prisma.settings.findFirst();
+      const settings = await db.settings.findFirst();
       taxMode = (settings?.taxMode || 'exclusive') as 'inclusive' | 'exclusive' | 'none';
       allowReceiptFromPaymentModal = settings?.allowReceiptFromPaymentModal ?? true;
     } catch (_settingsError) {
@@ -98,7 +98,7 @@ transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADM
       return res.status(400).json({ error: t('invoices.customerIdRequired') });
     }
 
-    const customer = await prisma.customer.findFirst({
+    const customer = await db.customer.findFirst({
       where: { id: invoiceCustomerId, deletedAt: null },
       select: { id: true },
     });
@@ -147,7 +147,7 @@ transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADM
     }
 
     // SECURITY FIX: Validate that tillId exists and tillName matches (A4.4)
-    const till = await prisma.till.findUnique({ where: { id: tillId } });
+    const till = await db.till.findUnique({ where: { id: tillId } });
     if (!till) {
         return res.status(400).json({ error: t('errors:transactions.invalidTillReference') });
     }
@@ -214,7 +214,7 @@ transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADM
     type IdempotentResult = { isDuplicate: true; transaction: PrismaTransaction } | PrismaTransaction;
   
     // Execute ALL operations in a single atomic transaction
-    const result: IdempotentResult = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const result: IdempotentResult = await db.$transaction(async (tx: Prisma.TransactionClient) => {
       // 0. Idempotency check - if key provided, check for existing transaction
       if (idempotencyKey) {
         const expirationCutoff = new Date(Date.now() - IDEMPOTENCY_KEY_EXPIRATION_MS);
@@ -529,7 +529,7 @@ if (ledgerRows.length > 0) {
       // see an uncommitted winner. Report the winner as an idempotent replay —
       // same P2002 pattern as receiptService/paymentModalReceiptService.
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' && idempotencyKey) {
-        const existing = await prisma.transaction.findFirst({
+        const existing = await db.transaction.findFirst({
           where: {
             idempotencyKey,
             userId: authenticatedUserId,
@@ -585,7 +585,7 @@ if (ledgerRows.length > 0) {
     });
     invoiceResult = invoiceCreationResult.invoice;
     } else {
-    const settings = await prisma.settings.findFirst();
+    const settings = await db.settings.findFirst();
     const issueMode = (settings?.receiptIssueMode || 'immediate') as 'immediate' | 'draft';
     const receiptCreationResult = await createReceiptFromPayment({
     transactionId: transaction.id,
@@ -613,11 +613,11 @@ if (ledgerRows.length > 0) {
   if (documentChoice !== 'none' && isDuplicate) {
     try {
       const [existingReceipt, existingInvoice] = await Promise.all([
-        prisma.receipt.findFirst({
+        db.receipt.findFirst({
           where: { transactionId: transaction.id },
           select: { id: true, receiptNumber: true, status: true, pdfPath: true },
         }),
-        prisma.invoice.findUnique({
+        db.invoice.findUnique({
           where: { transactionId: transaction.id },
           select: { id: true, invoiceNumber: true, status: true, pdfPath: true },
         }),
@@ -705,13 +705,13 @@ transactionsRouter.get('/reconcile', authenticateToken, async (req: Request, res
   const t = req.t.bind(req);
   try {
     // Get all non-voided transactions (completed and complimentary)
-    const transactions = await prisma.transaction.findMany({
+    const transactions = await db.transaction.findMany({
       where: { status: { in: ['completed', 'complimentary'] } },
       orderBy: { createdAt: 'desc' }
     });
     
     // Get all product variants with stock consumption
-    const variants = await prisma.productVariant.findMany({
+    const variants = await db.productVariant.findMany({
       include: {
         stockConsumption: true,
         product: true
@@ -729,7 +729,7 @@ transactionsRouter.get('/reconcile', authenticateToken, async (req: Request, res
     }
     
     // Get all stock items
-    const stockItems = await prisma.stockItem.findMany();
+    const stockItems = await db.stockItem.findMany();
     const stockItemMap = new Map(stockItems.map(item => [item.id, item]));
     
     // Calculate expected vs actual stock
@@ -814,7 +814,7 @@ transactionsRouter.get('/:id/consumption', authenticateToken, async (req: Reques
     const { id } = req.params;
     const transactionId = Number(id);
 
-    const transaction = await prisma.transaction.findUnique({
+    const transaction = await db.transaction.findUnique({
       where: { id: transactionId },
       select: {
         id: true,
@@ -829,7 +829,7 @@ transactionsRouter.get('/:id/consumption', authenticateToken, async (req: Reques
 
     const items = safeJsonParse(transaction.items, [], { id: String(transaction.id), field: 'items' });
 
-    const consumed = await prisma.stockConsumptionLedger.findMany({
+    const consumed = await db.stockConsumptionLedger.findMany({
       where: { transactionId },
       orderBy: { stockItemName: 'asc' },
     });
@@ -837,7 +837,7 @@ transactionsRouter.get('/:id/consumption', authenticateToken, async (req: Reques
     const totalConsumed = consumed.reduce((sum: number, row: any) => sum + row.quantity, 0);
 
     const variantIds = items.map((item: any) => item.variantId).filter((id: number) => id);
-    const currentConsumption: any[] = await prisma.stockConsumption.findMany({
+    const currentConsumption: any[] = await db.stockConsumption.findMany({
       where: { variantId: { in: variantIds } },
       include: {
         stockItem: true,
@@ -964,7 +964,7 @@ transactionsRouter.get('/inventory-audit', authenticateToken, requireRole(['ADMI
       dateFilter.lte = toDate;
     }
 
-    const transactions = await prisma.transaction.findMany({
+    const transactions = await db.transaction.findMany({
       where: {
         status: { in: CONSUMED_TRANSACTION_STATUSES_MUTABLE },
         ...(Object.keys(dateFilter).length > 0 ? { createdAt: dateFilter } : {}),
@@ -979,7 +979,7 @@ transactionsRouter.get('/inventory-audit', authenticateToken, requireRole(['ADMI
       orderBy: { createdAt: 'desc' },
     });
 
-    const allLedgerRows = await prisma.stockConsumptionLedger.findMany({
+    const allLedgerRows = await db.stockConsumptionLedger.findMany({
       where: {
         transactionId: { in: transactions.map(t => t.id) },
       },
@@ -988,7 +988,7 @@ transactionsRouter.get('/inventory-audit', authenticateToken, requireRole(['ADMI
       },
     });
 
-    const allStockConsumption = await prisma.stockConsumption.findMany({
+    const allStockConsumption = await db.stockConsumption.findMany({
       include: {
         stockItem: true,
       },
@@ -1087,7 +1087,7 @@ transactionsRouter.get('/inventory-audit', authenticateToken, requireRole(['ADMI
 transactionsRouter.get('/', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const transactions = await prisma.transaction.findMany({
+    const transactions = await db.transaction.findMany({
       orderBy: { createdAt: 'desc' },
       include: {
         receipts: {
@@ -1149,7 +1149,7 @@ transactionsRouter.get('/:id', authenticateToken, async (req: Request, res: Resp
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
-    const transaction = await prisma.transaction.findUnique({
+    const transaction = await db.transaction.findUnique({
       where: { id: Number(id) }
     });
     
@@ -1195,7 +1195,7 @@ transactionsRouter.post(
     }
 
     try {
-      const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const result = await db.$transaction(async (tx: Prisma.TransactionClient) => {
         // 1. Fetch the transaction
         const transaction = await tx.transaction.findUnique({
           where: { id: Number(id) },

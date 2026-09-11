@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
 import { validateTableData, validateTableStatusUpdate, TABLE_STATUS } from '../utils/tableValidation';
@@ -23,7 +23,7 @@ router.use((req, res, next) => {
 router.get('/', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const tables = await prisma.table.findMany({
+    const tables = await db.table.findMany({
       include: {
         room: true,
       },
@@ -46,7 +46,7 @@ router.get('/:id', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
-    const table = await prisma.table.findUnique({
+    const table = await db.table.findUnique({
       where: { id },
       include: {
         room: true,
@@ -92,7 +92,7 @@ router.post('/', authenticateToken, requireAdmin, async (req: Request, res: Resp
     }
 
     // Verify room exists
-    const room = await prisma.room.findUnique({
+    const room = await db.room.findUnique({
       where: { id: roomId },
     });
 
@@ -101,7 +101,7 @@ router.post('/', authenticateToken, requireAdmin, async (req: Request, res: Resp
     }
 
     // ponytail note: race window remains — a room deleted between this check
-    // and prisma.table.create still surfaces as 500; catch it below via P2003.
+    // and db.table.create still surfaces as 500; catch it below via P2003.
     // Validate table data
     const validation = validateTableData({ name, roomId, x, y, width, height, status, capacity });
     if (!validation.isValid) {
@@ -111,7 +111,7 @@ router.post('/', authenticateToken, requireAdmin, async (req: Request, res: Resp
       });
     }
 
-    const newTable = await prisma.table.create({
+    const newTable = await db.table.create({
       data: {
         name: sanitizedName,
         roomId,
@@ -156,7 +156,7 @@ router.put('/:id', authenticateToken, requireAdmin, async (req: Request, res: Re
       return res.status(400).json({ error: t('errors:validation.invalidFormat') });
     }
 
-    const table = await prisma.table.findUnique({
+    const table = await db.table.findUnique({
       where: { id },
     });
 
@@ -180,7 +180,7 @@ router.put('/:id', authenticateToken, requireAdmin, async (req: Request, res: Re
 
     // Check if room exists if roomId is being updated
     if (roomId !== undefined) {
-      const room = await prisma.room.findUnique({
+      const room = await db.room.findUnique({
         where: { id: roomId },
       });
 
@@ -207,7 +207,7 @@ router.put('/:id', authenticateToken, requireAdmin, async (req: Request, res: Re
     }
 
     // Use updateMany with version check for optimistic locking
-    const updateResult = await prisma.table.updateMany({
+    const updateResult = await db.table.updateMany({
       where: {
         id,
         version: version
@@ -231,7 +231,7 @@ router.put('/:id', authenticateToken, requireAdmin, async (req: Request, res: Re
     }
 
     // Fetch the updated table
-    const updatedTable = await prisma.table.findUnique({
+    const updatedTable = await db.table.findUnique({
       where: { id },
       include: {
         room: true,
@@ -261,7 +261,7 @@ router.delete('/:id', authenticateToken, requireAdmin, async (req: Request, res:
   try {
     const { id } = req.params;
 
-    const table = await prisma.table.findUnique({
+    const table = await db.table.findUnique({
       where: { id },
     });
 
@@ -270,7 +270,7 @@ router.delete('/:id', authenticateToken, requireAdmin, async (req: Request, res:
     }
 
     // Check if table has any open checks (occupancy lives on TableCheck now)
-    const openChecks = await prisma.tableCheck.count({
+    const openChecks = await db.tableCheck.count({
       where: {
         tableId: id,
         status: { not: 'paid' },
@@ -284,7 +284,7 @@ router.delete('/:id', authenticateToken, requireAdmin, async (req: Request, res:
       });
     }
 
-    await prisma.table.delete({
+    await db.table.delete({
       where: { id },
     });
 
@@ -314,7 +314,7 @@ router.put('/:id/position', authenticateToken, requireAdmin, async (req: Request
     }
 
     // Use updateMany with version check for optimistic locking
-    const updateResult = await prisma.table.updateMany({
+    const updateResult = await db.table.updateMany({
       where: {
         id,
         version: version
@@ -332,7 +332,7 @@ router.put('/:id/position', authenticateToken, requireAdmin, async (req: Request
     }
 
     // Fetch the updated table
-    const updatedTable = await prisma.table.findUnique({
+    const updatedTable = await db.table.findUnique({
       where: { id },
       include: {
         room: true,
@@ -372,7 +372,7 @@ router.put('/:id/status', authenticateToken, async (req: Request, res: Response)
       });
     }
 
-    const table = await prisma.table.findUnique({
+    const table = await db.table.findUnique({
       where: { id },
     });
 
@@ -383,7 +383,7 @@ router.put('/:id/status', authenticateToken, async (req: Request, res: Response)
     // Manual status changes are only meaningful on tables without active
     // checks: occupancy is derived from checks and would immediately overwrite
     // a manual status on the next recompute.
-    const occupyingChecks = await prisma.tableCheck.count({
+    const occupyingChecks = await db.tableCheck.count({
       where: {
         tableId: id,
         status: { in: [CHECK_STATUS.OPEN, CHECK_STATUS.BILL_REQUESTED] },
@@ -403,7 +403,7 @@ router.put('/:id/status', authenticateToken, async (req: Request, res: Response)
       return res.status(400).json({ error: validation.error });
     }
 
-    const updatedTable = await prisma.table.update({
+    const updatedTable = await db.table.update({
       where: { id },
       data: { status },
       include: { room: true },

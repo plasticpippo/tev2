@@ -1,6 +1,6 @@
-import { prisma } from '../prisma';
+import { db } from '../db';
 
-export type TransactionClient = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+export type TransactionClient = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 
 /**
  * Serializes fiscal-document creation (receipt or invoice) for one transaction.
@@ -22,7 +22,7 @@ export async function withDocumentTransactionLock<T>(
 ): Promise<T> {
   // Explicit timeout: under contention the row-lock wait can exceed
   // Prisma's 5 s interactive-transaction default and turn into spurious 500s
-  return await prisma.$transaction(async (tx) => {
+  return await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM transactions WHERE id = ${transactionId} FOR UPDATE`;
     return fn(tx);
   }, { timeout: 20_000, maxWait: 10_000 });

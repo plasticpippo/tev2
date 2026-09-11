@@ -1,4 +1,4 @@
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { logInfo, logError } from '../utils/logger';
 
 const BACKOFF_DELAYS = [
@@ -26,7 +26,7 @@ export interface ReceiptGenerationQueueEntry {
 }
 
 export async function addToQueue(receiptId: number): Promise<ReceiptGenerationQueueEntry> {
-  const receipt = await prisma.receipt.findUnique({
+  const receipt = await db.receipt.findUnique({
     where: { id: receiptId },
   });
 
@@ -34,7 +34,7 @@ export async function addToQueue(receiptId: number): Promise<ReceiptGenerationQu
     throw new Error('Receipt not found');
   }
 
-  const existingEntry = await prisma.receiptGenerationQueue.findUnique({
+  const existingEntry = await db.receiptGenerationQueue.findUnique({
     where: { receiptId },
   });
 
@@ -42,7 +42,7 @@ export async function addToQueue(receiptId: number): Promise<ReceiptGenerationQu
     return existingEntry;
   }
 
-  const queueEntry = await prisma.receiptGenerationQueue.create({
+  const queueEntry = await db.receiptGenerationQueue.create({
     data: {
       receiptId,
       status: 'pending',
@@ -54,7 +54,7 @@ export async function addToQueue(receiptId: number): Promise<ReceiptGenerationQu
 }
 
 export async function getNextPending(): Promise<ReceiptGenerationQueueEntry | null> {
-  const queueEntry = await prisma.receiptGenerationQueue.findFirst({
+  const queueEntry = await db.receiptGenerationQueue.findFirst({
     where: {
       status: 'pending',
       nextAttemptAt: { lte: new Date() },
@@ -71,7 +71,7 @@ export async function markProcessing(queueId: number): Promise<ReceiptGeneration
   // Atomic claim: the status guard means only one caller can flip a pending
   // row to 'processing' - a concurrent claim (or a row already completed by
   // another path) loses and gets null
-  const claim = await prisma.receiptGenerationQueue.updateMany({
+  const claim = await db.receiptGenerationQueue.updateMany({
     where: { id: queueId, status: 'pending' },
     data: {
       status: 'processing',
@@ -82,7 +82,7 @@ export async function markProcessing(queueId: number): Promise<ReceiptGeneration
     return null;
   }
 
-  const updatedEntry = await prisma.receiptGenerationQueue.findUnique({
+  const updatedEntry = await db.receiptGenerationQueue.findUnique({
     where: { id: queueId },
   });
 
@@ -95,7 +95,7 @@ export async function markProcessing(queueId: number): Promise<ReceiptGeneration
  * entry gets the full attempt budget again.
  */
 export async function resetQueueForRetry(receiptId: number): Promise<number> {
-  const result = await prisma.receiptGenerationQueue.updateMany({
+  const result = await db.receiptGenerationQueue.updateMany({
     where: { receiptId, status: { in: ['pending', 'failed'] } },
     data: {
       status: 'pending',
@@ -115,7 +115,7 @@ export async function resetQueueForRetry(receiptId: number): Promise<number> {
 export async function reclaimStuckProcessing(): Promise<number> {
   const cutoff = new Date(Date.now() - STALE_PROCESSING_MS);
 
-  const result = await prisma.receiptGenerationQueue.updateMany({
+  const result = await db.receiptGenerationQueue.updateMany({
     where: {
       status: 'processing',
       updatedAt: { lt: cutoff },
@@ -134,7 +134,7 @@ export async function reclaimStuckProcessing(): Promise<number> {
 }
 
 export async function markCompleted(queueId: number): Promise<ReceiptGenerationQueueEntry | null> {
-  const queueEntry = await prisma.receiptGenerationQueue.findUnique({
+  const queueEntry = await db.receiptGenerationQueue.findUnique({
     where: { id: queueId },
   });
 
@@ -142,7 +142,7 @@ export async function markCompleted(queueId: number): Promise<ReceiptGenerationQ
     return null;
   }
 
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     const updatedEntry = await tx.receiptGenerationQueue.update({
       where: { id: queueId },
       data: {
@@ -164,7 +164,7 @@ export async function markCompleted(queueId: number): Promise<ReceiptGenerationQ
 }
 
 export async function markFailed(queueId: number, error: string): Promise<ReceiptGenerationQueueEntry | null> {
-  const queueEntry = await prisma.receiptGenerationQueue.findUnique({
+  const queueEntry = await db.receiptGenerationQueue.findUnique({
     where: { id: queueId },
   });
 
@@ -176,7 +176,7 @@ export async function markFailed(queueId: number, error: string): Promise<Receip
   const maxAttempts = queueEntry.maxAttempts;
 
   if (newAttempts >= maxAttempts) {
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await db.$transaction(async (tx) => {
       const updatedEntry = await tx.receiptGenerationQueue.update({
         where: { id: queueId },
         data: {
@@ -205,7 +205,7 @@ export async function markFailed(queueId: number, error: string): Promise<Receip
   const backoffIndex = Math.min(newAttempts - 1, BACKOFF_DELAYS.length - 1);
   const nextAttemptAt = new Date(Date.now() + BACKOFF_DELAYS[backoffIndex]);
 
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     const updatedEntry = await tx.receiptGenerationQueue.update({
       where: { id: queueId },
       data: {
@@ -250,7 +250,7 @@ export const receiptQueueService = {
 // ponytail: unbounded findMany per 30s tick — fine at bar scale (thousands of
 // rows); add a partial index on (generation_status, status) if it ever shows up in EXPLAIN.
 export async function reconcileOrphanedPendingReceipts(): Promise<number> {
-  const orphans = await prisma.receipt.findMany({
+  const orphans = await db.receipt.findMany({
     where: {
       generationStatus: 'pending',
       status: { in: ['issuing', 'issued'] },

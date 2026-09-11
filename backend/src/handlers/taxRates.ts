@@ -1,5 +1,5 @@
 import { Request, Response, Router } from 'express';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { Prisma, TaxRate } from '@prisma/client';
 import { logError, logInfo } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
@@ -75,7 +75,7 @@ function validateTaxRateData(data: any, t: TFunction, isUpdate: boolean = false)
 export const listTaxRates = async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const taxRates = await prisma.taxRate.findMany({
+    const taxRates = await db.taxRate.findMany({
       where: {
         isActive: true,
       },
@@ -103,7 +103,7 @@ export const getTaxRate = async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
-    const taxRate = await prisma.taxRate.findUnique({
+    const taxRate = await db.taxRate.findUnique({
       where: { id: Number(id) },
     });
 
@@ -142,7 +142,7 @@ export const createTaxRate = async (req: Request, res: Response) => {
     }
 
     // Check for duplicate name (case-insensitive)
-    const existing = await prisma.taxRate.findFirst({
+    const existing = await db.taxRate.findFirst({
       where: { name: { equals: name.trim() } },
     });
 
@@ -154,7 +154,7 @@ export const createTaxRate = async (req: Request, res: Response) => {
     const rateNumber = typeof rate === 'string' ? parseFloat(rate) : rate;
 
     // Create tax rate (handle default in transaction)
-    const taxRate = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const taxRate = await db.$transaction(async (tx: Prisma.TransactionClient) => {
       // If setting as default, unset other defaults first
       if (isDefault) {
         await tx.taxRate.updateMany({
@@ -207,7 +207,7 @@ export const updateTaxRate = async (req: Request, res: Response) => {
     }
 
     // Check if tax rate exists
-    const existing = await prisma.taxRate.findUnique({
+    const existing = await db.taxRate.findUnique({
       where: { id: Number(id) },
     });
 
@@ -217,7 +217,7 @@ export const updateTaxRate = async (req: Request, res: Response) => {
 
     // Check for duplicate name (if name is being changed)
     if (name && name.trim().toLowerCase() !== existing.name.toLowerCase()) {
-      const duplicate = await prisma.taxRate.findFirst({
+      const duplicate = await db.taxRate.findFirst({
         where: {
           name: { equals: name.trim() },
           id: { not: Number(id) },
@@ -230,7 +230,7 @@ export const updateTaxRate = async (req: Request, res: Response) => {
     }
 
     // Update tax rate (handle default in transaction)
-    const taxRate = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const taxRate = await db.$transaction(async (tx: Prisma.TransactionClient) => {
       // If setting as default, unset other defaults first
       if (isDefault) {
         await tx.taxRate.updateMany({
@@ -273,7 +273,7 @@ export const deleteTaxRate = async (req: Request, res: Response) => {
     const { id } = req.params;
 
     // Check if tax rate exists
-    const existing = await prisma.taxRate.findUnique({
+    const existing = await db.taxRate.findUnique({
       where: { id: Number(id) },
     });
 
@@ -287,7 +287,7 @@ export const deleteTaxRate = async (req: Request, res: Response) => {
     }
 
     // Soft delete (set isActive to false)
-    const taxRate = await prisma.taxRate.update({
+    const taxRate = await db.taxRate.update({
       where: { id: Number(id) },
       data: { isActive: false, isDefault: false },
     });
@@ -315,7 +315,7 @@ export const setDefaultTaxRate = async (req: Request, res: Response) => {
     const { id } = req.params;
 
     // Check if tax rate exists and is active
-    const existing = await prisma.taxRate.findUnique({
+    const existing = await db.taxRate.findUnique({
       where: { id: Number(id) },
     });
 
@@ -328,7 +328,7 @@ export const setDefaultTaxRate = async (req: Request, res: Response) => {
     }
 
     // Set as default in transaction
-    const taxRate = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const taxRate = await db.$transaction(async (tx: Prisma.TransactionClient) => {
       // Unset all defaults
       await tx.taxRate.updateMany({
         where: { isDefault: true },
@@ -343,7 +343,7 @@ export const setDefaultTaxRate = async (req: Request, res: Response) => {
     });
 
     // Update settings to point to new default
-    await prisma.settings.updateMany({
+    await db.settings.updateMany({
       data: { defaultTaxRateId: taxRate.id },
     });
 

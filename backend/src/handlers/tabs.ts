@@ -1,5 +1,5 @@
 import express, { Request, Response } from 'express';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { logInfo, logError, logWarn } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
@@ -44,7 +44,7 @@ export const tabsRouter = express.Router();
 tabsRouter.get('/', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const tabs = await prisma.tab.findMany();
+    const tabs = await db.tab.findMany();
     // Parse the items JSON string back to array
     const tabsWithParsedItems = tabs.map((tab: typeof tabs[number]) => {
       const tabWithItems = tab as unknown as { items: string | null; createdAt: Date };
@@ -68,7 +68,7 @@ tabsRouter.get('/:id', authenticateToken, async (req: Request, res: Response) =>
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
-    const tab = await prisma.tab.findUnique({
+    const tab = await db.tab.findUnique({
       where: { id: Number(id) },
     });
 
@@ -127,7 +127,7 @@ tabsRouter.post('/', authenticateToken, async (req: Request, res: Response) => {
       correlationId: (req as any).correlationId,
     });
 
-    const tab = await prisma.$transaction(async (tx) => {
+    const tab = await db.$transaction(async (tx) => {
       // Only user-typed names can collide; generated names are free by
       // construction (generateNextTabName skips used numbers).
       if (rawName) {
@@ -234,7 +234,7 @@ tabsRouter.put('/transfer', (req: Request, res: Response, next) => {
     }
 
     // Execute atomic transfer within a transaction
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await db.$transaction(async (tx) => {
       // Fetch source tab
       const sourceTab = await tx.tab.findUnique({
         where: { id: sourceTabId }
@@ -380,7 +380,7 @@ tabsRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =>
       }
     }
 
-    const tab = await prisma.$transaction(async (tx) => {
+    const tab = await db.$transaction(async (tx) => {
       // Check for duplicate name if name is being changed
       if (name !== undefined) {
         const duplicateTab = await tx.tab.findFirst({
@@ -462,7 +462,7 @@ tabsRouter.post('/:id/items', authenticateToken, async (req: Request, res: Respo
       }
     }
 
-    const tab = await prisma.$transaction(async (tx) => {
+    const tab = await db.$transaction(async (tx) => {
       const existing = await tx.tab.findUnique({ where: { id: Number(id) } });
       if (!existing) {
         throw new Error(t('tabs.notFound'));
@@ -499,7 +499,7 @@ tabsRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request, 
   try {
     const { id } = req.params;
 
-    await prisma.$transaction(async (tx) => {
+    await db.$transaction(async (tx) => {
       const tab = await tx.tab.findUnique({
         where: { id: Number(id) }
       });

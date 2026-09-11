@@ -8,7 +8,7 @@ import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
 import { backupUpload } from '../middleware/upload';
 import { logError, logInfo } from '../utils/logger';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import '../types';
 
 const execFileAsync = promisify(execFile);
@@ -67,16 +67,16 @@ const generateJobId = (): string => {
 const createJob = (type: 'backup' | 'restore'): { id: string } => {
   const job = { id: generateJobId() };
   enqueueJobWrite(job.id, () =>
-    prisma.backupJob.create({ data: { id: job.id, type, status: 'pending' } })
+    db.backupJob.create({ data: { id: job.id, type, status: 'pending' } })
   );
   return job;
 };
 
 const updateJobStatus = (jobId: string, status: JobStatus, output?: string, error?: string) => {
   enqueueJobWrite(jobId, async () => {
-    const existing = await prisma.backupJob.findUnique({ where: { id: jobId } });
+    const existing = await db.backupJob.findUnique({ where: { id: jobId } });
     if (!existing) return;
-    await prisma.backupJob.update({
+    await db.backupJob.update({
       where: { id: jobId },
       data: {
         status,
@@ -90,7 +90,7 @@ const updateJobStatus = (jobId: string, status: JobStatus, output?: string, erro
 
 const jobReaper = setInterval(() => {
   const cutoff = new Date(Date.now() - JOB_TTL_MS);
-  prisma.backupJob
+  db.backupJob
     .deleteMany({ where: { status: { in: ['success', 'failed'] }, completedAt: { lt: cutoff } } })
     .catch(() => { /* ignore reaper failures */ });
 }, 5 * 60 * 1000);
@@ -479,7 +479,7 @@ const DEFAULT_RETENTION = 30;
 
 const getRetention = async (): Promise<number> => {
   try {
-    const settings = await prisma.settings.findFirst();
+    const settings = await db.settings.findFirst();
     return settings?.cloudBackupRetention || DEFAULT_RETENTION;
   } catch {
     return DEFAULT_RETENTION;
@@ -705,7 +705,7 @@ backupRouter.post('/cloud', authenticateToken, requireAdmin, async (req: Request
 
 backupRouter.get('/cloud/jobs/:id', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const { id } = req.params;
-  const job = await prisma.backupJob.findUnique({ where: { id } });
+  const job = await db.backupJob.findUnique({ where: { id } });
 
   if (!job) {
     return res.status(404).json({ error: 'Job not found' });
@@ -1388,9 +1388,9 @@ backupRouter.put('/settings', authenticateToken, requireAdmin, async (req: Reque
       if (isNaN(retentionNum) || retentionNum < 1 || retentionNum > 365) {
         return res.status(400).json({ error: 'Retention must be between 1 and 365 days' });
       }
-      const existing = await prisma.settings.findFirst();
+      const existing = await db.settings.findFirst();
       if (existing) {
-        await prisma.settings.update({
+        await db.settings.update({
           where: { id: existing.id },
           data: { cloudBackupRetention: retentionNum },
         });

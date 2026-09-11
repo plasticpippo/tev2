@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
 import * as customerService from '../services/customerService';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { logError, logDataAccess } from '../utils/logger';
 
 import {
@@ -304,7 +304,7 @@ customersRouter.patch('/:id/toggle-status', authenticateToken, async (req: Reque
     }
 
     // Get current customer
-    const currentCustomer = await prisma.customer.findFirst({
+    const currentCustomer = await db.customer.findFirst({
       where: { id: Number(id), deletedAt: null },
     });
 
@@ -313,7 +313,7 @@ customersRouter.patch('/:id/toggle-status', authenticateToken, async (req: Reque
     }
 
     // Toggle the status
-    const customer = await prisma.customer.update({
+    const customer = await db.customer.update({
       where: { id: Number(id) },
       data: {
         isActive: !currentCustomer.isActive,

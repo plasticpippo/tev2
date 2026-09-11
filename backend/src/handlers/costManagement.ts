@@ -1,6 +1,6 @@
 import express, { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { updateVariantTheoreticalCost, getVariantCostBreakdown, recalculateAllVariantCosts } from '../services/costCalculationService';
 import { updateIngredientCost, getCostHistory, getRecentCostChanges } from '../services/costHistoryService';
 import { generateVarianceReport, getVarianceReport, getVarianceReports, updateVarianceReportStatus } from '../services/varianceService';
@@ -40,7 +40,7 @@ costManagementRouter.get('/ingredients', authenticateToken, requireAdmin, async 
       where.type = category;
     }
 
-    const items = await prisma.stockItem.findMany({
+    const items = await db.stockItem.findMany({
       where,
       orderBy: { name: 'asc' },
     });
@@ -72,7 +72,7 @@ costManagementRouter.get('/ingredients/:id', authenticateToken, requireAdmin, as
   try {
     const { id } = req.params;
 
-    const item = await prisma.stockItem.findUnique({
+    const item = await db.stockItem.findUnique({
       where: { id },
       include: {
         costHistory: {
@@ -146,7 +146,7 @@ costManagementRouter.post('/ingredients/:id/cost', authenticateToken, requireAdm
       return;
     }
 
-    const stockItem = await prisma.stockItem.findUnique({ where: { id } });
+    const stockItem = await db.stockItem.findUnique({ where: { id } });
     if (!stockItem) {
       res.status(404).json({ error: t('errors.costManagement.ingredients.notFound') });
       return;
@@ -170,7 +170,7 @@ costManagementRouter.get('/ingredients/:id/history', authenticateToken, requireA
   try {
     const { id } = req.params;
 
-    const stockItem = await prisma.stockItem.findUnique({ where: { id } });
+    const stockItem = await db.stockItem.findUnique({ where: { id } });
     if (!stockItem) {
       res.status(404).json({ error: t('errors.costManagement.ingredients.notFound') });
       return;
@@ -273,7 +273,7 @@ costManagementRouter.get('/variants/cost-summary', authenticateToken, requireAdm
       where.productId = parseInt(productId, 10);
     }
 
-    const variants = await prisma.productVariant.findMany({
+    const variants = await db.productVariant.findMany({
       where,
       include: {
         product: {
@@ -341,7 +341,7 @@ costManagementRouter.get('/inventory-counts', authenticateToken, requireAdmin, a
       }
     }
 
-    const counts = await prisma.inventoryCount.findMany({
+    const counts = await db.inventoryCount.findMany({
       where,
       include: {
         user: { select: { name: true } },
@@ -408,7 +408,7 @@ costManagementRouter.post('/inventory-counts', authenticateToken, requireAdmin, 
     }
 
     const stockItemIds = items.map((item: any) => item.stockItemId);
-    const stockItems = await prisma.stockItem.findMany({
+    const stockItems = await db.stockItem.findMany({
       where: { id: { in: stockItemIds } },
     });
 
@@ -421,7 +421,7 @@ costManagementRouter.post('/inventory-counts', authenticateToken, requireAdmin, 
       }
     }
 
-    const inventoryCount = await prisma.inventoryCount.create({
+    const inventoryCount = await db.inventoryCount.create({
       data: {
         countDate: new Date(countDate),
         countType,
@@ -471,7 +471,7 @@ costManagementRouter.get('/inventory-counts/:id', authenticateToken, requireAdmi
       return;
     }
 
-    const count = await prisma.inventoryCount.findUnique({
+    const count = await db.inventoryCount.findUnique({
       where: { id },
       include: {
         items: {
@@ -509,7 +509,7 @@ costManagementRouter.post('/inventory-counts/:id/submit', authenticateToken, req
       return;
     }
 
-    const existing = await prisma.inventoryCount.findUnique({ where: { id } });
+    const existing = await db.inventoryCount.findUnique({ where: { id } });
     if (!existing) {
       res.status(404).json({ error: t('errors.costManagement.inventoryCounts.notFound') });
       return;
@@ -520,7 +520,7 @@ costManagementRouter.post('/inventory-counts/:id/submit', authenticateToken, req
       return;
     }
 
-    const updated = await prisma.inventoryCount.update({
+    const updated = await db.inventoryCount.update({
       where: { id },
       data: {
         status: 'submitted',
@@ -550,7 +550,7 @@ costManagementRouter.post('/inventory-counts/:id/approve', authenticateToken, re
       return;
     }
 
-    const existing = await prisma.inventoryCount.findUnique({ 
+    const existing = await db.inventoryCount.findUnique({ 
       where: { id },
       include: { items: { include: { stockItem: true } } }
     });
@@ -564,7 +564,7 @@ costManagementRouter.post('/inventory-counts/:id/approve', authenticateToken, re
       return;
     }
 
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await db.$transaction(async (tx) => {
       // Reconcile stock and create adjustments
       for (const item of existing.items) {
         const currentQty = item.stockItem.quantity;
