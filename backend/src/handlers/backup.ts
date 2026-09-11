@@ -14,6 +14,15 @@ import '../types';
 const execFileAsync = promisify(execFile);
 export const backupRouter = Router();
 
+// CLOUD_MODE=1 gates the entire backup surface: cloud mode tenants get their
+// backups from ops (nightly mysqldump on the host), not from app endpoints.
+// Applies to every route on this router, including /cloud/*.
+if (process.env.CLOUD_MODE === '1') {
+  backupRouter.use((_req, res, _next) => {
+    res.status(501).json({ error: 'backup endpoints disabled in cloud mode' });
+  });
+}
+
 const SCRIPTS_DIR = path.join(process.cwd(), 'scripts');
 const RESTORE_SCRIPT = path.join(SCRIPTS_DIR, 'restore-cloud.sh');
 const BACKUPS_DIR = path.join(process.cwd(), 'backups');

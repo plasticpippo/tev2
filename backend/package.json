@@ -13,7 +13,8 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
-    "test:integration": "BACKEND_DB_INTEGRATION=1 jest src/__tests__/integration/payment-receipt.test.ts"
+    "test:integration": "BACKEND_DB_INTEGRATION=1 jest src/__tests__/integration/payment-receipt.test.ts",
+    "onboard:tenant": "tsx src/scripts/onboard-tenant.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

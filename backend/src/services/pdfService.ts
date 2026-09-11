@@ -13,10 +13,35 @@ import path from 'path';
 import fs from 'fs/promises';
 import crypto from 'crypto';
 import { sanitizeFilename } from '../utils/sanitization';
+import { getTenantId } from './tenantContext';
 
+// Legacy single-tenant roots (also the defaults when no tenant context is
+// active, e.g. startup jobs). PDF_STORAGE_PATH stays the ROOT: per-tenant
+// dirs are ./storage/<tenantId>/receipts|invoices underneath it.
 const STORAGE_PATH = process.env.PDF_STORAGE_PATH || path.join(__dirname, '../../storage/receipts');
 const INVOICE_STORAGE_PATH =
   process.env.PDF_INVOICE_STORAGE_PATH || path.join(path.dirname(STORAGE_PATH), 'invoices');
+
+/**
+ * Root for per-tenant storage: <root of legacy path>/<tenantId>/.
+ * TENANT-MERGE: keep — the env override still acts as the root.
+ */
+function tenantStorageRoot(tenantId: number): string {
+  // STORAGE_PATH ends in /receipts (or an override root); go one level up and
+  // put <tenantId> beneath it so per-tenant dirs sit beside the legacy ones.
+  return path.join(path.dirname(STORAGE_PATH), String(tenantId));
+}
+
+function storagePathFor(kind: PDFStorageKind = 'receipt'): string {
+  // Absent tenant context → default 1 → legacy paths used verbatim (existing
+  // volumes stay valid; PDF_STORAGE_PATH keeps its old exact-dir meaning).
+  const tenantId = getTenantId();
+  if (tenantId === 1) {
+    return kind === 'invoice' ? INVOICE_STORAGE_PATH : STORAGE_PATH;
+  }
+  // TENANT-MERGE: per-tenant dir <root>/<tenantId>/receipts|invoices
+  return path.join(tenantStorageRoot(tenantId), kind === 'invoice' ? 'invoices' : 'receipts');
+}
 const CACHE_ENABLED = process.env.PDF_CACHE_ENABLED !== 'false';
 const CACHE_TTL = parseInt(process.env.PDF_CACHE_TTL || '3600', 10);
 
@@ -236,10 +261,6 @@ export async function generateInvoicePDF(invoice: InvoiceTemplateData): Promise<
 }
 
 export type PDFStorageKind = 'receipt' | 'invoice';
-
-function storagePathFor(kind: PDFStorageKind = 'receipt'): string {
-  return kind === 'invoice' ? INVOICE_STORAGE_PATH : STORAGE_PATH;
-}
 
 export async function savePDFToStorage(
   buffer: Buffer,

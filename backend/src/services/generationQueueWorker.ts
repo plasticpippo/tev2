@@ -22,6 +22,7 @@ import { renderReceiptPDF, prepareReceiptTemplateData } from './receiptTemplateS
 import { prepareInvoiceTemplateData, generateInvoicePDF } from './invoiceTemplateService';
 import { savePDFToStorage } from './pdfService';
 import { runAsTenant } from './tenantContext';
+import { listActiveTenants } from './tenantList';
 
 const BATCH_SIZE = 10;
 const POLL_INTERVAL = '*/30 * * * * *';
@@ -64,6 +65,23 @@ async function processQueue(): Promise<void> {
 
   isProcessing = true;
 
+  try {
+    // TENANT-MERGE: switch to db + runAsTenant loop — once db.ts becomes the
+    // tenant-scoped client, every claim/reconcile query below is auto-scoped
+    // to the tenant set by runAsTenant (receiptQueueService and
+    // invoiceQueueService own the queries and need no changes).
+    const tenants = await listActiveTenants();
+    for (const tenant of tenants) {
+      await runAsTenant(tenant.id, () => processQueueForTenant());
+    }
+  } catch (error) {
+    logError(error instanceof Error ? error : 'Error processing generation queue');
+  } finally {
+    isProcessing = false;
+  }
+}
+
+async function processQueueForTenant(): Promise<void> {
   try {
     // Recover rows orphaned in 'processing' by a crash or restart
     await reclaimStuckProcessing();

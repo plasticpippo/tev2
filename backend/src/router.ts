@@ -74,6 +74,8 @@ router.get('/tenant-info', (req, res) => {
 
 router.get('/health/pdfs', authenticateToken, requireAdmin, async (req, res) => {
   try {
+    // TENANT-MERGE: switch prisma to db (tenant-scoped client) — queries below
+    // run in request context and get auto-scoped to the caller's tenant.
     const HEALTH_CHECK_MISSING_PDF_THRESHOLD = parseInt(
       process.env.HEALTH_CHECK_MISSING_PDF_THRESHOLD || '10',
       10
