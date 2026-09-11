@@ -12,6 +12,8 @@ import { prisma } from '../prisma';
 import { createDailyClosing } from './dailyClosingService';
 import { parseTimeString } from '../utils/businessDay';
 import { logInfo, logError } from '../utils/logger';
+import { runAsTenant } from './tenantContext';
+import { listActiveTenants } from './tenantList';
 
 // Scheduler state
 let scheduledJob: ScheduledTask | null = null;
@@ -156,36 +158,59 @@ export function clearSettingsCache(): void {
 }
 
 /**
- * Check if auto-close should be performed and execute it
+ * Check if auto-close should be performed and execute it.
+ * TENANT-MERGE: fan-out point — the cron schedule stays Europe/Rome-fixed;
+ * the per-tenant pass reads each tenant's own timezone from its row so
+ * per-tenant close times work once the Tenant model lands (v1: all Europe/Rome).
  */
 async function checkAndPerformAutoClose(): Promise<void> {
   // Prevent concurrent closing operations
   if (isClosingInProgress) {
     return;
   }
-  
+
+  try {
+    const tenants = await listActiveTenants();
+
+    for (const tenant of tenants) {
+      await runAsTenant(tenant.id, () => checkAndPerformAutoCloseForTenant(tenant.timezone));
+    }
+  } catch (error) {
+    logError(error instanceof Error ? error : 'Error in auto-close check');
+  }
+}
+
+async function checkAndPerformAutoCloseForTenant(timezone: string): Promise<void> {
   try {
     const settings = await getSettings();
-    
+
     // If auto-close is disabled, nothing to do
     if (!settings || !settings.autoCloseEnabled) {
       return;
     }
-    
+
     const now = new Date();
     const { hours, minutes } = parseTimeString(settings.businessDayEndHour);
-    
-    // Check if current time matches the scheduled close time (within 1 minute)
-    const currentHours = now.getHours();
-    const currentMinutes = now.getMinutes();
-    
+
+    // Check if current time matches the scheduled close time (within 1 minute).
+    // Timezone comes from the tenant row; before the migration this is the
+    // server timezone (Europe/Rome) for the single legacy tenant.
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: timezone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(now);
+    const currentHours = parseInt(parts.find(p => p.type === 'hour')?.value ?? '0', 10);
+    const currentMinutes = parseInt(parts.find(p => p.type === 'minute')?.value ?? '0', 10);
+
     if (currentHours === hours && currentMinutes === minutes) {
       // Check if we already closed in the last minute to prevent duplicates
       if (lastCloseTime && (now.getTime() - lastCloseTime.getTime()) < 60000) {
         logInfo('Skipping auto-close - already closed within the last minute');
         return;
       }
-      
+
       await performAutomaticClosing(settings.autoStartTime, settings.businessDayEndHour);
     }
   } catch (error) {

@@ -4,6 +4,13 @@ const fs = require('fs');
 const crypto = require('crypto');
 const express = require('express');
 
+// CLOUD_MODE=1: the sidecar (MEGA credentials on disk) is single-tenant/self-hosted
+// only. Cloud backups are ops-run (nightly mysqldump); refuse to start.
+if (process.env.CLOUD_MODE === '1') {
+  console.error('CLOUD_MODE=1: mega-sidecar is disabled in cloud mode (backups are ops-run), refusing to start');
+  process.exit(1);
+}
+
 const execAsync = promisify(exec);
 
 const app = express();

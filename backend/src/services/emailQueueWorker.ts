@@ -3,6 +3,8 @@ import cron, { ScheduledTask } from 'node-cron';
 import { prisma } from '../prisma';
 import { sendEmail, closeTransporter } from './emailService';
 import { logInfo, logError } from '../utils/logger';
+import { runAsTenant } from './tenantContext';
+import { listActiveTenants } from './tenantList';
 import fs from 'fs/promises';
 import path from 'path';
 
@@ -55,6 +57,23 @@ async function processQueue(): Promise<void> {
 
   isProcessing = true;
 
+  try {
+    // TENANT-MERGE: switch to db + runAsTenant loop — once db.ts becomes the
+    // tenant-scoped client, every query inside processQueueForTenant is
+    // auto-scoped to the tenant set by runAsTenant. Fallback [1] keeps
+    // single-tenant deployments running pre-migration.
+    const tenants = await listActiveTenants();
+    for (const tenant of tenants) {
+      await runAsTenant(tenant.id, () => processQueueForTenant());
+    }
+  } catch (error) {
+    logError(error instanceof Error ? error : 'Error processing email queue');
+  } finally {
+    isProcessing = false;
+  }
+}
+
+async function processQueueForTenant(): Promise<void> {
   try {
     // Reaper: a worker that died mid-send (crash, OOM kill, container restart)
     // leaves jobs in 'processing' forever. processedAt holds the claim lease

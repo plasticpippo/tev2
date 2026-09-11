@@ -3,6 +3,10 @@ import { prisma } from '../prisma';
 import fs from 'fs/promises';
 import path from 'path';
 import { logInfo, logError } from '../utils/logger';
+// TENANT-MERGE: these queries run in request context — once db.ts becomes the
+// tenant-scoped client and this import switches to it, they are auto-scoped
+// to the caller's tenant via ALS (until then they see all rows).
+// import { db as prisma } from '../db';
 
 
 /**
