@@ -9,6 +9,7 @@ import { PageHeader } from './ui/PageHeader';
 import { DataTable } from './ui/DataTable';
 import type { Column } from './ui/DataTable';
 import { PaginationControls } from './analytics/PaginationControls';
+import ConfirmationModal from './ConfirmationModal';
 
 interface CustomerManagementProps {
   onDataUpdate?: () => void;
@@ -44,6 +45,37 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({ onDataUp
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
 
   const [togglingStatus, setTogglingStatus] = useState<number | null>(null);
+
+  const [deletingCustomer, setDeletingCustomer] = useState<Customer | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDelete = async () => {
+    if (!deletingCustomer) return;
+    setDeleting(true);
+    setMutationError(null);
+
+    try {
+      const response = await fetch(apiUrl(`/api/customers/${deletingCustomer.id}`), {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+        credentials: 'include'
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || t('customers.errors.deleteFailed'));
+      }
+
+      setDeletingCustomer(null);
+      refresh();
+      notifyUpdates();
+      onDataUpdate?.();
+    } catch (err) {
+      setMutationError(err instanceof Error ? err.message : t('customers.errors.anErrorOccurred'));
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const handleOpenCreate = () => {
     setEditingCustomer(null);
@@ -256,6 +288,15 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({ onDataUp
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
             )}
+          </button>
+          <button
+            onClick={() => setDeletingCustomer(customer)}
+            className="p-1.5 bg-red-900 hover:bg-red-800 rounded transition"
+            title={t('customers.actions.delete', 'Delete')}
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
           </button>
         </div>
       )
@@ -486,6 +527,14 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({ onDataUp
             </div>
         </FormModal>
       )}
+
+      <ConfirmationModal
+        show={!!deletingCustomer}
+        title={t('confirmation.confirmDelete', { ns: 'common' })}
+        message={t('customers.confirmDelete', { name: deletingCustomer?.name })}
+        onConfirm={handleDelete}
+        onCancel={() => { if (!deleting) setDeletingCustomer(null); }}
+      />
     </div>
   );
 };

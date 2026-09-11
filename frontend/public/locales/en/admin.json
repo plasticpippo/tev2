@@ -1306,7 +1306,8 @@
       "view": "View",
       "edit": "Edit",
       "activate": "Activate",
-      "deactivate": "Deactivate"
+      "deactivate": "Deactivate",
+      "delete": "Delete"
     },
     "form": {
       "editTitle": "Edit Customer",
@@ -1346,8 +1347,10 @@
       "notFound": "Customer not found",
       "saveFailed": "Failed to save customer",
       "updateStatusFailed": "Failed to update customer status",
-      "anErrorOccurred": "An error occurred"
-    }
+      "anErrorOccurred": "An error occurred",
+      "deleteFailed": "Failed to delete customer"
+    },
+    "confirmDelete": "Permanently delete customer \"{name}\"? This cannot be undone."
   },
   "costManagement": {
     "title": "Cost Management",

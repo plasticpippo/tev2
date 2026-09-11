@@ -1305,7 +1305,8 @@
       "view": "Visualizza",
       "edit": "Modifica",
       "activate": "Attiva",
-      "deactivate": "Disattiva"
+      "deactivate": "Disattiva",
+      "delete": "Elimina"
     },
     "form": {
       "editTitle": "Modifica Cliente",
@@ -1345,8 +1346,10 @@
       "notFound": "Cliente non trovato",
       "saveFailed": "Salvataggio cliente fallito",
       "updateStatusFailed": "Aggiornamento stato cliente fallito",
-      "anErrorOccurred": "Si è verificato un errore"
-    }
+      "anErrorOccurred": "Si è verificato un errore",
+      "deleteFailed": "Eliminazione del cliente non riuscita"
+    },
+    "confirmDelete": "Eliminare definitivamente il cliente \"{name}\"? Questa azione non può essere annullata."
   },
   "costManagement": {
     "title": "Gestione Costi",
