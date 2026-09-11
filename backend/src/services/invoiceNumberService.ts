@@ -24,13 +24,13 @@ function getCurrentYear(): number {
   return Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', year: 'numeric' }).format(new Date()));
 }
 
-async function generateNextInvoiceNumberInternal(tx: TransactionClient): Promise<string> {
+async function generateNextInvoiceNumberInternal(tx: TransactionClient, tenantId: number): Promise<string> {
   // MySQL has no transaction-scoped advisory locks. Lock the settings row
   // itself: InnoDB holds the row lock until commit, serializing concurrent
-  // callers exactly like the old pg advisory lock did.
-  await tx.$queryRaw`SELECT id FROM settings WHERE id = 1 FOR UPDATE`;
+  // callers (within the same tenant) exactly like the old pg advisory lock did.
+  await tx.$queryRaw`SELECT id FROM settings WHERE tenantId = ${tenantId} FOR UPDATE`;
 
-  const settings = await tx.settings.findUnique({ where: { id: 1 } });
+  const settings = await tx.settings.findUnique({ where: { tenantId } });
 
   if (!settings) {
     throw new Error('Settings not found');
@@ -79,12 +79,12 @@ async function generateNextInvoiceNumberInternal(tx: TransactionClient): Promise
   );
 }
 
-export async function generateNextInvoiceNumber(): Promise<string> {
+export async function generateNextInvoiceNumber(tenantId: number): Promise<string> {
   return await prisma.$transaction(async (tx) => {
-    return generateNextInvoiceNumberInternal(tx);
+    return generateNextInvoiceNumberInternal(tx, tenantId);
   });
 }
 
-export async function generateNextInvoiceNumberWithTx(tx: TransactionClient): Promise<string> {
-  return await generateNextInvoiceNumberInternal(tx);
+export async function generateNextInvoiceNumberWithTx(tx: TransactionClient, tenantId: number): Promise<string> {
+  return await generateNextInvoiceNumberInternal(tx, tenantId);
 }
