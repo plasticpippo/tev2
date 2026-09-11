@@ -4,7 +4,7 @@ import { prisma } from '../prisma';
 import type { User } from '../types';
 import { hashPassword, comparePassword, needsRehash } from '../utils/password';
 import { authenticateToken } from '../middleware/auth';
-import { isAdminRole } from '../middleware/authorization';
+import { isAdminRole, isValidRole } from '../middleware/authorization';
 import { requireAdmin } from '../middleware/authorization';
 import { authRateLimiter } from '../middleware/rateLimiter';
 import { revokeToken, revokeAllUserTokens } from '../services/tokenBlacklistService';
@@ -83,6 +83,10 @@ usersRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res:
     if (!passwordCheck.success) {
       return res.status(400).json({ error: passwordCheck.error.issues[0].message });
     }
+
+    if (!isValidRole(role)) {
+      return res.status(400).json({ error: t('errors.validation.invalidValue') });
+    }
     
     // Check if username already exists
     const existingUser = await prisma.user.findUnique({
@@ -159,6 +163,10 @@ usersRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =
       return res.status(403).json({ error: t('errors.authorization.cannotModifyOtherUser') });
     }
     
+    if (role !== undefined && role !== null && !isValidRole(role)) {
+      return res.status(400).json({ error: t('errors.validation.invalidValue') });
+    }
+
     // Get current user data for audit logging before update
     const currentUser = await prisma.user.findUnique({
       where: { id: targetUserId },

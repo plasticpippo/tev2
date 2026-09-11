@@ -11,6 +11,15 @@ export const isAdminRole = (role: string | undefined): boolean =>
   role === 'ADMIN' || role === 'Admin';
 
 /**
+ * Whitelist of assignable user roles (server-side validation for create/update).
+ * 'MANAGER' is accepted for forward compatibility with requireRole(['ADMIN','CASHIER']) callers.
+ */
+export const VALID_ROLES = ['ADMIN', 'CASHIER', 'Admin', 'Cashier', 'MANAGER'] as const;
+
+export const isValidRole = (role: unknown): role is (typeof VALID_ROLES)[number] =>
+  typeof role === 'string' && (VALID_ROLES as readonly string[]).includes(role);
+
+/**
  * Middleware to check layout ownership
  * Checks both VariantLayout and SharedLayout (tries VariantLayout first, then SharedLayout)
  * Attaches the layout to req.layout if found and authorized
