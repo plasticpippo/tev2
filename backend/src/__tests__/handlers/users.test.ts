@@ -69,7 +69,7 @@ describe('POST /api/users/login — lazy password rehash', () => {
   const costTenHash = '$2a$10$abcdefghijklmnopqrstuvABCDEFGHIJKLMNOPQRSTUVWXYZ012345';
 
   it('rehashes and persists when the stored hash is below the current cost', async () => {
-    mockedPrisma.user.findUnique.mockResolvedValue({ id: 7, username: 'alice', role: 'ADMIN', password: costTenHash } as any);
+    mockedPrisma.user.findFirst.mockResolvedValue({ id: 7, username: 'alice', role: 'ADMIN', password: costTenHash } as any);
     const compareSpy = jest.spyOn(realCompare, 'comparePassword').mockResolvedValue(true);
     const hashSpy = jest.spyOn(realCompare, 'hashPassword').mockResolvedValue('$2a$12$newhash');
     const updateSpy = mockedPrisma.user.update.mockResolvedValue({} as any);
@@ -88,7 +88,7 @@ describe('POST /api/users/login — lazy password rehash', () => {
   });
 
   it('does not rehash when the stored hash is already at the current cost', async () => {
-    mockedPrisma.user.findUnique.mockResolvedValue({ id: 7, username: 'bob', role: 'ADMIN', password: '$2a$12$abcdefghijklmnopqrstuvABCDEFGHIJKLMNOPQRSTUVWXYZ012' } as any);
+    mockedPrisma.user.findFirst.mockResolvedValue({ id: 7, username: 'bob', role: 'ADMIN', password: '$2a$12$abcdefghijklmnopqrstuvABCDEFGHIJKLMNOPQRSTUVWXYZ012' } as any);
     const compareSpy = jest.spyOn(realCompare, 'comparePassword').mockResolvedValue(true);
     const updateSpy = mockedPrisma.user.update.mockResolvedValue({} as any);
 
@@ -102,7 +102,7 @@ describe('POST /api/users/login — lazy password rehash', () => {
   });
 
   it('login still succeeds when the rehash update throws', async () => {
-    mockedPrisma.user.findUnique.mockResolvedValue({ id: 7, username: 'carol', role: 'ADMIN', password: costTenHash } as any);
+    mockedPrisma.user.findFirst.mockResolvedValue({ id: 7, username: 'carol', role: 'ADMIN', password: costTenHash } as any);
     const compareSpy = jest.spyOn(realCompare, 'comparePassword').mockResolvedValue(true);
     const hashSpy = jest.spyOn(realCompare, 'hashPassword').mockResolvedValue('$2a$12$newhash');
     mockedPrisma.user.update.mockRejectedValue(new Error('db down'));

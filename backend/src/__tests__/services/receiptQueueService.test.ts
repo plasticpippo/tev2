@@ -61,6 +61,7 @@ describe('receiptQueueService', () => {
         data: {
           receiptId: 1,
           status: 'pending',
+          tenantId: 1,
           nextAttemptAt: expect.any(Date),
         },
       });

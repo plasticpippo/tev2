@@ -30,6 +30,8 @@ const app = express();
 app.use(express.json());
 app.use((req: Request, _res: Response, next: NextFunction) => {
   (req as any).t = (key: string, _opts?: any) => key;
+  // tenancy: settings handler reads the request tenant (single-tenant = 1)
+  (req as any).tenantId = 1;
   next();
 });
 app.use('/api/settings', settingsRouter);

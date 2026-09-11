@@ -15,17 +15,17 @@ describe('tokenBlacklistService — fail-closed revocation check (item 15)', () 
   });
 
   it('returns true when the digest is blacklisted', async () => {
-    mockedPrisma.revokedToken.findUnique.mockResolvedValue({ id: 1 } as any);
+    mockedPrisma.revokedToken.findFirst.mockResolvedValue({ id: 1 } as any);
     await expect(isTokenRevoked('some-token')).resolves.toBe(true);
   });
 
   it('propagates DB errors instead of returning false (fail-closed)', async () => {
-    mockedPrisma.revokedToken.findUnique.mockRejectedValue(new Error('db down'));
+    mockedPrisma.revokedToken.findFirst.mockRejectedValue(new Error('db down'));
     await expect(isTokenRevoked('some-token')).rejects.toThrow('db down');
   });
 
   it('checks tokensRevokedAt fallback when digest is not blacklisted', async () => {
-    mockedPrisma.revokedToken.findUnique.mockResolvedValue(null);
+    mockedPrisma.revokedToken.findFirst.mockResolvedValue(null);
     mockedPrisma.user.findUnique.mockResolvedValue({ tokensRevokedAt: new Date('2026-01-02') } as any);
     // token issued before the global revoke → revoked
     await expect(
@@ -38,7 +38,7 @@ describe('tokenBlacklistService — fail-closed revocation check (item 15)', () 
   });
 
   it('treats a deleted user as revoked (fail-closed, H2)', async () => {
-    mockedPrisma.revokedToken.findUnique.mockResolvedValue(null);
+    mockedPrisma.revokedToken.findFirst.mockResolvedValue(null);
     mockedPrisma.user.findUnique.mockResolvedValue(null);
     await expect(
       isTokenRevoked('some-token', 999, new Date())
@@ -46,7 +46,7 @@ describe('tokenBlacklistService — fail-closed revocation check (item 15)', () 
   });
 
   it('propagates DB errors from the tokensRevokedAt lookup too', async () => {
-    mockedPrisma.revokedToken.findUnique.mockResolvedValue(null);
+    mockedPrisma.revokedToken.findFirst.mockResolvedValue(null);
     mockedPrisma.user.findUnique.mockRejectedValue(new Error('db down'));
     await expect(isTokenRevoked('some-token', 1, new Date())).rejects.toThrow('db down');
   });

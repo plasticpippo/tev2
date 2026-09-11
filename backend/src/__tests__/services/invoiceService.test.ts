@@ -59,6 +59,7 @@ const mockDocumentLock = () => {
   mockedPrisma.$transaction.mockImplementation(async (fn: any) =>
     fn({
       $executeRaw: mockedPrisma.$executeRaw,
+      $queryRaw: mockedPrisma.$queryRaw,
       invoice: {
         findUnique: mockedPrisma.invoice.findUnique,
         create: mockedPrisma.invoice.create,
