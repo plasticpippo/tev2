@@ -98,7 +98,7 @@ services:
           memory: 384M
     healthcheck:
       # Use wget to check health endpoint - accepts both 200 (healthy) and 503 (unhealthy but server running)
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://0.0.0.0:3001/health"]
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:3001/api/health"]
       interval: 10s
       timeout: 5s
       retries: 5
