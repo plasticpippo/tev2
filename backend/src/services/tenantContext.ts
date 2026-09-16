@@ -44,8 +44,12 @@ export const resolveSlugFromHost = (hostHeader: string | undefined): string | nu
   const labels = host.split('.');
   const first = labels[0];
 
-  // Bare hostname / apex domain (assopos.cloud) or IP / localhost: no slug.
-  if (labels.length < 3) return null;
+  // Bare hostname / apex domain (assopos.cloud) or IP: no slug.
+  if (labels.length < 3) {
+    // <slug>.localhost is the standard local/dev subdomain form — accept it.
+    if (labels.length === 2 && labels[1] === 'localhost') return first;
+    return null;
+  }
 
   if (['www', 'app', 'api'].includes(first)) return null;
 
