@@ -1,0 +1,97 @@
+# Tenancy-isolation guardrails for the AssoPOS backend (Layer 3, mechanical).
+#
+# Location convention: lives at backend/semgrep/tenancy.yml, run from backend/:
+#   semgrep scan --config semgrep/tenancy.yml --error src
+# (`--error` makes any finding exit non-zero, so CI fails.)
+#
+# Isolation model: services/handlers must use the fail-closed tenant-scoped
+# proxy `db` from src/db.ts inside runAsTenant() context (src/services/tenantContext.ts).
+# Rules here catch code that bypasses it:
+#   1. raw-query-bypass: $queryRaw/$executeRaw outside sanctioned files
+#   2. base-client-use:  importing the raw base `prisma` client instead of `db`
+#   3. missing-context:  timers calling db.* without enclosing runAsTenant (best-effort)
+rules:
+  - id: raw-query-bypass
+    message: >
+      Raw Prisma query bypasses tenant scoping. Use tenantScopedRaw (tenant-schema
+      merge) for fiscal raw SQL, or the tenant-scoped `db` proxy + runAsTenant.
+      If this file is a sanctioned fiscal service with an explicit
+      `tenantId = ${...}` predicate, add it to the paths.allowlist below WITH a
+      justification comment and reviewer sign-off.
+    severity: ERROR
+    languages: [typescript]
+    paths:
+      include:
+        - src/**/*.ts
+        - src/**/*.tsx
+      exclude:
+        # sanctioned fiscal services: raw SQL carries explicit tenantId predicate
+        - src/services/receiptNumberService.ts
+        - src/services/invoiceNumberService.ts
+        - src/services/documentLock.ts
+        # base client's own SELECT 1 health/liveness probe — no tenant tables
+        - src/prisma.ts
+        # scripts run wrapped in runAsTenant
+        - src/scripts/**
+        - src/__tests__/**
+    patterns:
+      - pattern-either:
+          - pattern: $X.$queryRaw
+          - pattern: $X.$executeRaw
+          - pattern: $X.$queryRawUnsafe(...)
+          - pattern: $X.$executeRawUnsafe(...)
+          - pattern: $X.$queryRaw`...`
+          - pattern: $X.$executeRaw`...`
+          - pattern: $X.$queryRawUnsafe(`...`)
+          - pattern: $X.$executeRawUnsafe(`...`)
+
+  - id: base-client-use
+    message: >
+      Direct import of the base Prisma client bypasses tenant isolation. Import
+      the tenant-scoped proxy `db` from db.ts (inside runAsTenant/getTenantContext
+      context) instead. Only prisma.ts, db.ts, tenantService.ts, tenantList.ts and
+      the health-check/lifecycle imports are sanctioned.
+    severity: ERROR
+    languages: [typescript]
+    paths:
+      include:
+        - src/**/*.ts
+        - src/**/*.tsx
+      exclude:
+        - src/prisma.ts        # the base client itself
+        - src/db.ts            # builds the tenant-scoped proxy from it
+        - src/services/tenantService.ts
+        - src/services/tenantList.ts
+        - src/scripts/**
+        - src/__tests__/**
+    patterns:
+      - pattern-either:
+          - pattern: import { ..., prisma, ... } from $P
+          - pattern: import prisma from $P
+      - metavariable-regex:
+          metavariable: $P
+          regex: ^['"].*/prisma['"]$
+
+  - id: missing-context
+    message: >
+      db.* call inside a timer callback without runAsTenant() — AsyncLocalStorage
+      tenant context does not survive into setInterval/setTimeout callbacks, so
+      the fail-closed proxy will throw (or worse, pre-tenancy: run unscoped).
+      Wrap the body: for (const t of await listActiveTenants()) runAsTenant(t.id, () => { ... }).
+    severity: WARNING
+    languages: [typescript]
+    paths:
+      include:
+        - src/handlers/**/*.ts
+        - src/services/**/*.ts
+      exclude:
+        - src/__tests__/**
+    patterns:
+      - pattern-inside: |
+          setInterval(($...) => {
+            ...
+          }, ...)
+      - pattern: db.$METHOD(...)
+      - pattern-not-inside: |
+          runAsTenant(...)
+
