@@ -78,6 +78,8 @@ services:
       - APP_VERSION=${APP_VERSION:-dev}
       - BUILD_DATE=${BUILD_DATE:-unknown}
       - MEGA_SIDECAR_API_KEY=${MEGA_SIDECAR_API_KEY:-}
+      # Multi-tenant cloud mode: tenant resolution from Host header (middleware)
+      - CLOUD_MODE=${CLOUD_MODE:-}
     volumes:
       - uploads_data:/app/uploads
       - storage_data:/app/storage
