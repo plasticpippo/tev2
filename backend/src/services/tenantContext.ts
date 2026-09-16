@@ -24,15 +24,14 @@ export const isCloudMode = (): boolean => process.env.CLOUD_MODE === '1';
  *
  * - Port stripped, lowercased.
  * - TENANT_SLUG env (single-tenant mode) always wins.
- * - Cloud mode: first DNS label is the slug (acme.assopos.cloud -> "acme").
+ * - Cloud mode: subdomain is the slug, but ONLY under an allowlisted domain
+ *   suffix (TENANT_DOMAIN_SUFFIX, default .assopos.cloud) or <slug>.localhost
+ *   for dev. Accepting any TLD meant `Host: alpha.evil.com` resolved to tenant
+ *   alpha — attacker-controlled hosts got a valid tenant context.
  *   Hosts whose first label is a reserved "control plane" name (www/app/api,
  *   or the bare apex assopos.cloud / *.staging hosts) resolve to null, meaning
  *   "no tenant" — the middleware decides whether that's a 404 or a bypass.
  * - Non-cloud, no TENANT_SLUG: null (single-tenant on-prem doesn't need it).
- *
- * ponytail: naive first-label heuristic — intentional; subdomain = slug, keep
- * it documented if a deeper wildcard scheme (customer.staging.assopos.cloud)
- * ever lands.
  */
 export const resolveSlugFromHost = (hostHeader: string | undefined): string | null => {
   if (process.env.TENANT_SLUG) return process.env.TENANT_SLUG.toLowerCase();
@@ -53,5 +52,6 @@ export const resolveSlugFromHost = (hostHeader: string | undefined): string | nu
 
   if (['www', 'app', 'api'].includes(first)) return null;
 
-  return first;
+  const suffix = (process.env.TENANT_DOMAIN_SUFFIX || '.assopos.cloud').toLowerCase();
+  return host === `${first}${suffix}` ? first : null;
 };
