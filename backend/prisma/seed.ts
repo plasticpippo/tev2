@@ -32,10 +32,23 @@ async function seedUsers() {
     return prisma.user.findMany({ orderBy: { id: 'asc' } });
   }
 
+  // SEED_ADMIN_PASSWORD has no committed default: an empty value refuses to
+  // seed rather than installing known credentials (admin123 etc.) that every
+  // internet-facing install would inherit. Set it in the environment for
+  // dev/staging seeding; production tenants come from onboard:tenant instead.
+  const seedPassword = process.env.SEED_ADMIN_PASSWORD;
+  if (!seedPassword) {
+    throw new Error(
+      'SEED_ADMIN_PASSWORD is not set — refusing to seed users with known default passwords. ' +
+        'Set SEED_ADMIN_PASSWORD=<strong password> in the environment, or skip seeding and ' +
+        'create tenants via `npm run onboard:tenant`.'
+    );
+  }
+
   const specs = [
-    { name: 'Admin User', username: 'admin', password: 'admin123', role: 'Admin' },
-    { name: 'Cashier User', username: 'cashier', password: 'cashier123', role: 'Cashier' },
-    { name: 'Manager User', username: 'manager', password: 'manager123', role: 'Admin' },
+    { name: 'Admin User', username: 'admin', password: seedPassword, role: 'Admin' },
+    { name: 'Cashier User', username: 'cashier', password: `${seedPassword}-cashier`, role: 'Cashier' },
+    { name: 'Manager User', username: 'manager', password: `${seedPassword}-manager`, role: 'Admin' },
   ];
 
   const users = [];

@@ -195,7 +195,9 @@ docker compose up -d --build
 ### First Access
 
 - **URL**: `http://<YOUR_HOST_IP>` (or `http://localhost` if running locally)
-- **Default admin credentials**: `admin` / `admin123`
+- **Admin credentials**: seeding requires `SEED_ADMIN_PASSWORD` in the environment
+  (no committed default — the seed refuses to run without it); log in as
+  `admin` with that password.
 - Change the admin password immediately after first login.
 
 ---
