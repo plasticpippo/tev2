@@ -96,7 +96,10 @@ const wrapModel = (model: string, delegate: Record<string, unknown>): Record<str
           delete rewritten.operation;
           return (target[targetOp] as (...a: unknown[]) => unknown)(rewritten);
         }
-        return original.call(target, callArgs.length > 0 ? args : undefined);
+        // Always pass args: scopeArgs injected the tenant predicate into it
+        // (even when the caller passed none) — dropping it here on zero-arg
+        // calls would leak all tenants' rows (probed: probe-zero-arg.mjs).
+        return original.call(target, args);
       };
     },
   });
