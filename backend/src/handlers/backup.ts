@@ -10,6 +10,8 @@ import { backupUpload } from '../middleware/upload';
 import { logError, logInfo } from '../utils/logger';
 import { db } from '../db';
 import { getTenantContext } from '../services/tenantContext';
+import { listActiveTenants } from '../services/tenantList';
+import { runAsTenant } from '../services/tenantContext';
 import '../types';
 
 const execFileAsync = promisify(execFile);
@@ -98,17 +100,34 @@ const updateJobStatus = (jobId: string, status: JobStatus, output?: string, erro
   });
 };
 
-const jobReaper = setInterval(() => {
-  const cutoff = new Date(Date.now() - JOB_TTL_MS);
-  db.backupJob
-    .deleteMany({ where: { status: { in: ['success', 'failed'] }, completedAt: { lt: cutoff } } })
-    .catch(() => { /* ignore reaper failures */ });
-}, 5 * 60 * 1000);
+// Reaper: in CLOUD_MODE the whole backup surface is 501-gated above, so a
+// cleanup timer for a disabled feature would only crash (it deletes via the
+// fail-closed proxy with no tenant context) — don't start it. Non-cloud mode
+// has no ALS context either, so fan the delete out per active tenant
+// (listActiveTenants falls back to [1] pre-merge / single-tenant).
+const jobReaper: NodeJS.Timeout | null =
+  process.env.CLOUD_MODE === '1'
+    ? null
+    : setInterval(() => {
+        void (async () => {
+          const cutoff = new Date(Date.now() - JOB_TTL_MS);
+          const where = {
+            status: { in: ['success', 'failed'] },
+            completedAt: { lt: cutoff },
+          };
+          const tenants = await listActiveTenants();
+          for (const t of tenants) {
+            await runAsTenant(t.id, () => db.backupJob.deleteMany({ where })).catch(() => {
+              /* ignore reaper failures */
+            });
+          }
+        })();
+      }, 5 * 60 * 1000);
 // Don't let the reaper hold the event loop open (jest workers, scripts).
-jobReaper.unref();
+jobReaper?.unref();
 
 export function stopBackupJobReaper(): void {
-  clearInterval(jobReaper);
+  if (jobReaper) clearInterval(jobReaper);
 }
 
 const runScript = async (
