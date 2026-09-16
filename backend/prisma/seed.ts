@@ -43,7 +43,7 @@ async function seedUsers() {
     const hashed = await hashPassword(s.password);
     users.push(
       await prisma.user.create({
-        data: { name: s.name, username: s.username, password: hashed, role: s.role },
+        data: { tenantId: 1, name: s.name, username: s.username, password: hashed, role: s.role },
       })
     );
   }
@@ -69,7 +69,7 @@ async function seedTaxRates() {
 
   const result = [];
   for (const r of rates) {
-    result.push(await prisma.taxRate.create({ data: r }));
+    result.push(await prisma.taxRate.create({ data: { tenantId: 1, ...r } }));
   }
   console.log(`Created ${result.length} tax rates`);
   return result;
@@ -85,7 +85,7 @@ async function seedSettings(defaultTaxRateId: number) {
   }
 
   await prisma.settings.create({
-    data: {
+    data: { tenantId: 1,
       taxMode: 'exclusive',
       autoStartTime: '06:00',
       businessDayEndHour: '06:00',
@@ -119,8 +119,8 @@ async function seedTills() {
   }
 
   const tills = [
-    await prisma.till.create({ data: { name: 'Main Bar' } }),
-    await prisma.till.create({ data: { name: 'Patio' } }),
+    await prisma.till.create({ data: { tenantId: 1, name: 'Main Bar' } }),
+    await prisma.till.create({ data: { tenantId: 1, name: 'Patio' } }),
   ];
   console.log(`Created ${tills.length} tills`);
   return tills;
@@ -139,7 +139,7 @@ async function seedCategories() {
   const cats = [];
   let sortOrder = 0;
   for (const name of names) {
-    cats.push(await prisma.category.create({ data: { name, visibleTillIds: [], sortOrder: sortOrder++ } }));
+    cats.push(await prisma.category.create({ data: { tenantId: 1, name, visibleTillIds: [], sortOrder: sortOrder++ } }));
   }
   console.log(`Created ${cats.length} categories`);
   return cats;
@@ -271,12 +271,12 @@ async function seedProductsAndVariants(
     if (!catId) continue;
 
     const product = await prisma.product.create({
-      data: { name: pDef.name, categoryId: catId },
+      data: { tenantId: 1, name: pDef.name, categoryId: catId },
     });
 
     for (const vDef of pDef.variants) {
       const variant = await prisma.productVariant.create({
-        data: {
+        data: { tenantId: 1,
           productId: product.id,
           name: vDef.name,
           price: D(vDef.price),
@@ -335,7 +335,7 @@ async function seedStockItems() {
 
   for (const item of items) {
     await prisma.stockItem.create({
-      data: {
+      data: { tenantId: 1,
         id: item.id,
         name: item.name,
         quantity: item.quantity,
@@ -402,7 +402,7 @@ async function seedStockConsumption(variants: VariantRecord[]) {
       continue;
     }
     await prisma.stockConsumption.create({
-      data: {
+      data: { tenantId: 1,
         variantId,
         stockItemId: link.stockItemId,
         quantity: link.quantity,
@@ -431,7 +431,7 @@ async function seedStockAdjustments(adminUser: { id: number; name: string }) {
 
   for (const adj of adjustments) {
     await prisma.stockAdjustment.create({
-      data: {
+      data: { tenantId: 1,
         itemName: adj.itemName,
         quantity: adj.quantity,
         reason: adj.reason,
@@ -475,7 +475,7 @@ async function seedCostHistory(adminUser: { id: number }) {
 
   for (const e of entries) {
     await prisma.costHistory.create({
-      data: {
+      data: { tenantId: 1,
         stockItemId: e.stockItemId,
         previousCost: e.previousCost,
         newCost: e.newCost,
@@ -502,10 +502,10 @@ async function seedRoomsAndTables(adminUser: { id: number }) {
 
   // Create rooms
   const mainHall = await prisma.room.create({
-    data: { name: 'Main Hall', description: 'Indoor dining area' },
+    data: { tenantId: 1, name: 'Main Hall', description: 'Indoor dining area' },
   });
   const terrace = await prisma.room.create({
-    data: { name: 'Terrace', description: 'Outdoor seating' },
+    data: { tenantId: 1, name: 'Terrace', description: 'Outdoor seating' },
   });
 
   // Create tables in Main Hall (4 tables)
@@ -518,7 +518,7 @@ async function seedRoomsAndTables(adminUser: { id: number }) {
 
   for (const t of mainHallTables) {
     await prisma.table.create({
-      data: {
+      data: { tenantId: 1,
         name: t.name,
         x: t.x,
         y: t.y,
@@ -539,7 +539,7 @@ async function seedRoomsAndTables(adminUser: { id: number }) {
 
   for (const t of terraceTables) {
     await prisma.table.create({
-      data: {
+      data: { tenantId: 1,
         name: t.name,
         x: t.x,
         y: t.y,
@@ -596,7 +596,7 @@ async function seedCustomers(adminUser: { id: number }) {
 
   for (const c of customers) {
     await prisma.customer.create({
-      data: {
+      data: { tenantId: 1,
         name: c.name,
         email: (c as any).email ?? null,
         phone: c.phone ?? null,
@@ -674,7 +674,7 @@ async function seedVariantLayouts(
     if (!variant || !categoryId) continue;
 
     await prisma.variantLayout.create({
-      data: {
+      data: { tenantId: 1,
         tillId: mainBar.id,
         categoryId,
         variantId: variant.id,
@@ -724,7 +724,7 @@ async function seedTransactions(
   const tx1Total = D(47.60);
 
   const tx1 = await prisma.transaction.create({
-    data: {
+    data: { tenantId: 1,
       items: JSON.stringify(tx1Items.map((i) => ({
         id: i.id,
         variantId: i.id,
@@ -757,7 +757,7 @@ async function seedTransactions(
 
   for (const i of tx1Items) {
     await prisma.transactionItem.create({
-      data: {
+      data: { tenantId: 1,
         transactionId: tx1.id,
         productId: i.productId,
         variantId: i.id,
@@ -781,7 +781,7 @@ async function seedTransactions(
   const tx2Total = D(40.46);
 
   const tx2 = await prisma.transaction.create({
-    data: {
+    data: { tenantId: 1,
       items: JSON.stringify(tx2Items.map((i) => ({
         id: i.id,
         variantId: i.id,
@@ -810,7 +810,7 @@ async function seedTransactions(
 
   for (const i of tx2Items) {
     await prisma.transactionItem.create({
-      data: {
+      data: { tenantId: 1,
         transactionId: tx2.id,
         productId: i.productId,
         variantId: i.id,
@@ -834,7 +834,7 @@ async function seedTransactions(
   const tx3Total = D(33.92);
 
   const tx3 = await prisma.transaction.create({
-    data: {
+    data: { tenantId: 1,
       items: JSON.stringify(tx3Items.map((i) => ({
         id: i.id,
         variantId: i.id,
@@ -863,7 +863,7 @@ async function seedTransactions(
 
   for (const i of tx3Items) {
     await prisma.transactionItem.create({
-      data: {
+      data: { tenantId: 1,
         transactionId: tx3.id,
         productId: i.productId,
         variantId: i.id,
@@ -893,7 +893,7 @@ async function seedInventoryCounts(
 
   // One approved full count
   const invCount = await prisma.inventoryCount.create({
-    data: {
+    data: { tenantId: 1,
       countDate: new Date('2026-04-20'),
       countType: 'full',
       status: 'approved',
@@ -918,7 +918,7 @@ async function seedInventoryCounts(
 
   for (const item of countItems) {
     await prisma.inventoryCountItem.create({
-      data: {
+      data: { tenantId: 1,
         inventoryCountId: invCount.id,
         stockItemId: item.stockItemId,
         quantity: item.quantity,
@@ -943,7 +943,7 @@ async function seedVarianceReports(
   }
 
   const report = await prisma.varianceReport.create({
-    data: {
+    data: { tenantId: 1,
       periodStart: new Date('2026-04-01'),
       periodEnd: new Date('2026-04-20'),
       status: 'reviewed',
@@ -988,7 +988,7 @@ async function seedVarianceReports(
 
   for (const item of items) {
     await prisma.varianceReportItem.create({
-      data: {
+      data: { tenantId: 1,
         varianceReportId: report.id,
         stockItemId: item.stockItemId,
         theoreticalQty: item.theoreticalQty,
@@ -1016,7 +1016,7 @@ async function seedDailyClosings(adminUser: { id: number }) {
   }
 
   await prisma.dailyClosing.create({
-    data: {
+    data: { tenantId: 1,
       createdAt: new Date('2026-04-21T06:00:00Z'),
       closedAt: new Date('2026-04-21T06:05:00Z'),
       summary: JSON.stringify({
@@ -1052,6 +1052,7 @@ async function seedReceipts(
 
   // Receipt 1: Issued receipt for transaction 1
   const receipt1Data: Prisma.ReceiptUncheckedCreateInput = {
+    tenantId: 1,
     receiptNumber: 'R-000001',
     transactionId: transactions[0].id,
     customerId: businessCustomer?.id ?? null,
@@ -1073,7 +1074,7 @@ async function seedReceipts(
           address: businessCustomer.address,
           city: businessCustomer.city,
         })
-      : null,
+      : Prisma.DbNull,
     subtotal: D('40.00'),
     tax: D('7.60'),
     discount: D('0'),
@@ -1098,6 +1099,7 @@ async function seedReceipts(
 
   // Receipt 2: Draft receipt for transaction 2
   const receipt2Data: Prisma.ReceiptUncheckedCreateInput = {
+    tenantId: 1,
     receiptNumber: 'R-000002',
     transactionId: transactions[1].id,
     status: 'draft',
@@ -1110,7 +1112,7 @@ async function seedReceipts(
       vatNumber: 'IT12345678901',
       businessPhone: '+39 02 1234567',
     }),
-    customerSnapshot: null,
+    customerSnapshot: Prisma.DbNull,
     subtotal: D('34.00'),
     tax: D('6.46'),
     discount: D('0'),
