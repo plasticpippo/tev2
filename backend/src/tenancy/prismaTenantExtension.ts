@@ -70,9 +70,20 @@ export const scopeArgs = (model: string, operation: string, args: AnyArgs): void
     return;
   }
 
+  const flatMerge = (where: AnyArgs['where']) => {
+    // Unique-where ops (delete/update) reject nested AND wrappers — merge
+    // tenantId flat next to the caller's unique selector instead.
+    const merged: Record<string, unknown> = { ...(where as Record<string, unknown>), tenantId };
+    if (where && 'AND' in where && Array.isArray(where.AND)) {
+      const filters = where.AND.filter(Boolean).filter((f) => !f || (f as Record<string, unknown>).tenantId === undefined);
+      if (filters.length) merged.AND = filters;
+    }
+    return merged as AnyArgs['where'];
+  };
+
   args.where = args.where
-    ? ({ AND: [args.where, { tenantId }] } as AnyArgs['where'])
-    : ({ AND: [{ tenantId }] } as AnyArgs['where']);
+    ? flatMerge(args.where)
+    : ({ tenantId } as AnyArgs['where']);
 };
 
 /**

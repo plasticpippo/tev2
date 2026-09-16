@@ -14,7 +14,7 @@ describe('tenant scoping: zero-arg calls', () => {
     runWithTenantContext(7, () => {
       const args = {} as Parameters<typeof scopeArgs>[2];
       scopeArgs('Category', 'findMany', args);
-      expect(args.where).toEqual({ AND: [{ tenantId: 7 }] });
+      expect(args.where).toEqual({ tenantId: 7 });
     });
   });
 
@@ -23,7 +23,7 @@ describe('tenant scoping: zero-arg calls', () => {
       for (const op of ['count', 'updateMany', 'deleteMany'] as const) {
         const args = {} as Parameters<typeof scopeArgs>[2];
         scopeArgs('Category', op, args);
-        expect(args.where).toEqual({ AND: [{ tenantId: 7 }] });
+        expect(args.where).toEqual({ tenantId: 7 });
       }
     });
   });
