@@ -29,7 +29,7 @@ function check(name, pass, detail = '') {
 const base = new URL(BASE_URL);
 
 function req(path, { host, method = 'GET', token, body } = {}) {
-  const headers = { Host: `${host}.staging:${base.port}` };
+  const headers = { Host: `${host}.localhost:${base.port}` };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body) headers['Content-Type'] = 'application/json';
   return new Promise((resolve, reject) => {
@@ -99,7 +99,7 @@ async function main() {
     ['customers', '/api/customers'],
     ['stock-items', '/api/stock-items'],
     ['tax-rates', '/api/tax-rates'],
-    ['layouts', '/api/layouts'],
+    ["layouts", "/api/layouts/shared"],
     ['settings', '/api/settings'],
     ['transactions', '/api/transactions'],
     ['receipts', '/api/receipts'],
@@ -107,10 +107,10 @@ async function main() {
     ['daily-closings', '/api/daily-closings'],
     ['tabs', '/api/tabs'],
     ['table-checks', '/api/table-checks'],
-    ['order-sessions', '/api/order-sessions'],
+    ["order-sessions", "/api/order-activity-logs"],
     ['order-activity-logs', '/api/order-activity-logs'],
     ['stock-adjustments', '/api/stock-adjustments'],
-    ['cost-management', '/api/cost-management'],
+    ["cost-management", "/api/cost-management/ingredients"],
   ];
   const MARK_A = 'cat-alpha'; // A-owned marker (also implies prod-alpha/till-alpha)
   const MARK_B = 'cat-beta';
