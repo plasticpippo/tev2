@@ -80,6 +80,7 @@ services:
       - MEGA_SIDECAR_API_KEY=${MEGA_SIDECAR_API_KEY:-}
       # Multi-tenant cloud mode: tenant resolution from Host header (middleware)
       - CLOUD_MODE=${CLOUD_MODE:-}
+      - TENANT_DOMAIN_SUFFIX=${TENANT_DOMAIN_SUFFIX:-}
     volumes:
       - uploads_data:/app/uploads
       - storage_data:/app/storage
