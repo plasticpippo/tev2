@@ -5,6 +5,7 @@
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "lint:tenancy": "semgrep scan --config semgrep/tenancy.yml --error src",
     "build": "tsc",
     "start": "node dist/index.js",
     "migrate": "prisma migrate dev",
