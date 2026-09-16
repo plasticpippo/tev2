@@ -1,0 +1,55 @@
+# Backend VM (1GB RAM) — API only. DB runs elsewhere; frontend on its own VM.
+# Requires .env with: JWT_SECRET, MYSQL_USER, MYSQL_PASSWORD, DATABASE_HOST.
+# Usage: docker compose -f compose.backend.yml up -d --build
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        - APP_VERSION=${APP_VERSION:-dev}
+        - BUILD_DATE=${BUILD_DATE:-unknown}
+    container_name: assopos_backend
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=mysql://${MYSQL_USER:-assopos}:${MYSQL_PASSWORD}@${DATABASE_HOST:?DATABASE_HOST must be set in .env}:3306/${MYSQL_DB:-bar_pos}?connection_limit=5&pool_timeout=10
+      - PORT=3001
+      - HOST=0.0.0.0
+      - NODE_ENV=${NODE_ENV:-production}
+      - TZ=${TZ:-Europe/Rome}
+      - CORS_ORIGIN=${URL},${URL}:${NGINX_PORT}
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
+      - URL=${URL}
+      - PDF_STORAGE_PATH=./storage/receipts
+      - PDF_INVOICE_STORAGE_PATH=./storage/invoices
+      - PDF_TEMPLATE_PATH=./templates/receipts
+      - PDF_FONT_PATH=./assets/fonts
+      - PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
+      - PDF_CACHE_ENABLED=${PDF_CACHE_ENABLED:-true}
+      - PDF_CACHE_TTL=${PDF_CACHE_TTL:-3600}
+      - NODE_OPTIONS=--max-old-space-size=640
+      - MEGA_SIDECAR_API_KEY=${MEGA_SIDECAR_API_KEY:-}
+      - CLOUD_MODE=${CLOUD_MODE:-1}
+      - TENANT_DOMAIN_SUFFIX=${TENANT_DOMAIN_SUFFIX:-.assopos.cloud}
+    volumes:
+      - uploads_data:/app/uploads
+      - storage_data:/app/storage
+      - cloud_backup_data:/app/backups
+    ports:
+      - "3001:3001"   # pangolin/nginx on the frontend VM proxies here
+    deploy:
+      resources:
+        limits:
+          memory: 900M    # whole VM is 1GB; chromium warm singleton fits here
+        reservations:
+          memory: 384M
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:3001/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  uploads_data:
+  storage_data:
+  cloud_backup_data:

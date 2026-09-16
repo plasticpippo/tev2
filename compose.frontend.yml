@@ -1,0 +1,50 @@
+# Frontend VM — static SPA + pangolin (SSL/reverse proxy) in front of it.
+# Requires .env with: URL, NGINX_PORT, BACKEND_HOST (backend VM IP[:port]).
+# Usage: docker compose -f compose.frontend.yml up -d --build
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        - VITE_API_URL=${URL}/api
+        - VITE_HOST=0.0.0.0
+        - VITE_PORT=3000
+        - APP_VERSION=${APP_VERSION:-dev}
+        - BUILD_DATE=${BUILD_DATE:-unknown}
+    container_name: assopos_frontend
+    restart: unless-stopped
+    environment:
+      - VITE_API_URL=${URL}/api
+      - VITE_HOST=0.0.0.0
+      - VITE_PORT=3000
+    ports:
+      - "3000:3000"   # pangolin on this VM proxies 443 -> 3000
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+        reservations:
+          memory: 128M
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:3000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Pangolin accepts Host <tenant>.<domain> and routes: / -> frontend, /api -> backend VM.
+  # ponytail: pangolin config is instance-specific (tunnels/certs) — mount yours; this
+  # container is a placeholder if you run pangolin bare-metal instead.
+  pangolin:
+    image: ghcr.io/fossorial/pangolin:latest
+    container_name: assopos_pangolin
+    restart: unless-stopped
+    volumes:
+      - ./pangolin/config:/app/config
+    ports:
+      - "80:3000"
+      - "443:3001"
+    deploy:
+      resources:
+        limits:
+          memory: 384M
