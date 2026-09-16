@@ -55,9 +55,14 @@ const MAX_CACHE_ENTRIES = parseInt(process.env.PDF_CACHE_MAX_ENTRIES || '20', 10
 // 30s-generation queue poll.
 let renderChain: Promise<unknown> = Promise.resolve();
 
-async function renderWithBrowser<T>(fn: (browser: Browser) => Promise<T>): Promise<T> {
-  const run = renderChain.then(async () => {
-    const browser = await puppeteer.launch({
+// Warm singleton browser: launch once, reuse across renders. Still one page
+// at a time (serialized below) so RAM stays flat; saves ~300-500ms
+// launch-per-receipt.
+let browserPromise: Promise<Browser> | null = null;
+
+function getBrowser(): Promise<Browser> {
+  if (!browserPromise) {
+    browserPromise = puppeteer.launch({
       headless: true,
       args: [
         '--no-sandbox',
@@ -68,12 +73,18 @@ async function renderWithBrowser<T>(fn: (browser: Browser) => Promise<T>): Promi
         '--disable-extensions',
       ],
       executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
+    }).catch((err) => {
+      browserPromise = null; // relaunch next time
+      throw err;
     });
-    try {
-      return await fn(browser);
-    } finally {
-      await browser.close().catch(() => { /* already gone */ });
-    }
+  }
+  return browserPromise;
+}
+
+async function renderWithBrowser<T>(fn: (browser: Browser) => Promise<T>): Promise<T> {
+  const run = renderChain.then(async () => {
+    const browser = await getBrowser();
+    return await fn(browser);
   });
   // Keep the chain usable even if this link rejects
   renderChain = run.then(() => undefined, () => undefined);
@@ -81,8 +92,9 @@ async function renderWithBrowser<T>(fn: (browser: Browser) => Promise<T>): Promi
 }
 
 export async function closeBrowser(): Promise<void> {
-  // Launch-per-job: nothing persistent to close. Kept for API compatibility
-  // (graceful shutdown and tests still import it).
+  const p = browserPromise;
+  browserPromise = null;
+  if (p) await p.then((b) => b.close()).catch(() => { /* already gone */ });
 }
 
 function mapToPuppeteerOptions(options: PDFOptions): PuppeteerPDFOptions {
@@ -144,7 +156,8 @@ export async function generatePDF(
         timeout: 10000,
       });
 
-      await page.waitForNetworkIdle({ timeout: 10000 });
+      // Receipt templates are self-contained (no external requests) —
+      // network-idle waiting only added latency.
 
       const puppeteerOpts = mapToPuppeteerOptions(options);
       const pdfArrayBuffer = await page.pdf(puppeteerOpts);
