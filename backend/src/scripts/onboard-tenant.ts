@@ -83,6 +83,7 @@ async function main(): Promise<void> {
   const name = String(args['name'] ?? '');
   const adminUsername = String(args['admin-username'] ?? '');
   const adminPassword = String(args['admin-password'] ?? '');
+  const adminEmail = String(args['admin-email'] ?? '') || null;
   const timezone = String(args['timezone'] ?? 'Europe/Rome');
 
   for (const [label, value] of [['--name', name], ['--admin-username', adminUsername], ['--admin-password', adminPassword]] as const) {
@@ -107,11 +108,11 @@ async function main(): Promise<void> {
 
     const hashed = await hashPassword(adminPassword);
     const admin = await prisma.user.create({
-      data: { tenantId: tenant.id, name: `Admin ${name}`, username: adminUsername, password: hashed, role: 'Admin' },
+      data: { tenantId: tenant.id, name: `Admin ${name}`, username: adminUsername, password: hashed, role: 'Admin', email: adminEmail },
     });
     console.log(`Created tenant: id=${tenant.id} slug=${slug} timezone=${timezone}`);
     console.log(`Created settings row: id from defaults of tenant 1`);
-    console.log(`Created admin user: id=${admin.id} username=${adminUsername}`);
+    console.log(`Created admin user: id=${admin.id} username=${adminUsername}${adminEmail ? ` email=${adminEmail}` : ''}`);
   });
 }
 

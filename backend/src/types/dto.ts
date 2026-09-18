@@ -7,6 +7,8 @@ export interface UserResponseDTO {
   name: string;
   username: string;
   role: string;
+  email?: string | null;
+  totpEnabled?: boolean;
   tokensRevokedAt: Date | null;
 }
 
@@ -17,6 +19,8 @@ export function toUserDTO(user: any): UserResponseDTO {
     name: user.name,
     username: user.username,
     role: user.role,
+    email: user.email ?? null,
+    totpEnabled: Boolean(user.totpEnabled),
     tokensRevokedAt: user.tokensRevokedAt,
   };
 }

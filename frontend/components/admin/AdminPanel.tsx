@@ -8,6 +8,7 @@ import { AnalyticsView } from './views/AnalyticsView';
 import { InventoryView } from './views/InventoryView';
 import { SettingsView } from './views/SettingsView';
 import { GeneralSettingsView } from './views/GeneralSettingsView';
+import { SecuritySettingsView } from './views/SecuritySettingsView';
 import { BusinessDaySettings } from '../BusinessDaySettings';
 import { TaxSettings } from '../TaxSettings';
 import { ReceiptSettings } from '../ReceiptSettings';
@@ -246,6 +247,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
                     <ReceiptSettings settings={settings.receiptFromPaymentModal} onUpdate={handleReceiptUpdate} />
                   } />
                   <Route path="email" element={<EmailSettings settings={settings.email} onUpdate={handleEmailUpdate} />} />
+                  <Route path="security" element={<SecuritySettingsView />} />
                   <Route path="backup" element={<BackupSettings />} />
                 </Route>
                 <Route path="*" element={<Navigate to="/" replace />} />

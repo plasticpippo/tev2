@@ -96,6 +96,9 @@ export interface User {
   username: string;
   password: string;
   role: 'Admin' | 'Cashier';
+  email?: string | null;
+  totpSecret?: string | null;
+  totpEnabled?: boolean;
 }
 
 /**

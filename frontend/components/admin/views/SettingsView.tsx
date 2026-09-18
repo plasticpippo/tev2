@@ -14,6 +14,7 @@ export const SettingsView: React.FC = () => {
     { key: 'tax', label: t('settings.tabs.tax') },
     { key: 'receipt', label: t('settings.tabs.receipt') },
     { key: 'email', label: t('settings.tabs.email') },
+    { key: 'security', label: t('settings.tabs.security') },
     { key: 'backup', label: t('settings.tabs.backup') },
   ];
 

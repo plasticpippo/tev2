@@ -1081,7 +1081,7 @@ export function logAuditEvent(
  * @param details - Additional details
  */
 export function logAuthEvent(
-  eventType: 'LOGIN' | 'LOGOUT' | 'FAILED_LOGIN' | 'PASSWORD_CHANGE' | 'TOKEN_REFRESH',
+  eventType: 'LOGIN' | 'LOGOUT' | 'FAILED_LOGIN' | 'PASSWORD_CHANGE' | 'TOKEN_REFRESH' | 'LOGIN_2FA_PENDING' | 'LOGIN_2FA_FAILED' | 'TOTP_ENROLL' | 'TOTP_DISABLED',
   userId?: string | number,
   username?: string,
   success: boolean = true,

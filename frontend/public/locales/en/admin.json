@@ -383,7 +383,8 @@
       "businessInfo": "Business Info",
       "backup": "Backup",
       "email": "Email",
-      "receipt": "Receipt from Payment"
+      "receipt": "Receipt from Payment",
+      "security": "Security"
     },
     "tax": {
       "title": "Tax Settings",

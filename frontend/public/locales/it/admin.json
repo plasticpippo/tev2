@@ -433,7 +433,8 @@
       "businessInfo": "Informazioni Attività",
       "backup": "Backup",
       "email": "Email",
-      "receipt": "Ricevuta da Pagamento"
+      "receipt": "Ricevuta da Pagamento",
+      "security": "Sicurezza"
     },
     "tax": {
       "title": "Impostazioni Fiscali",

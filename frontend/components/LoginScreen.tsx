@@ -16,32 +16,53 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
   const { t } = useTranslation('auth');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [totpCode, setTotpCode] = useState('');
+  const [pendingToken, setPendingToken] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const { closeKeyboard } = useVirtualKeyboard();
+
+  const finishLogin = async (user: User) => {
+    if (!assignedTillId) {
+      if (user.role === 'Admin') {
+        closeKeyboard();
+        await onLogin(user);
+      } else {
+        setError(t('errors.tillNotConfigured'));
+      }
+    } else {
+      closeKeyboard();
+      await onLogin(user);
+    }
+  };
+
+  const handleTotp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(''); setIsLoading(true);
+    try {
+      const user = await userApi.loginTotp(pendingToken!, totpCode);
+      setPendingToken(null); setTotpCode('');
+      await finishLogin(user);
+    } catch (err: any) {
+      setError(err.status === 401 ? t('errors.invalidCredentials')
+        : err.status === 429 ? t('errors.tooManyAttempts')
+        : err.status >= 500 ? t('errors.serverError') : t('errors.loginFailed'));
+    } finally { setIsLoading(false); }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setIsLoading(true);
     try {
-      const user = await userApi.login(username, password);
+      const result = await userApi.login(username, password);
 
-      // New Security Check: If the till is not configured, only an admin can log in.
-      if (!assignedTillId) {
-        if (user.role === 'Admin') {
-          // Admin is allowed to log in to configure the till.
-          closeKeyboard();
-          await onLogin(user);
-        } else {
-          // Cashier is blocked from logging into an unconfigured till.
-          setError(t('errors.tillNotConfigured'));
-        }
-      } else {
-        // Till is already configured, proceed with normal login.
-        closeKeyboard();
-        await onLogin(user);
+      // Second factor required — swap the form for the code prompt.
+      if ((result as any).pending2fa) {
+        setPendingToken((result as any).pendingToken);
+        return;
       }
+      await finishLogin(result);
     } catch (err: any) {
       // Branch on the stable HTTP status set by userService.login
       // (backend returns { error } with 400/401/429/500), never on message text.
@@ -75,6 +96,39 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
         <p className="text-center text-slate-400 mb-6">
             {t('login.till')}: <span className={`font-bold ${assignedTillId ? 'text-white' : 'text-red-400'}`}>{currentTillName}</span>
         </p>
+        {pendingToken ? (
+          <form onSubmit={handleTotp} className="space-y-4">
+            <p className="text-center text-slate-300 text-sm">{t('totp.prompt')}</p>
+            <div>
+              <label className="block text-slate-400 mb-1">{t('totp.codePlaceholder')}</label>
+              <VKeyboardInput
+                autoFocus
+                k-type="numeric"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value)}
+                className="w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none transition text-center text-2xl tracking-[0.3em]"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={isLoading || totpCode.length < 6}
+              className="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-3 text-lg rounded-md transition disabled:bg-slate-600 disabled:cursor-wait"
+            >
+              {isLoading ? t('login.loggingIn') : t('totp.confirm')}
+            </button>
+            {error && <p className="text-red-500 text-center mt-2">{error}</p>}
+            <button
+              type="button"
+              onClick={() => { setPendingToken(null); setTotpCode(''); setError(''); }}
+              className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
+            >
+              ← {t('login.title')}
+            </button>
+          </form>
+        ) : (
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
             <label className="block text-slate-400 mb-1">{t('login.username')}</label>
@@ -108,6 +162,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
           </button>
           {error && <p className="text-red-500 text-center mt-2">{error}</p>}
         </form>
+        )}
       </div>
     </div>
   );

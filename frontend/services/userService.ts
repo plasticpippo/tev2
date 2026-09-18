@@ -62,7 +62,7 @@ export const deleteUser = async (userId: number): Promise<{ success: boolean; me
   }
 };
 
-export const login = async (username: string, password: string): Promise<User> => {
+export const login = async (username: string, password: string): Promise<User & { pending2fa?: boolean; pendingToken?: string }> => {
   try {
     const response = await fetch(apiUrl('/api/users/login'), {
       method: 'POST',
@@ -72,7 +72,7 @@ export const login = async (username: string, password: string): Promise<User> =
       credentials: 'include',
       body: JSON.stringify({ username, password })
     });
-    
+
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
       const errorMessage = errorData.error || i18n.t('api.httpError', { status: response.status });
@@ -81,7 +81,38 @@ export const login = async (username: string, password: string): Promise<User> =
       throw err;
     }
     const userData = await response.json();
+    if (userData.pending2fa) {
+      // Second factor required — caller must complete loginTotp().
+      return { pending2fa: true, pendingToken: userData.pendingToken } as any;
+    }
     // Store user + token in the persisted-state envelope for API authentication
+    updatePersistedState({
+      currentUser: userData,
+      authToken: userData.token ?? null,
+    });
+    return userData;
+  } catch (error) {
+    console.error(i18n.t('userService.errorDuringLogin'), error);
+    throw error;
+  }
+};
+
+// Second factor: exchange the pending 2FA token + authenticator code for a session.
+export const loginTotp = async (pendingToken: string, code: string): Promise<User> => {
+  try {
+    const response = await fetch(apiUrl('/api/users/login/totp'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ pendingToken, code })
+    });
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      const err = new Error(errorData.error || i18n.t('api.httpError', { status: response.status })) as Error & { status?: number };
+      err.status = response.status;
+      throw err;
+    }
+    const userData = await response.json();
     updatePersistedState({
       currentUser: userData,
       authToken: userData.token ?? null,

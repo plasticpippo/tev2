@@ -67,6 +67,9 @@ model User {
   username String
   password String
   role String
+  email String?
+  totpSecret String?
+  totpEnabled Boolean @default(false)
   tokensRevokedAt DateTime?
   dailyClosings DailyClosing[]
   orderActivityLogs OrderActivityLog[]
@@ -97,6 +100,7 @@ model User {
   tenant Tenant @relation(fields: [tenantId], references: [id])
   @@index([tenantId])
   @@unique([tenantId, username])
+  @@unique([tenantId, email])
   @@map("users")
 }
 

@@ -13,6 +13,8 @@ import { z } from 'zod';
 import { validateJwtSecret } from '../utils/jwtSecretValidation';
 import { logError, logAuthEvent, logDataAccess, logAuditEvent } from '../utils/logger';
 import { toUserDTO, toUserDTOArray } from '../types/dto';
+import { generateTotpSecret, totpKeyUri, verifyTotp } from '../services/totpService';
+import QRCode from 'qrcode';
 
 // Validate JWT_SECRET at module load time - fail fast if invalid
 validateJwtSecret();
@@ -74,7 +76,7 @@ usersRouter.get('/:id', authenticateToken, async (req: Request, res: Response) =
 usersRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const { name, username, password, role } = req.body as Omit<User, 'id'> & { password: string };
+    const { name, username, password, role, email } = req.body as Omit<User, 'id'> & { password: string; email?: string | null };
     
     if (!password) {
       return res.status(400).json({ error: t('users.passwordRequired') });
@@ -107,7 +109,8 @@ usersRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res:
         name,
         username,
         password: hashedPassword,
-        role
+        role,
+        email: email ? String(email).toLowerCase() : null
       }
     });
     
@@ -133,12 +136,13 @@ usersRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
-    const { name, username, password, role, currentPassword } = req.body as {
+    const { name, username, password, role, currentPassword, email } = req.body as {
       name?: string;
       username?: string;
       password?: string;
       role?: 'Admin' | 'Cashier';
       currentPassword?: string;
+      email?: string | null;
     };
     
     // Get authenticated user info
@@ -178,7 +182,8 @@ usersRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =
     
     const updateData: any = {
       name,
-      username
+      username,
+      ...(email !== undefined ? { email: email ? String(email).toLowerCase() : null } : {})
     };
     
     // Only allow role update if user is admin
@@ -289,20 +294,22 @@ usersRouter.post('/login', authRateLimiter, async (req: Request, res: Response) 
   const t = req.t.bind(req);
   try {
     const { username, password } = req.body;
-    
+
     if (!username || !password) {
       return res.status(400).json({ error: t('auth.missingCredentials') });
     }
-    
-    // Find user by username only
-    // TENANT-MERGE: switch to tenant-scoped user lookup once User.tenantId
-    // exists: db.user.findFirst({ where: { tenantId: getTenantId(req), username } })
+
+    // Identifier may be a username or an email (owner accounts use email).
+    // Contains '@' → email lookup; else username. Both scoped to the request
+    // tenant (tenant middleware sets it in cloud mode; single-tenant falls
+    // back to tenant 1 rather than throwing).
+    const isEmail = String(username).includes('@');
     const user = await db.user.findFirst({
-      where: {
-        username
-      }
+      where: isEmail
+        ? { tenantId: req.tenantId ?? 1, email: String(username).toLowerCase() }
+        : { tenantId: req.tenantId ?? 1, username }
     });
-    
+
     if (!user) {
       // Timing equalization: run a real bcrypt compare against a dummy hash
       // so unknown-user responses cost the same as wrong-password responses
@@ -328,16 +335,35 @@ usersRouter.post('/login', authRateLimiter, async (req: Request, res: Response) 
       });
       return res.status(401).json({ error: t('auth.invalidCredentials') });
     }
-    
+
+    // TOTP-enabled accounts: password alone must NOT mint a session token.
+    // Issue a 5-minute "pending 2FA" token instead; /login/totp exchanges it
+    // plus a valid authenticator code for the real session token.
+    if (user.totpEnabled && user.totpSecret) {
+      const pendingToken = await new SignJWT({
+        id: user.id,
+        username: user.username,
+        role: user.role,
+        tenantId: user.tenantId ?? 1,
+        pending2fa: true
+      })
+        .setProtectedHeader({ alg: 'HS256' })
+        .setIssuedAt()
+        .setExpirationTime('5m')
+        .sign(new TextEncoder().encode(JWT_SECRET));
+      logAuthEvent('LOGIN_2FA_PENDING', user.id, user.username, true, {
+        correlationId: (req as any).correlationId
+      });
+      return res.json({ pending2fa: true, pendingToken });
+    }
+
     // Generate JWT token
     const secret = new TextEncoder().encode(JWT_SECRET);
     const token = await new SignJWT({
       id: user.id,
       username: user.username,
       role: user.role,
-      // TENANT-MERGE: user.tenantId becomes a real column post-merge; until
-      // then every user belongs to tenant 1 (single-tenant default).
-      tenantId: (user as any).tenantId ?? 1
+      tenantId: user.tenantId ?? 1
     })
       .setProtectedHeader({ alg: 'HS256' })
       .setIssuedAt()
@@ -373,6 +399,135 @@ usersRouter.post('/login', authRateLimiter, async (req: Request, res: Response) 
       correlationId: (req as any).correlationId,
     });
     res.status(500).json({ error: t('users.loginFailed') });
+  }
+});
+
+// POST /api/users/login/totp - second factor: exchange pending 2FA token + code
+usersRouter.post('/login/totp', authRateLimiter, async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const { pendingToken, code } = req.body;
+    if (!pendingToken || !code) {
+      return res.status(400).json({ error: t('auth.missingCredentials') });
+    }
+
+    const secret = new TextEncoder().encode(JWT_SECRET);
+    const { payload } = await jwtVerify(pendingToken, secret)
+      .catch(() => { throw Object.assign(new Error('invalid'), { status: 401 }); });
+
+    if (!payload.pending2fa) {
+      return res.status(401).json({ error: t('auth.invalidCredentials') });
+    }
+
+    const user = await db.user.findFirst({
+      where: { id: Number(payload.id), tenantId: Number(payload.tenantId) }
+    });
+    if (!user?.totpEnabled || !user.totpSecret || !verifyTotp(String(code), user.totpSecret)) {
+      logAuthEvent('LOGIN_2FA_FAILED', Number(payload.id), String(payload.username), false, {
+        correlationId: (req as any).correlationId
+      });
+      return res.status(401).json({ error: t('auth.invalidCredentials') });
+    }
+
+    const token = await new SignJWT({
+      id: user.id,
+      username: user.username,
+      role: user.role,
+      tenantId: user.tenantId ?? 1
+    })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setIssuedAt()
+      .setExpirationTime('24h')
+      .sign(secret);
+
+    logAuthEvent('LOGIN', user.id, user.username, true, {
+      correlationId: (req as any).correlationId
+    });
+    res.json({ ...toUserDTO(user), token });
+  } catch (error: any) {
+    if (error?.status === 401) {
+      return res.status(401).json({ error: req.t ? req.t('auth.invalidCredentials') : 'Invalid credentials' });
+    }
+    logError(error instanceof Error ? error : 'Error during 2FA login', {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(500).json({ error: t('users.loginFailed') });
+  }
+});
+
+// GET /api/users/me/totp - start enrollment: returns QR (data URL) + secret.
+// Secret is NOT enabled until verify below — half-finished enrollments can't lock anyone out.
+usersRouter.get('/me/totp', authenticateToken, async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const me = await db.user.findFirst({ where: { id: req.user!.id } });
+    if (!me) return res.status(404).json({ error: t('auth.userNotFound') });
+    if (me.totpEnabled) {
+      return res.status(400).json({ error: 'TOTP already enabled — disable it first' });
+    }
+    const secret = generateTotpSecret();
+    // Store candidate secret unenabled; user confirms with a code next.
+    await db.user.update({ where: { id: me.id }, data: { totpSecret: secret, totpEnabled: false } });
+    const issuer = process.env.TOTP_ISSUER || 'AssoPOS';
+    const uri = totpKeyUri(me.email || me.username, issuer, secret);
+    const qrDataUrl = await QRCode.toDataURL(uri);
+    res.json({ secret, otpauthUri: uri, qrDataUrl });
+  } catch (error) {
+    logError(error instanceof Error ? error : 'TOTP enroll start failed', {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(500).json({ error: 'TOTP enrollment failed' });
+  }
+});
+
+// POST /api/users/me/totp/verify - confirm enrollment with a code from the app
+usersRouter.post('/me/totp/verify', authenticateToken, async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const { code } = req.body;
+    if (!code) return res.status(400).json({ error: 'Missing code' });
+    const me = await db.user.findFirst({ where: { id: req.user!.id } });
+    if (!me?.totpSecret || me.totpEnabled) {
+      return res.status(400).json({ error: 'No pending TOTP enrollment' });
+    }
+    if (!verifyTotp(String(code), me.totpSecret)) {
+      return res.status(401).json({ error: 'Invalid code' });
+    }
+    await db.user.update({ where: { id: me.id }, data: { totpEnabled: true } });
+    logAuthEvent('TOTP_ENROLL', me.id, me.username, true, {
+      correlationId: (req as any).correlationId
+    });
+    res.json({ totpEnabled: true });
+  } catch (error) {
+    logError(error instanceof Error ? error : 'TOTP verify failed', {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(500).json({ error: 'TOTP verification failed' });
+  }
+});
+
+// DELETE /api/users/me/totp - disable 2FA (requires a valid current code)
+usersRouter.delete('/me/totp', authenticateToken, async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const { code } = req.body;
+    const me = await db.user.findFirst({ where: { id: req.user!.id } });
+    if (!me?.totpEnabled || !me.totpSecret) {
+      return res.status(400).json({ error: 'TOTP not enabled' });
+    }
+    if (!code || !verifyTotp(String(code), me.totpSecret)) {
+      return res.status(401).json({ error: 'Invalid code' });
+    }
+    await db.user.update({ where: { id: me.id }, data: { totpEnabled: false, totpSecret: null } });
+    logAuthEvent('TOTP_DISABLED', me.id, me.username, true, {
+      correlationId: (req as any).correlationId
+    });
+    res.json({ totpEnabled: false });
+  } catch (error) {
+    logError(error instanceof Error ? error : 'TOTP disable failed', {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(500).json({ error: 'TOTP disable failed' });
   }
 });
 
