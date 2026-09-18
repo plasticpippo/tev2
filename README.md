@@ -1,9 +1,11 @@
 > **This app is 100% vibe coded and has many vulnerabilities.**
 > **USE AT YOUR OWN RISK**
 
-# AssoPOS
+# AssoPOS Cloud
 
-Point-of-sale system for bars and restaurants. Built as a containerised full-stack application with a React frontend, Express API backend, and PostgreSQL database.
+Multi-tenant cloud point-of-sale system for bars and restaurants. React frontend, Express API backend, MySQL database — one shared database with a `tenantId` column on every model and per-tenant subdomains (`<tenant>.assopos.cloud`).
+
+The self-hosted single-tenant version of AssoPOS lives in a separate repo; this one is the cloud/multi-tenant deployment of the same codebase. Setting `CLOUD_MODE` off reverts to single-tenant behaviour (a `TENANT_SLUG` env pins the tenant).
 
 ---
 
@@ -11,9 +13,10 @@ Point-of-sale system for bars and restaurants. Built as a containerised full-sta
 
 - [Features](#features)
 - [Architecture](#architecture)
+- [Multi-Tenancy](#multi-tenancy)
 - [Tech Stack](#tech-stack)
 - [Prerequisites](#prerequisites)
-- [Installation](#installation)
+- [Cloud Deployment](#cloud-deployment)
 - [Configuration](#configuration)
 - [Usage](#usage)
 - [API Overview](#api-overview)
@@ -68,7 +71,6 @@ Point-of-sale system for bars and restaurants. Built as a containerised full-sta
 - **Daily closings** with end-of-day financial summaries (manual or automatic)
 - **Business hours** -- configurable start time, midnight-crossing support, auto-close via cron
 - **Customer management** with name, email, VAT number, and address book
-- **Database backup** via `pg_dump` from the admin panel
 
 ### Analytics
 
@@ -99,30 +101,45 @@ Point-of-sale system for bars and restaurants. Built as a containerised full-sta
 
 ## Architecture
 
+Cloud deployment is split across VMs; the DB runs on its own host:
+
 ```
-Client Browser
-       |
-       v
-   Nginx (reverse proxy, port 80)
-      / \
-     v   v
- Frontend   /api/* --> Backend (Express, port 3001)
- (React)                   |
-   :3000                   v
-                      PostgreSQL (port 5432)
+                    <tenant>.assopos.cloud
+                            |
+                    Pangolin (SSL, reverse proxy)
+                     on the frontend VM
+                    /                  \
+                   v                    v
+     Frontend VM: static SPA      Backend VM (1GB): Express API (port 3001)
+     (Nginx, port 3000)              + warm headless Chromium for PDFs
+                                        |
+                                        v
+                              MySQL 8.0 (dedicated DB host,
+                              shared schema, tenantId column)
 ```
 
-All services run in Docker containers connected via an internal bridge network. Only the Nginx container is exposed to the host. A development override file can optionally expose the database and frontend ports directly.
+Pangolin accepts `Host: <tenant>.<domain>` and routes `/` to the SPA and `/api` to the backend VM.
 
 ### Container Names
 
 | Container | Image | Purpose |
 |-----------|-------|---------|
-| `assopos_nginx` | `nginx:alpine` | Reverse proxy, static assets, security headers, rate limiting |
+| `assopos_nginx` | `nginx:alpine` | Reverse proxy, static assets, security headers, rate limiting (all-in-one compose) |
 | `assopos_frontend` | Custom build | React SPA served by Nginx |
 | `assopos_backend` | Custom build | Express REST API with Prisma ORM |
-| `assopos_backend_db` | `postgres:15` | PostgreSQL database |
+| `assopos_backend_db` | `mysql:8.0` | MySQL database |
 | `assopos_mailhog` | `mailhog/mailhog:v1.0.1` | Mock SMTP for development (internal only) |
+| `assopos_pangolin` | `ghcr.io/fossorial/pangolin:latest` | SSL termination + subdomain routing (frontend VM) |
+
+---
+
+## Multi-Tenancy
+
+- **Shared database, shared schema**: every model carries a `tenantId`; a Prisma client extension (`backend/src/tenancy/`) scopes all queries to the current tenant and fails closed outside a tenant context.
+- **Subdomain routing**: the `Host` header resolves to a tenant slug — only under the allowlisted `TENANT_DOMAIN_SUFFIX` (default `.assopos.cloud`) or `<slug>.localhost` for dev. Reserved labels (`www`, `app`, `api`) and the bare apex get no tenant. Unknown or disabled tenants get a 404.
+- **Per-request tenant context** propagated via `AsyncLocalStorage`; scripts and workers opt in with `runAsTenant()`.
+- **Tenant lookup is cached** in-process (60s hits, 10s negative).
+- **No billing in v1**; logical isolation only.
 
 ---
 
@@ -132,10 +149,10 @@ All services run in Docker containers connected via an internal bridge network. 
 |-------|-----------|
 | **Frontend** | React 18, TypeScript, Vite 6, Tailwind CSS 3 |
 | **Backend** | Express 4, TypeScript, Prisma 5, Node.js 20 |
-| **Database** | PostgreSQL 15 |
-| **PDF Generation** | Puppeteer (system Chromium in Alpine) |
+| **Database** | MySQL 8.0 |
+| **PDF Generation** | Puppeteer (system Chromium in Alpine, warm singleton) |
 | **Email** | Nodemailer |
-| **Reverse Proxy** | Nginx (Alpine) |
+| **Reverse Proxy / SSL** | Pangolin (cloud), Nginx (all-in-one) |
 | **State Management** | React Context API |
 | **i18n** | i18next with lazy-loaded JSON namespaces |
 | **Containerisation** | Docker Compose |
@@ -151,53 +168,37 @@ All services run in Docker containers connected via an internal bridge network. 
 
 ---
 
-## Installation
+## Cloud Deployment
 
-### Option 1: Automated Installer
+Split across three hosts (or fewer, if you co-locate):
 
 ```bash
-sudo ./install.sh
+# DB host
+docker compose -f docker-compose.db.yml up -d
+
+# Backend VM (1GB RAM — API + warm Chromium singleton)
+# .env needs: JWT_SECRET, MYSQL_USER, MYSQL_PASSWORD, DATABASE_HOST
+docker compose -f compose.backend.yml up -d --build
+
+# Frontend VM — static SPA + Pangolin (SSL, subdomain routing)
+docker compose -f compose.frontend.yml up -d --build
 ```
 
-The installer detects the Linux distribution, installs Docker if needed, generates secrets interactively, and deploys the containers.
+Pangolin's config is instance-specific (tunnels/certs): mount your own — the compose placeholder is only for running Pangolin in Docker instead of bare-metal.
 
-Non-interactive mode (uses defaults):
-
-```bash
-sudo ./install.sh --non-interactive
-```
-
-Additional options:
+### All-in-One (dev / single host)
 
 ```bash
-./install.sh --help                # Show all options
-./install.sh --skip-docker         # Skip Docker installation
-./install.sh --verbose             # Detailed logging
-./install.sh --url http://192.168.1.100 --nginx-port 8080
-```
-
-### Option 2: Manual Setup
-
-```bash
-# 1. Copy and edit the environment file
-cp .env.example .env
-
-# 2. Generate a JWT secret (at least 64 characters)
-openssl rand -hex 64
-
-# 3. Edit .env -- set JWT_SECRET, URL, and NGINX_PORT at minimum
-#    See the Configuration section below for all variables.
-
-# 4. Build and start
+sudo ./install.sh                 # automated
+# or manual:
+cp .env.example .env              # then set JWT_SECRET, URL, NGINX_PORT
 docker compose up -d --build
 ```
 
 ### First Access
 
-- **URL**: `http://<YOUR_HOST_IP>` (or `http://localhost` if running locally)
-- **Admin credentials**: seeding requires `SEED_ADMIN_PASSWORD` in the environment
-  (no committed default — the seed refuses to run without it); log in as
-  `admin` with that password.
+- **URL**: `http://<tenant-slug>.localhost` in dev, `https://<tenant>.<your-domain>` in cloud mode
+- **Admin credentials**: seeding requires `SEED_ADMIN_PASSWORD` in the environment (no committed default — the seed refuses to run without it); log in as `admin` with that password.
 - Change the admin password immediately after first login.
 
 ---
@@ -212,11 +213,20 @@ All configuration is managed through a single `.env` file in the project root. C
 |----------|---------|-------------|
 | `URL` | `http://localhost` | Application URL (LAN IP, domain, or localhost) |
 | `NGINX_PORT` | `80` | Port exposed by Nginx |
-| `POSTGRES_USER` | `assopos_user` | Database username |
-| `POSTGRES_PASSWORD` | `assopos_password` | Database password |
-| `POSTGRES_DB` | `assopos` | Database name |
 | `JWT_SECRET` | -- | Secret for JWT signing (generate with `openssl rand -hex 64`) |
 | `NODE_ENV` | `development` | `development` (detailed errors) or `production` (generic errors) |
+
+### Cloud / Multi-Tenant Variables
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `CLOUD_MODE` | unset | `1` enables multi-tenant mode (tenant resolution, scoping, cloud restrictions) |
+| `TENANT_DOMAIN_SUFFIX` | `.assopos.cloud` | Allowlisted domain suffix for subdomain tenant resolution |
+| `TENANT_SLUG` | unset | Single-tenant mode: pins the tenant regardless of Host header |
+| `MYSQL_USER` / `MYSQL_PASSWORD` | -- | DB credentials (split deployment) |
+| `DATABASE_HOST` | -- | DB host (split deployment) |
+| `MYSQL_DB` | `bar_pos` | Database name |
+| `DATABASE_URL` | -- | Full connection string (overrides the above when set) |
 
 ### Application Settings (Admin Panel)
 
@@ -250,7 +260,7 @@ docker compose -f docker-compose.yml up -d
 
 ### Daily Operations
 
-1. **Log in** at the application URL with your credentials.
+1. **Log in** at your tenant URL with your credentials.
 2. **Select a till** (terminal) if prompted.
 3. **Take orders** by tapping product buttons on the grid, adjusting quantities in the order panel.
 4. **Open a tab** to hold an order for later, or assign it to a table.
@@ -271,7 +281,8 @@ Admin users can toggle the admin panel from the main POS screen. It provides acc
 - Daily closing summaries
 - Customer management
 - Business settings (tax, hours, receipts, email, business info)
-- Database backup download
+
+Note: in cloud mode (`CLOUD_MODE=1`) the database backup download/restore surface is disabled by design (returns 501) — backups are managed at the infrastructure level, not per tenant.
 
 ---
 
@@ -351,14 +362,15 @@ tev2/
 │   ├── Dockerfile              # Multi-stage build (Node 20 Alpine + Chromium)
 │   ├── docker-entrypoint.sh    # DB wait, migrations, seed, start
 │   ├── prisma/
-│   │   ├── schema.prisma       # Database schema (30 models)
+│   │   ├── schema.prisma       # Database schema (40 models, tenantId-scoped)
 │   │   ├── seed.ts             # Initial data seeding
 │   │   └── migrations/         # Prisma migration files
 │   ├── src/
 │   │   ├── index.ts            # Express app bootstrap
 │   │   ├── routes/             # 22 route modules
-│   │   ├── middleware/         # Auth, CSRF, rate limiting, validation, logging
-│   │   ├── services/           # Business logic services
+│   │   ├── middleware/         # Auth, CSRF, tenant resolution, rate limiting, validation, logging
+│   │   ├── services/           # Business logic services (incl. tenantContext)
+│   │   ├── tenancy/            # Prisma client extension: tenant scoping, fail-closed
 │   │   ├── utils/              # Helpers and utilities
 │   │   └── types/              # TypeScript type definitions
 │   ├── templates/              # Handlebars receipt/email templates
@@ -370,12 +382,12 @@ tev2/
 │   ├── index.tsx               # Entry point with i18n bootstrap
 │   ├── App.tsx                 # Root component with providers
 │   ├── contexts/               # React Context state management
-│   │   ├── AppContext.tsx       # Facade combining all contexts
-│   │   ├── SessionContext.tsx   # Auth state, login/logout
+│   │   ├── AppContext.tsx      # Facade combining all contexts
+│   │   ├── SessionContext.tsx  # Auth state, login/logout
 │   │   ├── GlobalDataContext.tsx # Products, categories, settings, etc.
-│   │   ├── OrderContext.tsx     # Cart/order items
-│   │   ├── PaymentContext.tsx   # Payment processing
-│   │   ├── UIStateContext.tsx   # Modal state
+│   │   ├── OrderContext.tsx    # Cart/order items
+│   │   ├── PaymentContext.tsx  # Payment processing
+│   │   ├── UIStateContext.tsx  # Modal state
 │   │   ├── TabManagementContext.tsx # Tab operations
 │   │   └── ...                 # Toast, table assignment, etc.
 │   ├── components/             # ~90 React components
@@ -397,7 +409,7 @@ tev2/
 │   ├── types.ts                # Data models used by both frontend and backend
 │   └── constants.ts            # Shared constants
 │
-├── nginx/                      # Nginx configuration
+├── nginx/                      # Nginx configuration (all-in-one deployment)
 │   ├── nginx.conf              # Reverse proxy, CORS, security headers, rate limiting
 │   └── docker-entrypoint.sh    # Template variable substitution on startup
 │
@@ -408,11 +420,14 @@ tev2/
 │   └── fix_migrations.sh       # Migration repair utility
 │
 ├── docs/                       # Project documentation
-├── docker-compose.yml          # Base service definitions
+├── docker-compose.yml          # All-in-one service definitions (dev)
+├── docker-compose.db.yml       # DB host only (cloud split deployment)
+├── compose.backend.yml         # Backend VM: API + Chromium, 1GB limit
+├── compose.frontend.yml        # Frontend VM: SPA + Pangolin (SSL, subdomains)
 ├── docker-compose.override.yml # Development port overrides (auto-merged)
 ├── .env.example                # Environment variable template
 ├── install.sh                  # Automated installation and upgrade script
-├── VERSION                     # Current version (1.1.0)
+├── VERSION                     # Current version (1.3.0)
 └── package.json                # Monorepo root with workspace config
 ```
 
@@ -433,6 +448,8 @@ docker compose logs -f
 docker compose up -d --build backend
 ```
 
+For multi-tenant dev: set `CLOUD_MODE=1` in `.env` and access `http://<slug>.localhost` (any slug that has a Tenant row).
+
 ### Database Migrations
 
 Schema changes use Prisma migrations exclusively. Never use `db push` or manual SQL.
@@ -450,10 +467,10 @@ npx prisma migrate deploy
 
 ```bash
 # From the host (if DB port is exposed via docker-compose.override.yml)
-docker exec -it assopos_backend_db psql -U assopos_user -d assopos
+docker exec -it assopos_backend_db mysql -u assopos_user -p bar_pos
 
 # One-off query
-docker exec -it assopos_backend_db psql -U assopos_user -d assopos -c "SELECT * FROM users;"
+docker exec -it assopos_backend_db mysql -u assopos_user -p bar_pos -e "SELECT id, slug FROM tenants;"
 ```
 
 ### Useful Commands
@@ -514,6 +531,8 @@ sudo ./install.sh --restore-backup
 | PDF generation fails | Check backend logs; Chromium must be available in the container |
 | Port already in use | Change `NGINX_PORT` in `.env` or stop the conflicting service |
 | Cannot connect to DB | Verify `db` container is healthy: `docker compose ps` |
+| Tenant 404 on subdomain | Slug has no Tenant row (or tenant disabled); created tenants appear within 10s (negative cache) |
+| Wrong tenant served | Host must match `TENANT_DOMAIN_SUFFIX`; `www`/`app`/`api` and the apex are not tenants |
 
 ### Fresh Install Reset
 
