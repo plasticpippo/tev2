@@ -1,4 +1,4 @@
--- Corrective: initial owner-login migration created unmapped (camelCase)
--- columns; MySQL table is snake_case (like every other column). Rename in place.
-ALTER TABLE `users` RENAME COLUMN `totpSecret` TO `totp_secret`;
-ALTER TABLE `users` RENAME COLUMN `totpEnabled` TO `totp_enabled`;
+-- No-op corrective: the first owner-login migration already created the
+-- columns in snake_case (totp_secret/totp_enabled) matching the rest of the
+-- table; only the Prisma schema lacked @map. Nothing to change in the DB.
+SELECT 1;
