@@ -26,6 +26,11 @@ export const VKeyboardInput = forwardRef<HTMLInputElement, VKeyboardInputProps>(
 
     // Determine the appropriate input type based on input type and keyboard type
     const getInputType = (): string => {
+      // Honor the caller's type for masking (password) — virtual keyboard
+      // works fine on a masked desktop input, and native needs it too.
+      if (_type === 'password') {
+        return 'password';
+      }
       if (useNativeKeyboard) {
         // On mobile/tablet, use native keyboard with appropriate type
         if (kType === 'numeric') {
