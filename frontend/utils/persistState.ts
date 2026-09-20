@@ -27,6 +27,11 @@ export interface PersistedState {
   assignedTillId: number | null;
   fullscreenPreference: boolean;
   recentCustomerIds: number[];
+  // Machine binding (apex-domain cloud): which company this device belongs to.
+  // Set from the login response; cleared by "switch company" on the login
+  // screen. In single-tenant/self-hosted these stay null and nothing changes.
+  tenantSlug: string | null;
+  tenantName: string | null;
 }
 
 function freshState(): PersistedState {
@@ -37,6 +42,8 @@ function freshState(): PersistedState {
     assignedTillId: null,
     fullscreenPreference: false,
     recentCustomerIds: [],
+    tenantSlug: null,
+    tenantName: null,
   };
 }
 
@@ -70,6 +77,8 @@ function validate(raw: unknown): PersistedState | null {
     assignedTillId: typeof o.assignedTillId === 'number' ? o.assignedTillId : null,
     fullscreenPreference: o.fullscreenPreference === true,
     recentCustomerIds,
+    tenantSlug: typeof o.tenantSlug === 'string' ? o.tenantSlug : null,
+    tenantName: typeof o.tenantName === 'string' ? o.tenantName : null,
   };
 }
 

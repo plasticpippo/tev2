@@ -90,6 +90,14 @@ export const getCsrfToken = (): string | null => {
   return null;
 };
 
+// Machine binding header (apex-domain cloud): sent on every request when the
+// device is bound to a company; the backend resolves the tenant from it.
+// Single-tenant/self-hosted: null → header omitted, nothing changes.
+export const tenantSlugHeaders = (): Record<string, string> => {
+  const slug = loadPersistedState().tenantSlug;
+  return slug ? { 'X-Tenant-Slug': slug } : {};
+};
+
 // Helper function to get headers with credentials
 export const getAuthHeaders = (includeContentType: boolean = true): Record<string, string> => {
   const persisted = loadPersistedState();
@@ -139,6 +147,8 @@ export const getAuthHeaders = (includeContentType: boolean = true): Record<strin
   if (csrfToken) {
     headers[CSRF_HEADER_NAME] = csrfToken;
   }
+
+  Object.assign(headers, tenantSlugHeaders());
 
   return headers;
 };

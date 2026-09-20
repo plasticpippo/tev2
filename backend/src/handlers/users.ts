@@ -1,4 +1,5 @@
-import { getTenantContext } from '../services/tenantContext';
+import { getTenantContext, isCloudMode, runAsTenant } from '../services/tenantContext';
+import { prisma } from '../prisma';
 import express, { Request, Response } from 'express';
 import { SignJWT, jwtVerify } from 'jose';
 import { db } from '../db';
@@ -13,6 +14,7 @@ import { z } from 'zod';
 import { validateJwtSecret } from '../utils/jwtSecretValidation';
 import { logError, logAuthEvent, logDataAccess, logAuditEvent } from '../utils/logger';
 import { toUserDTO, toUserDTOArray } from '../types/dto';
+import { getTenantById } from '../services/tenantService';
 import { generateTotpSecret, totpKeyUri, verifyTotp } from '../services/totpService';
 import QRCode from 'qrcode';
 
@@ -300,16 +302,61 @@ usersRouter.post('/login', authRateLimiter, async (req: Request, res: Response) 
     }
 
     // Identifier may be a username or an email (owner accounts use email).
-    // Contains '@' → email lookup; else username. Both scoped to the request
-    // tenant (tenant middleware sets it in cloud mode; single-tenant falls
-    // back to tenant 1 rather than throwing).
+    // - EMAIL: GLOBAL lookup across all tenants (raw prisma, not the scoped
+    //   client) — on an unbound machine the email is the only thing that
+    //   identifies the tenant. Emails must be globally unique (owner
+    //   onboarding enforces this).
+    // - USERNAME: scoped to the request tenant (machine binding or subdomain).
+    //   In cloud mode with no binding at all, usernames can't be resolved —
+    //   the owner must log in first to bind the machine.
     const isEmail = String(username).includes('@');
-    const user = await db.user.findFirst({
-      where: isEmail
-        ? { tenantId: req.tenantId ?? 1, email: String(username).toLowerCase() }
-        : { tenantId: req.tenantId ?? 1, username }
+    let user: Awaited<ReturnType<typeof prisma.user.findFirst>> = null;
+    if (isEmail) {
+      user = await prisma.user.findFirst({
+        where: { email: String(username).toLowerCase() }
+      });
+      if (user && isCloudMode()) {
+        // Re-scope the rest of the request (rehash below, audit lookups) to
+        // the email's tenant.
+        return runAsTenant(user.tenantId ?? 1, () => loginWithUser(req, res, user!, password, username, t));
+      }
+    } else if (!isCloudMode() || req.tenantId !== undefined) {
+      user = await db.user.findFirst({
+        where: { tenantId: req.tenantId ?? 1, username }
+      });
+    } else {
+      // Cloud mode, machine not bound, username given: indistinguishable
+      // across tenants. Same timing cost as a real lookup, generic error.
+      await comparePassword(String(password), await DUMMY_PASSWORD_HASH);
+      logAuthEvent('FAILED_LOGIN', undefined, username, false, {
+        correlationId: (req as any).correlationId,
+        reason: 'Username login on unbound machine'
+      });
+      return res.status(401).json({ error: t('auth.invalidCredentials') });
+    }
+    return loginWithUser(req, res, user, password, username, t);
+  } catch (error) {
+    logError(error instanceof Error ? error : 'Error during login', {
+      correlationId: (req as any).correlationId,
     });
+    res.status(500).json({ error: t('users.loginFailed') });
+  }
+});
 
+/**
+ * Shared login tail: password check, TOTP split, JWT mint, lazy rehash, DTO.
+ * Split out so the email (global) and username (tenant-scoped) lookup paths
+ * both feed it; runs inside the user's tenant context.
+ */
+const loginWithUser = async (
+  req: Request,
+  res: Response,
+  user: { id: number; username: string; password: string; role: string; tenantId: number | null; totpEnabled: boolean; totpSecret: string | null } | null,
+  password: string,
+  identifier: string,
+  t: (k: string) => string
+): Promise<void> => {
+  try {
     if (!user) {
       // Timing equalization: run a real bcrypt compare against a dummy hash
       // so unknown-user responses cost the same as wrong-password responses
@@ -317,23 +364,23 @@ usersRouter.post('/login', authRateLimiter, async (req: Request, res: Response) 
       await comparePassword(String(password), await DUMMY_PASSWORD_HASH);
 
       // Log failed login attempt - user not found
-      logAuthEvent('FAILED_LOGIN', undefined, username, false, {
+      logAuthEvent('FAILED_LOGIN', undefined, identifier, false, {
         correlationId: (req as any).correlationId,
         reason: 'User not found'
       });
-      return res.status(401).json({ error: t('auth.invalidCredentials') });
+      return void res.status(401).json({ error: t('auth.invalidCredentials') });
     }
-    
+
     // Compare password using bcrypt
     const isPasswordValid = await comparePassword(password, user.password);
-    
+
     if (!isPasswordValid) {
       // Log failed login attempt - invalid password
-      logAuthEvent('FAILED_LOGIN', user.id, username, false, {
+      logAuthEvent('FAILED_LOGIN', user.id, identifier, false, {
         correlationId: (req as any).correlationId,
         reason: 'Invalid password'
       });
-      return res.status(401).json({ error: t('auth.invalidCredentials') });
+      return void res.status(401).json({ error: t('auth.invalidCredentials') });
     }
 
     // TOTP-enabled accounts: password alone must NOT mint a session token.
@@ -354,7 +401,7 @@ usersRouter.post('/login', authRateLimiter, async (req: Request, res: Response) 
       logAuthEvent('LOGIN_2FA_PENDING', user.id, user.username, true, {
         correlationId: (req as any).correlationId
       });
-      return res.json({ pending2fa: true, pendingToken });
+      return void res.json({ pending2fa: true, pendingToken });
     }
 
     // Generate JWT token
@@ -369,7 +416,7 @@ usersRouter.post('/login', authRateLimiter, async (req: Request, res: Response) 
       .setIssuedAt()
       .setExpirationTime('24h')
       .sign(secret);
-    
+
     // Lazy rehash: upgrade cost-10 (or older) hashes to the current cost.
     // Must never fail the login.
     if (needsRehash(user.password)) {
@@ -388,11 +435,17 @@ usersRouter.post('/login', authRateLimiter, async (req: Request, res: Response) 
       correlationId: (req as any).correlationId
     });
 
-    // Transform user to DTO to exclude sensitive fields
+    // Transform user to DTO to exclude sensitive fields. tenantSlug/Name tell
+    // the frontend which company this machine is bound to (apex-domain cloud).
     const userDTO = toUserDTO(user);
+    const tenant = req.tenant && req.tenant.id === (user.tenantId ?? 1)
+      ? req.tenant
+      : await getTenantById(user.tenantId ?? 1);
     res.json({
       ...userDTO,
-      token
+      token,
+      tenantSlug: tenant?.slug,
+      tenantName: tenant?.name
     });
   } catch (error) {
     logError(error instanceof Error ? error : 'Error during login', {
@@ -400,7 +453,7 @@ usersRouter.post('/login', authRateLimiter, async (req: Request, res: Response) 
     });
     res.status(500).json({ error: t('users.loginFailed') });
   }
-});
+};
 
 // POST /api/users/login/totp - second factor: exchange pending 2FA token + code
 usersRouter.post('/login/totp', authRateLimiter, async (req: Request, res: Response) => {
@@ -419,9 +472,10 @@ usersRouter.post('/login/totp', authRateLimiter, async (req: Request, res: Respo
       return res.status(401).json({ error: t('auth.invalidCredentials') });
     }
 
-    const user = await db.user.findFirst({
-      where: { id: Number(payload.id), tenantId: Number(payload.tenantId) }
-    });
+    const user = await runAsTenant(Number(payload.tenantId), () =>
+      db.user.findFirst({
+        where: { id: Number(payload.id), tenantId: Number(payload.tenantId) }
+      }));
     if (!user?.totpEnabled || !user.totpSecret || !verifyTotp(String(code), user.totpSecret)) {
       logAuthEvent('LOGIN_2FA_FAILED', Number(payload.id), String(payload.username), false, {
         correlationId: (req as any).correlationId
@@ -443,7 +497,8 @@ usersRouter.post('/login/totp', authRateLimiter, async (req: Request, res: Respo
     logAuthEvent('LOGIN', user.id, user.username, true, {
       correlationId: (req as any).correlationId
     });
-    res.json({ ...toUserDTO(user), token });
+    const tenant = await getTenantById(user.tenantId ?? 1);
+    res.json({ ...toUserDTO(user), token, tenantSlug: tenant?.slug, tenantName: tenant?.name });
   } catch (error: any) {
     if (error?.status === 401) {
       return res.status(401).json({ error: req.t ? req.t('auth.invalidCredentials') : 'Invalid credentials' });

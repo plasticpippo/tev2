@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as userApi from '../services/userService';
+import { loadPersistedState, updatePersistedState } from '../utils/persistState';
 import type { User } from '@shared/types';
 import { VKeyboardInput } from './VKeyboardInput';
 import { useVirtualKeyboard } from './VirtualKeyboardContext';
@@ -20,7 +21,21 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
   const [pendingToken, setPendingToken] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  // Machine binding: which company this device belongs to (apex-domain cloud).
+  // Re-read on each render so a completed owner login (which sets it) shows
+  // the badge without a remount. Null on self-hosted / unbound machines.
+  const [binding, setBinding] = useState(() => {
+    const { tenantSlug, tenantName } = loadPersistedState();
+    return tenantSlug ? { slug: tenantSlug, name: tenantName } : null;
+  });
   const { closeKeyboard } = useVirtualKeyboard();
+
+  const switchCompany = () => {
+    // Unbind the machine: next login must be an owner email login.
+    updatePersistedState({ tenantSlug: null, tenantName: null });
+    setBinding(null);
+    setUsername(''); setPassword(''); setError('');
+  };
 
   const finishLogin = async (user: User) => {
     if (!assignedTillId) {
@@ -62,6 +77,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
         setPendingToken((result as any).pendingToken);
         return;
       }
+      // Owner email login may have (re)bound this machine — refresh the badge.
+      const { tenantSlug, tenantName } = loadPersistedState();
+      setBinding(tenantSlug ? { slug: tenantSlug, name: tenantName } : null);
       await finishLogin(result);
     } catch (err: any) {
       // Branch on the stable HTTP status set by userService.login
@@ -93,6 +111,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
         </div>
         
         <h2 className="text-center text-3xl font-bold text-amber-400 mb-2">{t('login.title')}</h2>
+        {binding ? (
+          <p className="text-center text-slate-400 mb-1">
+            {t('company.bound')}: <span className="font-bold text-amber-300">{binding.name || binding.slug}</span>
+          </p>
+        ) : (
+          <p className="text-center text-slate-400 mb-1">{t('company.firstLoginHint')}</p>
+        )}
         <p className="text-center text-slate-400 mb-6">
             {t('login.till')}: <span className={`font-bold ${assignedTillId ? 'text-white' : 'text-red-400'}`}>{currentTillName}</span>
         </p>
@@ -161,6 +186,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
             {isLoading ? t('login.loggingIn') : t('login.loginButton')}
           </button>
           {error && <p className="text-red-500 text-center mt-2">{error}</p>}
+          {binding && (
+            <button
+              type="button"
+              onClick={switchCompany}
+              className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
+            >
+              {t('company.switch')}
+            </button>
+          )}
         </form>
         )}
       </div>

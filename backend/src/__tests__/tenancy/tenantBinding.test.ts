@@ -1,0 +1,79 @@
+process.env.CLOUD_MODE = '1';
+process.env.TENANT_DOMAIN_SUFFIX = '.assopos.cloud';
+
+import { tenantMiddleware, clearTenantCache } from '../../middleware/tenant';
+import { getTenantBySlug } from '../../services/tenantService';
+import { getTenantContext } from '../../services/tenantContext';
+
+jest.mock('../../services/tenantService', () => ({
+  getTenantBySlug: jest.fn(),
+  TENANT_STATUS: { ACTIVE: 'ACTIVE', DISABLED: 'DISABLED' },
+}));
+
+const fakeRes = () => {
+  const r: any = { statusCode: 0, body: null };
+  r.status = (c: number) => { r.statusCode = c; return r; };
+  r.json = (b: any) => { r.body = b; return r; };
+  return r;
+};
+
+const alpha = { id: 54, slug: 'alpha', name: 'Alpha Bar', status: 'ACTIVE' };
+
+describe('tenantMiddleware — machine binding header (apex cloud)', () => {
+  beforeEach(() => { jest.clearAllMocks(); clearTenantCache(); });
+
+  test('x-tenant-slug resolves the tenant on the bare apex host', async () => {
+    (getTenantBySlug as jest.Mock).mockResolvedValue(alpha);
+    const res = fakeRes();
+    let ctx: number | null | undefined;
+    await tenantMiddleware(
+      { path: '/api/products', headers: { host: 'assopos.cloud', 'x-tenant-slug': 'alpha' } } as any,
+      res,
+      () => { ctx = getTenantContext(); }
+    );
+    expect(res.statusCode).toBe(0); // next() called, no 404
+    expect(ctx).toBe(54);
+  });
+
+  test('header overrides a DIFFERENT subdomain host', async () => {
+    (getTenantBySlug as jest.Mock).mockResolvedValue(alpha);
+    const res = fakeRes();
+    await tenantMiddleware(
+      { path: '/api/products', headers: { host: 'beta.assopos.cloud', 'x-tenant-slug': 'alpha' } } as any,
+      res,
+      () => {}
+    );
+    expect(getTenantBySlug).toHaveBeenCalledWith('alpha');
+  });
+
+  test('unbound machine: non-login paths 404, login paths pass through with null context', async () => {
+    const res404 = fakeRes();
+    await tenantMiddleware(
+      { path: '/api/products', headers: { host: 'assopos.cloud' } } as any,
+      res404,
+      () => {}
+    );
+    expect(res404.statusCode).toBe(404);
+
+    let ctx: number | null | undefined;
+    const resLogin = fakeRes();
+    await tenantMiddleware(
+      { path: '/api/users/login', headers: { host: 'assopos.cloud' } } as any,
+      resLogin,
+      () => { ctx = getTenantContext(); }
+    );
+    expect(resLogin.statusCode).toBe(0);
+    expect(ctx).toBeNull();
+  });
+
+  test('disabled tenant still 404s even on login paths', async () => {
+    (getTenantBySlug as jest.Mock).mockResolvedValue({ ...alpha, status: 'DISABLED' });
+    const res = fakeRes();
+    await tenantMiddleware(
+      { path: '/api/users/login', headers: { host: 'assopos.cloud', 'x-tenant-slug': 'alpha' } } as any,
+      res,
+      () => {}
+    );
+    expect(res.statusCode).toBe(404);
+  });
+});

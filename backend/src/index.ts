@@ -142,7 +142,7 @@ const corsOptions: CorsOptions = {
   origin: getValidatedOrigins(),
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS', 'HEAD'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'X-Tenant-Slug'],
   exposedHeaders: ['X-Correlation-ID'],  // Expose correlation ID header to clients
   optionsSuccessStatus: 204,
   preflightContinue: false,

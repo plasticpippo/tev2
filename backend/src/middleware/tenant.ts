@@ -8,6 +8,12 @@ import '../types';
 // answer, and unresolvable hosts must still 404 cleanly through the handler.
 const BYPASS_PATHS = new Set(['/api/health', '/api/health/pdfs', '/api/version']);
 
+// Login endpoints may run WITHOUT a resolved tenant: on a not-yet-bound
+// machine (apex domain, no x-tenant-slug) the owner's email login is what
+// establishes the binding. Fail-open applies ONLY to these paths — everything
+// else still 404s without a tenant.
+const PASS_NULL_PATHS = new Set(['/api/users/login', '/api/users/login/totp']);
+
 interface CacheEntry {
   tenant: { id: number; slug: string; name: string; status: string } | null;
   expiresAt: number;
@@ -55,12 +61,25 @@ export const tenantMiddleware = async (req: Request, res: Response, next: NextFu
     return runWithTenantContext(1, next);
   }
 
-  const slug = resolveSlugFromHost(req.headers.host);
-  if (!slug) return res.status(404).json({ error: 'Unknown tenant' });
+  // Machine binding (apex-domain cloud): the x-tenant-slug header, set by the
+  // frontend after the owner's login and stored in localStorage, takes
+  // precedence. Host-based subdomain resolution remains as the fallback.
+  // The slug is re-validated against the DB like any other; a lying client
+  // merely gets a different tenant CONTEXT — auth still enforces that the
+  // JWT's tenantId matches it, so no data crosses tenants.
+  const headerSlug = (req.headers['x-tenant-slug'] as string | undefined)?.trim().toLowerCase();
+  const slug = headerSlug || resolveSlugFromHost(req.headers.host);
+  if (!slug) {
+    if (PASS_NULL_PATHS.has(req.path)) return runWithTenantContext(null, next);
+    return res.status(404).json({ error: 'Unknown tenant' });
+  }
 
   try {
     const tenant = await getCachedTenant(slug);
-    if (!tenant) return res.status(404).json({ error: 'Unknown tenant' });
+    if (!tenant) {
+      if (PASS_NULL_PATHS.has(req.path)) return runWithTenantContext(null, next);
+      return res.status(404).json({ error: 'Unknown tenant' });
+    }
     if (tenant.status === TENANT_STATUS.DISABLED) return res.status(404).json({ error: 'Unknown tenant' });
     req.tenant = tenant;
     req.tenantId = tenant.id;

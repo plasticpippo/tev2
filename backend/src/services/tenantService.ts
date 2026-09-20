@@ -43,3 +43,10 @@ export const getTenantBySlug = async (slug: string): Promise<TenantRow | null> =
   }
   return model.findUnique({ where: { slug } });
 };
+
+/** Raw (unscoped) lookup by id — the Tenant table is global, not tenant-owned. */
+export const getTenantById = async (id: number): Promise<TenantRow | null> => {
+  const model = tenantModel();
+  if (!model) return null;
+  return (model as any).findUnique({ where: { id } }) as Promise<TenantRow | null>;
+};

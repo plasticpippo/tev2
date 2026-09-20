@@ -1,4 +1,4 @@
-import { makeApiRequest, apiUrl, getAuthHeaders, notifyUpdates } from './apiBase';
+import { makeApiRequest, apiUrl, getAuthHeaders, notifyUpdates, tenantSlugHeaders } from './apiBase';
 import { updatePersistedState } from '../utils/persistState';
 import type { User } from '../../shared/types';
 import i18n from '../src/i18n';
@@ -75,9 +75,7 @@ export const login = async (username: string, password: string): Promise<User & 
   try {
     const response = await fetch(apiUrl('/api/users/login'), {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: { 'Content-Type': 'application/json', ...tenantSlugHeaders() },
       credentials: 'include',
       body: JSON.stringify({ username, password })
     });
@@ -94,10 +92,14 @@ export const login = async (username: string, password: string): Promise<User & 
       // Second factor required — caller must complete loginTotp().
       return { pending2fa: true, pendingToken: (userData as any).pendingToken } as any;
     }
-    // Store user + token in the persisted-state envelope for API authentication
+    // Store user + token in the persisted-state envelope for API authentication.
+    // tenantSlug/Name from the response bind this machine to the company
+    // (apex-domain cloud); harmless no-ops in single-tenant mode.
     updatePersistedState({
       currentUser: userData,
       authToken: (userData as any).token ?? null,
+      tenantSlug: (userData as any).tenantSlug ?? null,
+      tenantName: (userData as any).tenantName ?? null,
     });
     return userData;
   } catch (error) {
@@ -111,7 +113,7 @@ export const loginTotp = async (pendingToken: string, code: string): Promise<Use
   try {
     const response = await fetch(apiUrl('/api/users/login/totp'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...tenantSlugHeaders() },
       credentials: 'include',
       body: JSON.stringify({ pendingToken, code })
     });
@@ -125,6 +127,8 @@ export const loginTotp = async (pendingToken: string, code: string): Promise<Use
     updatePersistedState({
       currentUser: userData,
       authToken: (userData as any).token ?? null,
+      tenantSlug: (userData as any).tenantSlug ?? null,
+      tenantName: (userData as any).tenantName ?? null,
     });
     return userData;
   } catch (error) {
