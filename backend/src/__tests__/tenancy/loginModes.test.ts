@@ -1,0 +1,325 @@
+/**
+ * Staff login modes: rate-limit split, ownerTokenDays, PIN mode,
+ * USER_LIST mode (+ staff-list endpoint), mode enforcement.
+ * Follows e2eFindings.test.ts mocking patterns.
+ */
+process.env.CLOUD_MODE = '1';
+
+import request from 'supertest';
+import express, { Request, Response, NextFunction } from 'express';
+
+// In-memory limiter buckets persist across tests in one process — reset them
+// per test by clearing the module's store through a fresh import is not
+// possible, so tests keep each bucket under its limit or use distinct IPs.
+jest.mock('express-rate-limit', () => {
+  const actual = jest.requireActual('express-rate-limit');
+  const stores: any[] = [];
+  (globalThis as any).__rlStores = stores;
+  return {
+    __esModule: true,
+    rateLimit: (opts: any) => {
+      const store = new (actual.MemoryStore as any)();
+      stores.push(store);
+      return actual.rateLimit({ ...opts, store });
+    },
+  };
+});
+
+const resetRateLimitStores = () =>
+  (globalThis as any).__rlStores?.forEach((s: any) => s.resetAll?.());
+
+const userFindFirst = jest.fn();
+const userFindUnique = jest.fn();
+const userFindMany = jest.fn();
+const settingsFindUnique = jest.fn();
+
+jest.mock('../../db', () => ({
+  db: new Proxy({}, {
+    get: (_t, model: string) =>
+      model === 'user'
+        ? { findFirst: userFindFirst, findUnique: userFindUnique, findMany: userFindMany }
+        : undefined,
+  }),
+}));
+
+jest.mock('../../prisma', () => ({
+  prisma: {
+    user: { findFirst: userFindFirst },
+    settings: { findUnique: settingsFindUnique },
+    revokedToken: { create: jest.fn() },
+  },
+}));
+
+jest.mock('../../services/tenantContext', () => ({
+  runAsTenant: (_id: number, fn: () => any) => fn(),
+  getTenantContext: () => 2,
+  isCloudMode: () => true,
+}));
+
+jest.mock('../../services/tenantService', () => ({
+  getTenantById: jest.fn().mockResolvedValue({ id: 2, slug: 'alpha', name: 'Alpha', status: 'ACTIVE' }),
+}));
+
+// Real SignJWT would mint real tokens; we only care about the DURATION passed
+// to setExpirationTime, so capture it and return a fake token.
+const expirationTimes: string[] = [];
+jest.mock('jose', () => ({
+  SignJWT: class {
+    constructor(private _payload: any) {}
+    setProtectedHeader() { return this; }
+    setIssuedAt() { return this; }
+    setExpirationTime(t: string) { expirationTimes.push(t); return this; }
+    sign() { return Promise.resolve('session-token'); }
+  },
+  jwtVerify: jest.fn().mockResolvedValue({ payload: {
+    id: 54, username: 'admin-alpha', tenantId: 2, pending2fa: true,
+    exp: Math.floor(Date.now() / 1000) + 300,
+  } }),
+}));
+
+jest.mock('../../utils/logger', () => ({
+  logError: jest.fn(), logAuthEvent: jest.fn(), logDataAccess: jest.fn(),
+  logAuditEvent: jest.fn(), logSecurityAlert: jest.fn(),
+}));
+
+jest.mock('../../services/totpService', () => ({
+  verifyTotp: jest.fn().mockReturnValue(true),
+  generateTotpSecret: jest.fn(), totpKeyUri: jest.fn(),
+}));
+
+jest.mock('../../middleware/auth', () => ({
+  authenticateToken: (req: Request, _res: Response, next: NextFunction) => {
+    (req as any).user = { id: 1, username: 'caller', role: 'ADMIN' };
+    next();
+  },
+}));
+
+jest.mock('../../middleware/authorization', () => ({
+  requireAdmin: (_req: Request, _res: Response, next: NextFunction) => next(),
+  isAdminRole: (role: string | undefined) => role === 'ADMIN' || role === 'Admin',
+  requireRole: () => (_req: Request, _res: Response, next: NextFunction) => next(),
+}));
+
+jest.mock('../../utils/jwtSecretValidation', () => ({ validateJwtSecret: jest.fn() }));
+jest.mock('qrcode', () => ({ toDataURL: jest.fn().mockResolvedValue('data:') }));
+
+import { usersRouter } from '../../handlers/users';
+import { comparePassword } from '../../utils/password';
+import { hashPassword } from '../../utils/password';
+
+jest.mock('../../utils/password', () => ({
+  hashPassword: jest.fn().mockResolvedValue('hashed'),
+  comparePassword: jest.fn().mockResolvedValue(true),
+  needsRehash: jest.fn().mockReturnValue(false),
+}));
+
+const staffUser = (over: Partial<Record<string, any>> = {}) => ({
+  id: 10, username: 'maria', name: 'Maria', role: 'Cashier', tenantId: 2,
+  password: 'hash', email: null, totpEnabled: false, totpSecret: null,
+  tokensRevokedAt: null, pin: null, ...over,
+});
+
+const adminUser = (over: Partial<Record<string, any>> = {}) => ({
+  id: 54, username: 'admin-alpha', name: 'Admin', role: 'ADMIN', tenantId: 2,
+  password: 'hash', email: 'owner@alpha.test', totpEnabled: false, totpSecret: null,
+  tokensRevokedAt: null, pin: null, ...over,
+});
+
+describe('staff login modes', () => {
+  let app: express.Express;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resetRateLimitStores();
+    expirationTimes.length = 0;
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'PASSWORD', ownerTokenDays: 1 });
+    app = express();
+    app.use((req: any, _res: Response, next: NextFunction) => {
+      req.t = (k: string) => k;
+      req.correlationId = 'test';
+      req.tenantId = 2;
+      req.tenant = { id: 2, slug: 'alpha', name: 'Alpha' };
+      next();
+    });
+    app.use(express.json());
+    app.use('/api/users', usersRouter);
+  });
+
+  // ------------------------------------------------------------- rate split
+  test('rate split: 11th email (owner) login within window → 429, username not blocked', async () => {
+    userFindFirst.mockResolvedValue(null);
+    (comparePassword as jest.Mock).mockResolvedValue(false);
+
+    let lastStatus = 0;
+    for (let i = 0; i < 11; i++) {
+      const r = await request(app).post('/api/users/login')
+        .send({ username: 'owner@alpha.test', password: 'whatever-long-enough' });
+      lastStatus = r.status;
+    }
+    expect(lastStatus).toBe(429); // owner bucket: max 10 / 15min per IP
+
+    // A username login from the same IP must NOT be blocked (staff bucket)
+    const r = await request(app).post('/api/users/login')
+      .send({ username: 'maria', password: 'whatever-long-enough' });
+    expect(r.status).not.toBe(429);
+  });
+
+  test('rate split: username logins tolerate 11+ attempts within window', async () => {
+    userFindFirst.mockResolvedValue(null);
+    (comparePassword as jest.Mock).mockResolvedValue(false);
+
+    let lastStatus = 0;
+    for (let i = 0; i < 12; i++) {
+      const r = await request(app).post('/api/users/login')
+        .send({ username: 'maria', password: 'whatever-long-enough' });
+      lastStatus = r.status;
+    }
+    expect(lastStatus).not.toBe(429);
+  });
+
+  // ---------------------------------------------------------- token duration
+  test('token duration: ownerTokenDays=7 → email login JWT exp is 7d', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'PASSWORD', ownerTokenDays: 7 });
+    userFindFirst.mockResolvedValue(adminUser({ password: 'hash' }));
+    (comparePassword as jest.Mock).mockResolvedValue(true);
+
+    const r = await request(app).post('/api/users/login')
+      .send({ username: 'owner@alpha.test', password: 'a-long-password' });
+    expect(r.status).toBe(200);
+    expect(expirationTimes[expirationTimes.length - 1]).toBe('7d');
+  });
+
+  test('token duration: staff login stays 24h even with ownerTokenDays=7', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'PASSWORD', ownerTokenDays: 7 });
+    userFindFirst.mockResolvedValue(staffUser());
+    (comparePassword as jest.Mock).mockResolvedValue(true);
+
+    const r = await request(app).post('/api/users/login')
+      .send({ username: 'maria', password: 'a-long-password' });
+    expect(r.status).toBe(200);
+    expect(expirationTimes[expirationTimes.length - 1]).toBe('24h');
+  });
+
+  // --------------------------------------------------------------- PIN mode
+  test('PIN mode: staff + correct pin → 200', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'PIN', ownerTokenDays: 1 });
+    userFindFirst.mockResolvedValue(staffUser({ pin: 'pin-hash' }));
+    (comparePassword as jest.Mock).mockImplementation(
+      async (plain: string) => plain === '1234');
+
+    const r = await request(app).post('/api/users/login')
+      .send({ username: 'maria', pin: '1234', mode: 'PIN' });
+    expect(r.status).toBe(200);
+    expect(r.body.username).toBe('maria');
+    expect(JSON.stringify(r.body)).not.toContain('pin-hash');
+    expect(expirationTimes[expirationTimes.length - 1]).toBe('24h');
+  });
+
+  test('PIN mode: staff password attempt → 401', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'PIN', ownerTokenDays: 1 });
+    userFindFirst.mockResolvedValue(staffUser({ pin: 'pin-hash' }));
+
+    const r = await request(app).post('/api/users/login')
+      .send({ username: 'maria', password: 'a-long-password', mode: 'PIN' });
+    expect(r.status).toBe(401);
+  });
+
+  test('PIN mode: ADMIN never pin-logins → 401', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'PIN', ownerTokenDays: 1 });
+    userFindFirst.mockResolvedValue(adminUser({ pin: 'pin-hash' }));
+    (comparePassword as jest.Mock).mockResolvedValue(true);
+
+    const r = await request(app).post('/api/users/login')
+      .send({ username: 'admin-alpha', pin: '1234', mode: 'PIN' });
+    expect(r.status).toBe(401);
+    expect(r.body.token).toBeUndefined();
+  });
+
+  test('PIN mode: staff with no PIN set → 401', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'PIN', ownerTokenDays: 1 });
+    userFindFirst.mockResolvedValue(staffUser({ pin: null }));
+
+    const r = await request(app).post('/api/users/login')
+      .send({ username: 'maria', pin: '1234', mode: 'PIN' });
+    expect(r.status).toBe(401);
+  });
+
+  // --------------------------------------------------------------- USER_LIST
+  test('USER_LIST: listLogin for Cashier → 200, no password needed', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST', ownerTokenDays: 1 });
+    userFindFirst.mockResolvedValue(staffUser());
+
+    const r = await request(app).post('/api/users/login')
+      .send({ username: 'maria', listLogin: true, mode: 'USER_LIST' });
+    expect(r.status).toBe(200);
+    expect(r.body.username).toBe('maria');
+    expect(expirationTimes[expirationTimes.length - 1]).toBe('24h');
+  });
+
+  test('USER_LIST: listLogin for ADMIN → 401', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST', ownerTokenDays: 1 });
+    userFindFirst.mockResolvedValue(adminUser());
+
+    const r = await request(app).post('/api/users/login')
+      .send({ username: 'admin-alpha', listLogin: true, mode: 'USER_LIST' });
+    expect(r.status).toBe(401);
+  });
+
+  test('USER_LIST: request without listLogin flag → 401 (password-style attempt denied)', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST', ownerTokenDays: 1 });
+    userFindFirst.mockResolvedValue(staffUser());
+
+    const r = await request(app).post('/api/users/login')
+      .send({ username: 'maria', password: 'a-long-password', mode: 'USER_LIST' });
+    expect(r.status).toBe(401);
+  });
+
+  test('staff-list endpoint: returns {id,name,role} only, excludes admins and emails', async () => {
+    userFindMany.mockResolvedValue([
+      { id: 10, name: 'Maria', role: 'Cashier' },
+      { id: 11, name: 'Luca', role: 'ADMIN' },
+      { id: 54, name: 'Owner', role: 'Admin' },
+    ]);
+
+    const r = await request(app).get('/api/users/staff-list');
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual([{ id: 10, name: 'Maria', role: 'Cashier' }]);
+    const bodyStr = JSON.stringify(r.body);
+    expect(bodyStr.toLowerCase()).not.toContain('@');   // no emails
+    expect(bodyStr.toLowerCase()).not.toContain('pin'); // no pins
+    expect(bodyStr.toLowerCase()).not.toContain('password');
+  });
+
+  // -------------------------------------------------------- mode enforcement
+  test('mode enforcement: PIN login attempted while tenant mode=PASSWORD → 401', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'PASSWORD', ownerTokenDays: 1 });
+
+    const r = await request(app).post('/api/users/login')
+      .send({ username: 'maria', pin: '1234', mode: 'PIN' });
+    expect(r.status).toBe(401);
+    expect(userFindFirst).not.toHaveBeenCalled();
+  });
+
+  test('legacy login without mode field still works in PASSWORD mode', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'PASSWORD', ownerTokenDays: 1 });
+    userFindFirst.mockResolvedValue(staffUser());
+    (comparePassword as jest.Mock).mockResolvedValue(true);
+
+    const r = await request(app).post('/api/users/login')
+      .send({ username: 'maria', password: 'a-long-password' });
+    expect(r.status).toBe(200);
+  });
+
+  test('owner email login unaffected by staffLoginMode=PIN (no mode sent)', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'PIN', ownerTokenDays: 1 });
+    userFindFirst.mockResolvedValue(adminUser());
+    (comparePassword as jest.Mock).mockResolvedValue(true);
+
+    const r = await request(app).post('/api/users/login')
+      .send({ username: 'owner@alpha.test', password: 'a-long-password' });
+    expect(r.status).toBe(200);
+  });
+});
+
+// keep the import used (tsc noUnusedLocals safety)
+void hashPassword;
