@@ -3,6 +3,15 @@ import { updatePersistedState } from '../utils/persistState';
 import type { User } from '../../shared/types';
 import i18n from '../src/i18n';
 
+// The role is a free string on User; both 'ADMIN' and 'Admin' spellings exist
+// in the data (backend authorization.ts accepts both). Normalize to the
+// shared-type 'Admin' | 'Cashier' at this boundary so every `role === 'Admin'`
+// check in the app works regardless of how the row was seeded.
+const normalizeRole = (role: string): User['role'] =>
+  role === 'ADMIN' || role === 'Admin' ? 'Admin' : 'Cashier';
+
+const normalizeUser = (u: any): User => ({ ...u, role: normalizeRole(u.role) });
+
 // Users
 export const getUsers = async (): Promise<User[]> => {
   const cacheKey = 'getUsers';
@@ -80,15 +89,15 @@ export const login = async (username: string, password: string): Promise<User & 
       err.status = response.status;
       throw err;
     }
-    const userData = await response.json();
-    if (userData.pending2fa) {
+    const userData = normalizeUser(await response.json());
+    if ((userData as any).pending2fa) {
       // Second factor required — caller must complete loginTotp().
-      return { pending2fa: true, pendingToken: userData.pendingToken } as any;
+      return { pending2fa: true, pendingToken: (userData as any).pendingToken } as any;
     }
     // Store user + token in the persisted-state envelope for API authentication
     updatePersistedState({
       currentUser: userData,
-      authToken: userData.token ?? null,
+      authToken: (userData as any).token ?? null,
     });
     return userData;
   } catch (error) {
@@ -112,10 +121,10 @@ export const loginTotp = async (pendingToken: string, code: string): Promise<Use
       err.status = response.status;
       throw err;
     }
-    const userData = await response.json();
+    const userData = normalizeUser(await response.json());
     updatePersistedState({
       currentUser: userData,
-      authToken: userData.token ?? null,
+      authToken: (userData as any).token ?? null,
     });
     return userData;
   } catch (error) {
