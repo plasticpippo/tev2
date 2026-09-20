@@ -12,10 +12,11 @@ import { authRateLimiter } from '../middleware/rateLimiter';
 import { revokeToken, revokeAllUserTokens } from '../services/tokenBlacklistService';
 import { z } from 'zod';
 import { validateJwtSecret } from '../utils/jwtSecretValidation';
-import { logError, logAuthEvent, logDataAccess, logAuditEvent } from '../utils/logger';
+import { logError, logAuthEvent, logDataAccess, logAuditEvent, logSecurityAlert } from '../utils/logger';
 import { toUserDTO, toUserDTOArray } from '../types/dto';
 import { getTenantById } from '../services/tenantService';
 import { generateTotpSecret, totpKeyUri, verifyTotp } from '../services/totpService';
+import { createHash } from 'crypto';
 import QRCode from 'qrcode';
 
 // Validate JWT_SECRET at module load time - fail fast if invalid
@@ -55,6 +56,11 @@ usersRouter.get('/:id', authenticateToken, async (req: Request, res: Response) =
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
+    // Non-numeric ids ('me', 'profile', …) hit this route; NaN into Prisma
+    // throws PrismaClientValidationError → 500. Answer 400 instead.
+    if (!Number.isInteger(Number(id))) {
+      return res.status(400).json({ error: t('users.notFound') });
+    }
     const user = await db.user.findUnique({
       where: { id: Number(id) }
     });
@@ -480,6 +486,26 @@ usersRouter.post('/login/totp', authRateLimiter, async (req: Request, res: Respo
       logAuthEvent('LOGIN_2FA_FAILED', Number(payload.id), String(payload.username), false, {
         correlationId: (req as any).correlationId
       });
+      return res.status(401).json({ error: t('auth.invalidCredentials') });
+    }
+
+    // One-time pendingToken: hash it into the RevokedToken table on exchange,
+    // reject re-use (TOTP replay via the same pendingToken, e.g. an intercept
+    // being replayed within the 5m TTL). Fail-closed: write errors reject.
+    try {
+      await prisma.revokedToken.create({
+        data: {
+          tenantId: Number(payload.tenantId),
+          tokenDigest: createHash('sha256').update(pendingToken).digest('hex'),
+          userId: user.id,
+          expiresAt: new Date((payload.exp as number) * 1000),
+        }
+      });
+    } catch (e) {
+      // Duplicate digest (unique constraint) = already consumed → replay.
+      logSecurityAlert('TOTP_TOKEN_REPLAY', 'Replayed pending 2FA token rejected', {
+        correlationId: (req as any).correlationId, userId: user.id, username: user.username
+      }, 'high');
       return res.status(401).json({ error: t('auth.invalidCredentials') });
     }
 

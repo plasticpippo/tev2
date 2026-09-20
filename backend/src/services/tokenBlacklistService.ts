@@ -1,4 +1,4 @@
-import { getTenantContext } from './tenantContext';
+import { getTenantContext, runAsTenant } from './tenantContext';
 import { db } from '../db';
 import { createHash } from 'crypto';
 
@@ -40,7 +40,8 @@ export async function revokeToken(token: string, userId: string, expiresAt: Date
 export async function isTokenRevoked(
   token: string,
   userId?: number,
-  tokenIssuedAt?: Date
+  tokenIssuedAt?: Date,
+  tokenTenantId?: number
 ): Promise<boolean> {
   const tokenDigest = hashToken(token);
 
@@ -58,10 +59,15 @@ export async function isTokenRevoked(
   }
 
   if (userId && tokenIssuedAt) {
-    const user = await db.user.findUnique({
-      where: { id: userId },
-      select: { tokensRevokedAt: true }
-    });
+    // Cloud mode: users are tenant-scoped. The request's tenant can differ
+    // from the token's (cross-tenant header lie, rejected by auth middleware
+    // right after this check) — look the row up in the TOKEN's tenant so this
+    // check reports revocation truth instead of "user invisible → revoked".
+    const lookup = () =>
+      db.user.findUnique({ where: { id: userId }, select: { tokensRevokedAt: true } });
+    const user = tokenTenantId !== undefined
+      ? await runAsTenant(tokenTenantId, lookup)
+      : await lookup();
 
     // A missing user row means the account was deleted: every token signed for
     // it is dead. Bumping tokensRevokedAt in the delete handler cannot cover

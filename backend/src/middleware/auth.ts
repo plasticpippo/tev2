@@ -54,7 +54,7 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
     const tokenIssuedAt = payload.iat ? new Date(payload.iat * 1000) : undefined;
 
     // Check if the token has been revoked
-    const revoked = await isTokenRevoked(token, payload.id as number, tokenIssuedAt);
+    const revoked = await isTokenRevoked(token, payload.id as number, tokenIssuedAt, payload.tenantId !== undefined ? Number(payload.tenantId) : undefined);
     if (revoked) {
       // Log authentication failure - revoked token
       logSecurityAlert(
