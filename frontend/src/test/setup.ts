@@ -1,6 +1,24 @@
 import '@testing-library/jest-dom';
 import { vi } from 'vitest';
 
+// jsdom 22 + vitest 4: localStorage/sessionStorage are not exposed on the
+// Node global, and tests + app code (persistState) read them at import time.
+if (typeof globalThis.localStorage === 'undefined') {
+  const mem = () => {
+    let s: Record<string, string> = {};
+    return {
+      getItem: (k: string) => (k in s ? s[k] : null),
+      setItem: (k: string, v: string) => { s[k] = String(v); },
+      removeItem: (k: string) => { delete s[k]; },
+      clear: () => { s = {}; },
+      key: (i: number) => Object.keys(s)[i] ?? null,
+      get length() { return Object.keys(s).length; },
+    };
+  };
+  (globalThis as any).localStorage = mem();
+  (globalThis as any).sessionStorage = mem();
+}
+
 // Properly mock the fetch API
 global.fetch = vi.fn(() =>
   Promise.resolve({
