@@ -79,8 +79,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
   const handleEmailUpdate = (email: Settings['email']) => handleSettingsUpdate({ ...settings, email });
   const handleReceiptUpdate = (receipt: Settings['receiptFromPaymentModal']) => handleSettingsUpdate({ ...settings, receiptFromPaymentModal: receipt });
   const handleFeaturesUpdate = (features: Settings['features']) => handleSettingsUpdate({ ...settings, features });
-  // Feature toggles (UI-gating): hide entry points for disabled features.
-  const invoicesEnabled = settings.features?.invoices ?? true;
   const handleBusinessInfoUpdate = (business: Settings['business']) => handleSettingsUpdate({ ...settings, business });
 
   return (
