@@ -70,7 +70,7 @@ run_migrations() {
     # Run migrations. The || capture keeps set -e from aborting here so the
     # exit-code check (and the restart-loop guard) below stays reachable.
     exit_code=0
-    npx prisma migrate deploy 2>&1 || exit_code=$?
+    /app/node_modules/.bin/prisma migrate deploy 2>&1 || exit_code=$?
 
     if [ "$exit_code" -ne 0 ]; then
         log_error "Migration failed with exit code: $exit_code"
@@ -90,7 +90,7 @@ log "Waiting for database..."
 max_attempts=60
 attempt=0
 while [ $attempt -lt $max_attempts ]; do
-    if echo "SELECT 1" | npx prisma db execute --stdin > /dev/null 2>&1; then
+    if echo "SELECT 1" | /app/node_modules/.bin/prisma db execute --stdin > /dev/null 2>&1; then
         log "Database is ready"
         break
     fi
