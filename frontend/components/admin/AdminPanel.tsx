@@ -144,7 +144,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
                 </svg>
               </button>
             </div>
-            {NAV_SECTIONS.map((section) => (
+            {NAV_SECTIONS.filter((section) => section.labelKey !== 'nav.sections.inventory' || (settings.features?.inventory ?? true)).map((section) => (
               <div key={section.labelKey}>
                 {!sidebarCollapsed && (
                   <p className="pt-4 pb-1 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">

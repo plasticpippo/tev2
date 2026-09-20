@@ -675,6 +675,7 @@
       "title": "Features",
       "tabs": "Bar tabs",
       "tables": "Table service (floor plan)",
+      "inventory": "Stock & inventory",
       "unavailable": "Feature settings require a recent backend version."
     }
   },

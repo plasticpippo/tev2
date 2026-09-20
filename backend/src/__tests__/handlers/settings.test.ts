@@ -59,6 +59,7 @@ const existingSettings = {
   invoicePaymentTermsDays: 30,
   tabsEnabled: true,
   tablesEnabled: true,
+  inventoryEnabled: true,
 };
 
 describe('PUT /api/settings — fiscal counter monotonicity (item 10)', () => {
@@ -139,6 +140,19 @@ describe('PUT /api/settings — feature toggles', () => {
     const res = await request(app).get('/api/settings');
 
     expect(res.status).toBe(200);
-    expect(res.body.features).toEqual({ tabs: true, tables: true });
+    expect(res.body.features).toEqual({ tabs: true, tables: true, invoices: true, customers: true, inventory: true });
+  });
+
+  it('persists features.inventory=false', async () => {
+    mockedPrisma.settings.update.mockResolvedValue(existingSettings as any);
+
+    const res = await request(app)
+      .put('/api/settings')
+      .send({ features: { inventory: false } });
+
+    expect(res.status).toBe(200);
+    expect(mockedPrisma.settings.update).toHaveBeenCalledTimes(1);
+    const data = mockedPrisma.settings.update.mock.calls[0][0].data;
+    expect(data.inventoryEnabled).toBe(false);
   });
 });

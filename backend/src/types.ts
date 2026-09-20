@@ -241,6 +241,9 @@ export interface Settings {
   features: {
     tabs: boolean;
     tables: boolean;
+    invoices: boolean;
+    customers: boolean;
+    inventory: boolean;
   };
 }
 

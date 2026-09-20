@@ -23,6 +23,7 @@ const FeatureToggles: React.FC<{
   const toggles = [
     { key: 'tabs' as const, label: t('settings.features.tabs') },
     { key: 'tables' as const, label: t('settings.features.tables') },
+    { key: 'inventory' as const, label: t('settings.features.inventory') },
   ];
 
   return (

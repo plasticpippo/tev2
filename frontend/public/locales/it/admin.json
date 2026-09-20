@@ -725,6 +725,7 @@
       "title": "Funzionalità",
       "tabs": "Conto banco (tabs)",
       "tables": "Servizio ai tavoli (mappa)",
+      "inventory": "Magazzino e scorte",
       "unavailable": "Le impostazioni funzionalità richiedono una versione recente del backend."
     }
   },
