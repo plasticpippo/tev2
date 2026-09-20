@@ -141,11 +141,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
     } finally { setIsLoading(false); }
   };
 
-  const handleUserListLogin = async (name: string) => {
+  const handleUserListLogin = async (u: { id: number; name: string }) => {
     setError('');
     setIsLoading(true);
     try {
-      const result = await userApi.login(name, '', { mode: 'USER_LIST', listLogin: true });
+      const result = await userApi.login(u.name, '', { mode: 'USER_LIST', listLogin: true, userId: u.id });
       const { tenantSlug, tenantName } = loadPersistedState();
       setBinding(tenantSlug ? { slug: tenantSlug, name: tenantName } : null);
       await finishLogin(result);
@@ -217,7 +217,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
                 key={u.id}
                 type="button"
                 disabled={isLoading}
-                onClick={() => handleUserListLogin(u.name)}
+                onClick={() => handleUserListLogin(u)}
                 className="p-4 bg-slate-900 hover:bg-slate-700 border border-slate-700 rounded-md text-white font-semibold transition disabled:opacity-50"
               >
                 {u.name}

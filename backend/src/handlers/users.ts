@@ -368,12 +368,14 @@ usersRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request,
 usersRouter.post('/login', loginRateLimiter, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const { username, password, pin, mode, listLogin } = req.body as {
+    const { username, password, pin, mode, listLogin, userId } = req.body as {
       username?: string; password?: string; pin?: string;
-      mode?: string; listLogin?: boolean;
+      mode?: string; listLogin?: boolean; userId?: number;
     };
 
-    if (!username) {
+    // USER_LIST logins may address the user by id (the staff-list endpoint
+    // exposes id/name/role but NOT usernames — they are credentials).
+    if (!username && !(listLogin && userId)) {
       return res.status(400).json({ error: t('auth.missingCredentials') });
     }
 
@@ -405,7 +407,7 @@ usersRouter.post('/login', loginRateLimiter, async (req: Request, res: Response)
         return runAsTenant(user.tenantId ?? 1, async () => {
           const ownerSettings = await prisma.settings.findUnique({ where: { tenantId: user!.tenantId ?? 1 } });
           const days = ownerSettings?.ownerTokenDays;
-          return loginWithUser(req, res, user!, password, username, t, days);
+          return loginWithUser(req, res, user!, password, username ?? String(userId), t, days);
         });
       }
     } else if (!isCloudMode() || req.tenantId !== undefined) {
@@ -429,9 +431,9 @@ usersRouter.post('/login', loginRateLimiter, async (req: Request, res: Response)
         if (!listLogin) {
           return res.status(401).json({ error: t('auth.invalidCredentials') });
         }
-        user = await db.user.findFirst({
-          where: { tenantId, username }
-        });
+        user = userId
+          ? await db.user.findFirst({ where: { tenantId, id: userId } })
+          : await db.user.findFirst({ where: { tenantId, username } });
         if (user && isAdminRole(user.role)) {
           // Admins can never list-login, even by accident.
           logAuthEvent('FAILED_LOGIN', user.id, username, false, {
@@ -440,7 +442,7 @@ usersRouter.post('/login', loginRateLimiter, async (req: Request, res: Response)
           });
           return res.status(401).json({ error: t('auth.invalidCredentials') });
         }
-        return finishStaffNoSecretLogin(req, res, user, username, t);
+        return finishStaffNoSecretLogin(req, res, user, username ?? String(userId), t);
       }
 
       if (!password && !pin) {
@@ -503,7 +505,7 @@ usersRouter.post('/login', loginRateLimiter, async (req: Request, res: Response)
       });
       return res.status(401).json({ error: t('auth.invalidCredentials') });
     }
-    return loginWithUser(req, res, user, password, username, t);
+    return loginWithUser(req, res, user, password, username ?? String(userId), t);
   } catch (error) {
     logError(error instanceof Error ? error : 'Error during login', {
       correlationId: (req as any).correlationId,

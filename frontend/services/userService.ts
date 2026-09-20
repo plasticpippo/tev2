@@ -77,6 +77,7 @@ export interface LoginOptions {
   mode?: 'PASSWORD' | 'PIN' | 'USER_LIST';
   pin?: string;
   listLogin?: boolean;
+  userId?: number;
 }
 
 export const login = async (username: string, password: string, opts: LoginOptions = {}): Promise<User & { pending2fa?: boolean; pendingToken?: string }> => {

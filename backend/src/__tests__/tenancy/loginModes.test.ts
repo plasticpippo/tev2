@@ -256,6 +256,25 @@ describe('staff login modes', () => {
     expect(expirationTimes[expirationTimes.length - 1]).toBe('24h');
   });
 
+  test('USER_LIST: listLogin by userId (FE grid path — no username sent)', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST', ownerTokenDays: 1 });
+    userFindFirst.mockResolvedValue(staffUser());
+
+    const r = await request(app).post('/api/users/login')
+      .send({ userId: staffUser().id, listLogin: true, mode: 'USER_LIST' });
+    expect(r.status).toBe(200);
+    expect(r.body.username).toBe('maria');
+  });
+
+  test('USER_LIST: listLogin by userId of ADMIN → 401', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST', ownerTokenDays: 1 });
+    userFindFirst.mockResolvedValue({ ...staffUser(), role: 'ADMIN' });
+
+    const r = await request(app).post('/api/users/login')
+      .send({ userId: 1, listLogin: true, mode: 'USER_LIST' });
+    expect(r.status).toBe(401);
+  });
+
   test('USER_LIST: listLogin for ADMIN → 401', async () => {
     settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST', ownerTokenDays: 1 });
     userFindFirst.mockResolvedValue(adminUser());
