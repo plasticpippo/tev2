@@ -156,25 +156,35 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
     } finally { setIsLoading(false); }
   };
 
+  // Unbound machine = the company (owner email) login on the apex domain.
+  // Give it its own look so owners can tell it apart from the staff login.
+  const isCompanyLogin = !binding;
+
   return (
-    <div className="fixed inset-0 bg-slate-900 flex items-center justify-center z-50 p-4">
-      <div className="w-full max-w-sm p-8 bg-slate-800 rounded-lg shadow-xl border border-slate-700 relative">
+    <div className={`fixed inset-0 flex items-center justify-center z-50 p-4 ${isCompanyLogin ? 'bg-gradient-to-b from-slate-950 via-slate-900 to-slate-800' : 'bg-slate-900'}`}>
+      <div className={`w-full max-w-sm p-8 rounded-2xl shadow-2xl relative ${isCompanyLogin ? 'bg-slate-800/90 backdrop-blur border border-sky-500/30' : 'bg-slate-800 border border-slate-700'}`}>
         {/* Language Switcher in top right corner */}
         <div className="absolute top-4 right-4">
           <LanguageSwitcher />
         </div>
         
+        {isCompanyLogin ? (
+          <>
+            <div className="text-center mb-3" aria-hidden>☁️</div>
+            <h2 className="text-center text-2xl font-bold text-sky-300 mb-2">AssoPOS Cloud</h2>
+            <p className="text-center text-slate-400 mb-6 text-sm">{t('company.firstLoginHint')}</p>
+          </>
+        ) : (
+        <>
         <h2 className="text-center text-3xl font-bold text-amber-400 mb-2">{t('login.title')}</h2>
-        {binding ? (
           <p className="text-center text-slate-400 mb-1">
             {t('company.bound')}: <span className="font-bold text-amber-300">{binding.name || binding.slug}</span>
           </p>
-        ) : (
-          <p className="text-center text-slate-400 mb-1">{t('company.firstLoginHint')}</p>
-        )}
         <p className="text-center text-slate-400 mb-6">
             {t('login.till')}: <span className={`font-bold ${assignedTillId ? 'text-white' : 'text-red-400'}`}>{currentTillName}</span>
         </p>
+        </>
+        )}
         {pendingToken ? (
           <form onSubmit={handleTotp} className="space-y-4">
             <p className="text-center text-slate-300 text-sm">{t('totp.prompt')}</p>
@@ -285,11 +295,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
         ) : (
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
-            <label className="block text-slate-400 mb-1">{t('login.username')}</label>
+            <label className="block text-slate-400 mb-1">{isCompanyLogin ? t('company.emailLabel') : t('login.username')}</label>
             <VKeyboardInput
               autoOpenOnMount
               k-type="full"
-              type="text"
+              type={isCompanyLogin ? 'email' : 'text'}
               autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}

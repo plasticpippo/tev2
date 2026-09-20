@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppContext } from '../contexts/AppContext';
+import { loadPersistedState } from '../utils/persistState';
 import { LayoutProvider, useLayout } from '../src/contexts/LayoutContext';
 import { ProductGridLayout } from '../src/components/layout/ProductGridLayout';
 
@@ -99,6 +100,8 @@ export const MainPOSInterface: React.FC = () => {
   };
 
   // --- RENDER LOGIC ---
+  // Company this machine is bound to (owner login sets it; null self-hosted).
+  const companyName = loadPersistedState().tenantName;
   if (isLoading) {
     return <div className="bg-slate-900 text-white w-screen h-dvh flex items-center justify-center">{t('common:app.loading')}</div>;
   }
@@ -219,6 +222,14 @@ return (
   <>
    <div className="w-screen h-dvh bg-slate-800 text-white flex flex-col p-4 gap-4 min-w-[320px]">
  <div className="absolute top-2 right-2 flex items-center gap-2 z-30">
+ {companyName && (
+ <span
+ className="bg-slate-900/80 border border-sky-500/30 text-sky-300 text-sm font-semibold py-2 px-4 min-h-11 flex items-center rounded-md"
+ title={companyName}
+ >
+ {companyName}
+ </span>
+ )}
  <FullscreenToggle />
  {/* POS surface toggle: product grid <-> table floor plan */}
  {tablesEnabled && (
