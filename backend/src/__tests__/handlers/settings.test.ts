@@ -62,6 +62,8 @@ const existingSettings = {
   invoicesEnabled: true,
   customersEnabled: true,
   inventoryEnabled: true,
+  staffLoginMode: 'PASSWORD',
+  ownerTokenDays: 1,
 };
 
 describe('PUT /api/settings — fiscal counter monotonicity (item 10)', () => {

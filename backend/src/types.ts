@@ -245,6 +245,10 @@ export interface Settings {
     customers: boolean;
     inventory: boolean;
   };
+  login: {
+    staffLoginMode: 'PASSWORD' | 'PIN' | 'USER_LIST';
+    ownerTokenDays: number;
+  };
 }
 
 /**

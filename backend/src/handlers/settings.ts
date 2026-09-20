@@ -123,6 +123,10 @@ email: {
         invoices: true,
         customers: true,
         inventory: true
+      },
+      login: {
+        staffLoginMode: 'PASSWORD' as const,
+        ownerTokenDays: 1
       }
       });
       return;
@@ -197,6 +201,10 @@ email: {
       invoices: settings.invoicesEnabled ?? true,
       customers: settings.customersEnabled ?? true,
       inventory: settings.inventoryEnabled ?? true
+    },
+    login: {
+      staffLoginMode: (settings.staffLoginMode ?? 'PASSWORD') as 'PASSWORD' | 'PIN' | 'USER_LIST',
+      ownerTokenDays: settings.ownerTokenDays ?? 1
     }
   };
 
@@ -304,7 +312,7 @@ settingsRouter.delete('/logo', authenticateToken, requireAdmin, async (req: Requ
 settingsRouter.put('/', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const { tax, businessDay, business, receipt, invoice, email, receiptFromPaymentModal, features } = req.body as Settings;
+    const { tax, businessDay, business, receipt, invoice, email, receiptFromPaymentModal, features, login } = req.body as Settings;
 
     const validTaxModes = ['inclusive', 'exclusive', 'none'];
     if (tax?.mode !== undefined && !validTaxModes.includes(tax.mode)) {
@@ -318,6 +326,16 @@ settingsRouter.put('/', authenticateToken, requireAdmin, async (req: Request, re
         res.status(400).json({ error: t('errors:settings.invalidReceiptIssueMode') });
         return;
       }
+    }
+
+    // Validate login settings
+    if (login?.staffLoginMode !== undefined && !['PASSWORD', 'PIN', 'USER_LIST'].includes(login.staffLoginMode)) {
+      res.status(400).json({ error: t('errors:validation.invalidValue') });
+      return;
+    }
+    if (login?.ownerTokenDays !== undefined && (login.ownerTokenDays < 1 || login.ownerTokenDays > 7 || !Number.isInteger(login.ownerTokenDays))) {
+      res.status(400).json({ error: t('errors:validation.outOfRange') });
+      return;
     }
 
     // Validate defaultTaxRateId if provided
@@ -464,6 +482,8 @@ emailSmtpSecure: email?.smtpSecure !== undefined ? email.smtpSecure : existingSe
       invoicesEnabled: features?.invoices !== undefined ? features.invoices : existingSettings.invoicesEnabled,
       customersEnabled: features?.customers !== undefined ? features.customers : existingSettings.customersEnabled,
       inventoryEnabled: features?.inventory !== undefined ? features.inventory : existingSettings.inventoryEnabled,
+      staffLoginMode: login?.staffLoginMode !== undefined ? login.staffLoginMode : existingSettings.staffLoginMode,
+      ownerTokenDays: login?.ownerTokenDays !== undefined ? login.ownerTokenDays : existingSettings.ownerTokenDays,
       },
       include: {
         defaultTaxRate: true,
@@ -519,6 +539,8 @@ emailSmtpSecure: email?.smtpSecure ?? false,
       invoicesEnabled: features?.invoices ?? true,
       customersEnabled: features?.customers ?? true,
       inventoryEnabled: features?.inventory ?? true,
+      staffLoginMode: login?.staffLoginMode ?? 'PASSWORD',
+      ownerTokenDays: login?.ownerTokenDays ?? 1,
       },
       include: {
         defaultTaxRate: true,
@@ -597,6 +619,10 @@ email: {
       invoices: settings.invoicesEnabled ?? true,
       customers: settings.customersEnabled ?? true,
       inventory: settings.inventoryEnabled ?? true
+    },
+    login: {
+      staffLoginMode: (settings.staffLoginMode ?? 'PASSWORD') as 'PASSWORD' | 'PIN' | 'USER_LIST',
+      ownerTokenDays: settings.ownerTokenDays ?? 1
     }
   };
 

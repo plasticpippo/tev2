@@ -65,11 +65,27 @@ router.get('/health', (req, res) => {
 
 // Public tenant info — resolved by tenant middleware (bypasses auth, and is in
 // its bypass list so unresolvable hosts still get a clean JSON response here).
-router.get('/tenant-info', (req, res) => {
+router.get('/tenant-info', async (req, res) => {
   if (!req.tenant) {
     return res.status(404).json({ error: 'Unknown tenant' });
   }
-  res.json({ slug: req.tenant.slug, name: req.tenant.name });
+  // staffLoginMode pre-auth: the login screen needs it before any token
+  // exists. Raw prisma lookup keyed by tenantId — this route can run outside
+  // the scoped-client paths, so don't rely on req-scoping here.
+  let staffLoginMode: string = 'PASSWORD';
+  try {
+    const settings = await prisma.settings.findUnique({
+      where: { tenantId: req.tenant.id },
+      select: { staffLoginMode: true },
+    });
+    if (settings?.staffLoginMode) staffLoginMode = settings.staffLoginMode;
+  } catch (e) {
+    // Mode is cosmetic for the login screen; default rather than 500.
+    logError(e instanceof Error ? e : 'tenant-info settings lookup failed', {
+      correlationId: (req as any).correlationId,
+    });
+  }
+  res.json({ slug: req.tenant.slug, name: req.tenant.name, staffLoginMode });
 });
 
 router.get('/health/pdfs', authenticateToken, requireAdmin, async (req, res) => {
