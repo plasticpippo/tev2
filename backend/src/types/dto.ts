@@ -18,7 +18,7 @@ export function toUserDTO(user: any): UserResponseDTO {
     id: user.id,
     name: user.name,
     username: user.username,
-    role: user.role,
+    role: user.role === 'ADMIN' ? 'Admin' : user.role,
     email: user.email ?? null,
     totpEnabled: Boolean(user.totpEnabled),
     tokensRevokedAt: user.tokensRevokedAt,

@@ -79,6 +79,8 @@ describe('POST /api/users/login — lazy password rehash', () => {
       .send({ username: 'alice', password: 'correct-password' });
 
     expect(res.status).toBe(200);
+    // toUserDTO must normalize the raw DB 'ADMIN' to the frontend's 'Admin'.
+    expect(res.body.role).toBe('Admin');
     expect(updateSpy).toHaveBeenCalledWith({
       where: { id: 7 },
       data: { password: '$2a$12$newhash' },

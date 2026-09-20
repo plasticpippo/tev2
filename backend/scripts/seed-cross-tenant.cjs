@@ -62,6 +62,9 @@ async function main() {
             tenantId: tenant.id,
             name: `prod-${t.slug}-${p}`,
             categoryId: cat.id,
+            // The POS grid renders one tile per VARIANT; a variant-less product
+            // is invisible in the grid. Always seed a Standard variant.
+            variants: { create: [{ tenantId: tenant.id, name: 'Standard', price: 5.0 }] },
           },
         });
       }
