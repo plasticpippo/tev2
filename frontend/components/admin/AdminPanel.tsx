@@ -79,6 +79,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
   const handleEmailUpdate = (email: Settings['email']) => handleSettingsUpdate({ ...settings, email });
   const handleReceiptUpdate = (receipt: Settings['receiptFromPaymentModal']) => handleSettingsUpdate({ ...settings, receiptFromPaymentModal: receipt });
   const handleFeaturesUpdate = (features: Settings['features']) => handleSettingsUpdate({ ...settings, features });
+  // Feature toggles (UI-gating): hide entry points for disabled features.
+  const invoicesEnabled = settings.features?.invoices ?? true;
   const handleBusinessInfoUpdate = (business: Settings['business']) => handleSettingsUpdate({ ...settings, business });
 
   return (
@@ -144,7 +146,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
                 </svg>
               </button>
             </div>
-            {NAV_SECTIONS.map((section) => (
+            {NAV_SECTIONS.map((section) => ({
+              ...section,
+              // Feature toggles: hide entry points for disabled features.
+              items: section.items.filter((item) => {
+                if (item.path === '/invoices') return invoicesEnabled;
+                return true;
+              }),
+            })).filter((section) => section.items.length > 0).map((section) => (
               <div key={section.labelKey}>
                 {!sidebarCollapsed && (
                   <p className="pt-4 pb-1 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">
