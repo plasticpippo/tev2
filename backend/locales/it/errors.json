@@ -3,7 +3,9 @@
     "noTokenProvided": "Nessun token fornito",
     "invalidCredentials": "Nome utente o password non validi",
     "tokenRevoked": "Il token è stato revocato",
-    "invalidOrExpiredToken": "Token non valido o scaduto"
+    "invalidOrExpiredToken": "Token non valido o scaduto",
+    "pinRequired": "Il PIN è obbligatorio",
+    "pinInvalid": "PIN non valido"
   },
   "validation": {
     "required": "Questo campo è obbligatorio",

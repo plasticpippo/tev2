@@ -3,7 +3,9 @@
     "noTokenProvided": "No token provided",
     "invalidCredentials": "Invalid username or password",
     "tokenRevoked": "Token has been revoked",
-    "invalidOrExpiredToken": "Invalid or expired token"
+    "invalidOrExpiredToken": "Invalid or expired token",
+    "pinRequired": "A PIN is required",
+    "pinInvalid": "Invalid PIN"
   },
   "validation": {
     "required": "This field is required",
