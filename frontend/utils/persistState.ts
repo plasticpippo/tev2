@@ -52,6 +52,9 @@ function validate(raw: unknown): PersistedState | null {
     if (typeof u.id === 'number' && typeof u.name === 'string' &&
         typeof u.username === 'string' && typeof u.role === 'string') {
       currentUser = o.currentUser as StoredUser;
+      // Stale envelopes predate role normalization: heal raw DB 'ADMIN' to the
+      // frontend's expected 'Admin' spelling on load.
+      if ((currentUser.role as string) === 'ADMIN') currentUser = { ...currentUser, role: 'Admin' };
     }
   }
 
