@@ -675,6 +675,7 @@
       "title": "Features",
       "tabs": "Bar tabs",
       "tables": "Table service (floor plan)",
+      "customers": "Customers (CRM)",
       "unavailable": "Feature settings require a recent backend version."
     }
   },

@@ -725,6 +725,7 @@
       "title": "Funzionalità",
       "tabs": "Conto banco (tabs)",
       "tables": "Servizio ai tavoli (mappa)",
+      "customers": "Clienti (CRM)",
       "unavailable": "Le impostazioni funzionalità richiedono una versione recente del backend."
     }
   },

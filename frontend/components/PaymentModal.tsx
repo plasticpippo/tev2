@@ -44,6 +44,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, ord
 
   const allowReceiptFromPaymentModal = settings?.receiptFromPaymentModal?.allowReceiptFromPaymentModal ?? true;
   const receiptIssueDefaultSelected = settings?.receiptFromPaymentModal?.receiptIssueDefaultSelected ?? false;
+  const customersEnabled = settings?.features?.customers ?? true;
 
   useEffect(() => {
     if (isOpen && allowReceiptFromPaymentModal) {
@@ -66,7 +67,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, ord
     }
   }, [isOpen]);
 
-  const invoiceCustomerRequired = documentChoice === 'invoice' && !selectedCustomer;
+  // customers off → invoice customer is optional (can't search/attach one)
+  const invoiceCustomerRequired = documentChoice === 'invoice' && customersEnabled && !selectedCustomer;
 
   // Load an initial customer list when the invoice option is picked, then search as the user types
   useEffect(() => {
@@ -136,7 +138,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, ord
         idempotencyKey,
         effectiveChoice !== 'none' ? true : undefined,
         effectiveChoice,
-        effectiveChoice === 'invoice' ? selectedCustomer?.id : undefined
+        effectiveChoice === 'invoice' && customersEnabled ? selectedCustomer?.id : undefined
       );
     } finally {
       setIsProcessing(false);
@@ -281,7 +283,7 @@ aria-label={t('payment.increaseTip')}
             </div>
           </div>
         )}
-        {allowReceiptFromPaymentModal && documentChoice === 'invoice' && (
+        {allowReceiptFromPaymentModal && documentChoice === 'invoice' && customersEnabled && (
           <div className="mb-4 p-3 bg-slate-900/60 border border-slate-600 rounded-md">
             <label className="block text-slate-300 font-medium mb-2">{t('payment.invoiceCustomer')}</label>
             {selectedCustomer ? (
