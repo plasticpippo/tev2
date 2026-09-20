@@ -81,6 +81,11 @@ const LoginSecuritySettings: React.FC<{
           ))}
         </select>
         <p className="text-slate-400 text-sm mt-2">{t(`settings.login.modeDescriptions.${login.staffLoginMode}`)}</p>
+        {login.staffLoginMode !== 'PASSWORD' && (
+          <div className="bg-amber-900/30 border border-amber-600 text-amber-200 px-4 py-2 rounded-md mt-2 text-sm">
+            {t('settings.login.nonPasswordWarning')}
+          </div>
+        )}
         {login.staffLoginMode === 'PIN' && (
           <p className="text-amber-400 text-sm mt-1">{t('settings.login.pinNote')}</p>
         )}
