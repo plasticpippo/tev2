@@ -25,6 +25,7 @@ const FeatureToggles: React.FC<{
     { key: 'tables' as const, label: t('settings.features.tables') },
     { key: 'invoices' as const, label: t('settings.features.invoices') },
     { key: 'customers' as const, label: t('settings.features.customers') },
+    { key: 'inventory' as const, label: t('settings.features.inventory') },
   ];
 
   return (

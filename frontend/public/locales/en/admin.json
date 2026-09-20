@@ -677,6 +677,7 @@
       "tables": "Table service (floor plan)",
       "invoices": "Invoices",
       "customers": "Customers (CRM)",
+      "inventory": "Stock & inventory",
       "unavailable": "Feature settings require a recent backend version."
     }
   },

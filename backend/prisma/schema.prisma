@@ -535,6 +535,7 @@ model Settings {
   tablesEnabled Boolean @default(true) @map("tables_enabled")
   invoicesEnabled Boolean @default(true) @map("invoices_enabled")
   customersEnabled Boolean @default(true) @map("customers_enabled")
+  inventoryEnabled Boolean @default(true) @map("inventory_enabled")
 
   cloudBackupRetention Int @default(30) @map("cloud_backup_retention")
 

@@ -255,6 +255,10 @@ export const GlobalDataProvider: React.FC<GlobalDataProviderProps> = ({ children
 
   // --- STOCK & PRODUCT COMPUTATIONS ---
   const makableVariantIds = useMemo(() => {
+    // Inventory feature off = no stock gating; every variant is orderable.
+    if (appData.settings?.features?.inventory === false) {
+      return new Set(appData.products.flatMap(product => product.variants.map(variant => variant.id)));
+    }
     const stockMap = new Map(appData.stockItems.map(item => [item.id, item.quantity]));
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const makableIds = new Set<number>();

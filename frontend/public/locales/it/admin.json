@@ -727,6 +727,7 @@
       "tables": "Servizio ai tavoli (mappa)",
       "invoices": "Fatture",
       "customers": "Clienti (CRM)",
+      "inventory": "Magazzino e scorte",
       "unavailable": "Le impostazioni funzionalità richiedono una versione recente del backend."
     }
   },
