@@ -71,13 +71,21 @@ export const deleteUser = async (userId: number): Promise<{ success: boolean; me
   }
 };
 
-export const login = async (username: string, password: string): Promise<User & { pending2fa?: boolean; pendingToken?: string }> => {
+// Staff login request extras: mode ('PASSWORD'|'PIN'|'USER_LIST'), pin for
+// PIN mode, listLogin for USER_LIST mode. Owner email login ignores them.
+export interface LoginOptions {
+  mode?: 'PASSWORD' | 'PIN' | 'USER_LIST';
+  pin?: string;
+  listLogin?: boolean;
+}
+
+export const login = async (username: string, password: string, opts: LoginOptions = {}): Promise<User & { pending2fa?: boolean; pendingToken?: string }> => {
   try {
     const response = await fetch(apiUrl('/api/users/login'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...tenantSlugHeaders() },
       credentials: 'include',
-      body: JSON.stringify({ username, password })
+      body: JSON.stringify({ username, password, ...opts })
     });
 
     if (!response.ok) {
@@ -105,6 +113,30 @@ export const login = async (username: string, password: string): Promise<User & 
   } catch (error) {
     console.error(i18n.t('userService.errorDuringLogin'), error);
     throw error;
+  }
+};
+
+// Public (tenant-bound, no token) staff list for USER_LIST login mode.
+export const getStaffList = async (): Promise<Array<{ id: number; name: string; role: string }>> => {
+  const response = await fetch(apiUrl('/api/users/staff-list'), {
+    headers: tenantSlugHeaders(),
+    credentials: 'include'
+  });
+  if (!response.ok) return [];
+  return response.json();
+};
+
+// Pre-auth tenant info: staffLoginMode drives which login form to render.
+export const getTenantInfo = async (): Promise<{ slug?: string; name?: string; staffLoginMode?: string }> => {
+  try {
+    const response = await fetch(apiUrl('/api/tenant-info'), {
+      headers: tenantSlugHeaders(),
+      credentials: 'include'
+    });
+    if (!response.ok) return {};
+    return response.json();
+  } catch {
+    return {};
   }
 };
 

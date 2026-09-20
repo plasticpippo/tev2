@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as userApi from '../services/userService';
 import { loadPersistedState, updatePersistedState } from '../utils/persistState';
@@ -17,6 +17,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
   const { t } = useTranslation('auth');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [pin, setPin] = useState('');
+  const [staffList, setStaffList] = useState<Array<{ id: number; name: string; role: string }>>([]);
+  // Tenant's staff login mode (PASSWORD | PIN | USER_LIST). Defaults to the
+  // classic form while tenant-info is loading or unreachable.
+  const [staffMode, setStaffMode] = useState<'PASSWORD' | 'PIN' | 'USER_LIST'>('PASSWORD');
   const [totpCode, setTotpCode] = useState('');
   const [pendingToken, setPendingToken] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -30,6 +35,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
   });
   const { closeKeyboard } = useVirtualKeyboard();
 
+  useEffect(() => {
+    let cancelled = false;
+    userApi.getTenantInfo().then((info) => {
+      if (cancelled) return;
+      const mode = info.staffLoginMode;
+      if (mode === 'PIN' || mode === 'USER_LIST' || mode === 'PASSWORD') {
+        setStaffMode(mode);
+        if (mode === 'USER_LIST') {
+          userApi.getStaffList().then(l => { if (!cancelled) setStaffList(l); }).catch(() => {});
+        }
+      }
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
   const switchCompany = () => {
     // Unbind the machine: next login must be an owner email login.
     updatePersistedState({ tenantSlug: null, tenantName: null });
@@ -102,6 +121,41 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
     }
   };
 
+  const handlePinLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setIsLoading(true);
+    try {
+      const result = await userApi.login(username, '', { mode: 'PIN', pin });
+      if ((result as any).pending2fa) {
+        setPendingToken((result as any).pendingToken);
+        return;
+      }
+      const { tenantSlug, tenantName } = loadPersistedState();
+      setBinding(tenantSlug ? { slug: tenantSlug, name: tenantName } : null);
+      await finishLogin(result);
+    } catch (err: any) {
+      setError(err.status === 401 ? t('errors.invalidCredentials')
+        : err.status === 429 ? t('errors.tooManyAttempts')
+        : err.status >= 500 ? t('errors.serverError') : t('errors.loginFailed'));
+    } finally { setIsLoading(false); }
+  };
+
+  const handleUserListLogin = async (name: string) => {
+    setError('');
+    setIsLoading(true);
+    try {
+      const result = await userApi.login(name, '', { mode: 'USER_LIST', listLogin: true });
+      const { tenantSlug, tenantName } = loadPersistedState();
+      setBinding(tenantSlug ? { slug: tenantSlug, name: tenantName } : null);
+      await finishLogin(result);
+    } catch (err: any) {
+      setError(err.status === 401 ? t('errors.invalidCredentials')
+        : err.status === 429 ? t('errors.tooManyAttempts')
+        : err.status >= 500 ? t('errors.serverError') : t('errors.loginFailed'));
+    } finally { setIsLoading(false); }
+  };
+
   return (
     <div className="fixed inset-0 bg-slate-900 flex items-center justify-center z-50 p-4">
       <div className="w-full max-w-sm p-8 bg-slate-800 rounded-lg shadow-xl border border-slate-700 relative">
@@ -154,6 +208,81 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
             </button>
           </form>
         ) : (
+        staffMode === 'USER_LIST' ? (
+        <div className="space-y-4">
+          <p className="text-center text-slate-300 font-medium">{t('staff.userListTitle')}</p>
+          <div className="grid grid-cols-2 gap-3 max-h-72 overflow-y-auto">
+            {staffList.map(u => (
+              <button
+                key={u.id}
+                type="button"
+                disabled={isLoading}
+                onClick={() => handleUserListLogin(u.name)}
+                className="p-4 bg-slate-900 hover:bg-slate-700 border border-slate-700 rounded-md text-white font-semibold transition disabled:opacity-50"
+              >
+                {u.name}
+              </button>
+            ))}
+          </div>
+          {staffList.length === 0 && <p className="text-center text-slate-400 text-sm">{t('staff.userListEmpty')}</p>}
+          {error && <p className="text-red-500 text-center mt-2">{error}</p>}
+          {binding && (
+            <button
+              type="button"
+              onClick={switchCompany}
+              className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
+            >
+              {t('company.switch')}
+            </button>
+          )}
+        </div>
+        ) : staffMode === 'PIN' ? (
+        <form onSubmit={handlePinLogin} className="space-y-4">
+          <div>
+            <label className="block text-slate-400 mb-1">{t('login.username')}</label>
+            <VKeyboardInput
+              autoOpenOnMount
+              k-type="full"
+              type="text"
+              autoComplete="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              className="w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none transition"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">{t('staff.pin')}</label>
+            <VKeyboardInput
+              k-type="numeric"
+              type="password"
+              inputMode="numeric"
+              maxLength={6}
+              autoComplete="off"
+              value={pin}
+              onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+              placeholder={t('staff.pinPlaceholder')}
+              className="w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none transition text-center text-2xl tracking-[0.3em]"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={isLoading || pin.length < 4}
+            className="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-3 text-lg rounded-md transition disabled:bg-slate-600 disabled:cursor-wait"
+          >
+            {isLoading ? t('login.loggingIn') : t('login.loginButton')}
+          </button>
+          {error && <p className="text-red-500 text-center mt-2">{error}</p>}
+          {binding && (
+            <button
+              type="button"
+              onClick={switchCompany}
+              className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
+            >
+              {t('company.switch')}
+            </button>
+          )}
+        </form>
+        ) : (
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
             <label className="block text-slate-400 mb-1">{t('login.username')}</label>
@@ -196,7 +325,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
             </button>
           )}
         </form>
-        )}
+        ))}
       </div>
     </div>
   );

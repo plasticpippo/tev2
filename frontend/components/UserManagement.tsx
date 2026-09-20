@@ -23,6 +23,7 @@ const UserModal: React.FC<UserModalProps> = ({ user, onClose, onSave }) => {
   const [name, setName] = useState(user?.name || '');
   const [username, setUsername] = useState(user?.username || '');
   const [password, setPassword] = useState('');
+  const [pin, setPin] = useState('');
   const [role, setRole] = useState<'Admin' | 'Cashier'>(user?.role || 'Cashier');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [apiError, setApiError] = useState<string | null>(null);
@@ -50,6 +51,10 @@ const UserModal: React.FC<UserModalProps> = ({ user, onClose, onSave }) => {
       newErrors.password = t('users.validation.passwordRequired');
     }
 
+    if (pin.trim() && !/^\d{4,6}$/.test(pin.trim())) {
+      newErrors.pin = t('users.validation.pinInvalid');
+    }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -65,6 +70,7 @@ const UserModal: React.FC<UserModalProps> = ({ user, onClose, onSave }) => {
         name,
         username,
         password: password || undefined,
+        pin: pin.trim() ? pin.trim() : (user ? '' : undefined),
         role
     };
 
@@ -129,6 +135,20 @@ const UserModal: React.FC<UserModalProps> = ({ user, onClose, onSave }) => {
           value={password}
           onChange={(e) => { setPassword(e.target.value); removeError('password'); }}
           className={`w-full p-3 bg-slate-800 border rounded-md ${errors.password ? 'border-red-500' : 'border-slate-700'}`}
+        />
+      </FormField>
+
+      <FormField label={t('users.pin')} htmlFor="user-pin" error={errors.pin}>
+        <VKeyboardInput
+          id="user-pin"
+          k-type="numeric"
+          type="password"
+          inputMode="numeric"
+          maxLength={6}
+          placeholder={t('users.pinPlaceholder')}
+          value={pin}
+          onChange={(e) => { setPin(e.target.value.replace(/\D/g, '')); removeError('pin'); }}
+          className={`w-full p-3 bg-slate-800 border rounded-md ${errors.pin ? 'border-red-500' : 'border-slate-700'}`}
         />
       </FormField>
       <select value={role} onChange={e => setRole(e.target.value as any)} className="w-full p-3 bg-slate-800 border border-slate-700 rounded-md">

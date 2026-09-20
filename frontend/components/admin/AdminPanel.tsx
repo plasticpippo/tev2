@@ -79,6 +79,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
   const handleEmailUpdate = (email: Settings['email']) => handleSettingsUpdate({ ...settings, email });
   const handleReceiptUpdate = (receipt: Settings['receiptFromPaymentModal']) => handleSettingsUpdate({ ...settings, receiptFromPaymentModal: receipt });
   const handleFeaturesUpdate = (features: Settings['features']) => handleSettingsUpdate({ ...settings, features });
+  const handleLoginSettingsUpdate = (login: NonNullable<Settings['login']>) => handleSettingsUpdate({ ...settings, login });
   const handleBusinessInfoUpdate = (business: Settings['business']) => handleSettingsUpdate({ ...settings, business });
 
   return (
@@ -250,7 +251,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
                 <Route path="/settings" element={<SettingsView />}>
                   <Route index element={<Navigate to="general" replace />} />
                   <Route path="general" element={
-                    <GeneralSettingsView business={settings.business} onBusinessInfoUpdate={handleBusinessInfoUpdate} features={settings.features} onFeaturesUpdate={handleFeaturesUpdate} />
+                    <GeneralSettingsView business={settings.business} onBusinessInfoUpdate={handleBusinessInfoUpdate} features={settings.features} onFeaturesUpdate={handleFeaturesUpdate} login={settings.login} onLoginUpdate={handleLoginSettingsUpdate} />
                   } />
                   <Route path="business-day" element={
                     <BusinessDaySettings settings={settings.businessDay} onUpdate={handleBusinessDayUpdate} />

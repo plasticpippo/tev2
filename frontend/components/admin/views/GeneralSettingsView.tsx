@@ -9,6 +9,8 @@ interface GeneralSettingsViewProps {
   onBusinessInfoUpdate: (settings: BusinessSettings) => void;
   features?: Settings['features'];
   onFeaturesUpdate: (features: NonNullable<Settings['features']>) => void;
+  login?: Settings['login'];
+  onLoginUpdate: (login: NonNullable<Settings['login']>) => void;
 }
 
 // Admin-set feature toggles. UI-gating only: a disabled feature hides its
@@ -54,7 +56,54 @@ const FeatureToggles: React.FC<{
   );
 };
 
-export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({ business, onBusinessInfoUpdate, features, onFeaturesUpdate }) => {
+const modes = ['PASSWORD', 'PIN', 'USER_LIST'] as const;
+
+// Staff login mode + owner session length (per-tenant, backend-enforced).
+const LoginSecuritySettings: React.FC<{
+  login: NonNullable<Settings['login']>;
+  onUpdate: (login: NonNullable<Settings['login']>) => void;
+}> = ({ login, onUpdate }) => {
+  const { t } = useTranslation('admin');
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <label htmlFor="staff-login-mode" className="block text-white font-medium mb-1">{t('settings.login.staffLoginMode')}</label>
+        <p className="text-slate-400 text-sm mb-2">{t('settings.login.staffLoginModeDescription')}</p>
+        <select
+          id="staff-login-mode"
+          value={login.staffLoginMode}
+          onChange={(e) => onUpdate({ ...login, staffLoginMode: e.target.value as Settings['login'] extends undefined ? never : 'PASSWORD' | 'PIN' | 'USER_LIST' })}
+          className="w-full max-w-md p-3 bg-slate-800 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none"
+        >
+          {modes.map(m => (
+            <option key={m} value={m}>{t(`settings.login.modes.${m}`)}</option>
+          ))}
+        </select>
+        <p className="text-slate-400 text-sm mt-2">{t(`settings.login.modeDescriptions.${login.staffLoginMode}`)}</p>
+        {login.staffLoginMode === 'PIN' && (
+          <p className="text-amber-400 text-sm mt-1">{t('settings.login.pinNote')}</p>
+        )}
+      </div>
+      <div>
+        <label htmlFor="owner-token-days" className="block text-white font-medium mb-1">{t('settings.login.ownerTokenDays')}</label>
+        <p className="text-slate-400 text-sm mb-2">{t('settings.login.ownerTokenDaysDescription')}</p>
+        <select
+          id="owner-token-days"
+          value={login.ownerTokenDays}
+          onChange={(e) => onUpdate({ ...login, ownerTokenDays: Number(e.target.value) })}
+          className="w-full max-w-md p-3 bg-slate-800 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none"
+        >
+          {[1,2,3,4,5,6,7].map(d => (
+            <option key={d} value={d}>{t(d === 1 ? 'settings.login.days' : 'settings.login.days_other', { count: d })}</option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+};
+
+export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({ business, onBusinessInfoUpdate, features, onFeaturesUpdate, login, onLoginUpdate }) => {
   const { t } = useTranslation('admin');
 
   return (
@@ -72,6 +121,14 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({ busine
           <FeatureToggles features={features} onUpdate={onFeaturesUpdate} />
         ) : (
           <p className="text-slate-400">{t('settings.features.unavailable')}</p>
+        )}
+      </section>
+      <section>
+        <h3 className="text-xl font-bold text-slate-300 border-t border-slate-700 pt-8">{t('settings.login.title')}</h3>
+        {login ? (
+          <LoginSecuritySettings login={login} onUpdate={onLoginUpdate} />
+        ) : (
+          <p className="text-slate-400">{t('settings.unknownError')}</p>
         )}
       </section>
     </div>

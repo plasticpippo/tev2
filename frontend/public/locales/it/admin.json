@@ -275,13 +275,16 @@
     "validation": {
       "nameRequired": "Il nome completo è obbligatorio",
       "usernameRequired": "Il nome utente è obbligatorio",
-      "passwordRequired": "La password è obbligatoria"
+      "passwordRequired": "La password è obbligatoria",
+      "pinInvalid": "Il PIN deve essere di 4-6 cifre"
     },
     "errors": {
       "failedToSave": "Impossibile salvare l'utente. Verifica i dati e riprova.",
       "duplicateUsername": "Esiste già un utente con questo nome utente.",
       "deleteFailed": "Eliminazione dell'utente non riuscita"
-    }
+    },
+    "pin": "PIN (4-6 cifre, opzionale)",
+    "pinPlaceholder": "Inserisci PIN"
   },
   "tills": {
     "title": "Gestione Casse",
@@ -729,6 +732,26 @@
       "customers": "Clienti (CRM)",
       "inventory": "Magazzino e scorte",
       "unavailable": "Le impostazioni funzionalità richiedono una versione recente del backend."
+    },
+    "login": {
+      "title": "Accesso e sicurezza",
+      "staffLoginMode": "Modalità di accesso staff",
+      "staffLoginModeDescription": "Come si autenticano i dipendenti sul terminale. L'accesso del titolare (email aziendale) usa sempre la password.",
+      "modes": {
+        "PASSWORD": "Nome utente + password",
+        "PIN": "Nome utente + PIN",
+        "USER_LIST": "Elenco utenti (tocca per accedere, senza segreto)"
+      },
+      "modeDescriptions": {
+        "PASSWORD": "Accesso classico con nome utente e password.",
+        "PIN": "Lo staff accede con un PIN di 4-6 cifre impostato dall'amministratore. La password viene rifiutata per lo staff.",
+        "USER_LIST": "Il terminale mostra un pulsante per ogni membro dello staff; toccandolo si accede senza alcun segreto. Solo per locali fidati."
+      },
+      "ownerTokenDays": "Durata sessione titolare",
+      "ownerTokenDaysDescription": "Per quanto tempo il titolare (email aziendale) resta connesso su una macchina: da 1 a 7 giorni.",
+      "days": "{count} giorno",
+      "days_other": "{count} giorni",
+      "pinNote": "Imposta il PIN di ogni dipendente dalla schermata Utenti. Chi non ha un PIN non può accedere in modalità PIN."
     }
   },
   "itemisedConsumption": {
