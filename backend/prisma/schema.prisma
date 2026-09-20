@@ -531,6 +531,9 @@ model Settings {
   businessLogoPath String?
   businessLegalText String?
 
+  tabsEnabled  Boolean @default(true) @map("tabs_enabled")
+  tablesEnabled Boolean @default(true) @map("tables_enabled")
+
   cloudBackupRetention Int @default(30) @map("cloud_backup_retention")
 
   tenantId Int

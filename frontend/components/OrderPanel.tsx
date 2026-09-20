@@ -15,7 +15,7 @@ interface OrderPanelProps {
   onUpdateQuantity: (orderItemId: string, newQuantity: number) => void;
   onClearOrder: () => void;
   onPayment: () => void;
-  onOpenTabs: () => void;
+  onOpenTabs?: () => void;
   onLogout: () => void;
   activeTab: Tab | null;
   onSaveTab: () => void;
@@ -111,13 +111,15 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
    */
   const renderNoTabButtons = () => (
     <>
-      <div className="grid grid-cols-2 gap-2">
+      <div className={onOpenTabs ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-1 gap-2'}>
+{onOpenTabs && (
 <button
 	onClick={onOpenTabs}
 	className={`btn btn-info w-full min-h-11 ${orderItems.length === 0 ? 'col-span-2' : ''}`}
 >
           {orderItems.length > 0 ? t('pos:tabs.title') : t('pos:tabs.viewOpenTabs')}
         </button>
+)}
         {orderItems.length > 0 && (
           <button onClick={onClearOrder} className="btn btn-danger w-full min-h-11">
             {t('pos:cart.clearOrder')}

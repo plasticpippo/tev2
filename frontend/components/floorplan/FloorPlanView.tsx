@@ -38,6 +38,10 @@ interface FloorPlanViewProps {
     destination: { kind: 'check' | 'tab'; id?: string | number; newName?: string },
     itemsToMove: OrderItem[]
   ) => Promise<void>;
+  // Feature toggle: hide the Bar pseudo-room when tabs are disabled. Existing
+  // tabs stay listed (readable/payable) through BarTabsView only if reachable;
+  // with tabs off the whole surface is hidden, per admin intent.
+  tabsEnabled?: boolean;
   // Bar-tab operations (BarTabsView), passed through from TabManagementContext.
   onCreateTab: () => Promise<void>;
   onPayTab: (tabId: number) => Promise<void>;
@@ -60,7 +64,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
   tables, rooms, tableChecks, tabs, activeTableCheck, currentUserRole,
   onCreateCheck, onUpdateCheck, onSaveCheck, onAddToCheck, onCloseCheck, onRequestBill,
   onPayCheck, onTransfer,
-  onCreateTab, onPayTab, onAddToTab, onCloseTab, onUpdateTab,
+  onCreateTab, onPayTab, onAddToTab, onCloseTab, onUpdateTab, tabsEnabled = true,
 }) => {
   const { t } = useTranslation(['pos', 'common']);
   const { addToast } = useToast();
@@ -229,7 +233,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
               {room.name}
             </button>
           ))}
-          {tabs.length > 0 && (
+          {(tabsEnabled ?? true) && tabs.length > 0 && (
             <button
               onClick={() => selectSection({ kind: 'bar' })}
               className={`px-4 py-2 rounded-md text-sm font-semibold transition min-h-11 ${

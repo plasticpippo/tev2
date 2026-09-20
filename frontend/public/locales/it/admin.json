@@ -720,6 +720,12 @@
     },
     "sections": {
       "general": "Generali"
+    },
+    "features": {
+      "title": "Funzionalità",
+      "tabs": "Conto banco (tabs)",
+      "tables": "Servizio ai tavoli (mappa)",
+      "unavailable": "Le impostazioni funzionalità richiedono una versione recente del backend."
     }
   },
   "itemisedConsumption": {

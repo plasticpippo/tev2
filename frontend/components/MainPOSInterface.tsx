@@ -64,6 +64,12 @@ export const MainPOSInterface: React.FC = () => {
     makableVariantIds
   } = useAppContext();
 
+  // Feature toggles (admin Settings → General, UI-gating only). Defaults ON
+  // so an older backend without the fields changes nothing.
+  const features = appData.settings?.features;
+  const tabsEnabled = features?.tabs ?? true;
+  const tablesEnabled = features?.tables ?? true;
+
   // Paying a check/tab = load it into the cart (which the payment engine
   // already knows how to settle atomically via activeTableCheckId/activeTabId)
   // and open the payment modal. Everything needed is already in AppContext.
@@ -175,7 +181,7 @@ export const MainPOSInterface: React.FC = () => {
       onUpdateQuantity={handleUpdateQuantity}
       onClearOrder={() => clearOrder(true)}
       onPayment={() => setIsPaymentModalOpen(true)}
-      onOpenTabs={openBarSection}
+      onOpenTabs={tabsEnabled ? openBarSection : undefined}
       onLogout={handleLogout}
       activeTab={activeTab}
       onSaveTab={handleSaveTab}
@@ -205,6 +211,7 @@ export const MainPOSInterface: React.FC = () => {
       onAddToTab={handleAddToTab}
       onCloseTab={handleCloseTab}
       onUpdateTab={handleUpdateTab}
+      tabsEnabled={tabsEnabled}
     />
   );
 
@@ -214,6 +221,7 @@ return (
  <div className="absolute top-2 right-2 flex items-center gap-2 z-30">
  <FullscreenToggle />
  {/* POS surface toggle: product grid <-> table floor plan */}
+ {tablesEnabled && (
  <div className="flex bg-slate-700 rounded-md overflow-hidden">
  <button
  onClick={() => switchPosView('grid')}
@@ -234,6 +242,7 @@ return (
  {t('pos:floorPlan.title')}
  </button>
  </div>
+ )}
  {currentUser.role === 'Admin' && (
  <button
  onClick={() => setIsAdminPanelOpen(true)}
@@ -246,7 +255,7 @@ return (
 
         <main className="flex-grow flex flex-col lg:flex-row gap-4 overflow-hidden min-h-0">
           {assignedTillId ? (
-            posView === 'tables' ? (
+            (tablesEnabled && posView === 'tables') ? (
               <>
                 {/* Desktop/Tablet: floor plan with the cart always visible beside it */}
                 <div className="hidden md:flex flex-row h-full w-full gap-4 min-h-0">

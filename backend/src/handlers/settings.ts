@@ -116,6 +116,10 @@ email: {
         allowReceiptFromPaymentModal: true,
         receiptIssueDefaultSelected: false,
         receiptIssueMode: 'immediate'
+      },
+      features: {
+        tabs: true,
+        tables: true
       }
       });
       return;
@@ -183,6 +187,10 @@ email: {
       allowReceiptFromPaymentModal: settings.allowReceiptFromPaymentModal ?? true,
       receiptIssueDefaultSelected: settings.receiptIssueDefaultSelected ?? false,
       receiptIssueMode: (settings.receiptIssueMode ?? 'immediate') as 'immediate' | 'draft'
+    },
+    features: {
+      tabs: settings.tabsEnabled ?? true,
+      tables: settings.tablesEnabled ?? true
     }
   };
 
@@ -290,7 +298,7 @@ settingsRouter.delete('/logo', authenticateToken, requireAdmin, async (req: Requ
 settingsRouter.put('/', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const { tax, businessDay, business, receipt, invoice, email, receiptFromPaymentModal } = req.body as Settings;
+    const { tax, businessDay, business, receipt, invoice, email, receiptFromPaymentModal, features } = req.body as Settings;
 
     const validTaxModes = ['inclusive', 'exclusive', 'none'];
     if (tax?.mode !== undefined && !validTaxModes.includes(tax.mode)) {
@@ -445,6 +453,8 @@ emailSmtpSecure: email?.smtpSecure !== undefined ? email.smtpSecure : existingSe
       allowReceiptFromPaymentModal: receiptFromPaymentModal?.allowReceiptFromPaymentModal !== undefined ? receiptFromPaymentModal.allowReceiptFromPaymentModal : existingSettings.allowReceiptFromPaymentModal,
       receiptIssueDefaultSelected: receiptFromPaymentModal?.receiptIssueDefaultSelected !== undefined ? receiptFromPaymentModal.receiptIssueDefaultSelected : existingSettings.receiptIssueDefaultSelected,
       receiptIssueMode: receiptFromPaymentModal?.receiptIssueMode !== undefined ? receiptFromPaymentModal.receiptIssueMode : existingSettings.receiptIssueMode,
+      tabsEnabled: features?.tabs !== undefined ? features.tabs : existingSettings.tabsEnabled,
+      tablesEnabled: features?.tables !== undefined ? features.tables : existingSettings.tablesEnabled,
       },
       include: {
         defaultTaxRate: true,
@@ -495,6 +505,8 @@ emailSmtpSecure: email?.smtpSecure ?? false,
       allowReceiptFromPaymentModal: receiptFromPaymentModal?.allowReceiptFromPaymentModal ?? true,
       receiptIssueDefaultSelected: receiptFromPaymentModal?.receiptIssueDefaultSelected ?? false,
       receiptIssueMode: receiptFromPaymentModal?.receiptIssueMode ?? 'immediate',
+      tabsEnabled: features?.tabs ?? true,
+      tablesEnabled: features?.tables ?? true,
       },
       include: {
         defaultTaxRate: true,
@@ -566,6 +578,10 @@ email: {
       allowReceiptFromPaymentModal: settings.allowReceiptFromPaymentModal ?? true,
       receiptIssueDefaultSelected: settings.receiptIssueDefaultSelected ?? false,
       receiptIssueMode: (settings.receiptIssueMode ?? 'immediate') as 'immediate' | 'draft'
+    },
+    features: {
+      tabs: settings.tabsEnabled ?? true,
+      tables: settings.tablesEnabled ?? true
     }
   };
 

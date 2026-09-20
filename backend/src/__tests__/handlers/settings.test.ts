@@ -57,6 +57,8 @@ const existingSettings = {
   invoiceCurrentYear: 2026,
   invoiceCurrentNumber: 2,
   invoicePaymentTermsDays: 30,
+  tabsEnabled: true,
+  tablesEnabled: true,
 };
 
 describe('PUT /api/settings — fiscal counter monotonicity (item 10)', () => {
@@ -95,5 +97,48 @@ describe('PUT /api/settings — fiscal counter monotonicity (item 10)', () => {
 
     expect(res.status).toBe(200);
     expect(mockedPrisma.settings.update).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('PUT /api/settings — feature toggles', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedPrisma.settings.findUnique.mockResolvedValue(existingSettings as any);
+  });
+
+  it('persists features.tabs=false and features.tables=false', async () => {
+    mockedPrisma.settings.update.mockResolvedValue(existingSettings as any);
+
+    const res = await request(app)
+      .put('/api/settings')
+      .send({ features: { tabs: false, tables: false } });
+
+    expect(res.status).toBe(200);
+    expect(mockedPrisma.settings.update).toHaveBeenCalledTimes(1);
+    const data = mockedPrisma.settings.update.mock.calls[0][0].data;
+    expect(data.tabsEnabled).toBe(false);
+    expect(data.tablesEnabled).toBe(false);
+  });
+
+  it('leaves toggles untouched when features is absent from the payload', async () => {
+    mockedPrisma.settings.update.mockResolvedValue(existingSettings as any);
+
+    const res = await request(app)
+      .put('/api/settings')
+      .send({ receipt: { prefix: 'R', numberLength: 6, startNumber: 1, currentNumber: 7 } });
+
+    expect(res.status).toBe(200);
+    const data = mockedPrisma.settings.update.mock.calls[0][0].data;
+    expect(data.tabsEnabled).toBe(true); // existingSettings.tabsEnabled (regenerated client default true)
+    expect(data.tablesEnabled).toBe(true);
+  });
+
+  it('GET returns features with true defaults when columns are unset (legacy row)', async () => {
+    mockedPrisma.settings.findUnique.mockResolvedValue({ ...existingSettings, tabsEnabled: null, tablesEnabled: null } as any);
+
+    const res = await request(app).get('/api/settings');
+
+    expect(res.status).toBe(200);
+    expect(res.body.features).toEqual({ tabs: true, tables: true });
   });
 });

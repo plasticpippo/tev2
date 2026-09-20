@@ -670,6 +670,12 @@
     },
     "sections": {
       "general": "General"
+    },
+    "features": {
+      "title": "Features",
+      "tabs": "Bar tabs",
+      "tables": "Table service (floor plan)",
+      "unavailable": "Feature settings require a recent backend version."
     }
   },
   "itemisedConsumption": {

@@ -329,6 +329,10 @@ export interface Settings {
     receiptIssueDefaultSelected: boolean;
     receiptIssueMode: 'immediate' | 'draft';
   };
+  features?: {
+    tabs: boolean;
+    tables: boolean;
+  };
 }
 
 // ---------------------------------------------------------------------------
