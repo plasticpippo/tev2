@@ -73,6 +73,10 @@ RUN npx tsc prisma/seed.ts --outDir dist --target ES2020 --module commonjs --esM
 # Remove dev dependencies and clean npm cache
 RUN npm prune --omit=dev && npm cache clean --force
 
+# npm is not needed at runtime (entrypoint runs node directly); removing it
+# also drops npm's own vulnerable internals (tar/minimatch/etc.) from scans
+RUN rm -rf /usr/local/lib/node_modules/npm
+
 # Expose port
 EXPOSE 3001
 
