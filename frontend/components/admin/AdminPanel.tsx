@@ -146,14 +146,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
                 </svg>
               </button>
             </div>
-            {NAV_SECTIONS.map((section) => ({
-              ...section,
-              // Feature toggles: hide entry points for disabled features.
-              items: section.items.filter((item) => {
-                if (item.path === '/invoices') return invoicesEnabled;
-                return true;
-              }),
-            })).filter((section) => section.items.length > 0).map((section) => (
+            {NAV_SECTIONS
+              .map((section) => ({
+                ...section,
+                // Feature toggles: hide entry points for disabled features.
+                items: section.items.filter((item) => {
+                  if (item.path === '/invoices') return settings.features?.invoices ?? true;
+                  if (item.path === '/customers') return settings.features?.customers ?? true;
+                  if (item.path === '/inventory') return settings.features?.inventory ?? true;
+                  return true;
+                }),
+              }))
+              .filter((section) => section.items.length > 0)
+              .map((section) => (
               <div key={section.labelKey}>
                 {!sidebarCollapsed && (
                   <p className="pt-4 pb-1 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">

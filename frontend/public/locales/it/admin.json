@@ -726,6 +726,7 @@
       "tabs": "Conto banco (tabs)",
       "tables": "Servizio ai tavoli (mappa)",
       "invoices": "Fatture",
+      "customers": "Clienti (CRM)",
       "unavailable": "Le impostazioni funzionalità richiedono una versione recente del backend."
     }
   },

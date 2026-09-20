@@ -195,8 +195,8 @@ email: {
       tabs: settings.tabsEnabled ?? true,
       tables: settings.tablesEnabled ?? true,
       invoices: settings.invoicesEnabled ?? true,
-      customers: (settings as any).customersEnabled ?? true,
-      inventory: (settings as any).inventoryEnabled ?? true
+      customers: settings.customersEnabled ?? true,
+      inventory: settings.inventoryEnabled ?? true
     }
   };
 
@@ -462,6 +462,8 @@ emailSmtpSecure: email?.smtpSecure !== undefined ? email.smtpSecure : existingSe
       tabsEnabled: features?.tabs !== undefined ? features.tabs : existingSettings.tabsEnabled,
       tablesEnabled: features?.tables !== undefined ? features.tables : existingSettings.tablesEnabled,
       invoicesEnabled: features?.invoices !== undefined ? features.invoices : existingSettings.invoicesEnabled,
+      customersEnabled: features?.customers !== undefined ? features.customers : existingSettings.customersEnabled,
+      inventoryEnabled: features?.inventory !== undefined ? features.inventory : existingSettings.inventoryEnabled,
       },
       include: {
         defaultTaxRate: true,
@@ -515,6 +517,8 @@ emailSmtpSecure: email?.smtpSecure ?? false,
       tabsEnabled: features?.tabs ?? true,
       tablesEnabled: features?.tables ?? true,
       invoicesEnabled: features?.invoices ?? true,
+      customersEnabled: features?.customers ?? true,
+      inventoryEnabled: features?.inventory ?? true,
       },
       include: {
         defaultTaxRate: true,
@@ -591,8 +595,8 @@ email: {
       tabs: settings.tabsEnabled ?? true,
       tables: settings.tablesEnabled ?? true,
       invoices: settings.invoicesEnabled ?? true,
-      customers: (settings as any).customersEnabled ?? true,
-      inventory: (settings as any).inventoryEnabled ?? true
+      customers: settings.customersEnabled ?? true,
+      inventory: settings.inventoryEnabled ?? true
     }
   };
 
