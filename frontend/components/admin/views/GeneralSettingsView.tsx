@@ -73,7 +73,7 @@ const LoginSecuritySettings: React.FC<{
         <select
           id="staff-login-mode"
           value={login.staffLoginMode}
-          onChange={(e) => onUpdate({ ...login, staffLoginMode: e.target.value as Settings['login'] extends undefined ? never : 'PASSWORD' | 'PIN' | 'USER_LIST' })}
+          onChange={(e) => onUpdate({ ...login, staffLoginMode: e.target.value as 'PASSWORD' | 'PIN' | 'USER_LIST' })}
           className="w-full max-w-md p-3 bg-slate-800 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none"
         >
           {modes.map(m => (
