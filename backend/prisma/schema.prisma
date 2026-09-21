@@ -370,6 +370,7 @@ model TableCheck {
   name String
   items Json // OrderItem[]
   status String @default("open") // open | bill_requested | paid
+  payments Json? // TableCheckPayment[] — partial payments applied to this check (split pay)
   tableId String
   tillId Int?
   tillName String?
