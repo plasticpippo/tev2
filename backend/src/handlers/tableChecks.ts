@@ -1,23 +1,39 @@
+import { randomUUID } from 'crypto';
+import { Prisma } from '@prisma/client';
 import { getTenantContext } from '../services/tenantContext';
 import express, { Request, Response } from 'express';
 import { db } from '../db';
-import type { OrderItem } from '../types';
+import type { OrderItem, TableCheckPayment } from '../types';
 import { logInfo, logError } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
-import { requireAdmin } from '../middleware/authorization';
+import { requireAdmin, requireRole } from '../middleware/authorization';
 import { safeJsonParse } from '../utils/jsonParser';
 import { recomputeTableStatus, CHECK_STATUS } from '../utils/tableStatus';
 import { generateNextTabName } from '../utils/tabNaming';
 import { validateTableCheck } from '../utils/validation';
+import { addMoney, subtractMoney, roundMoney, isMoneyValid } from '../utils/money';
+import { createTransactionCore, TransactionError, validateIdempotencyKey } from './transactions';
+
+// Error carrying an HTTP status + machine code out of the pay $transaction.
+class PayCheckError extends Error {
+  status: number;
+  code: string;
+  constructor(message: string, status: number, code: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
 
 export const tableChecksRouter = express.Router();
 
-// Parse a raw check row (items JSON -> array, dates -> ISO strings) for responses.
+// Parse a raw check row (items/payments JSON -> arrays, dates -> ISO strings) for responses.
 function formatCheck(check: any) {
-  const c = check as { items: string | null; createdAt: Date; updatedAt: Date };
+  const c = check as { items: string | null; payments: unknown; createdAt: Date; updatedAt: Date };
   return {
     ...check,
     items: safeJsonParse(c.items, [], { id: String(check.id), field: 'items' }),
+    payments: c.payments ?? null,
     createdAt: c.createdAt.toISOString(),
     updatedAt: c.updatedAt.toISOString(),
   };
@@ -115,6 +131,17 @@ tableChecksRouter.post('/', authenticateToken, async (req: Request, res: Respons
         throw new Error('errors:tableChecks.tableNotFound');
       }
 
+      // ONE open order per table: an existing non-paid check is returned
+      // as-is (get-or-create) instead of creating a second one.
+      const existingOpen = await tx.tableCheck.findFirst({
+        where: { tableId, status: { not: CHECK_STATUS.PAID } },
+        include: { table: true },
+        orderBy: { createdAt: 'asc' },
+      });
+      if (existingOpen) {
+        return { check: existingOpen, created: false };
+      }
+
       // Generate a sequential-ish default name if none provided ("Check 1" etc.)
       let finalName = (typeof name === 'string' ? name.trim() : '');
       if (!finalName) {
@@ -138,16 +165,17 @@ tableChecksRouter.post('/', authenticateToken, async (req: Request, res: Respons
       // Occupancy is derived from checks; recompute to set occupied/bill_requested.
       await recomputeTableStatus(tx, tableId);
 
-      return created;
+      return { check: created, created: true };
     });
 
     logInfo(t('errors:tableChecks.log.created'), {
       correlationId: (req as any).correlationId,
-      checkId: check.id,
+      checkId: check.check.id,
       tableId,
     });
 
-    res.status(201).json(formatCheck(check));
+    // 200 = existing open order returned, 201 = newly created
+    res.status(check.created ? 201 : 200).json(formatCheck(check.check));
   } catch (error) {
     if (error instanceof Error && error.message === 'errors:tableChecks.tableNotFound') {
       return res.status(404).json({ error: t('errors:tableChecks.tableNotFound') });
@@ -470,9 +498,17 @@ tableChecksRouter.post('/:id/items', authenticateToken, async (req: Request, res
       const currentItems: OrderItem[] = safeJsonParse(check.items, [], { id: check.id, field: 'items' });
       mergeItems(currentItems, items);
 
+      // A new round of drinks clears the bill_requested flag: appending to a
+      // bill_requested check re-opens it.
+      const status = check.status === CHECK_STATUS.BILL_REQUESTED ? CHECK_STATUS.OPEN : check.status;
+
       const updateResult = await tx.tableCheck.updateMany({
         where: { id },
-        data: { items: JSON.stringify(currentItems), version: { increment: 1 } },
+        data: {
+          items: JSON.stringify(currentItems),
+          ...(status !== check.status && { status }),
+          version: { increment: 1 },
+        },
       });
       if (updateResult.count === 0) {
         throw new Error('errors:tableChecks.conflict');
@@ -495,6 +531,188 @@ tableChecksRouter.post('/:id/items', authenticateToken, async (req: Request, res
       correlationId: (req as any).correlationId,
     });
     res.status(500).json({ error: t('errors:tableChecks.updateFailed') });
+  }
+});
+
+// POST /api/table-checks/:id/pay - Pay part (or all) of a table check.
+// Mode A: items — pay exactly these items (quantities <= current).
+// Mode B: amount — must equal the cent-exact total of the covered items;
+//         the POST carries BOTH amount and the derived items; the server
+//         validates sum(items) === amount and rejects otherwise (422).
+// Everything (transaction, item decrement, payments append, status flip,
+// recompute, version bump) runs in ONE db.$transaction.
+tableChecksRouter.post('/:id/pay', authenticateToken, requireRole(['ADMIN', 'CASHIER']), async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  const correlationId = (req as any).correlationId;
+
+  try {
+    const { id } = req.params;
+    const { items, amount, method, idempotencyKey: rawIdempotencyKey, tip, issueReceipt } = req.body;
+
+    const idempotencyKey = validateIdempotencyKey(rawIdempotencyKey);
+    if (!idempotencyKey) {
+      return res.status(400).json({ error: 'idempotencyKey is required and must be a valid string (8-128 alphanumeric characters, hyphens, or underscores)' });
+    }
+
+    if (!method || typeof method !== 'string') {
+      return res.status(400).json({ error: t('errors:tableChecks.validationFailed') });
+    }
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: t('errors:tableChecks.validationFailed') });
+    }
+
+    const itemValidation = validateTableCheck({ items });
+    if (!itemValidation.isValid) {
+      return res.status(400).json({ error: t('errors:tableChecks.validationFailed'), details: itemValidation.errors });
+    }
+
+    if (amount !== undefined && !isMoneyValid(amount)) {
+      return res.status(400).json({ error: t('errors:tableChecks.validationFailed') });
+    }
+
+    if (tip !== undefined && (!isMoneyValid(tip) || tip < 0)) {
+      return res.status(400).json({ error: t('errors:tableChecks.validationFailed') });
+    }
+
+    const authenticatedUserId = req.user?.id;
+    const authenticatedUserName = req.user?.username;
+    if (!authenticatedUserId || !authenticatedUserName) {
+      return res.status(401).json({ error: t('errors:transactions.userNotAuthenticated') });
+    }
+
+    const result = await db.$transaction(async (tx) => {
+      const check = await tx.tableCheck.findUnique({ where: { id } });
+      if (!check) {
+        throw new PayCheckError(t('errors:tableChecks.notFound'), 404, 'NOT_FOUND');
+      }
+      if (check.status === CHECK_STATUS.PAID) {
+        throw new PayCheckError(t('errors:tableChecks.checkNotOpen'), 409, 'CHECK_NOT_OPEN');
+      }
+
+      const currentItems: OrderItem[] = safeJsonParse<OrderItem[]>(check.items, [], { id: check.id, field: 'items' });
+
+      // Validate every requested item exists with sufficient quantity
+      // (merge-by-id quantities). Requested quantities must be <= current.
+      for (const requested of items as OrderItem[]) {
+        const current = currentItems.find(i => i.id === requested.id);
+        if (!current || requested.quantity > current.quantity) {
+          throw new PayCheckError(
+            `Insufficient quantity for item ${requested.name}`,
+            409,
+            'ITEM_QUANTITY'
+          );
+        }
+      }
+
+      // Cent-exact money validation: sum(items) must equal amount exactly.
+      // Amount mode MUST carry its derived items; items mode gets amount from
+      // the items' prices themselves.
+      let itemsTotal = 0;
+      for (const item of items as OrderItem[]) {
+        itemsTotal = addMoney(itemsTotal, roundMoney(item.price * item.quantity));
+      }
+      const declaredAmount = amount !== undefined ? roundMoney(amount) : itemsTotal;
+      if (itemsTotal !== declaredAmount) {
+        throw new PayCheckError(
+          `Amount mismatch: items total ${itemsTotal}, declared ${declaredAmount}`,
+          422,
+          'AMOUNT_MISMATCH'
+        );
+      }
+
+      // Fiscal transaction via the shared core (same math as process-payment).
+      const core = await createTransactionCore({
+        items: items as OrderItem[],
+        subtotal: declaredAmount,
+        tax: 0, // core recomputes tax from items + settings; tolerance is cent-exact inside
+        tip: tip || 0,
+        paymentMethod: method,
+        tillId: check.tillId ?? 0,
+        tillName: check.tillName ?? '',
+        idempotencyKey,
+        userId: authenticatedUserId,
+        userName: authenticatedUserName,
+        documentChoice: issueReceipt === false ? 'none' : 'receipt',
+        ipAddress: req.ip || null,
+        userAgent: (req.headers['user-agent'] as string) || null,
+        correlationId,
+      });
+
+      if (!core.isDuplicate) {
+        // Decrement covered quantities from the order.
+        const remaining = decrementItems(currentItems, items as OrderItem[]);
+
+        // Append TableCheckPayment.
+        const payment: TableCheckPayment = {
+          id: randomUUID(),
+          amount: declaredAmount,
+          method,
+          items: items as OrderItem[],
+          createdAt: new Date().toISOString(),
+          transactionId: core.transaction.id,
+        };
+        const priorPayments: TableCheckPayment[] = Array.isArray(check.payments) ? (check.payments as unknown as TableCheckPayment[]) : [];
+
+        const fullyPaid = remaining.length === 0;
+        await tx.tableCheck.update({
+          where: { id },
+          data: {
+            items: JSON.stringify(remaining),
+            payments: [...priorPayments, payment] as unknown as Prisma.InputJsonValue,
+            status: fullyPaid ? CHECK_STATUS.PAID : check.status,
+            version: { increment: 1 },
+          },
+        });
+
+        await recomputeTableStatus(tx, check.tableId);
+      }
+
+      const updated = await tx.tableCheck.findUnique({ where: { id }, include: { table: true } });
+      return { core, updated };
+    });
+
+    const { core, updated } = result;
+    if (!updated) {
+      return res.status(404).json({ error: t('errors:tableChecks.notFound') });
+    }
+
+    res.status(200).json({
+      transaction: {
+        ...core.transaction,
+        subtotal: Number(core.transaction.subtotal),
+        tax: Number(core.transaction.tax),
+        tip: Number(core.transaction.tip),
+        total: Number(core.transaction.total),
+        discount: Number(core.transaction.discount),
+      },
+      order: formatCheck(updated),
+      receipt: core.receipt,
+      invoice: core.invoice,
+      documentError: core.documentError,
+      _meta: core.isDuplicate ? { idempotent: true } : undefined,
+    });
+  } catch (error) {
+    if (error instanceof PayCheckError) {
+      return res.status(error.status).json({ error: error.message, code: error.code });
+    }
+    if (error instanceof TransactionError) {
+      // Propagate the core's money/stock validation failures as client errors
+      if (error.code === 'SUBTOTAL_MISMATCH' || error.code === 'TAX_MISMATCH') {
+        return res.status(422).json({ error: error.message, code: 'AMOUNT_MISMATCH' });
+      }
+      if (error.code === 'PRICE_MISMATCH' || error.code === 'INVALID_QUANTITY' ||
+          error.code === 'INSUFFICIENT_STOCK' || error.code === 'STOCK_NOT_FOUND') {
+        return res.status(400).json({ error: error.message, code: error.code });
+      }
+      if (error.code === 'CONFLICT') {
+        return res.status(409).json({ error: error.message, code: error.code });
+      }
+    }
+    logError(error instanceof Error ? error : t('errors:tableChecks.payFailed'), {
+      correlationId,
+    });
+    res.status(500).json({ error: t('errors:tableChecks.payFailed') });
   }
 });
 
