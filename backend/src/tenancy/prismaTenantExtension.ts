@@ -124,15 +124,56 @@ const wrapModel = (model: string, delegate: Record<string, unknown>): Record<str
  *  - jest mockDeep clients (whose $extends returns undefined) pass through
  *    unchanged, keeping existing unit tests working.
  *
- * Transaction caveat (verified empirically on Prisma 5.22): batch transactions
- * built from `db.user.count()` style calls ARE scoped (args rewritten before
- * the query runs). Interactive-transaction itx clients obtained via
- * `db.$transaction(async (tx) => ...)` delegate to the SAME wrapped model
- * proxies when the tx client shares the delegate (it does — Prisma routes itx
- * model calls through the client's model namespace), so scoping applies there
- * as well. $queryRaw is never covered — fiscal code uses tenantScopedRaw from
- * the tenant-schema merge.
+ * Transaction note (verified empirically on Prisma 5.22): interactive
+ * transactions are scoped at the ROOT — `$transaction(async (tx) => ...)`
+ * wraps the callback so `tx` is itself a tenant-scoped proxy (same
+ * wrapModel/model-cache machinery as the top-level client). Prisma's itx tx
+ * client does NOT inherit the outer client's proxies, so without this wrap
+ * every model call inside the itx callback was unscoped. Batch/array
+ * $transaction calls pass through unchanged. $queryRaw is never covered —
+ * fiscal code uses tenantScopedRaw from the tenant-schema merge.
  */
+// Builds a tenant-scoped proxy around any Prisma-shaped client (the top-level
+// client or an interactive-transaction tx client). No $extends probe here:
+// mockDeep test doubles must never reach this — buildTenantScopedPrisma
+// filters them out before calling; real itx clients pass through fine.
+const scopedClientProxy = (target: Record<string, unknown>): PrismaClient => {
+  const modelCache = new Map<string, Record<string, unknown>>();
+
+  // Prisma exposes models as lowercase properties (db.user) while the schema
+  // (and our list) uses PascalCase — match case-insensitively.
+  const lowerSet = new Set((TENANT_MODELS as readonly string[]).map((m) => m.toLowerCase()));
+
+  return new Proxy(target, {
+    get(t, prop: string | symbol, receiver) {
+      if (typeof prop !== 'string') return Reflect.get(t, prop, receiver);
+      if (prop === '$transaction' && typeof Reflect.get(t, prop) === 'function') {
+        const raw = Reflect.get(t, prop) as (...a: unknown[]) => unknown;
+        return (...callArgs: unknown[]) => {
+          if (typeof callArgs[0] !== 'function') return raw.apply(t, callArgs); // batch/array form
+          const [cb, ...rest] = callArgs as [(tx: unknown) => unknown, ...unknown[]];
+          return raw.call(
+            t,
+            (tx: unknown) => cb(scopedClientProxy(tx as Record<string, unknown>)),
+            ...rest,
+          );
+        };
+      }
+      if (!lowerSet.has(prop.toLowerCase())) {
+        const v = Reflect.get(t, prop, receiver);
+        return typeof v === 'function' ? v.bind(t) : v;
+      }
+      const model = prop.charAt(0).toUpperCase() + prop.slice(1);
+      let delegate = modelCache.get(prop);
+      if (!delegate) {
+        delegate = wrapModel(model, Reflect.get(t, prop) as Record<string, unknown>);
+        modelCache.set(prop, delegate);
+      }
+      return delegate;
+    },
+  }) as unknown as PrismaClient;
+};
+
 export const buildTenantScopedPrisma = (basePrisma: PrismaClient): PrismaClient => {
   // Test doubles: mockDeep's $extends is a jest fn returning undefined —
   // pass the mock through untouched so unit tests keep working.
@@ -140,27 +181,5 @@ export const buildTenantScopedPrisma = (basePrisma: PrismaClient): PrismaClient 
     const probe = (basePrisma as unknown as { $extends: (e: unknown) => unknown }).$extends({});
     if (probe === undefined) return basePrisma;
   }
-
-  const modelCache = new Map<string, Record<string, unknown>>();
-
-  // Prisma exposes models as lowercase properties (db.user) while the schema
-  // (and our list) uses PascalCase — match case-insensitively.
-  const lowerSet = new Set((TENANT_MODELS as readonly string[]).map((m) => m.toLowerCase()));
-
-  return new Proxy(basePrisma as unknown as Record<string, unknown>, {
-    get(target, prop: string | symbol, receiver) {
-      if (typeof prop !== 'string') return Reflect.get(target, prop, receiver);
-      if (!lowerSet.has(prop.toLowerCase())) {
-        const v = Reflect.get(target, prop, receiver);
-        return typeof v === 'function' ? v.bind(target) : v;
-      }
-      const model = prop.charAt(0).toUpperCase() + prop.slice(1);
-      let delegate = modelCache.get(prop);
-      if (!delegate) {
-        delegate = wrapModel(model, Reflect.get(target, prop) as Record<string, unknown>);
-        modelCache.set(prop, delegate);
-      }
-      return delegate;
-    },
-  }) as unknown as PrismaClient;
+  return scopedClientProxy(basePrisma as unknown as Record<string, unknown>);
 };

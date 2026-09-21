@@ -314,6 +314,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   <p className="text-xs text-slate-400 mb-4">
                     {coverage.items.length > 0
                       ? t('payment.split.coversItems', {
+                          amount: amountInput,
                           count: coverage.items.length,
                           items: coverage.items.map(i => `${i.name} × ${i.quantity}`).join(', '),
                         })
