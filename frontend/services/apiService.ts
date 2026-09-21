@@ -109,8 +109,10 @@ export {
   deleteTableCheck,
   requestCheckBill,
   transferCheckItems,
+  payTableOrder,
   type CheckTransferEndpoint,
-  type CheckTransferDestination
+  type CheckTransferDestination,
+  type PayTableOrderPayload
 } from './tableCheckService';
 
 

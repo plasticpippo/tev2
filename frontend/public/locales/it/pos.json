@@ -40,7 +40,7 @@
     "items_other": "{{count}} articoli",
     "payment": "Pagamento",
     "saveTabStartNew": "Salva Conto & Nuovo Ordine",
-    "saveCheckStartNew": "Salva Conto Tavolo & Nuovo Ordine",
+    "saveCheckStartNew": "Aggiungi all'Ordine e Nuovo",
     "itemVariant": "Articolo {{variantId}}"
   },
   "payment": {
@@ -90,7 +90,19 @@
     "invoiceCustomerNoResults": "Nessun cliente trovato. Crea prima il cliente dal pannello admin.",
     "invoiceCustomerNoDetails": "Nessun dettaglio aggiuntivo",
     "invoiceCustomerRequired": "Seleziona un cliente per emettere una fattura",
-    "changeCustomer": "Cambia cliente"
+    "changeCustomer": "Cambia cliente",
+    "split": {
+      "title": "Pagamento Diviso",
+      "outstanding": "Residuo",
+      "selectItems": "Tocca gli articoli da pagare oppure inserisci un importo personalizzato.",
+      "customAmount": "Importo personalizzato",
+      "customAmountPlaceholder": "Importo in €",
+      "coversItems": "€{{amount}} copre {{count}} articolo/i: {{items}}",
+      "coversNothing": "Questo importo non copre ancora nessun articolo intero.",
+      "thisPayment": "Questo pagamento",
+      "fullyPaid": "Ordine interamente pagato",
+      "done": "Fatto"
+    }
   },
   "order": {
     "newOrder": "Nuovo Ordine",
@@ -108,7 +120,7 @@
     "refunded": "Rimborsato",
     "loggedInAs": "Connesso come:",
     "editingTab": "Modifica Conto: {{name}}",
-    "editingCheck": "Modifica Conto Tavolo: {{name}}"
+    "editingCheck": "Modifica Ordine: {{name}}"
   },
   "table": {
     "status": {
@@ -125,9 +137,9 @@
     "noTables": "Nessun tavolo in questa sala.",
     "selectRoom": "Seleziona una sala",
     "billRequested": "Conto Richiesto",
-    "checkCount_one": "{{count}} conto",
-    "checkCount_other": "{{count}} conti",
-    "checkCount_zero": "Nessun conto",
+    "checkCount_one": "{{count}} ordine",
+    "checkCount_other": "{{count}} ordini",
+    "checkCount_zero": "Nessun ordine",
     "barTabs": "Bar",
     "openNewTab": "Apri Nuovo Conto",
     "noOpenTabs": "Nessun conto aperto.",
@@ -138,16 +150,16 @@
     "statusUpdateFailed": "Aggiornamento dello stato del tavolo non riuscito."
   },
   "floorPanel": {
-    "selectTableHint": "Seleziona un tavolo per visualizzare e gestire i suoi conti.",
+    "selectTableHint": "Seleziona un tavolo per visualizzare e gestire il suo ordine.",
     "statusLabel": "Stato",
     "openNewCheck": "Apri Nuovo Conto",
     "saveActiveCheck": "Salva carrello in \"{{name}}\"",
-    "noChecks": "Nessun conto aperto.",
+    "noChecks": "Nessun ordine aperto.",
     "emptyCheck": "Nessun articolo",
     "itemCount_one": "{{count}} articolo",
     "itemCount_other": "{{count}} articoli",
     "load": "Carica",
-    "addCart": "Aggiungi Carrello",
+    "addCart": "Invia a questo tavolo",
     "requestBill": "Richiedi Conto",
     "transfer": "Trasferisci",
     "closeCheck": "Chiudi",
@@ -157,13 +169,20 @@
       "paid": "Pagato"
     },
     "startOrder": "Apri Ordine",
-    "openAnotherCheck": "Apri Altro Conto",
     "outOfServiceHint": "Questo tavolo è fuori servizio. Tieni premuto per renderlo di nuovo disponibile.",
     "pay": "Paga",
     "move": "Sposta",
     "editItems": "Modifica articoli",
+    "paidSoFar": "€{{paid}} pagati",
     "seatedFor_one": "{{count}} min",
     "seatedFor_other": "{{count}} min"
+  },
+  "sendToTable": {
+    "title": "Invia al tavolo",
+    "button": "Invia al tavolo",
+    "cartTotal": "Totale carrello",
+    "sent": "Ordine inviato a {{table}} · €{{total}}",
+    "sendFailed": "Impossibile inviare l'ordine al tavolo."
   },
   "tabs": {
     "title": "Gestisci Conti",

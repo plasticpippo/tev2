@@ -40,7 +40,7 @@
     "items_other": "{{count}} items",
     "payment": "Payment",
     "saveTabStartNew": "Save Tab & Start New Order",
-    "saveCheckStartNew": "Save Check & Start New Order",
+    "saveCheckStartNew": "Add to Order & Start New",
     "itemVariant": "Item {{variantId}}"
   },
   "payment": {
@@ -90,7 +90,19 @@
     "invoiceCustomerNoResults": "No customers found. Create the customer first from the admin panel.",
     "invoiceCustomerNoDetails": "No additional details",
     "invoiceCustomerRequired": "Select a customer to issue an invoice",
-    "changeCustomer": "Change customer"
+    "changeCustomer": "Change customer",
+    "split": {
+      "title": "Split Payment",
+      "outstanding": "Outstanding",
+      "selectItems": "Tap items to pay for them, or enter a custom amount.",
+      "customAmount": "Custom amount",
+      "customAmountPlaceholder": "Amount in €",
+      "coversItems": "€{{amount}} covers {{count}} item(s): {{items}}",
+      "coversNothing": "This amount doesn't cover any whole item yet.",
+      "thisPayment": "This payment",
+      "fullyPaid": "Order fully paid",
+      "done": "Done"
+    }
   },
   "order": {
     "newOrder": "New Order",
@@ -108,7 +120,7 @@
     "refunded": "Refunded",
     "loggedInAs": "Logged in as:",
     "editingTab": "Editing Tab: {{name}}",
-    "editingCheck": "Editing Check: {{name}}"
+    "editingCheck": "Editing Order: {{name}}"
   },
   "table": {
     "status": {
@@ -125,9 +137,9 @@
     "noTables": "No tables in this room.",
     "selectRoom": "Select a room",
     "billRequested": "Bill Requested",
-    "checkCount_one": "{{count}} check",
-    "checkCount_other": "{{count}} checks",
-    "checkCount_zero": "No checks",
+    "checkCount_one": "{{count}} order",
+    "checkCount_other": "{{count}} orders",
+    "checkCount_zero": "No orders",
     "barTabs": "Bar",
     "openNewTab": "Open New Tab",
     "noOpenTabs": "No open tabs.",
@@ -138,16 +150,16 @@
     "statusUpdateFailed": "Failed to update table status."
   },
   "floorPanel": {
-    "selectTableHint": "Select a table to view and manage its checks.",
+    "selectTableHint": "Select a table to view and manage its order.",
     "statusLabel": "Status",
     "openNewCheck": "Open New Check",
     "saveActiveCheck": "Save cart to \"{{name}}\"",
-    "noChecks": "No open checks.",
+    "noChecks": "No open order.",
     "emptyCheck": "No items yet",
     "itemCount_one": "{{count}} item",
     "itemCount_other": "{{count}} items",
     "load": "Load",
-    "addCart": "Add Cart",
+    "addCart": "Send to this table",
     "requestBill": "Request Bill",
     "transfer": "Transfer",
     "closeCheck": "Close",
@@ -157,13 +169,20 @@
       "paid": "Paid"
     },
     "startOrder": "Start Order",
-    "openAnotherCheck": "Open Another Check",
     "outOfServiceHint": "This table is out of service. Long-press it to mark it available again.",
     "pay": "Pay",
     "move": "Move",
     "editItems": "Edit items",
+    "paidSoFar": "€{{paid}} paid",
     "seatedFor_one": "{{count}} min",
     "seatedFor_other": "{{count}} min"
+  },
+  "sendToTable": {
+    "title": "Send to table",
+    "button": "Send to table",
+    "cartTotal": "Cart total",
+    "sent": "Order sent to {{table}} · €{{total}}",
+    "sendFailed": "Failed to send the order to the table."
   },
   "tabs": {
     "title": "Manage Tabs",

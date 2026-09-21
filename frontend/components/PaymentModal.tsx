@@ -5,8 +5,17 @@ import { formatCurrency } from '../utils/formatting';
 import { useSessionContext } from '../contexts/SessionContext';
 import { roundMoney, addMoney, subtractMoney } from '../utils/money';
 import { computeOrderTotals } from '../utils/orderTotals';
+import { lineTotal, sumItemsTotal, deriveItemCoverage } from '../utils/splitPayment';
 import { generateIdempotencyKey } from '../utils/idempotency';
 import { getCustomers, searchCustomers } from '../services/receiptService';
+
+// Passed when the modal is paying a TABLE ORDER (split payments enabled).
+// items are the order's remaining (unpaid) lines; onPayOrderItems posts one
+// partial payment and resolves to the updated order, or null on failure.
+export interface TableOrderPaymentTarget {
+  checkId: string;
+  items: OrderItem[];
+}
 
 interface PaymentModalProps {
   isOpen: boolean;
@@ -24,12 +33,42 @@ interface PaymentModalProps {
     documentChoice?: PaymentDocumentChoice,
     invoiceCustomerId?: number
   ) => void;
+  // Table-order (split-payment) mode. Null/undefined = legacy whole-cart flow.
+  tableOrder?: TableOrderPaymentTarget | null;
+  onPayOrderItems?: (checkId: string, payload: PayTableOrderPayloadLike) => Promise<TableCheckLike | null>;
 }
 
-export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, orderItems, taxSettings, settings, onConfirmPayment }) => {
+// Structural types so the modal doesn't need to import the service module.
+interface PayTableOrderPayloadLike {
+  items: OrderItem[];
+  amount?: number;
+  method: string;
+  idempotencyKey: string;
+  tip?: number;
+  issueReceipt?: boolean;
+}
+interface TableCheckLike {
+  id: string;
+  items: OrderItem[];
+}
+
+export const PaymentModal: React.FC<PaymentModalProps> = ({
+  isOpen, onClose, orderItems, taxSettings, settings, onConfirmPayment,
+  tableOrder, onPayOrderItems,
+}) => {
   const { t } = useTranslation('pos');
   const { currentUser } = useSessionContext();
   const isAdmin = currentUser?.role === 'Admin';
+
+  const splitMode = !!tableOrder && !!onPayOrderItems;
+
+  // Remaining unpaid lines of the table order (parent updates tableOrder after
+  // each partial payment; payments only ever shrink this list).
+  const [paidItemIds, setPaidItemIds] = useState<Set<string>>(new Set());
+  const remainingItems = useMemo(
+    () => (splitMode ? orderItems.filter(i => !paidItemIds.has(i.id)) : []),
+    [splitMode, orderItems, paidItemIds]
+  );
 
   const [tip, setTip] = useState(0);
   const [discount, setDiscount] = useState(0);
@@ -41,6 +80,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, ord
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [customerSearchLoading, setCustomerSearchLoading] = useState(false);
   const isProcessingRef = useRef(false);
+
+  // Split-payment state: which lines the tap-selection covers, and the custom
+  // amount (amount mode = a non-empty input; items mode = empty).
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [amountInput, setAmountInput] = useState('');
 
   const allowReceiptFromPaymentModal = settings?.receiptFromPaymentModal?.allowReceiptFromPaymentModal ?? true;
   const receiptIssueDefaultSelected = settings?.receiptFromPaymentModal?.receiptIssueDefaultSelected ?? false;
@@ -59,13 +103,19 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, ord
 
   // The modal stays mounted (renders null while closed), so tip/discount from
   // the previous order would silently carry over — reset them on every open.
+  // Split-payment session state resets too, keyed to the order being paid.
+  // ponytail: remaining items are orderItems as loaded — the server already
+  // decrements paid quantities, so nothing to re-derive from payments[].
   useEffect(() => {
     if (isOpen) {
       setTip(0);
       setDiscount(0);
       setDiscountReason('');
+      setSelectedIds(new Set());
+      setAmountInput('');
+      setPaidItemIds(new Set());
     }
-  }, [isOpen]);
+  }, [isOpen, tableOrder?.checkId]);
 
   const invoicesEnabled = settings?.features?.invoices ?? true;
   // customers off → invoice customer is optional (can't search/attach one)
@@ -105,8 +155,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, ord
   }, [documentChoice, customerQuery]);
 
   const { subtotal, tax } = useMemo(
-    () => computeOrderTotals(orderItems, taxSettings),
-    [orderItems, taxSettings]
+    () => computeOrderTotals(splitMode ? remainingItems : orderItems, taxSettings),
+    [splitMode, remainingItems, orderItems, taxSettings]
   );
 
   if (!isOpen) return null;
@@ -114,6 +164,16 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, ord
   const totalBeforeTip = addMoney(subtotal, tax);
   const totalAfterDiscount = subtractMoney(totalBeforeTip, discount);
   const finalTotal = roundMoney(Math.max(0, addMoney(totalAfterDiscount, tip)));
+
+  // Split-payment derived state (items mode: exact sum of tapped lines;
+  // amount mode: greedy whole-line coverage under the typed amount).
+  const selectedList = splitMode ? remainingItems.filter(i => selectedIds.has(i.id)) : [];
+  const itemsModeTotal = sumItemsTotal(selectedList);
+  const parsedAmount = amountInput.trim() === '' ? null : Math.max(0, Number(amountInput.replace(',', '.')) || 0);
+  const isAmountMode = parsedAmount !== null && parsedAmount > 0;
+  const coverage = isAmountMode ? deriveItemCoverage(remainingItems, parsedAmount!) : { items: selectedList, total: itemsModeTotal };
+  const paymentAmount = isAmountMode ? coverage.total : itemsModeTotal;
+  const canConfirmSplit = paymentAmount > 0;
 
   const handleDiscountChange = (value: number) => {
     // Validate: discount cannot exceed totalBeforeTip
@@ -123,21 +183,52 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, ord
 
   const isComplimentary = finalTotal === 0 && discount > 0;
 
+  const toggleItem = (id: string) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
   const handlePayment = async (paymentMethod: string) => {
     if (isProcessingRef.current) return;
     if (invoiceCustomerRequired) return;
     isProcessingRef.current = true;
     setIsProcessing(true);
     try {
-      const idempotencyKey = generateIdempotencyKey(orderItems);
+      const idempotencyKey = generateIdempotencyKey(splitMode ? coverage.items : orderItems);
       const effectiveChoice = allowReceiptFromPaymentModal ? documentChoice : 'none';
+      const issueReceipt = effectiveChoice !== 'none' ? true : undefined;
+
+      if (splitMode) {
+        if (!canConfirmSplit || remainingItems.length === 0) return;
+        // One Confirm = one POST /:id/pay for exactly the covered lines.
+        const result = await onPayOrderItems!(tableOrder!.checkId, {
+          items: coverage.items,
+          amount: paymentAmount,
+          method: paymentMethod,
+          idempotencyKey,
+          ...(tip > 0 ? { tip } : {}),
+          issueReceipt,
+        });
+        if (!result) return; // failure: context toasted; stay open to retry
+        // Update the remaining-items view locally (the parent also refreshes
+        // its copy of the order) and keep the modal open for the next split.
+        setPaidItemIds(prev => new Set([...prev, ...coverage.items.map(i => i.id)]));
+        setSelectedIds(new Set());
+        setAmountInput('');
+        setTip(0);
+        return;
+      }
+
       await onConfirmPayment(
         paymentMethod,
         tip,
         discount,
         discountReason,
         idempotencyKey,
-        effectiveChoice !== 'none' ? true : undefined,
+        issueReceipt,
         effectiveChoice,
         effectiveChoice === 'invoice' && customersEnabled ? selectedCustomer?.id : undefined
       );
@@ -152,6 +243,152 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, ord
     { value: 'receipt', label: t('payment.documentReceipt'), activeClass: 'bg-amber-600 text-white' },
     ...(invoicesEnabled ? [{ value: 'invoice' as const, label: t('payment.documentInvoice'), activeClass: 'bg-blue-600 text-white' }] : []),
   ];
+
+  // ------------------------------------------------------------------
+  // Split-payment (table order) view: tap items or enter an amount.
+  // ------------------------------------------------------------------
+  if (splitMode) {
+    const fullyPaid = remainingItems.length === 0;
+    const outstanding = roundMoney(sumItemsTotal(remainingItems));
+    return (
+      <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4">
+        <div className="bg-slate-800 rounded-lg shadow-xl w-full max-w-sm sm:max-w-md p-6 border border-slate-700 max-h-[90vh] flex flex-col">
+          <div className="flex justify-between items-center mb-3 flex-shrink-0">
+            <h2 className="text-2xl font-bold text-amber-400">{t('payment.split.title')}</h2>
+            <button onClick={onClose} className="text-slate-400 hover:text-white text-3xl w-11 h-11 min-h-11 min-w-11 flex items-center justify-center rounded-full hover:bg-slate-700 transition" aria-label={t('payment.close')}>&times;</button>
+          </div>
+
+          <div className="flex-grow overflow-y-auto pb-4">
+            <div className="mb-3 p-2 bg-slate-900/60 rounded-md flex justify-between text-sm">
+              <span className="text-slate-400">{t('payment.split.outstanding')}</span>
+              <span className="font-bold text-white">{formatCurrency(outstanding)}</span>
+            </div>
+
+            {fullyPaid ? (
+              <p className="text-green-400 text-center font-semibold py-8 text-lg">
+                {t('payment.split.fullyPaid')}
+              </p>
+            ) : (
+              <>
+                {/* Item tap-selection */}
+                <p className="text-slate-400 text-sm mb-2">{t('payment.split.selectItems')}</p>
+                <div className="space-y-2 mb-4">
+                  {remainingItems.map(item => {
+                    const lt = lineTotal(item);
+                    const selected = selectedIds.has(item.id);
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => toggleItem(item.id)}
+                        aria-pressed={selected}
+                        className={`w-full flex justify-between items-center p-3 rounded-md border text-left transition min-h-11 ${
+                          selected
+                            ? 'bg-amber-700/40 border-amber-500'
+                            : 'bg-slate-900 border-slate-700 hover:border-slate-500'
+                        }`}
+                      >
+                        <span className="text-white truncate">
+                          {selected ? '✓ ' : ''}{item.name} × {item.quantity}
+                        </span>
+                        <span className="font-semibold text-slate-300 ml-2 flex-shrink-0">{formatCurrency(lt)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Custom amount → amount mode with live item coverage */}
+                <label className="block text-slate-400 text-sm mb-1">{t('payment.split.customAmount')}</label>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="0.01"
+                  value={amountInput}
+                  onChange={e => setAmountInput(e.target.value)}
+                  placeholder={t('payment.split.customAmountPlaceholder')}
+                  className="w-full bg-slate-900 p-3 rounded-md border border-slate-700 text-white text-lg mb-2"
+                  aria-label={t('payment.split.customAmount')}
+                />
+                {isAmountMode && (
+                  <p className="text-xs text-slate-400 mb-4">
+                    {coverage.items.length > 0
+                      ? t('payment.split.coversItems', {
+                          count: coverage.items.length,
+                          items: coverage.items.map(i => `${i.name} × ${i.quantity}`).join(', '),
+                        })
+                      : t('payment.split.coversNothing')}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+
+          <div className="pt-4 border-t border-slate-700 flex-shrink-0">
+            <div className="flex justify-between text-slate-300 mb-1">
+              <span>{t('payment.split.thisPayment')}</span>
+              <span className="text-xl font-bold text-green-400">{formatCurrency(paymentAmount)}</span>
+            </div>
+            <div className="flex items-center gap-3 mb-3">
+              <span className="text-slate-400 text-sm">{t('payment.tipAmount')}</span>
+              <button onClick={() => setTip(Math.max(0, tip - 1))} className="w-11 h-11 min-h-11 min-w-11 bg-slate-700 rounded-full text-lg font-bold flex-shrink-0 flex items-center justify-center hover:bg-slate-600 transition" aria-label={t('payment.decreaseTip')}>-</button>
+              <span className="w-16 text-center font-bold text-white">{formatCurrency(tip)}</span>
+              <button onClick={() => setTip(tip + 1)} className="w-11 h-11 min-h-11 min-w-11 bg-slate-700 rounded-full text-lg font-bold flex-shrink-0 flex items-center justify-center hover:bg-slate-600 transition" aria-label={t('payment.increaseTip')}>+</button>
+            </div>
+
+            {allowReceiptFromPaymentModal && (
+              <div className="mb-3">
+                <label className="block text-slate-300 font-medium mb-2">{t('payment.issueDocument')}</label>
+                <div className="flex gap-2" role="group" aria-label={t('payment.issueDocument')}>
+                  {documentOptions.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => setDocumentChoice(option.value)}
+                      className={`flex-1 min-h-11 py-2 px-2 rounded-md font-semibold text-sm border transition ${
+                        documentChoice === option.value
+                          ? `${option.activeClass} border-transparent`
+                          : 'bg-slate-900 text-slate-300 border-slate-600 hover:bg-slate-700'
+                      }`}
+                      aria-pressed={documentChoice === option.value}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {fullyPaid ? (
+              <button
+                onClick={onClose}
+                className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-4 text-lg rounded-md transition min-h-11"
+              >
+                {t('payment.split.done')}
+              </button>
+            ) : (
+              <div className="flex gap-3">
+                <button
+                  onClick={() => handlePayment('Cash')}
+                  disabled={isProcessing || !canConfirmSplit}
+                  className={`flex-1 ${isProcessing || !canConfirmSplit ? 'bg-gray-500 cursor-not-allowed' : 'bg-green-600 hover:bg-green-500'} text-white font-bold py-4 text-lg rounded-md transition min-h-11`}
+                >
+                  {isProcessing ? t('payment.processingShort') : t('payment.payWithCash')}
+                </button>
+                <button
+                  onClick={() => handlePayment('Card')}
+                  disabled={isProcessing || !canConfirmSplit}
+                  className={`flex-1 ${isProcessing || !canConfirmSplit ? 'bg-gray-500 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-500'} text-white font-bold py-4 text-lg rounded-md transition min-h-11`}
+                >
+                  {isProcessing ? t('payment.processingShort') : t('payment.payWithCard')}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4">

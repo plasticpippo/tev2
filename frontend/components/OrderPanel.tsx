@@ -21,9 +21,11 @@ interface OrderPanelProps {
   onSaveTab: () => void;
   activeTableCheck: TableCheck | null;
   onSaveCheck: () => void;
+  // Opens the send-to-table modal (cart standing order → a table's open order).
+  onSendToTable?: () => void;
 }
 
-export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSettings, onUpdateQuantity, onClearOrder, onPayment, onOpenTabs, onLogout, activeTab, onSaveTab, activeTableCheck, onSaveCheck }) => {
+export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSettings, onUpdateQuantity, onClearOrder, onPayment, onOpenTabs, onLogout, activeTab, onSaveTab, activeTableCheck, onSaveCheck, onSendToTable }) => {
   const { t } = useTranslation(['pos', 'common']);
   
   // Try to get layout context (will be undefined if not within LayoutProvider)
@@ -128,6 +130,14 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
       </div>
       
       <div className="space-y-2">
+        {orderItems.length > 0 && onSendToTable && (
+          <button
+            onClick={onSendToTable}
+            className="btn btn-info w-full min-h-11"
+          >
+            {t('pos:sendToTable.button')}
+          </button>
+        )}
         {orderItems.length > 0 && (
 <button
 	onClick={onPayment}
