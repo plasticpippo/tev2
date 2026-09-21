@@ -2,6 +2,7 @@ import React, { createContext, useContext, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OrderItem, TableCheck } from '../../shared/types';
 import * as api from '../services/apiService';
+import type { PayTableOrderPayload } from '../services/tableCheckService';
 import { useToast } from './ToastContext';
 import { useSessionContext } from './SessionContext';
 import { useOrderContext } from './OrderContext';
@@ -22,9 +23,16 @@ interface TableCheckContextType {
   // modal in those cases.
   handleLoadCheck: (checkId: string) => Promise<boolean>;
   // Persist the current cart contents into the active check (mirrors "Save Tab").
+  // Additions go through the server-side append endpoint — the PUT full-replace
+  // path is gone (one-order-per-table + concurrent terminals made a blind
+  // item replace unsafe).
   handleSaveCheck: () => Promise<void>;
   // Add the current cart items into an existing check (mirrors "Add to Tab").
   handleAddToCheck: (checkId: string) => Promise<void>;
+  // Settle part of a table order (split payment): POST /:id/pay with the
+  // covered items and/or amount. Returns the updated order, or null on failure
+  // (the error is toasted here).
+  handlePayOrderItems: (checkId: string, payload: PayTableOrderPayload) => Promise<TableCheck | null>;
   // Close/delete an empty check (admin path handled server-side).
   handleCloseCheck: (checkId: string) => Promise<void>;
   // Mark a single check as bill_requested.
@@ -146,21 +154,44 @@ export const TableCheckProvider: React.FC<TableCheckProviderProps> = ({ children
 
   const handleSaveCheck = async () => {
     if (!activeTableCheck) return;
+    if (orderItems.length === 0) return;
 
     try {
-      const saved = await saveCheckWithRetry(activeTableCheck, (current) => ({
-        ...current,
-        items: orderItems.map(item => ({
-          ...item,
-          name: item.name && item.name.trim() !== '' ? item.name : t('tabManagementContext.itemFallbackName', { variantId: item.variantId })
-        }))
-      }));
+      // Server-side append (same path as handleAddToCheck): the backend merges
+      // by variantId in one DB transaction, so a save can never wipe items
+      // another terminal added between load and save. Item removals/renames go
+      // through the Edit-items modal (handleUpdateCheck PUT).
+      const saved = await api.appendTableCheckItems(activeTableCheck.id, orderItems);
       setActiveTableCheck(saved); // keep local version in sync with the server
       clearOrder(false);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : t('tableChecks.updateFailed');
       addToast(errorMessage, 'error', 5000);
       console.error('Failed to save table check:', error);
+    }
+  };
+
+  // Split payment: POST /:id/pay. The response's updated order becomes the
+  // authoritative local state (remaining items, payments[], possibly paid).
+  const handlePayOrderItems: TableCheckContextType['handlePayOrderItems'] = async (checkId, payload) => {
+    try {
+      const result = await api.payTableOrder(checkId, payload);
+      const saved = result.order;
+      const existing = appData.tableChecks.find(c => c.id === checkId);
+      if (existing) {
+        // Keep the cached list coherent until the next fetchData sweep lands.
+        existing.items = saved.items;
+        existing.payments = saved.payments ?? null;
+        existing.status = saved.status;
+        existing.version = saved.version;
+      }
+      if (activeTableCheck?.id === checkId) setActiveTableCheck(saved);
+      return saved;
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : t('tableChecks.updateFailed');
+      addToast(errorMessage, 'error', 5000);
+      console.error('Failed to pay table order items:', error);
+      return null;
     }
   };
 
@@ -292,6 +323,7 @@ export const TableCheckProvider: React.FC<TableCheckProviderProps> = ({ children
     handleRequestBill,
     handleTransfer,
     handleUpdateCheck,
+    handlePayOrderItems,
   };
 
   return (

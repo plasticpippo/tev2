@@ -5,6 +5,7 @@ import type {
   Room, Table, TableCheck, TaxRate
 } from '@shared/types';
 import type { FloorPlanSection, PosView } from './UIStateContext';
+import type { PayTableOrderPayload } from '../services/tableCheckService';
 import { useSessionContext } from './SessionContext';
 import { useGlobalDataContext } from './GlobalDataContext';
 import { useOrderContext } from './OrderContext';
@@ -86,6 +87,7 @@ interface AppContextType {
   handleCloseCheck: (checkId: string) => Promise<void>;
   handleRequestBill: (checkId: string) => Promise<void>;
   handleUpdateCheck: (checkId: string, changes: { name: string; items: OrderItem[] }) => Promise<TableCheck | null>;
+  handlePayOrderItems: (checkId: string, payload: PayTableOrderPayload) => Promise<TableCheck | null>;
   handleTransfer: (
     source: { kind: 'check' | 'tab'; id: string | number },
     destination: { kind: 'check' | 'tab'; id?: string | number; newName?: string },
@@ -164,6 +166,7 @@ export const useAppContext = () => {
     handleRequestBill: tableCheckContext.handleRequestBill,
     handleTransfer: tableCheckContext.handleTransfer,
     handleUpdateCheck: tableCheckContext.handleUpdateCheck,
+    handlePayOrderItems: tableCheckContext.handlePayOrderItems,
     fetchData: globalDataContext.fetchData,
     debouncedFetchData: globalDataContext.debouncedFetchData
   };

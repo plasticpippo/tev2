@@ -14,6 +14,7 @@ import { MobilePosTabBar } from './MobilePosTabBar';
 import { TillSetupScreen } from './TillSetupScreen';
 import { VirtualKeyboard } from './VirtualKeyboard';
 import { FloorPlanView } from './floorplan/FloorPlanView';
+import { SendToTableModal } from './SendToTableModal';
 import FullscreenToggle from './FullscreenToggle';
 
 export const MainPOSInterface: React.FC = () => {
@@ -22,6 +23,7 @@ export const MainPOSInterface: React.FC = () => {
   // grid view the first tab is the product grid; in the tables view it is the
   // floor plan (labelled by posView).
   const [activeMobileTab, setActiveMobileTab] = useState<'grid' | 'cart'>('grid');
+  const [isSendToTableModalOpen, setIsSendToTableModalOpen] = useState(false);
   const {
     isLoading,
     currentUser,
@@ -51,11 +53,11 @@ export const MainPOSInterface: React.FC = () => {
     handleCreateCheck,
     handleLoadCheck,
     handleSaveCheck,
-    handleAddToCheck,
     handleCloseCheck,
     handleRequestBill,
     handleUpdateCheck,
     handleTransfer,
+    handlePayOrderItems,
     activeTableCheck,
     handleTillSelect,
     handleLogin,
@@ -184,6 +186,7 @@ export const MainPOSInterface: React.FC = () => {
       onUpdateQuantity={handleUpdateQuantity}
       onClearOrder={() => clearOrder(true)}
       onPayment={() => setIsPaymentModalOpen(true)}
+      onSendToTable={tablesEnabled ? () => setIsSendToTableModalOpen(true) : undefined}
       onOpenTabs={tabsEnabled ? openBarSection : undefined}
       onLogout={handleLogout}
       activeTab={activeTab}
@@ -204,7 +207,6 @@ export const MainPOSInterface: React.FC = () => {
       onCreateCheck={handleCreateCheck}
       onUpdateCheck={handleUpdateCheck}
       onSaveCheck={handleSaveCheck}
-      onAddToCheck={handleAddToCheck}
       onCloseCheck={handleCloseCheck}
       onRequestBill={handleRequestBill}
       onPayCheck={handlePayCheck}
@@ -372,6 +374,16 @@ return (
         taxSettings={appData.settings!.tax}
         settings={appData.settings}
         onConfirmPayment={handleConfirmPayment}
+        tableOrder={activeTableCheck ? { checkId: activeTableCheck.id, items: activeTableCheck.items } : null}
+        onPayOrderItems={handlePayOrderItems}
+      />
+
+      <SendToTableModal
+        isOpen={isSendToTableModalOpen}
+        onClose={() => setIsSendToTableModalOpen(false)}
+        tables={tablesEnabled ? appData.tables : []}
+        tableChecks={appData.tableChecks}
+        orderItems={orderItems}
       />
 
       <VirtualKeyboard />

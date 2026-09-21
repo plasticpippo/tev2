@@ -1,5 +1,5 @@
 import { apiUrl, getAuthHeaders, notifyUpdates } from './apiBase';
-import type { TableCheck } from '@shared/types';
+import type { OrderItem, TableCheck } from '@shared/types';
 import i18n from '../src/i18n';
 
 // Table checks are the first-class open orders attached to a restaurant table.
@@ -101,6 +101,42 @@ export const appendTableCheckItems = async (checkId: string, items: any[]): Prom
     return saved;
   } catch (error) {
     console.error('Error appending items to table check:', error);
+    throw error;
+  }
+};
+
+// Payment payload for the split-payment endpoint (POST /:id/pay). Mode A sends
+// items only; mode B sends amount + the derived item coverage. The backend
+// validates sum(items) === amount cent-exact.
+export interface PayTableOrderPayload {
+  items: OrderItem[];
+  amount?: number;
+  method: string;
+  idempotencyKey: string;
+  tip?: number;
+  issueReceipt?: boolean;
+}
+
+// POST /api/table-checks/:id/pay — settle part of a table order inside one DB
+// transaction: transaction + stock + item decrement + payment record. The
+// response carries the updated order (items/payments/status).
+export const payTableOrder = async (checkId: string, payload: PayTableOrderPayload): Promise<{ transaction: unknown; order: TableCheck }> => {
+  try {
+    const response = await fetch(apiUrl(`/api/table-checks/${checkId}/pay`), {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.error || i18n.t('api.httpError', { status: response.status }));
+    }
+    const result = await response.json();
+    notifyUpdates();
+    return result;
+  } catch (error) {
+    console.error('Error paying table order items:', error);
     throw error;
   }
 };

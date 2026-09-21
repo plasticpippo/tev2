@@ -29,7 +29,6 @@ interface FloorPlanViewProps {
   // Returns null when the update failed (the context handler already toasted)
   onUpdateCheck: (checkId: string, changes: { name: string; items: OrderItem[] }) => Promise<TableCheck | null>;
   onSaveCheck: () => Promise<void>;
-  onAddToCheck: (checkId: string) => Promise<void>;
   onCloseCheck: (checkId: string) => Promise<void>;
   onRequestBill: (checkId: string) => Promise<void>;
   onPayCheck: (checkId: string) => Promise<void>;
@@ -62,7 +61,7 @@ const MIN_CHIP_SIZE = 56;
 
 export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
   tables, rooms, tableChecks, tabs, activeTableCheck, currentUserRole,
-  onCreateCheck, onUpdateCheck, onSaveCheck, onAddToCheck, onCloseCheck, onRequestBill,
+  onCreateCheck, onUpdateCheck, onSaveCheck, onCloseCheck, onRequestBill,
   onPayCheck, onTransfer,
   onCreateTab, onPayTab, onAddToTab, onCloseTab, onUpdateTab, tabsEnabled = true,
 }) => {
@@ -362,7 +361,6 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
             setEditSource({ kind: 'check', id: check.id, name: check.name, items: check.items })
           }
           onSaveCheck={onSaveCheck}
-          onAddToCheck={onAddToCheck}
           onCloseCheck={onCloseCheck}
           onRequestBill={onRequestBill}
           onPayCheck={onPayCheck}

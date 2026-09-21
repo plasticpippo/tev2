@@ -426,6 +426,17 @@ export type TableStatus = 'available' | 'occupied' | 'bill_requested' | 'reserve
 // paid/closed. Table status is aggregated from its checks (see TableCheck).
 export type TableCheckStatus = 'open' | 'bill_requested' | 'paid';
 
+// One partial payment against a table order (split payment). Amount covers
+// exactly the summed value of `items` (whole items; empty for amount-only).
+export interface TableCheckPayment {
+  id: string; // uuid, client-generated ok
+  amount: number; // money in EUR, 2dp
+  method: string; // 'cash' | 'card' | existing Transaction paymentMethod values
+  items: OrderItem[]; // items covered by this payment (may be [] for amount-only)
+  createdAt: string; // ISO
+  transactionId?: number; // link to the fiscal Transaction created
+}
+
 export interface TableCheck {
   id: string;
   name: string;
@@ -437,6 +448,7 @@ export interface TableCheck {
   createdAt: string;
   updatedAt: string;
   version: number;
+  payments?: TableCheckPayment[] | null;
 }
 
 export interface Table {
