@@ -262,7 +262,7 @@ export const LogoUploader: React.FC<LogoUploaderProps> = ({
         <input
           ref={fileInputRef}
           type="file"
-          accept=".png,.jpg,.jpeg,.svg"
+          accept=".svg,.png,.jpg,.jpeg"
           onChange={handleFileInput}
           className="hidden"
           disabled={state.isUploading || state.isDeleting}
@@ -298,7 +298,7 @@ export const LogoUploader: React.FC<LogoUploaderProps> = ({
               }
             </div>
             <div className="text-slate-500 text-sm">
-              {t('logoUploader.allowedFormats', 'PNG, JPG, SVG (max 2MB)')}
+              {t('logoUploader.allowedFormats', 'SVG recommended (scales cleanly on receipts) — also PNG, JPG (max 2MB)')}
             </div>
           </div>
         )}

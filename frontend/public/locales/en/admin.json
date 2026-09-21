@@ -1585,7 +1585,8 @@
     "uploadLogo": "Upload Logo",
     "deleting": "Deleting...",
     "remove": "Remove",
-    "fileHint": "PNG, JPG, SVG. Max 2MB."
+    "fileHint": "PNG, JPG, SVG. Max 2MB.",
+    "allowedFormats": "SVG recommended (scales cleanly on receipts) — also PNG, JPG (max 2MB)"
   },
   "nav": {
     "sections": {

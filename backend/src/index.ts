@@ -221,8 +221,12 @@ app.use('/api', router);
 const uploadsPath = path.join(__dirname, '../uploads');
 app.use('/uploads', express.static(uploadsPath, {
   maxAge: '1d',
-  setHeaders: (res: Response) => {
+  setHeaders: (res: Response, filePath: string) => {
     res.setHeader('Cache-Control', 'public, max-age=86400');
+    // SVG uploads are user content served same-origin: without a CSP a scripted
+    // SVG navigated directly executes in the app origin (stored XSS).
+    res.setHeader('Content-Security-Policy', "default-src 'none' style-src 'unsafe-inline'");
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');

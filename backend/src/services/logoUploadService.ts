@@ -67,7 +67,7 @@ export function generateLogoFilename(mimetype: string): string {
   return `logo-${timestamp}-${random}.${extension}`;
 }
 
-export async function processLogo(file: UploadedFile): Promise<LogoUploadResult> {
+export async function processLogo(file: UploadedFile, tenantId: number): Promise<LogoUploadResult> {
   const validation = validateLogo(file);
   if (!validation.valid) {
     return {
@@ -77,14 +77,15 @@ export async function processLogo(file: UploadedFile): Promise<LogoUploadResult>
   }
 
   try {
-    await ensureUploadsDirectory();
+    const tenantDir = path.join(STORAGE_PATH, String(tenantId));
+    await fs.mkdir(tenantDir, { recursive: true });
 
     const filename = generateLogoFilename(file.mimetype);
-    const filePath = path.join(STORAGE_PATH, filename);
+    const filePath = path.join(tenantDir, filename);
 
     await fs.writeFile(filePath, file.buffer);
 
-    const relativePath = `/uploads/logos/${filename}`;
+    const relativePath = `/uploads/logos/${tenantId}/${filename}`;
 
     return {
       success: true,

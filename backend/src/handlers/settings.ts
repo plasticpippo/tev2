@@ -234,7 +234,7 @@ settingsRouter.post('/logo', authenticateToken, requireAdmin, upload.single('log
       mimetype: file.mimetype,
       buffer: file.buffer,
       size: file.size,
-    });
+    }, getTenantId(req));
 
     if (!uploadResult.success) {
       res.status(400).json({ error: uploadResult.error });

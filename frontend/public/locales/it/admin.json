@@ -1584,7 +1584,8 @@
     "uploadLogo": "Carica Logo",
     "deleting": "Eliminazione...",
     "remove": "Rimuovi",
-    "fileHint": "PNG, JPG, SVG. Max 2MB."
+    "fileHint": "PNG, JPG, SVG. Max 2MB.",
+    "allowedFormats": "SVG consigliato (si scala nitido sulle ricevute) — anche PNG, JPG (max 2MB)"
   },
   "nav": {
     "sections": {

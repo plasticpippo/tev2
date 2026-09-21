@@ -135,33 +135,33 @@ describe('logoUploadService', () => {
 
     it('should successfully process a valid PNG file', async () => {
       const file = createMockFile('image/png', 1024);
-      const result = await processLogo(file);
+      const result = await processLogo(file, 1);
 
       expect(result.success).toBe(true);
-      expect(result.path).toMatch(/^\/uploads\/logos\/logo-\d+-[a-f0-9]+\.png$/);
+      expect(result.path).toMatch(/^\/uploads\/logos\/1\/logo-\d+-[a-f0-9]+\.png$/);
       expect(mockedFs.mkdir).toHaveBeenCalled();
       expect(mockedFs.writeFile).toHaveBeenCalled();
     });
 
     it('should successfully process a valid JPEG file', async () => {
       const file = createMockFile('image/jpeg', 1024);
-      const result = await processLogo(file);
+      const result = await processLogo(file, 1);
 
       expect(result.success).toBe(true);
-      expect(result.path).toMatch(/^\/uploads\/logos\/logo-\d+-[a-f0-9]+\.jpg$/);
+      expect(result.path).toMatch(/^\/uploads\/logos\/1\/logo-\d+-[a-f0-9]+\.jpg$/);
     });
 
     it('should successfully process a valid SVG file', async () => {
       const file = createMockFile('image/svg+xml', 1024);
-      const result = await processLogo(file);
+      const result = await processLogo(file, 1);
 
       expect(result.success).toBe(true);
-      expect(result.path).toMatch(/^\/uploads\/logos\/logo-\d+-[a-f0-9]+\.svg$/);
+      expect(result.path).toMatch(/^\/uploads\/logos\/1\/logo-\d+-[a-f0-9]+\.svg$/);
     });
 
     it('should return INVALID_FILE_TYPE error for unsupported MIME type', async () => {
       const file = createMockFile('image/gif', 1024);
-      const result = await processLogo(file);
+      const result = await processLogo(file, 1);
 
       expect(result.success).toBe(false);
       expect(result.error).toBe(LOGO_ERROR_CODES.INVALID_FILE_TYPE);
@@ -170,7 +170,7 @@ describe('logoUploadService', () => {
 
     it('should return FILE_TOO_LARGE error for oversized files', async () => {
       const file = createMockFile('image/png', 3 * 1024 * 1024);
-      const result = await processLogo(file);
+      const result = await processLogo(file, 1);
 
       expect(result.success).toBe(false);
       expect(result.error).toBe(LOGO_ERROR_CODES.FILE_TOO_LARGE);
@@ -180,7 +180,7 @@ describe('logoUploadService', () => {
     it('should return STORAGE_ERROR when write fails', async () => {
       mockedFs.writeFile.mockRejectedValue(new Error('Disk full'));
       const file = createMockFile('image/png', 1024);
-      const result = await processLogo(file);
+      const result = await processLogo(file, 1);
 
       expect(result.success).toBe(false);
       expect(result.error).toBe(LOGO_ERROR_CODES.STORAGE_ERROR);
@@ -189,7 +189,7 @@ describe('logoUploadService', () => {
     it('should return STORAGE_ERROR when mkdir fails', async () => {
       mockedFs.mkdir.mockRejectedValue(new Error('Permission denied'));
       const file = createMockFile('image/png', 1024);
-      const result = await processLogo(file);
+      const result = await processLogo(file, 1);
 
       expect(result.success).toBe(false);
       expect(result.error).toBe(LOGO_ERROR_CODES.STORAGE_ERROR);
@@ -202,7 +202,7 @@ describe('logoUploadService', () => {
     });
 
     it('should successfully delete a logo file', async () => {
-      const result = await deleteLogo('/uploads/logos/logo-123.png');
+      const result = await deleteLogo('/uploads/logos/1/logo-123.png');
       expect(result).toBe(true);
       expect(mockedFs.unlink).toHaveBeenCalled();
     });
@@ -227,12 +227,12 @@ describe('logoUploadService', () => {
 
     it('should handle deletion errors gracefully', async () => {
       mockedFs.unlink.mockRejectedValue(new Error('Permission denied'));
-      const result = await deleteLogo('/uploads/logos/logo-123.png');
+      const result = await deleteLogo('/uploads/logos/1/logo-123.png');
       expect(result).toBe(false);
     });
 
     it('should extract filename from full path', async () => {
-      await deleteLogo('/uploads/logos/logo-123.png');
+      await deleteLogo('/uploads/logos/1/logo-123.png');
       const call = mockedFs.unlink.mock.calls[0];
       expect(call[0]).toContain('logo-123.png');
     });
@@ -240,8 +240,8 @@ describe('logoUploadService', () => {
 
   describe('getLogoUrl', () => {
     it('should return path as-is if it starts with /uploads/', () => {
-      const result = getLogoUrl('/uploads/logos/logo-123.png');
-      expect(result).toBe('/uploads/logos/logo-123.png');
+      const result = getLogoUrl('/uploads/logos/1/logo-123.png');
+      expect(result).toBe('/uploads/logos/1/logo-123.png');
     });
 
     it('should return empty string for null/undefined path', () => {
