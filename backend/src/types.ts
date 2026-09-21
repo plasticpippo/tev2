@@ -281,12 +281,26 @@ export interface TableCheck {
   name: string;
   items: OrderItem[];
   status: 'open' | 'bill_requested' | 'paid';
+  payments?: TableCheckPayment[] | null;
   tableId: string;
   tillId?: number | null;
   tillName?: string | null;
   createdAt: string;
   updatedAt: string;
   version: number;
+}
+
+/**
+ * One partial payment applied to a table check (split pay). Must match
+ * shared/types.ts (cross-slice contract).
+ */
+export interface TableCheckPayment {
+  id: string;            // uuid, client-generated ok
+  amount: number;        // money in EUR, 2dp
+  method: string;        // 'cash' | 'card' | existing Transaction paymentMethod values
+  items: OrderItem[];    // items covered by this payment (may be [] for amount-only)
+  createdAt: string;     // ISO
+  transactionId?: number;// link to the fiscal Transaction created
 }
 
 // Backend-only types

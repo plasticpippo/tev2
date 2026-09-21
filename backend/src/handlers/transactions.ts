@@ -26,7 +26,7 @@ const IDEMPOTENCY_KEY_EXPIRATION_MS = 24 * 60 * 60 * 1000;
  * @param key - The key to validate
  * @returns The validated key string, or null if invalid/not provided
  */
-function validateIdempotencyKey(key: unknown): string | null {
+export function validateIdempotencyKey(key: unknown): string | null {
   if (!key) return null;
   if (typeof key !== 'string') return null;
   
@@ -45,534 +45,459 @@ class TransactionError extends Error {
   }
 }
 
-// POST /api/transactions/process-payment - Atomic payment processing
-// This endpoint handles the entire payment flow in a single database transaction:
-// 1. Calculate transaction costs
-// 2. Create transaction record (with cost data)
-// 3. Decrement stock levels
-// 4. Complete order session
-// 5. Delete tab (if exists)
-// 6. Update table status (if exists)
-// If ANY step fails, ALL changes are rolled back
-transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADMIN', 'CASHIER']), async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
-  const correlationId = (req as any).correlationId;
+export { TransactionError };
 
-  try {
-    // Get settings to determine tax mode and document-issuance permission
-    let taxMode: 'inclusive' | 'exclusive' | 'none' = 'exclusive';
-    let allowReceiptFromPaymentModal = true;
-    try {
-      const settings = await db.settings.findFirst();
-      taxMode = (settings?.taxMode || 'exclusive') as 'inclusive' | 'exclusive' | 'none';
-      allowReceiptFromPaymentModal = settings?.allowReceiptFromPaymentModal ?? true;
-    } catch (_settingsError) {
-      logError('Failed to fetch settings for tax mode', { correlationId });
-    }
-
-  // Extract and validate idempotency key
-  const { idempotencyKey: rawIdempotencyKey, issueReceipt, issueDocument, invoiceCustomerId, customerEmail: rawCustomerEmail, ...paymentData } = req.body;
-  const idempotencyKey = validateIdempotencyKey(rawIdempotencyKey);
-
-  // Optional email for auto-sending the receipt issued from the payment modal
-  const customerEmail = typeof rawCustomerEmail === 'string' ? rawCustomerEmail.trim() : undefined;
-
-  // issueDocument ('receipt' | 'invoice' | 'none') takes precedence over the
-  // legacy issueReceipt boolean; normalize to a single choice up front.
-  const documentChoice: 'receipt' | 'invoice' | 'none' =
-    issueDocument === 'receipt' || issueDocument === 'invoice' || issueDocument === 'none'
-      ? issueDocument
-      : issueReceipt
-        ? 'receipt'
-        : 'none';
-
-  // The admin on/off switch for issuing documents (receipt or invoice) from
-  // the payment modal must also hold server-side: the frontend hides the
-  // whole document section when it is off, and any API client bypassing that
-  // must be rejected the same way
-  if (documentChoice !== 'none' && !allowReceiptFromPaymentModal) {
-    return res.status(403).json({ error: t('errors:transactions.receiptFromPaymentModalDisabled') });
-  }
-
-  if (documentChoice === 'invoice') {
-    if (!invoiceCustomerId || !Number.isInteger(invoiceCustomerId) || invoiceCustomerId <= 0) {
-      return res.status(400).json({ error: t('invoices.customerIdRequired') });
-    }
-
-    const customer = await db.customer.findFirst({
-      where: { id: invoiceCustomerId, deletedAt: null },
-      select: { id: true },
-    });
-
-    if (!customer) {
-      return res.status(400).json({ error: t('invoices.customerNotFound') });
-    }
-  }
-
-  if (!idempotencyKey) {
-    return res.status(400).json({ error: 'idempotencyKey is required and must be a valid string (8-128 alphanumeric characters, hyphens, or underscores)' });
-  }
-
+/**
+ * The transaction-creation core of POST /api/transactions/process-payment,
+ * extracted so other endpoints (table-check split payments) can create the
+ * same fiscal Transaction without duplicating cost/stock/ledger logic.
+ *
+ * Everything that touches req/res stays in the HTTP handler: this function
+ * takes validated inputs and runs the atomic DB work + receipt/document
+ * issuance. Idempotency (pre-check + P2002 race fallback) is preserved —
+ * a replay returns the ORIGINAL transaction with isDuplicate=true and no
+ * side effects re-applied.
+ */
+export async function createTransactionCore(params: {
+  items: Array<{ id: string; variantId: number; productId: number; name: string; price: number; quantity: number; effectiveTaxRate?: number }>;
+  subtotal: number;       // expected client subtotal (validated ±0.01 like process-payment)
+  tax: number;            // expected client tax (validated ±0.01)
+  tip?: number;
+  paymentMethod: string;
+  discount?: number;
+  discountReason?: string;
+  tillId: number;
+  tillName: string;
+  idempotencyKey: string;
+  userId: number;
+  userName: string;
+  activeTabId?: number;
+  activeTableCheckId?: string;
+  documentChoice: 'receipt' | 'invoice' | 'none';
+  invoiceCustomerId?: number;
+  customerEmail?: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+  correlationId?: string;
+}): Promise<{
+  transaction: PrismaTransaction;
+  isDuplicate: boolean;
+  receipt?: { id: number; number?: string; status: string; pdfUrl?: string };
+  invoice?: { id: number; number?: string; status: string; pdfUrl?: string };
+  documentError?: string;
+}> {
   const {
-    items,
-    subtotal,
-    tax,
-    tip,
-    paymentMethod,
-    userId: _userId,
-    userName: _userName,
-    tillId,
-    tillName,
-    discount,
-    discountReason,
-    activeTabId,
-    activeTableCheckId
-  } = paymentData;
-    
-    // Validate required fields
-    if (!items || !Array.isArray(items) || items.length === 0) {
-        return res.status(400).json({ error: t('transactions.itemsMustBeArray') });
-    }
+    items, subtotal, tax, tip, paymentMethod, discount, discountReason,
+    tillId, tillName, idempotencyKey, userId: authenticatedUserId,
+    userName: authenticatedUserName, activeTabId, activeTableCheckId,
+    documentChoice, invoiceCustomerId, customerEmail,
+    ipAddress, userAgent, correlationId,
+  } = params;
 
-    if (!tillId) {
-        return res.status(400).json({ error: t('errors:transactions.missingTillId') });
-    }
+  // Settings determine tax mode; the payment path reads them outside the
+  // DB transaction (same as process-payment).
+  let taxMode: 'inclusive' | 'exclusive' | 'none' = 'exclusive';
+  try {
+    const settings = await db.settings.findFirst();
+    taxMode = (settings?.taxMode || 'exclusive') as 'inclusive' | 'exclusive' | 'none';
+  } catch (_settingsError) {
+    logError('Failed to fetch settings for tax mode', { correlationId });
+  }
 
-    // SECURITY FIX: Use authenticated user from JWT token instead of request body
-    // This prevents user impersonation attacks (A4.5)
-    const authenticatedUserId = req.user?.id;
-    const authenticatedUserName = req.user?.username;
+  // Recalculate and validate totals with the canonical per-line tax math
+  let calculatedSubtotal = 0;
+  let calculatedTax = 0;
+  for (const item of items) {
+    const taxRate = item.effectiveTaxRate ?? 0;
+    const { taxableAmount: itemSubtotal, taxAmount: itemTax } = computeLineTax(item.price, item.quantity, taxRate, taxMode);
+    calculatedSubtotal = addMoney(calculatedSubtotal, itemSubtotal);
+    calculatedTax = addMoney(calculatedTax, itemTax);
+  }
 
-    if (!authenticatedUserId || !authenticatedUserName) {
-        return res.status(401).json({ error: t('errors:transactions.userNotAuthenticated') });
-    }
+  const subtotalDifference = Math.abs(subtractMoney(subtotal || 0, calculatedSubtotal));
+  if (subtotalDifference > 0.01) {
+    throw new TransactionError(
+      `Subtotal mismatch: expected ${formatMoney(calculatedSubtotal)}, received ${formatMoney(subtotal || 0)}`,
+      'SUBTOTAL_MISMATCH'
+    );
+  }
 
-    // SECURITY FIX: Validate that tillId exists and tillName matches (A4.4)
-    const till = await db.till.findUnique({ where: { id: tillId } });
-    if (!till) {
-        return res.status(400).json({ error: t('errors:transactions.invalidTillReference') });
-    }
-    if (till.name !== tillName) {
-        return res.status(400).json({ error: t('errors:transactions.tillNameMismatch') });
-    }
-    
-    // Validate all items have required properties
-    for (const item of items) {
-      if (!item.name || typeof item.name !== 'string' || item.name.trim() === '') {
-        return res.status(400).json({ error: t('transactions.itemNameRequired') });
-      }
-      if (!item.id || !item.variantId || !item.productId || typeof item.price !== 'number' || typeof item.quantity !== 'number') {
-        return res.status(400).json({ error: t('transactions.itemInvalidProperties') });
-      }
-    }
-    
-    // Recalculate and validate totals (same logic as regular transaction creation)
-    let calculatedSubtotal = 0;
-    let calculatedTax = 0;
-    
-    for (const item of items) {
-      const itemPrice = item.price;
-      const itemQuantity = item.quantity;
-      const taxRate = item.effectiveTaxRate ?? 0;
+  const clientTax = tax || 0;
+  const taxDifference = Math.abs(subtractMoney(clientTax, calculatedTax));
+  if (taxDifference > 0.01) {
+    throw new TransactionError(
+      `Tax mismatch: expected ${formatMoney(calculatedTax)}, received ${formatMoney(clientTax)}`,
+      'TAX_MISMATCH'
+    );
+  }
+  // Server-computed tax is authoritative: no ±0.01 client tolerance on the stored value
+  const validatedTax = calculatedTax;
 
-      // Canonical per-line tax (shared with receipt/invoice breakdowns via
-      // computeLineTax) — fixes per-unit vs per-line rounding divergence
-      const { taxableAmount: itemSubtotal, taxAmount: itemTax } = computeLineTax(itemPrice, itemQuantity, taxRate, taxMode);
+  if (discount !== undefined && discount !== null && discount < 0) {
+    throw new TransactionError('Discount cannot be negative', 'NEGATIVE_DISCOUNT');
+  }
+  const discountAmount = discount || 0;
+  const preDiscountTotal = addMoney(addMoney(calculatedSubtotal, validatedTax), tip || 0);
+  const finalTotal = subtractMoney(preDiscountTotal, discountAmount);
+  const finalStatus = finalTotal <= 0 && discountAmount > 0 ? 'complimentary' : 'completed';
 
-      calculatedSubtotal = addMoney(calculatedSubtotal, itemSubtotal);
-      calculatedTax = addMoney(calculatedTax, itemTax);
-    }
-    
-    // Validate subtotal matches
-    const subtotalDifference = Math.abs(subtractMoney(subtotal || 0, calculatedSubtotal));
-    if (subtotalDifference > 0.01) {
-      return res.status(400).json({ 
-        error: t('errors:transactions.subtotalMismatch', { expected: formatMoney(calculatedSubtotal), received: formatMoney(subtotal || 0) }) 
-      });
-    }
-    
-    // Validate tax matches
-    const clientTax = tax || 0;
-    const taxDifference = Math.abs(subtractMoney(clientTax, calculatedTax));
-    if (taxDifference > 0.01) {
-      return res.status(400).json({ 
-        error: t('errors:transactions.taxMismatch', { expected: formatMoney(calculatedTax), received: formatMoney(clientTax) }) 
-      });
-    }
-    // Server-computed tax is authoritative: no ±0.01 client tolerance on the stored value
-    const validatedTax = calculatedTax;
-    
-    // Calculate final total
-    if (discount !== undefined && discount !== null && discount < 0) {
-      return res.status(400).json({ error: t('errors:transactions.negativeDiscount') });
-    }
-    const discountAmount = discount || 0;
-    const preDiscountTotal = addMoney(addMoney(calculatedSubtotal, validatedTax), tip || 0);
-    const finalTotal = subtractMoney(preDiscountTotal, discountAmount);
-    const finalStatus = finalTotal <= 0 && discountAmount > 0 ? 'complimentary' : 'completed';
-    
-    // Define type for idempotent result
-    type IdempotentResult = { isDuplicate: true; transaction: PrismaTransaction } | PrismaTransaction;
-  
-    // Execute ALL operations in a single atomic transaction
-    const result: IdempotentResult = await db.$transaction(async (tx: Prisma.TransactionClient) => {
-      // 0. Idempotency check - if key provided, check for existing transaction
-      if (idempotencyKey) {
-        const expirationCutoff = new Date(Date.now() - IDEMPOTENCY_KEY_EXPIRATION_MS);
+  type IdempotentResult = { isDuplicate: true; transaction: PrismaTransaction } | PrismaTransaction;
 
-        const existingTransaction = await tx.transaction.findFirst({
-          where: {
-            idempotencyKey,
-            userId: authenticatedUserId, // SECURITY: Use authenticated user ID (A4.5)
-            idempotencyCreatedAt: {
-              gte: expirationCutoff // Only check keys within expiration window
-            }
+  // Execute ALL operations in a single atomic transaction
+  const result: IdempotentResult = await db.$transaction(async (tx: Prisma.TransactionClient) => {
+    // 0. Idempotency check - if key provided, check for existing transaction
+    if (idempotencyKey) {
+      const expirationCutoff = new Date(Date.now() - IDEMPOTENCY_KEY_EXPIRATION_MS);
+
+      const existingTransaction = await tx.transaction.findFirst({
+        where: {
+          idempotencyKey,
+          userId: authenticatedUserId, // SECURITY: Use authenticated user ID (A4.5)
+          idempotencyCreatedAt: {
+            gte: expirationCutoff // Only check keys within expiration window
           }
-        });
-  
-        if (existingTransaction) {
-          // Log idempotent replay for audit purposes
-          logInfo('Idempotent replay detected', {
-            correlationId,
-            idempotencyKey,
-            transactionId: existingTransaction.id,
-            originalCreatedAt: existingTransaction.createdAt.toISOString(),
-            userId: authenticatedUserId // SECURITY: Use authenticated user ID (A4.5)
-          });
-  
-// Return existing transaction - will be returned with HTTP 200
-    return { isDuplicate: true, transaction: existingTransaction } as IdempotentResult;
-  }
-}
-
-// 1. Calculate transaction costs (non-blocking - null if costs unavailable)
-let totalCost: number | null = null;
-let costCalculatedAt: Date | null = null;
-let grossMargin: number | null = null;
-let marginPercent: number | null = null;
-const itemCostMap = new Map<number, { unitCost: number | null; totalCost: number | null }>();
-
-try {
-  const costInput = items.map(item => ({
-    variantId: item.variantId,
-    quantity: item.quantity,
-  }));
-  const costResult = await calculateTransactionCost(costInput);
-  
-  // Build per-variant cost lookup for TransactionItem records
-  for (const itemCost of costResult.items) {
-    itemCostMap.set(itemCost.variantId, {
-      unitCost: itemCost.unitCost,
-      totalCost: itemCost.totalCost,
-    });
-  }
-  
-  if (costResult.totalCost !== null && costResult.hasAllCosts) {
-    totalCost = roundMoney(costResult.totalCost);
-    costCalculatedAt = new Date();
-    
-    // Calculate gross margin: subtotal - totalCost
-    grossMargin = subtractMoney(calculatedSubtotal, totalCost);
-    
-    // Calculate margin percentage: (grossMargin / subtotal) * 100
-    if (calculatedSubtotal > 0) {
-      marginPercent = roundMoney(divideMoney(grossMargin, calculatedSubtotal) * 100);
-    }
-    
-    logDebug('Transaction cost calculated', {
-      correlationId,
-      totalCost,
-      grossMargin,
-      marginPercent,
-      itemCount: items.length,
-    });
-  } else {
-    logDebug('Transaction cost calculation incomplete - missing cost data', {
-      correlationId,
-      hasAllCosts: costResult.hasAllCosts,
-      itemCount: items.length,
-    });
-  }
-} catch (costError) {
-  logError('Cost calculation failed - transaction proceeding without cost data', {
-    correlationId,
-    error: costError instanceof Error ? costError.message : 'Unknown error',
-  });
-}
-
-// 2. Collect stock consumptions INSIDE transaction to prevent race conditions
-//    AND build ledger rows for the consumption ledger AND build product/variant name map
-const consumptions = new Map<string, number>();
-const ledgerRows: Array<{
-  stockItemId: string;
-  variantId: number;
-  productId: number;
-  quantity: number;
-  productName: string;
-  variantName: string;
-  stockItemName: string;
-  categoryId: number;
-  categoryName: string;
-  estimated: boolean;
-}> = [];
-const productVariantNames = new Map<number, { productName: string; variantName: string; categoryId: number; categoryName: string }>();
-
-for (const item of items) {
-  const product = await tx.product.findUnique({
-    where: { id: item.productId },
-    include: { 
-      variants: { 
-        where: { id: item.variantId }, 
-        include: { stockConsumption: { include: { stockItem: true } } } 
-      }, 
-      category: true
-    }
-  });
-
-  // Server-side price/quantity validation: client values were previously
-  // trusted for the whole computation (arbitrary-total sale possible)
-  if (product && product.variants[0]) {
-    const variant = product.variants[0];
-    const dbPrice = decimalToNumber(variant.price);
-    const clientPrice = Number(item.price);
-    const priceMismatch = Math.abs(subtractMoney(clientPrice, dbPrice));
-    if (priceMismatch > 0.01) {
-      throw new TransactionError(
-        `Price mismatch for "${product.name} (${variant.name})": expected ${formatMoney(dbPrice)}, received ${formatMoney(clientPrice)}. Refresh products and retry.`,
-        'PRICE_MISMATCH'
-      );
-    }
-    if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
-      throw new TransactionError(
-        `Invalid quantity for "${product.name} (${variant.name})": must be a positive integer.`,
-        'INVALID_QUANTITY'
-      );
-    }
-  }
-
-  if (product && product.variants[0]) {
-    const variant = product.variants[0];
-    
-    // Store product/variant names for C3 fix (TransactionItem creation)
-    productVariantNames.set(variant.id, {
-      productName: product.name,
-      variantName: variant.name,
-      categoryId: product.categoryId,
-      categoryName: product.category.name
-    });
-    
-    for (const sc of variant.stockConsumption) {
-      const currentQty = consumptions.get(sc.stockItemId) || 0;
-      const consumedQty = sc.quantity * item.quantity;
-      consumptions.set(sc.stockItemId, currentQty + consumedQty);
-      
-      // Push ledger row data (transactionId will be set after transaction.create)
-      ledgerRows.push({
-        stockItemId: sc.stockItemId,
-        variantId: variant.id,
-        productId: product.id,
-        quantity: consumedQty,
-        productName: product.name,
-        variantName: variant.name,
-        stockItemName: sc.stockItem.name,
-        categoryId: product.categoryId,
-        categoryName: product.category.name,
-        estimated: false
-      });
-    }
-  }
-}
-  
-// 3. Create the transaction with idempotency key and cost data
-const transaction = await tx.transaction.create({
-  data: {
-    tenantId: getTenantContext() ?? 1,
-    items: items,
-    subtotal: calculatedSubtotal,
-    tax: validatedTax,
-    tip: tip || 0,
-    total: finalTotal,
-    discount: discountAmount,
-    discountReason: discountReason || null,
-    status: finalStatus,
-    paymentMethod,
-    userId: authenticatedUserId,
-    userName: authenticatedUserName,
-    tillId,
-    tillName,
-    idempotencyKey: idempotencyKey || null,
-    idempotencyCreatedAt: idempotencyKey ? new Date() : null,
-    totalCost: totalCost !== null ? totalCost : 0,
-    costCalculatedAt,
-    grossMargin: grossMargin !== null ? grossMargin : null,
-    marginPercent: marginPercent !== null ? marginPercent : null,
-    createdAt: new Date()
         }
       });
 
-// 3a. Write ledger rows after transaction.create (using the transaction.id)
-if (ledgerRows.length > 0) {
-  await tx.stockConsumptionLedger.createMany({
-    data: ledgerRows.map(row => ({
-      ...row,
-      transactionId: transaction.id,
-      tenantId: getTenantContext() ?? 1
-    }))
-  });
-}
+      if (existingTransaction) {
+        // Log idempotent replay for audit purposes
+        logInfo('Idempotent replay detected', {
+          correlationId,
+          idempotencyKey,
+          transactionId: existingTransaction.id,
+          originalCreatedAt: existingTransaction.createdAt.toISOString(),
+          userId: authenticatedUserId // SECURITY: Use authenticated user ID (A4.5)
+        });
 
-      // 3b. Create relational TransactionItem records for queryability and integrity
-      await tx.transactionItem.createMany({
-        data: items.map((item: { productId: number; variantId: number; name: string; price: number; quantity: number; effectiveTaxRate?: number }) => {
-          const itemCost = itemCostMap.get(item.variantId);
-          const names = productVariantNames.get(item.variantId);
-          return {
-            tenantId: getTenantContext() ?? 1,
-            transactionId: transaction.id,
-            productId: item.productId,
-            variantId: item.variantId,
-            productName: names?.productName || item.name,
-            variantName: names?.variantName || item.name,
-            price: item.price,
-            quantity: item.quantity,
-            effectiveTaxRate: item.effectiveTaxRate ?? null,
-            unitCost: itemCost?.unitCost ?? null,
-            totalCost: itemCost?.totalCost ?? null,
-          };
-        }),
+        return { isDuplicate: true, transaction: existingTransaction } as IdempotentResult;
+      }
+    }
+
+    // 1. Calculate transaction costs (non-blocking - null if costs unavailable)
+    let totalCost: number | null = null;
+    let costCalculatedAt: Date | null = null;
+    let grossMargin: number | null = null;
+    let marginPercent: number | null = null;
+    const itemCostMap = new Map<number, { unitCost: number | null; totalCost: number | null }>();
+
+    try {
+      const costInput = items.map(item => ({
+        variantId: item.variantId,
+        quantity: item.quantity,
+      }));
+      const costResult = await calculateTransactionCost(costInput);
+
+      // Build per-variant cost lookup for TransactionItem records
+      for (const itemCost of costResult.items) {
+        itemCostMap.set(itemCost.variantId, {
+          unitCost: itemCost.unitCost,
+          totalCost: itemCost.totalCost,
+        });
+      }
+
+      if (costResult.totalCost !== null && costResult.hasAllCosts) {
+        totalCost = roundMoney(costResult.totalCost);
+        costCalculatedAt = new Date();
+
+        // Calculate gross margin: subtotal - totalCost
+        grossMargin = subtractMoney(calculatedSubtotal, totalCost);
+
+        // Calculate margin percentage: (grossMargin / subtotal) * 100
+        if (calculatedSubtotal > 0) {
+          marginPercent = roundMoney(divideMoney(grossMargin, calculatedSubtotal) * 100);
+        }
+
+        logDebug('Transaction cost calculated', {
+          correlationId,
+          totalCost,
+          grossMargin,
+          marginPercent,
+          itemCount: items.length,
+        });
+      } else {
+        logDebug('Transaction cost calculation incomplete - missing cost data', {
+          correlationId,
+          hasAllCosts: costResult.hasAllCosts,
+          itemCount: items.length,
+        });
+      }
+    } catch (costError) {
+      logError('Cost calculation failed - transaction proceeding without cost data', {
+        correlationId,
+        error: costError instanceof Error ? costError.message : 'Unknown error',
+      });
+    }
+
+    // 2. Collect stock consumptions INSIDE transaction to prevent race conditions
+    //    AND build ledger rows for the consumption ledger AND build product/variant name map
+    const consumptions = new Map<string, number>();
+    const ledgerRows: Array<{
+      stockItemId: string;
+      variantId: number;
+      productId: number;
+      quantity: number;
+      productName: string;
+      variantName: string;
+      stockItemName: string;
+      categoryId: number;
+      categoryName: string;
+      estimated: boolean;
+    }> = [];
+    const productVariantNames = new Map<number, { productName: string; variantName: string; categoryId: number; categoryName: string }>();
+
+    for (const item of items) {
+      const product = await tx.product.findUnique({
+        where: { id: item.productId },
+        include: {
+          variants: {
+            where: { id: item.variantId },
+            include: { stockConsumption: { include: { stockItem: true } } }
+          },
+          category: true
+        }
       });
 
-      // 3c. Create audit log for transaction creation
-      await tx.transactionAuditLog.create({
-        data: {
+      // Server-side price/quantity validation: client values were previously
+      // trusted for the whole computation (arbitrary-total sale possible)
+      if (product && product.variants[0]) {
+        const variant = product.variants[0];
+        const dbPrice = decimalToNumber(variant.price);
+        const clientPrice = Number(item.price);
+        const priceMismatch = Math.abs(subtractMoney(clientPrice, dbPrice));
+        if (priceMismatch > 0.01) {
+          throw new TransactionError(
+            `Price mismatch for "${product.name} (${variant.name})": expected ${formatMoney(dbPrice)}, received ${formatMoney(clientPrice)}. Refresh products and retry.`,
+            'PRICE_MISMATCH'
+          );
+        }
+        if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
+          throw new TransactionError(
+            `Invalid quantity for "${product.name} (${variant.name})": must be a positive integer.`,
+            'INVALID_QUANTITY'
+          );
+        }
+      }
+
+      if (product && product.variants[0]) {
+        const variant = product.variants[0];
+
+        // Store product/variant names for C3 fix (TransactionItem creation)
+        productVariantNames.set(variant.id, {
+          productName: product.name,
+          variantName: variant.name,
+          categoryId: product.categoryId,
+          categoryName: product.category.name
+        });
+
+        for (const sc of variant.stockConsumption) {
+          const currentQty = consumptions.get(sc.stockItemId) || 0;
+          const consumedQty = sc.quantity * item.quantity;
+          consumptions.set(sc.stockItemId, currentQty + consumedQty);
+
+          // Push ledger row data (transactionId will be set after transaction.create)
+          ledgerRows.push({
+            stockItemId: sc.stockItemId,
+            variantId: variant.id,
+            productId: product.id,
+            quantity: consumedQty,
+            productName: product.name,
+            variantName: variant.name,
+            stockItemName: sc.stockItem.name,
+            categoryId: product.categoryId,
+            categoryName: product.category.name,
+            estimated: false
+          });
+        }
+      }
+    }
+
+    // 3. Create the transaction with idempotency key and cost data
+    const transaction = await tx.transaction.create({
+      data: {
+        tenantId: getTenantContext() ?? 1,
+        items: items as any,
+        subtotal: calculatedSubtotal,
+        tax: validatedTax,
+        tip: tip || 0,
+        total: finalTotal,
+        discount: discountAmount,
+        discountReason: discountReason || null,
+        status: finalStatus,
+        paymentMethod,
+        userId: authenticatedUserId,
+        userName: authenticatedUserName,
+        tillId,
+        tillName,
+        idempotencyKey: idempotencyKey || null,
+        idempotencyCreatedAt: idempotencyKey ? new Date() : null,
+        totalCost: totalCost !== null ? totalCost : 0,
+        costCalculatedAt,
+        grossMargin: grossMargin !== null ? grossMargin : null,
+        marginPercent: marginPercent !== null ? marginPercent : null,
+        createdAt: new Date()
+      }
+    });
+
+    // 3a. Write ledger rows after transaction.create (using the transaction.id)
+    if (ledgerRows.length > 0) {
+      await tx.stockConsumptionLedger.createMany({
+        data: ledgerRows.map(row => ({
+          ...row,
+          transactionId: transaction.id,
+          tenantId: getTenantContext() ?? 1
+        }))
+      });
+    }
+
+    // 3b. Create relational TransactionItem records for queryability and integrity
+    await tx.transactionItem.createMany({
+      data: items.map((item: { productId: number; variantId: number; name: string; price: number; quantity: number; effectiveTaxRate?: number }) => {
+        const itemCost = itemCostMap.get(item.variantId);
+        const names = productVariantNames.get(item.variantId);
+        return {
           tenantId: getTenantContext() ?? 1,
           transactionId: transaction.id,
-          action: 'create',
-          newValues: {
-            subtotal: calculatedSubtotal,
-            tax: validatedTax,
-            tip: tip || 0,
-            total: finalTotal,
-            discount: discountAmount,
-            paymentMethod,
-            itemCount: items.length,
-            totalCost: totalCost ?? 0,
+          productId: item.productId,
+          variantId: item.variantId,
+          productName: names?.productName || item.name,
+          variantName: names?.variantName || item.name,
+          price: item.price,
+          quantity: item.quantity,
+          effectiveTaxRate: item.effectiveTaxRate ?? null,
+          unitCost: itemCost?.unitCost ?? null,
+          totalCost: itemCost?.totalCost ?? null,
+        };
+      }),
+    });
+
+    // 3c. Create audit log for transaction creation
+    await tx.transactionAuditLog.create({
+      data: {
+        tenantId: getTenantContext() ?? 1,
+        transactionId: transaction.id,
+        action: 'create',
+        newValues: {
+          subtotal: calculatedSubtotal,
+          tax: validatedTax,
+          tip: tip || 0,
+          total: finalTotal,
+          discount: discountAmount,
+          paymentMethod,
+          itemCount: items.length,
+          totalCost: totalCost ?? 0,
+        },
+        userId: authenticatedUserId,
+        userName: authenticatedUserName,
+        ipAddress: ipAddress || null,
+        userAgent: userAgent || null,
+      },
+    });
+
+    // 4. Decrement stock levels (if any consumptions)
+    if (consumptions.size > 0) {
+      for (const [stockItemId, quantity] of consumptions) {
+        const updateResult = await tx.stockItem.updateMany({
+          where: {
+            id: stockItemId,
+            quantity: { gte: quantity }
           },
+          data: { quantity: { decrement: quantity } }
+        });
+        if (updateResult.count === 0) {
+          // Either stock item doesn't exist or insufficient quantity
+          const stockItem = await tx.stockItem.findUnique({ where: { id: stockItemId } });
+          if (!stockItem) {
+            throw new TransactionError(`Stock item ${stockItemId} not found`, 'STOCK_NOT_FOUND');
+          }
+          throw new TransactionError(
+            `Insufficient stock for ${stockItem.name}: available ${stockItem.quantity}, requested ${quantity}`,
+            'INSUFFICIENT_STOCK'
+          );
+        }
+      }
+    }
+
+    // 5. Complete order session with version-based optimistic locking
+    const activeSession = await tx.orderSession.findFirst({
+      where: { userId: authenticatedUserId, status: 'active' } // SECURITY: Use authenticated user ID (A4.5)
+    });
+    if (activeSession) {
+      const sessionResult = await tx.orderSession.updateMany({
+        where: { id: activeSession.id, version: activeSession.version },
+        data: { status: 'completed', updatedAt: new Date(), version: { increment: 1 } }
+      });
+      if (sessionResult.count === 0) {
+        throw new TransactionError('Order session conflict', 'CONFLICT');
+      }
+    }
+
+    // 6. Delete the open tab if this payment settled it.
+    //    Tabs are now independent of tables — no table-status side effect here.
+    if (activeTabId) {
+      await tx.tab.delete({ where: { id: activeTabId } }).catch((err: Error) => {
+        logDebug('Tab deletion skipped (may not exist)', { activeTabId, error: err.message, correlationId });
+      });
+    }
+
+    // 7. Close the table check if this payment settled it, then recompute the
+    //    table's aggregate status (frees the table when it was the last check).
+    //    The check is DELETED on payment (mirroring how tabs are deleted above)
+    //    so settled checks don't accumulate as unbounded 'paid' rows.
+    if (activeTableCheckId) {
+      const check = await tx.tableCheck.findUnique({
+        where: { id: activeTableCheckId },
+        select: { id: true, tableId: true },
+      }).catch((err: Error) => {
+        logDebug('Check lookup skipped (may not exist)', { activeTableCheckId, error: err.message, correlationId });
+        return null;
+      });
+
+      if (check) {
+        await tx.tableCheck.delete({ where: { id: activeTableCheckId } });
+        await recomputeTableStatus(tx, check.tableId);
+      }
+    }
+
+    return transaction as IdempotentResult;
+  }).catch(async (error): Promise<IdempotentResult> => {
+    // Lost a race with a concurrent payment using the same idempotencyKey
+    // (Transaction.idempotencyKey is @unique): the pre-check findFirst can't
+    // see an uncommitted winner. Report the winner as an idempotent replay —
+    // same P2002 pattern as receiptService/paymentModalReceiptService.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' && idempotencyKey) {
+      const existing = await db.transaction.findFirst({
+        where: {
+          idempotencyKey,
           userId: authenticatedUserId,
-          userName: authenticatedUserName,
-          ipAddress: req.ip || null,
-          userAgent: req.headers['user-agent'] || null,
         },
       });
-
-      // 4. Decrement stock levels (if any consumptions)
-      if (consumptions.size > 0) {
-        for (const [stockItemId, quantity] of consumptions) {
-          const updateResult = await tx.stockItem.updateMany({
-            where: {
-              id: stockItemId,
-              quantity: { gte: quantity }
-            },
-            data: { quantity: { decrement: quantity } }
-          });
-          if (updateResult.count === 0) {
-            // Either stock item doesn't exist or insufficient quantity
-            const stockItem = await tx.stockItem.findUnique({ where: { id: stockItemId } });
-            if (!stockItem) {
-              throw new TransactionError(t('errors:transactions.stockItemNotFound', { stockItemId }), 'STOCK_NOT_FOUND');
-            }
-            throw new TransactionError(t('errors:transactions.insufficientStock', { itemName: stockItem.name, available: String(stockItem.quantity), requested: String(quantity) }), 'INSUFFICIENT_STOCK');
-          }
-        }
-      }
-  
-      // 5. Complete order session with version-based optimistic locking
-      const activeSession = await tx.orderSession.findFirst({
-        where: { userId: authenticatedUserId, status: 'active' } // SECURITY: Use authenticated user ID (A4.5)
-      });
-      if (activeSession) {
-        const sessionResult = await tx.orderSession.updateMany({
-          where: { id: activeSession.id, version: activeSession.version },
-          data: { status: 'completed', updatedAt: new Date(), version: { increment: 1 } }
+      if (existing) {
+        logInfo('Idempotent replay detected via P2002 catch', {
+          correlationId,
+          idempotencyKey,
+          transactionId: existing.id,
+          userId: authenticatedUserId,
         });
-        if (sessionResult.count === 0) {
-          throw new TransactionError(t('errors:transactions.orderSessionConflict'), 'CONFLICT');
-        }
+        return { isDuplicate: true, transaction: existing };
       }
-  
-      // 6. Delete the open tab if this payment settled it.
-      //    Tabs are now independent of tables — no table-status side effect here.
-      if (activeTabId) {
-        await tx.tab.delete({ where: { id: activeTabId } }).catch((err: Error) => {
-          logDebug('Tab deletion skipped (may not exist)', { activeTabId, error: err.message, correlationId });
-        });
-      }
+    }
+    throw error;
+  });
 
-      // 7. Close the table check if this payment settled it, then recompute the
-      //    table's aggregate status (frees the table when it was the last check).
-      //    The check is DELETED on payment (mirroring how tabs are deleted above)
-      //    so settled checks don't accumulate as unbounded 'paid' rows.
-      if (activeTableCheckId) {
-        const check = await tx.tableCheck.findUnique({
-          where: { id: activeTableCheckId },
-          select: { id: true, tableId: true },
-        }).catch((err: Error) => {
-          logDebug('Check lookup skipped (may not exist)', { activeTableCheckId, error: err.message, correlationId });
-          return null;
-        });
-
-        if (check) {
-          await tx.tableCheck.delete({ where: { id: activeTableCheckId } });
-          await recomputeTableStatus(tx, check.tableId);
-        }
-      }
-
-      return transaction as IdempotentResult;
-    }).catch(async (error): Promise<IdempotentResult> => {
-      // Lost a race with a concurrent payment using the same idempotencyKey
-      // (Transaction.idempotencyKey is @unique): the pre-check findFirst can't
-      // see an uncommitted winner. Report the winner as an idempotent replay —
-      // same P2002 pattern as receiptService/paymentModalReceiptService.
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' && idempotencyKey) {
-        const existing = await db.transaction.findFirst({
-          where: {
-            idempotencyKey,
-            userId: authenticatedUserId,
-          },
-        });
-        if (existing) {
-          logInfo('Idempotent replay detected via P2002 catch', {
-            correlationId,
-            idempotencyKey,
-            transactionId: existing.id,
-            userId: authenticatedUserId,
-          });
-          return { isDuplicate: true, transaction: existing };
-        }
-      }
-      throw error;
-    });
-  
   // Handle the result - check if it's a duplicate or new transaction
   const isDuplicate = 'isDuplicate' in result && result.isDuplicate;
   // Extract the actual transaction object - TypeScript needs explicit type assertion
   const transaction: PrismaTransaction = isDuplicate
-  ? (result as { isDuplicate: true; transaction: PrismaTransaction }).transaction
-  : result as PrismaTransaction;
-
-  // Set appropriate response headers for idempotent replays
-  if (isDuplicate) {
-  res.setHeader('X-Idempotent-Replay', 'true');
-  res.setHeader('X-Original-Timestamp', transaction.createdAt.toISOString());
-  }
+    ? (result as { isDuplicate: true; transaction: PrismaTransaction }).transaction
+    : result as PrismaTransaction;
 
   // Log payment success
   logPaymentEvent('PROCESSED', finalTotal, 'EUR', true, {
-  orderId: transaction.id,
-  paymentMethod,
-  itemCount: items.length,
-  correlationId,
-  idempotentReplay: isDuplicate || undefined,
+    orderId: transaction.id,
+    paymentMethod,
+    itemCount: items.length,
+    correlationId,
+    idempotentReplay: isDuplicate || undefined,
   });
 
   // Handle document (receipt or invoice) creation if requested
@@ -580,37 +505,37 @@ if (ledgerRows.length > 0) {
   let invoiceResult: { id: number; number?: string; status: string; pdfUrl?: string } | undefined;
   let documentError: string | undefined;
   if (documentChoice !== 'none' && !isDuplicate) {
-  try {
-    if (documentChoice === 'invoice') {
-    const { createInvoiceFromPayment } = await import('../services/invoiceService');
-    const invoiceCreationResult = await createInvoiceFromPayment({
-    transactionId: transaction.id,
-    userId: authenticatedUserId,
-    customerId: invoiceCustomerId,
-    });
-    invoiceResult = invoiceCreationResult.invoice;
-    } else {
-    const settings = await db.settings.findFirst();
-    const issueMode = (settings?.receiptIssueMode || 'immediate') as 'immediate' | 'draft';
-    const receiptCreationResult = await createReceiptFromPayment({
-    transactionId: transaction.id,
-    userId: authenticatedUserId,
-    issueMode,
-    customerEmail,
-    });
-    receiptResult = receiptCreationResult.receipt;
+    try {
+      if (documentChoice === 'invoice') {
+        const { createInvoiceFromPayment } = await import('../services/invoiceService');
+        const invoiceCreationResult = await createInvoiceFromPayment({
+          transactionId: transaction.id,
+          userId: authenticatedUserId,
+          customerId: invoiceCustomerId as number,
+        });
+        invoiceResult = invoiceCreationResult.invoice;
+      } else {
+        const settings = await db.settings.findFirst();
+        const issueMode = (settings?.receiptIssueMode || 'immediate') as 'immediate' | 'draft';
+        const receiptCreationResult = await createReceiptFromPayment({
+          transactionId: transaction.id,
+          userId: authenticatedUserId,
+          issueMode,
+          customerEmail,
+        });
+        receiptResult = receiptCreationResult.receipt;
+      }
+    } catch (error) {
+      logError('Failed to create document from payment', {
+        correlationId,
+        transactionId: transaction.id,
+        documentChoice,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+      // Payment still succeeds; surface the failure so the client can tell the
+      // user the document was not issued
+      documentError = error instanceof Error ? error.message : 'Unknown error';
     }
-  } catch (error) {
-    logError('Failed to create document from payment', {
-    correlationId,
-    transactionId: transaction.id,
-    documentChoice,
-    error: error instanceof Error ? error.message : 'Unknown error',
-    });
-    // Payment still succeeds; surface the failure so the client can tell the
-    // user the document was not issued
-    documentError = error instanceof Error ? error.message : 'Unknown error';
-  }
   }
 
   // A replayed request must still tell the client which document the
@@ -654,55 +579,194 @@ if (ledgerRows.length > 0) {
     }
   }
 
-  // Return the transaction with converted decimals
-  // Use 200 for idempotent replays, 201 for new transactions
-  const statusCode = isDuplicate ? 200 : 201;
-  res.status(statusCode).json({
-  ...transaction,
-  subtotal: decimalToNumber(transaction.subtotal),
-  tax: decimalToNumber(transaction.tax),
-  tip: decimalToNumber(transaction.tip),
-  total: decimalToNumber(transaction.total),
-  discount: decimalToNumber(transaction.discount),
-  receipt: receiptResult,
-  invoice: invoiceResult,
-  documentError,
-  _meta: isDuplicate ? { idempotent: true } : undefined,
-  });
-    
-	} catch (error) {
-		logPaymentEvent('FAILED', req.body?.total || 0, 'EUR', false, {
-			orderId: 'failed',
-			reason: error instanceof Error ? error.message : 'Unknown error',
-			correlationId,
-		});
+  return { transaction, isDuplicate, receipt: receiptResult, invoice: invoiceResult, documentError };
+}
 
-		logError(error instanceof Error ? error : 'Atomic payment processing failed', { correlationId });
+// POST /api/transactions/process-payment - Atomic payment processing
+// This endpoint handles the entire payment flow in a single database transaction:
+// 1. Calculate transaction costs
+// 2. Create transaction record (with cost data)
+// 3. Decrement stock levels
+// 4. Complete order session
+// 5. Delete tab (if exists)
+// 6. Update table status (if exists)
+// If ANY step fails, ALL changes are rolled back
+transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADMIN', 'CASHIER']), async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  const correlationId = (req as any).correlationId;
 
-		// If it's a known error type, return appropriate status
-		if (error instanceof TransactionError) {
-			if (error.code === 'CONFLICT') {
-				return res.status(409).json({ 
-					error: t('errors:transactions.paymentConflict'),
-					code: 'CONFLICT',
-					details: error.message
-				});
-			}
-			if (error.code === 'INSUFFICIENT_STOCK') {
-				return res.status(400).json({ error: error.message });
-			}
-			if (error.code === 'STOCK_NOT_FOUND') {
-				return res.status(400).json({ error: error.message });
-			}
-			// Client-supplied price/quantity failed server-side validation —
-			// a 400, not a 500, so the UI can prompt a product refresh
-			if (error.code === 'PRICE_MISMATCH' || error.code === 'INVALID_QUANTITY') {
-				return res.status(400).json({ error: error.message, code: error.code });
-			}
-		}
+  try {
+    // The admin on/off switch for issuing documents (receipt or invoice) from
+    // the payment modal must also hold server-side: the frontend hides the
+    // whole document section when it is off, and any API client bypassing that
+    // must be rejected the same way
+    let allowReceiptFromPaymentModal = true;
+    try {
+      const settings = await db.settings.findFirst();
+      allowReceiptFromPaymentModal = settings?.allowReceiptFromPaymentModal ?? true;
+    } catch (_settingsError) {
+      logError('Failed to fetch settings', { correlationId });
+    }
 
-		res.status(500).json({ error: t('transactions.createFailed') });
-	}
+    // Extract and validate idempotency key
+    const { idempotencyKey: rawIdempotencyKey, issueReceipt, issueDocument, invoiceCustomerId, customerEmail: rawCustomerEmail, ...paymentData } = req.body;
+    const idempotencyKey = validateIdempotencyKey(rawIdempotencyKey);
+
+    // Optional email for auto-sending the receipt issued from the payment modal
+    const customerEmail = typeof rawCustomerEmail === 'string' ? rawCustomerEmail.trim() : undefined;
+
+    // issueDocument ('receipt' | 'invoice' | 'none') takes precedence over the
+    // legacy issueReceipt boolean; normalize to a single choice up front.
+    const documentChoice: 'receipt' | 'invoice' | 'none' =
+      issueDocument === 'receipt' || issueDocument === 'invoice' || issueDocument === 'none'
+        ? issueDocument
+        : issueReceipt
+          ? 'receipt'
+          : 'none';
+
+    if (documentChoice !== 'none' && !allowReceiptFromPaymentModal) {
+      return res.status(403).json({ error: t('errors:transactions.receiptFromPaymentModalDisabled') });
+    }
+
+    if (documentChoice === 'invoice') {
+      if (!invoiceCustomerId || !Number.isInteger(invoiceCustomerId) || invoiceCustomerId <= 0) {
+        return res.status(400).json({ error: t('invoices.customerIdRequired') });
+      }
+
+      const customer = await db.customer.findFirst({
+        where: { id: invoiceCustomerId, deletedAt: null },
+        select: { id: true },
+      });
+
+      if (!customer) {
+        return res.status(400).json({ error: t('invoices.customerNotFound') });
+      }
+    }
+
+    if (!idempotencyKey) {
+      return res.status(400).json({ error: 'idempotencyKey is required and must be a valid string (8-128 alphanumeric characters, hyphens, or underscores)' });
+    }
+
+    const {
+      items,
+      subtotal,
+      tax,
+      tip,
+      paymentMethod,
+      userId: _userId,
+      userName: _userName,
+      tillId,
+      tillName,
+      discount,
+      discountReason,
+      activeTabId,
+      activeTableCheckId
+    } = paymentData;
+
+    // Validate required fields
+    if (!items || !Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: t('transactions.itemsMustBeArray') });
+    }
+
+    if (!tillId) {
+      return res.status(400).json({ error: t('errors:transactions.missingTillId') });
+    }
+
+    // SECURITY FIX: Use authenticated user from JWT token instead of request body
+    // This prevents user impersonation attacks (A4.5)
+    const authenticatedUserId = req.user?.id;
+    const authenticatedUserName = req.user?.username;
+
+    if (!authenticatedUserId || !authenticatedUserName) {
+      return res.status(401).json({ error: t('errors:transactions.userNotAuthenticated') });
+    }
+
+    // SECURITY FIX: Validate that tillId exists and tillName matches (A4.4)
+    const till = await db.till.findUnique({ where: { id: tillId } });
+    if (!till) {
+      return res.status(400).json({ error: t('errors:transactions.invalidTillReference') });
+    }
+    if (till.name !== tillName) {
+      return res.status(400).json({ error: t('errors:transactions.tillNameMismatch') });
+    }
+
+    // Validate all items have required properties
+    for (const item of items) {
+      if (!item.name || typeof item.name !== 'string' || item.name.trim() === '') {
+        return res.status(400).json({ error: t('transactions.itemNameRequired') });
+      }
+      if (!item.id || !item.variantId || !item.productId || typeof item.price !== 'number' || typeof item.quantity !== 'number') {
+        return res.status(400).json({ error: t('transactions.itemInvalidProperties') });
+      }
+    }
+
+    // Atomic core: totals validation, idempotency, transaction + stock +
+    // ledger + session/tab/check handling, then receipt/invoice issuance.
+    const { transaction, isDuplicate, receipt: receiptResult, invoice: invoiceResult, documentError } =
+      await createTransactionCore({
+        items, subtotal, tax, tip, paymentMethod, discount, discountReason,
+        tillId, tillName, idempotencyKey,
+        userId: authenticatedUserId, userName: authenticatedUserName,
+        activeTabId, activeTableCheckId, documentChoice, invoiceCustomerId, customerEmail,
+        ipAddress: req.ip || null,
+        userAgent: (req.headers['user-agent'] as string) || null,
+        correlationId,
+      });
+
+    // Set appropriate response headers for idempotent replays
+    if (isDuplicate) {
+      res.setHeader('X-Idempotent-Replay', 'true');
+      res.setHeader('X-Original-Timestamp', transaction.createdAt.toISOString());
+    }
+
+    // Return the transaction with converted decimals
+    // Use 200 for idempotent replays, 201 for new transactions
+    const statusCode = isDuplicate ? 200 : 201;
+    res.status(statusCode).json({
+      ...transaction,
+      subtotal: decimalToNumber(transaction.subtotal),
+      tax: decimalToNumber(transaction.tax),
+      tip: decimalToNumber(transaction.tip),
+      total: decimalToNumber(transaction.total),
+      discount: decimalToNumber(transaction.discount),
+      receipt: receiptResult,
+      invoice: invoiceResult,
+      documentError,
+      _meta: isDuplicate ? { idempotent: true } : undefined,
+    });
+
+  } catch (error) {
+    logPaymentEvent('FAILED', req.body?.total || 0, 'EUR', false, {
+      orderId: 'failed',
+      reason: error instanceof Error ? error.message : 'Unknown error',
+      correlationId,
+    });
+
+    logError(error instanceof Error ? error : 'Atomic payment processing failed', { correlationId });
+
+    // If it's a known error type, return appropriate status
+    if (error instanceof TransactionError) {
+      if (error.code === 'CONFLICT') {
+        return res.status(409).json({
+          error: t('errors:transactions.paymentConflict'),
+          code: 'CONFLICT',
+          details: error.message
+        });
+      }
+      if (error.code === 'INSUFFICIENT_STOCK' || error.code === 'STOCK_NOT_FOUND') {
+        return res.status(400).json({ error: error.message });
+      }
+      // Client-supplied price/quantity/total failed server-side validation —
+      // a 400, not a 500, so the UI can prompt a product refresh
+      if (error.code === 'PRICE_MISMATCH' || error.code === 'INVALID_QUANTITY' ||
+          error.code === 'SUBTOTAL_MISMATCH' || error.code === 'TAX_MISMATCH' ||
+          error.code === 'NEGATIVE_DISCOUNT') {
+        return res.status(400).json({ error: error.message, code: error.code });
+      }
+    }
+
+    res.status(500).json({ error: t('transactions.createFailed') });
+  }
 });
 
 // GET /api/transactions/reconcile - Reconcile transactions with stock levels (MUST be before /:id route)
