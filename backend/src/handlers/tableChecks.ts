@@ -124,7 +124,7 @@ tableChecksRouter.post('/', authenticateToken, async (req: Request, res: Respons
     const check = await db.$transaction(async (tx) => {
       const table = await tx.table.findUnique({
         where: { id: tableId },
-        select: { id: true, status: true },
+        select: { id: true, status: true, name: true },
       });
 
       if (!table) {
@@ -142,11 +142,10 @@ tableChecksRouter.post('/', authenticateToken, async (req: Request, res: Respons
         return { check: existingOpen, created: false };
       }
 
-      // Generate a sequential-ish default name if none provided ("Check 1" etc.)
+      // Default name is the TABLE's name; user-supplied name wins.
       let finalName = (typeof name === 'string' ? name.trim() : '');
       if (!finalName) {
-        const count = await tx.tableCheck.count({ where: { tableId } });
-        finalName = `Check ${count + 1}`;
+        finalName = table.name;
       }
 
       const created = await tx.tableCheck.create({
