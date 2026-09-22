@@ -9,8 +9,11 @@ import { useGlobalDataContext } from './GlobalDataContext';
 
 interface TabManagementContextType {
   // Create a tab. The name is optional: when omitted the server auto-numbers
-  // it ("Tab N"), so opening a tab never requires typing.
-  handleCreateTab: (name?: string) => Promise<void>;
+  // it ("Tab N"), so opening a tab never requires typing. When items are
+  // passed (auto-send from TablesTabsModal with a standing cart), the cart is
+  // appended onto the new tab via POST /api/tabs/:id/items and the cart is
+  // cleared; an append failure leaves the tab open and the cart intact.
+  handleCreateTab: (name?: string, items?: OrderItem[]) => Promise<void>;
   handleAddToTab: (tabId: number) => Promise<void>;
   // Load a tab into the cart. Returns false (with a user-visible toast) when
   // the tab is missing from the local data, has no items, or its session could
@@ -41,16 +44,32 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
   // it the cart items are merged into the tab twice (double charge).
   const addToTabInFlight = useRef(false);
 
-  const handleCreateTab = async (name?: string) => {
+  const handleCreateTab = async (name?: string, items?: OrderItem[]) => {
     if (!assignedTillId) return;
     try {
-      await api.saveTab({
+      const created = await api.saveTab({
         name: name && name.trim() ? name.trim() : undefined,
         items: [],
         tillId: assignedTillId,
         tillName: currentTillName,
         createdAt: new Date().toISOString()
       });
+      // Cart auto-send: seed the fresh tab with the standing cart (same
+      // server-side append the Add-to-Tab path uses) and clear the cart.
+      if (items && items.length > 0 && currentUser) {
+        const correctedItems = items.map(item => ({
+          ...item,
+          name: item.name && item.name.trim() !== '' ? item.name : t('tabManagementContext.itemFallbackName', { variantId: item.variantId })
+        }));
+        try {
+          await api.appendTabItems(created.id, correctedItems);
+          clearOrder(false);
+        } catch (error) {
+          const errorMessage = error instanceof Error ? error.message : t('tabs.addFailed');
+          addToast(errorMessage, 'error', 5000);
+          console.error('Failed to add items to new tab:', error);
+        }
+      }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : t('tabs.createFailed');
       addToast(errorMessage, 'error', 5000);

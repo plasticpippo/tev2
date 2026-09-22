@@ -281,5 +281,12 @@
     "remove": "Remove item",
     "saveTotal": "Save · €{{total}}",
     "nameRequired": "Name is required"
+  },
+  "tablesTabs": {
+    "title": "Tables & Tabs",
+    "button": "Tables & Tabs",
+    "tablesTab": "Tables",
+    "tabsTab": "Tabs",
+    "sentToTab": "Order sent to {{tab}} · €{{total}}"
   }
 }

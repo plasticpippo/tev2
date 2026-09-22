@@ -13,17 +13,16 @@ import { PaymentModal } from './PaymentModal';
 import { MobilePosTabBar } from './MobilePosTabBar';
 import { TillSetupScreen } from './TillSetupScreen';
 import { VirtualKeyboard } from './VirtualKeyboard';
-import { FloorPlanView } from './floorplan/FloorPlanView';
-import { SendToTableModal } from './SendToTableModal';
+import { TablesTabsModal } from './TablesTabsModal';
 import FullscreenToggle from './FullscreenToggle';
 
 export const MainPOSInterface: React.FC = () => {
   const { t } = useTranslation(['pos', 'common']);
-  // Mobile tab state for phone/tablet view (< 768px - md breakpoint). In the
-  // grid view the first tab is the product grid; in the tables view it is the
-  // floor plan (labelled by posView).
+  // Mobile tab state for phone/tablet view (< 768px - md breakpoint): the
+  // product grid vs the cart. The floor plan is no longer a POS surface —
+  // it lives inside the Tables & Tabs modal.
   const [activeMobileTab, setActiveMobileTab] = useState<'grid' | 'cart'>('grid');
-  const [isSendToTableModalOpen, setIsSendToTableModalOpen] = useState(false);
+  const [isTablesTabsOpen, setIsTablesTabsOpen] = useState(false);
   const {
     isLoading,
     currentUser,
@@ -36,9 +35,6 @@ export const MainPOSInterface: React.FC = () => {
     setIsPaymentModalOpen,
     appData,
     currentTillName,
-    posView,
-    setPosView,
-    setFloorPlanSection,
     handleLogout,
     handleAddToCart,
     handleUpdateQuantity,
@@ -72,6 +68,9 @@ export const MainPOSInterface: React.FC = () => {
   const features = appData.settings?.features;
   const tabsEnabled = features?.tabs ?? true;
   const tablesEnabled = features?.tables ?? true;
+  // The modal is the only tables/tabs surface; hidden entirely when both
+  // features are off.
+  const tablesTabsEnabled = tabsEnabled || tablesEnabled;
 
   // Paying a check/tab = load it into the cart (which the payment engine
   // already knows how to settle atomically via activeTableCheckId/activeTabId)
@@ -86,19 +85,6 @@ export const MainPOSInterface: React.FC = () => {
   const handlePayTab = async (tabId: number) => {
     if (!(await handleLoadTab(tabId))) return;
     setIsPaymentModalOpen(true);
-  };
-
-  // The cart's "Tabs" button jumps to the floor plan's Bar section — tabs and
-  // table checks are presented as one surface there.
-  const openBarSection = () => {
-    setPosView('tables');
-    setFloorPlanSection({ kind: 'bar' });
-    setActiveMobileTab('grid');
-  };
-
-  const switchPosView = (view: 'grid' | 'tables') => {
-    setPosView(view);
-    setActiveMobileTab('grid');
   };
 
   // --- RENDER LOGIC ---
@@ -186,8 +172,7 @@ export const MainPOSInterface: React.FC = () => {
       onUpdateQuantity={handleUpdateQuantity}
       onClearOrder={() => clearOrder(true)}
       onPayment={() => setIsPaymentModalOpen(true)}
-      onSendToTable={tablesEnabled ? () => setIsSendToTableModalOpen(true) : undefined}
-      onOpenTabs={tabsEnabled ? openBarSection : undefined}
+      onOpenTablesTabs={tablesTabsEnabled ? () => setIsTablesTabsOpen(true) : undefined}
       onLogout={handleLogout}
       activeTab={activeTab}
       onSaveTab={handleSaveTab}
@@ -196,32 +181,8 @@ export const MainPOSInterface: React.FC = () => {
     />
   );
 
-  const renderFloorPlan = () => (
-    <FloorPlanView
-      tables={appData.tables}
-      rooms={appData.rooms}
-      tableChecks={appData.tableChecks}
-      tabs={appData.tabs}
-      activeTableCheck={activeTableCheck}
-      currentUserRole={currentUser.role}
-      onCreateCheck={handleCreateCheck}
-      onUpdateCheck={handleUpdateCheck}
-      onSaveCheck={handleSaveCheck}
-      onCloseCheck={handleCloseCheck}
-      onRequestBill={handleRequestBill}
-      onPayCheck={handlePayCheck}
-      onTransfer={handleTransfer}
-      onCreateTab={() => handleCreateTab()}
-      onPayTab={handlePayTab}
-      onAddToTab={handleAddToTab}
-      onCloseTab={handleCloseTab}
-      onUpdateTab={handleUpdateTab}
-      tabsEnabled={tabsEnabled}
-    />
-  );
-
-return (
-  <>
+  return (
+    <>
    <div className="w-screen h-dvh bg-slate-800 text-white flex flex-col p-4 gap-4 min-w-[320px]">
  <div className="absolute top-2 right-2 flex items-center gap-2 z-30">
  {companyName && (
@@ -233,28 +194,14 @@ return (
  </span>
  )}
  <FullscreenToggle />
- {/* POS surface toggle: product grid <-> table floor plan */}
- {tablesEnabled && (
- <div className="flex bg-slate-700 rounded-md overflow-hidden">
+ {/* Single surface for table service: floor plan + bar tabs */}
+ {tablesTabsEnabled && (
  <button
- onClick={() => switchPosView('grid')}
- aria-pressed={posView === 'grid'}
- className={`font-bold py-2 px-4 min-h-11 text-sm transition ${
- posView === 'grid' ? 'bg-amber-600 text-white' : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
- }`}
+ onClick={() => setIsTablesTabsOpen(true)}
+ className="bg-sky-700 hover:bg-sky-600 text-white font-bold py-2 px-4 min-h-11 text-sm rounded-md transition"
  >
- {t('pos:productGrid.title')}
+ {t('pos:tablesTabs.button')}
  </button>
- <button
- onClick={() => switchPosView('tables')}
- aria-pressed={posView === 'tables'}
- className={`font-bold py-2 px-4 min-h-11 text-sm transition ${
- posView === 'tables' ? 'bg-amber-600 text-white' : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
- }`}
- >
- {t('pos:floorPlan.title')}
- </button>
- </div>
  )}
  {currentUser.role === 'Admin' && (
  <button
@@ -268,36 +215,6 @@ return (
 
         <main className="flex-grow flex flex-col lg:flex-row gap-4 overflow-hidden min-h-0">
           {assignedTillId ? (
-            (tablesEnabled && posView === 'tables') ? (
-              <>
-                {/* Desktop/Tablet: floor plan with the cart always visible beside it */}
-                <div className="hidden md:flex flex-row h-full w-full gap-4 min-h-0">
-                  <div className="flex-1 min-w-0 h-full overflow-hidden">
-                    {renderFloorPlan()}
-                  </div>
-                  <div className="w-80 lg:w-96 h-full flex-shrink-0">
-                    {renderOrderPanel()}
-                  </div>
-                </div>
-
-                {/* Mobile: bottom tabs switch between floor plan and cart */}
-                <div className="flex md:hidden flex-col h-full min-h-0">
-                  <div className="flex-1 min-h-0 overflow-hidden">
-                    {activeMobileTab === 'cart' ? (
-                      renderOrderPanel()
-                    ) : (
-                      renderFloorPlan()
-                    )}
-                  </div>
-                  <MobilePosTabBar
-                    activeTab={activeMobileTab}
-                    onTabChange={setActiveMobileTab}
-                    firstTabLabel={t('pos:floorPlan.title')}
-                    orderItemsCount={orderItems.length}
-                  />
-                </div>
-              </>
-            ) : (
             <LayoutProvider tillId={assignedTillId} initialCategoryId={'favourites'}>
               <>
                 {/* Desktop/Tablet: Show both panels side by side */}
@@ -358,7 +275,6 @@ return (
                 <LayoutLoadingOverlay />
               </>
             </LayoutProvider>
-            )
           ) : (
             <div className="flex items-center justify-center h-full text-gray-500 w-full">
               {t('pos:till.pleaseAssignTill')}
@@ -378,12 +294,31 @@ return (
         onPayOrderItems={handlePayOrderItems}
       />
 
-      <SendToTableModal
-        isOpen={isSendToTableModalOpen}
-        onClose={() => setIsSendToTableModalOpen(false)}
+      <TablesTabsModal
+        isOpen={isTablesTabsOpen}
+        onClose={() => setIsTablesTabsOpen(false)}
+        showTables={tablesEnabled}
+        showTabs={tabsEnabled}
         tables={tablesEnabled ? appData.tables : []}
+        rooms={appData.rooms}
         tableChecks={appData.tableChecks}
-        orderItems={orderItems}
+        tabs={appData.tabs}
+        activeTableCheck={activeTableCheck}
+        currentUserRole={currentUser.role}
+        onCreateCheck={handleCreateCheck}
+        onUpdateCheck={handleUpdateCheck}
+        onSaveCheck={handleSaveCheck}
+        onCloseCheck={handleCloseCheck}
+        onRequestBill={handleRequestBill}
+        onPayCheck={handlePayCheck}
+        onTransfer={handleTransfer}
+        onPayTab={handlePayTab}
+        onAddToTab={handleAddToTab}
+        onCloseTab={handleCloseTab}
+        onUpdateTab={handleUpdateTab}
+        cartItems={orderItems}
+        onCartSent={() => clearOrder(false)}
+        onCreateTab={handleCreateTab}
       />
 
       <VirtualKeyboard />

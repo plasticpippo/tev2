@@ -1,0 +1,244 @@
+import React from 'react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { vi, beforeEach, afterEach, describe, it, expect } from 'vitest';
+import { TablesTabsModal } from '../../components/TablesTabsModal';
+import { UIStateProvider } from '../../contexts/UIStateContext';
+import type { Room, Table, TableCheck, Tab, OrderItem } from '../../../shared/types';
+
+// The mocks below cut the import chain (services → apiBase → i18n) that
+// normally initializes react-i18next, so initialize it explicitly.
+import '../i18n';
+
+const addToast = vi.fn();
+vi.mock('../../contexts/ToastContext', () => ({
+  useToast: () => ({ addToast }),
+}));
+
+// FloorPlanView's status sheet (long-press path) is out of scope here; the
+// service it calls is mocked to keep the import chain cut.
+vi.mock('../../services/tableService', () => ({
+  updateTableStatus: vi.fn().mockResolvedValue({}),
+}));
+
+// EditItemsModal's name field uses VKeyboardInput (needs the virtual keyboard
+// provider); replace with a plain input.
+vi.mock('../../components/VKeyboardInput', () => ({
+  VKeyboardInput: React.forwardRef<HTMLInputElement, Record<string, unknown>>(
+    (props, _ref) => <input {...props} />
+  ),
+}));
+
+const saveTableCheckMock = vi.fn();
+const appendTableCheckItemsMock = vi.fn();
+const appendTabItemsMock = vi.fn();
+vi.mock('../../services/apiService', () => ({
+  saveTableCheck: (...args: unknown[]) => saveTableCheckMock(...args),
+  appendTableCheckItems: (...args: unknown[]) => appendTableCheckItemsMock(...args),
+  appendTabItems: (...args: unknown[]) => appendTabItemsMock(...args),
+}));
+
+const room: Room = {
+  id: 'room1',
+  name: 'Main Dining',
+  createdAt: '2023-01-01T00:00:00Z',
+  updatedAt: '2023-01-01T00:00:00Z',
+  tables: [],
+};
+
+let seq = 0;
+const mkItem = (price: number): OrderItem => ({
+  id: `item-${++seq}`,
+  variantId: seq,
+  productId: seq,
+  name: `Item ${seq}`,
+  price,
+  quantity: 1,
+  effectiveTaxRate: 0.1,
+  taxRateName: 'VAT',
+  taxRatePercent: 10,
+});
+
+const mkTable = (overrides: Partial<Table>): Table => ({
+  id: 't1',
+  name: 'Table 1',
+  x: 50,
+  y: 50,
+  width: 100,
+  height: 100,
+  status: 'available',
+  roomId: 'room1',
+  version: 1,
+  createdAt: '2023-01-01T00:00:00Z',
+  updatedAt: '2023-01-01T00:00:00Z',
+  room,
+  checks: [],
+  ...overrides,
+});
+
+const mkCheck = (overrides: Partial<TableCheck>): TableCheck => ({
+  id: 'c1',
+  name: 'Order 1',
+  items: [],
+  status: 'open',
+  tableId: 't2',
+  createdAt: '2023-01-01T00:00:00Z',
+  updatedAt: '2023-01-01T00:00:00Z',
+  version: 1,
+  ...overrides,
+});
+
+const mkTab = (overrides: Partial<Tab>): Tab => ({
+  id: 7,
+  name: 'Tab 7',
+  items: [],
+  createdAt: '2026-01-01T00:00:00Z',
+  tillId: 1,
+  tillName: 'Till 1',
+  version: 1,
+  ...overrides,
+});
+
+const baseHandlers = () => ({
+  onClose: vi.fn(),
+  onCreateCheck: vi.fn().mockResolvedValue(undefined),
+  onUpdateCheck: vi.fn().mockResolvedValue(null),
+  onSaveCheck: vi.fn().mockResolvedValue(undefined),
+  onCloseCheck: vi.fn().mockResolvedValue(undefined),
+  onRequestBill: vi.fn().mockResolvedValue(undefined),
+  onPayCheck: vi.fn().mockResolvedValue(undefined),
+  onTransfer: vi.fn().mockResolvedValue(undefined),
+  onPayTab: vi.fn().mockResolvedValue(undefined),
+  onAddToTab: vi.fn().mockResolvedValue(undefined),
+  onCloseTab: vi.fn().mockResolvedValue(undefined),
+  onUpdateTab: vi.fn().mockResolvedValue(null),
+  onCartSent: vi.fn(),
+  onCreateTab: vi.fn().mockResolvedValue(undefined),
+});
+
+const renderModal = (
+  props: {
+    cartItems?: OrderItem[];
+    tabs?: Tab[];
+    tableChecks?: TableCheck[];
+    tables?: Table[];
+  } = {},
+  handlers = baseHandlers()
+) =>
+  render(
+    <UIStateProvider>
+      <TablesTabsModal
+        isOpen
+        showTables
+        showTabs
+        tables={props.tables ?? [mkTable({}), mkTable({ id: 't2', name: 'Table 2', x: 200 })]}
+        rooms={[room]}
+        tableChecks={props.tableChecks ?? []}
+        tabs={props.tabs ?? []}
+        activeTableCheck={null}
+        currentUserRole="Admin"
+        cartItems={props.cartItems ?? []}
+        {...handlers}
+      />
+    </UIStateProvider>
+  );
+
+describe('TablesTabsModal', () => {
+  beforeEach(() => {
+    localStorage.setItem('i18nextLng', 'en');
+    addToast.mockClear();
+    saveTableCheckMock.mockReset();
+    appendTableCheckItemsMock.mockReset();
+    appendTabItemsMock.mockReset();
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it('renders both pane tabs and shows the floor plan with room selector', async () => {
+    renderModal();
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Tables' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tabs' })).toBeInTheDocument();
+    // Tables pane active: the floor plan's own room selector is visible, the
+    // internal Bar pseudo-room tab is hidden (the modal's Tabs pane replaces it).
+    expect(await screen.findByRole('button', { name: 'Main Dining' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Bar ·/ })).not.toBeInTheDocument();
+
+    // Switching to the Tabs pane shows BarTabsView.
+    fireEvent.click(screen.getByRole('button', { name: 'Tabs' }));
+    expect(await screen.findByRole('button', { name: /Open New Tab/ })).toBeInTheDocument();
+  });
+
+  it('auto-sends the cart on a table tap: get-or-create, append, clear, stays open', async () => {
+    const h = baseHandlers();
+    const cart = [mkItem(8), mkItem(2)]; // €10.00
+    const existing = mkCheck({ tableId: 't2', items: [mkItem(12.5)] });
+    saveTableCheckMock.mockResolvedValue(existing);
+    appendTableCheckItemsMock.mockResolvedValue(
+      mkCheck({ tableId: 't2', items: [...existing.items, ...cart] })
+    );
+    renderModal({ cartItems: cart, tableChecks: [existing] }, h);
+
+    // Tables pane is active; tap the occupied table's chip.
+    fireEvent.click(await screen.findByTitle(/Table 2/));
+
+    await waitFor(() => {
+      expect(saveTableCheckMock).toHaveBeenCalledWith(
+        expect.objectContaining({ tableId: 't2', id: existing.id, version: existing.version })
+      );
+      expect(appendTableCheckItemsMock).toHaveBeenCalledWith(existing.id, cart);
+    });
+    // Cart cleared, modal stays open, success toast fires.
+    await waitFor(() => expect(h.onCartSent).toHaveBeenCalledTimes(1));
+    expect(h.onClose).not.toHaveBeenCalled();
+    expect(addToast).toHaveBeenCalledWith(
+      expect.stringContaining('€22.50'),
+      'success',
+      4000
+    );
+  });
+
+  it('opens the table detail panel when the cart is empty', async () => {
+    const h = baseHandlers();
+    renderModal({}, h);
+
+    fireEvent.click(await screen.findByTitle(/Table 1/));
+
+    // Detail panel's hero action for a free table.
+    expect(await screen.findByRole('button', { name: 'Start Order' })).toBeInTheDocument();
+  });
+
+  it('create-tab with a non-empty cart creates the tab and seeds it with the cart', async () => {
+    const h = baseHandlers();
+    const cart = [mkItem(5)];
+    appendTabItemsMock.mockResolvedValue(mkTab({}));
+    renderModal({ cartItems: cart, tabs: [] }, h);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tabs' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Open New Tab/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' })); // blank name
+
+    await waitFor(() => {
+      // The modal passes the cart as the second arg of onCreateTab
+      // (BarTabsView hands through '' for a blank name).
+      expect(h.onCreateTab).toHaveBeenCalledWith('', cart);
+    });
+  });
+
+  it('toasts and keeps the cart when the auto-send fails', async () => {
+    const h = baseHandlers();
+    saveTableCheckMock.mockRejectedValue(new Error('network down'));
+    renderModal({ cartItems: [mkItem(8)] }, h);
+
+    fireEvent.click(await screen.findByTitle(/Table 1/));
+
+    await waitFor(() => {
+      expect(addToast).toHaveBeenCalledWith('network down', 'error', 5000);
+    });
+    expect(h.onCartSent).not.toHaveBeenCalled();
+    expect(h.onClose).not.toHaveBeenCalled();
+  });
+});

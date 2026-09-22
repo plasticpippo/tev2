@@ -1,0 +1,257 @@
+import React, { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { OrderItem, Room, Table, TableCheck, Tab } from '../../shared/types';
+import { addMoney, multiplyMoney } from '../utils/money';
+import { FloorPlanView } from './floorplan/FloorPlanView';
+import { BarTabsView } from './floorplan/BarTabsView';
+import { MoveItemsModal, type MoveSource } from './floorplan/MoveItemsModal';
+import { EditItemsModal, type EditOrderSource } from './floorplan/EditItemsModal';
+import { useToast } from '../contexts/ToastContext';
+import * as api from '../services/apiService';
+
+// TablesTabsModal: the single table-service surface, opened by the POS's one
+// "Tables & Tabs" button. Tables pane embeds the floor plan (its own room
+// selector; the internal Bar pseudo-room is hidden — the Tabs pane replaces
+// it); Tabs pane embeds BarTabsView. With a non-empty cart, tapping a table
+// chip sends the cart to that table automatically: get-or-create the table's
+// open order + server-side append (the exact flow SendToTableModal had, minus
+// the picker), then the cart is cleared via onCartSent and the modal stays
+// open so the user sees the table total update. Empty-cart taps open the
+// table's detail panel as before.
+
+interface TablesTabsModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  // Panes shown: both when tabs+tables are enabled, otherwise the single one.
+  showTables: boolean;
+  showTabs: boolean;
+  tables: Table[];
+  rooms: Room[];
+  tableChecks: TableCheck[];
+  tabs: Tab[];
+  activeTableCheck: TableCheck | null;
+  currentUserRole: string;
+  onCreateCheck: (tableId: string, name?: string) => Promise<void>;
+  // Returns null when the update failed (the context handler already toasted)
+  onUpdateCheck: (checkId: string, changes: { name: string; items: OrderItem[] }) => Promise<TableCheck | null>;
+  onSaveCheck: () => Promise<void>;
+  onCloseCheck: (checkId: string) => Promise<void>;
+  onRequestBill: (checkId: string) => Promise<void>;
+  onPayCheck: (checkId: string) => Promise<void>;
+  onTransfer: (
+    source: { kind: 'check' | 'tab'; id: string | number },
+    destination: { kind: 'check' | 'tab'; id?: string | number; newName?: string },
+    itemsToMove: OrderItem[]
+  ) => Promise<void>;
+  onPayTab: (tabId: number) => Promise<void>;
+  onAddToTab: (tabId: number) => Promise<void>;
+  onCloseTab: (tabId: number) => Promise<void>;
+  // Returns null when the update failed (the context handler already toasted)
+  onUpdateTab: (tabId: number, changes: { name: string; items: OrderItem[] }) => Promise<Tab | null>;
+  // Cart auto-send: non-empty cart = a table tap sends it (get-or-create the
+  // table's open check, append items); onCartSent clears the cart.
+  cartItems: OrderItem[];
+  onCartSent: () => void;
+  // Create a tab, optionally seeding it with the standing cart.
+  onCreateTab: (name?: string, items?: OrderItem[]) => Promise<void>;
+}
+
+type Pane = 'tables' | 'tabs';
+
+function orderTotal(items: OrderItem[]): number {
+  return items.reduce((sum, i) => addMoney(sum, multiplyMoney(i.price, i.quantity)), 0);
+}
+
+export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
+  isOpen, onClose, showTables, showTabs,
+  tables, rooms, tableChecks, tabs, activeTableCheck, currentUserRole,
+  onCreateCheck, onUpdateCheck, onSaveCheck, onCloseCheck, onRequestBill,
+  onPayCheck, onTransfer, onPayTab, onAddToTab, onCloseTab, onUpdateTab,
+  cartItems, onCartSent, onCreateTab,
+}) => {
+  const { t } = useTranslation(['pos', 'common']);
+  const { addToast } = useToast();
+  const [pane, setPane] = useState<Pane>(showTables ? 'tables' : 'tabs');
+  const [sendingTableId, setSendingTableId] = useState<string | null>(null);
+  const [moveSource, setMoveSource] = useState<MoveSource | null>(null);
+  const [editSource, setEditSource] = useState<EditOrderSource | null>(null);
+
+  // Hook order must not depend on isOpen: these memos feed the Move/Edit
+  // modals rendered inside this component.
+  const moveModalTabs = useMemo(
+    () => (moveSource?.kind === 'tab' ? tabs.filter(tb => tb.id !== moveSource.id) : tabs),
+    [tabs, moveSource]
+  );
+  const moveModalChecks = useMemo(
+    () =>
+      tableChecks.filter(
+        c => c.status !== 'paid' && !(moveSource?.kind === 'check' && c.id === moveSource.id)
+      ),
+    [tableChecks, moveSource]
+  );
+
+  if (!isOpen) return null;
+
+  const hasCart = cartItems.length > 0;
+
+  // Auto-send (tables pane): same two calls SendToTableModal made — the
+  // backend get-or-creates the table's single open order, then the items are
+  // appended server-side. Success: clear the cart, keep the modal open (the
+  // service's notifyUpdates refreshes appData so the chip total updates).
+  // Failure: toast, cart untouched. Returns true when it consumed the tap.
+  const handleTablePress = (table: Table): boolean => {
+    if (!hasCart || sendingTableId || table.status === 'unavailable') return false;
+    const check = tableChecks.find(c => c.status !== 'paid' && c.tableId === table.id);
+    setSendingTableId(table.id);
+    (async () => {
+      try {
+        const order = await api.saveTableCheck({
+          tableId: table.id,
+          items: [],
+          status: 'open',
+          ...(check ? { id: check.id, version: check.version, name: check.name } : {}),
+        });
+        const saved = await api.appendTableCheckItems(order.id, cartItems);
+        onCartSent();
+        addToast(
+          t('pos:sendToTable.sent', { table: table.name, total: orderTotal(saved.items).toFixed(2) }),
+          'success',
+          4000
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : t('pos:sendToTable.sendFailed');
+        addToast(message, 'error', 5000);
+      } finally {
+        setSendingTableId(null);
+      }
+    })();
+    return true;
+  };
+
+  // Tabs pane glue (same as FloorPlanView's): route Move/Edit through the
+  // shared modals via the transfer/update handlers.
+  const handleMoveConfirm = async (
+    destination: { kind: 'check' | 'tab'; id?: string | number; newName?: string },
+    itemsToMove: OrderItem[]
+  ) => {
+    if (!moveSource) return;
+    const source = { kind: moveSource.kind, id: moveSource.id };
+    setMoveSource(null);
+    await onTransfer(source, destination, itemsToMove);
+  };
+
+  const handleEditSave = async (changes: { name: string; items: OrderItem[] }) => {
+    if (!editSource) return;
+    const src = editSource;
+    if (src.kind === 'tab') {
+      const saved = await onUpdateTab(src.id as number, changes);
+      if (!saved) throw new Error('Tab update failed');
+    } else {
+      const saved = await onUpdateCheck(src.id as string, changes);
+      if (!saved) throw new Error('Check update failed');
+    }
+    setEditSource(null);
+  };
+
+  const panes: { id: Pane; label: string }[] = [];
+  if (showTables) panes.push({ id: 'tables', label: t('pos:tablesTabs.tablesTab') });
+  if (showTabs) panes.push({ id: 'tabs', label: t('pos:tablesTabs.tabsTab') });
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-2 sm:p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('pos:tablesTabs.title')}
+        className="bg-slate-800 rounded-lg shadow-xl w-full max-w-6xl h-[90vh] border border-slate-700 flex flex-col"
+      >
+        <div className="flex justify-between items-center gap-2 flex-shrink-0 p-4 pb-2">
+          <div className="flex bg-slate-700 rounded-md overflow-hidden">
+            {panes.map(p => (
+              <button
+                key={p.id}
+                onClick={() => setPane(p.id)}
+                aria-pressed={pane === p.id}
+                className={`font-bold py-2 px-4 min-h-11 text-sm transition ${
+                  pane === p.id ? 'bg-amber-600 text-white' : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          {hasCart && (
+            <span className="text-sm font-bold text-green-400 mr-auto ml-3">
+              {t('pos:sendToTable.cartTotal')}: €{orderTotal(cartItems).toFixed(2)}
+            </span>
+          )}
+          <button
+            onClick={onClose}
+            className="text-slate-400 hover:text-white text-3xl w-11 h-11 min-h-11 min-w-11 flex items-center justify-center rounded-full hover:bg-slate-700 transition"
+            aria-label={t('common:buttons.close')}
+          >
+            &times;
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-hidden min-h-0 p-4 pt-0">
+          {pane === 'tables' ? (
+            <FloorPlanView
+              tables={tables}
+              rooms={rooms}
+              tableChecks={tableChecks}
+              tabs={tabs}
+              activeTableCheck={activeTableCheck}
+              currentUserRole={currentUserRole}
+              onCreateCheck={onCreateCheck}
+              onUpdateCheck={onUpdateCheck}
+              onSaveCheck={onSaveCheck}
+              onCloseCheck={onCloseCheck}
+              onRequestBill={onRequestBill}
+              onPayCheck={onPayCheck}
+              onTransfer={onTransfer}
+              onCreateTab={onCreateTab}
+              onPayTab={onPayTab}
+              onAddToTab={onAddToTab}
+              onCloseTab={onCloseTab}
+              onUpdateTab={onUpdateTab}
+              tabsEnabled={false}
+              hideBarSection
+              onTablePress={handleTablePress}
+              pressBusyTableId={sendingTableId}
+            />
+          ) : (
+            <BarTabsView
+              tabs={tabs}
+              onPayTab={onPayTab}
+              onAddToTab={onAddToTab}
+              onMoveTab={tab => setMoveSource({ kind: 'tab', id: tab.id, name: tab.name, items: tab.items })}
+              onEditTab={tab => setEditSource({ kind: 'tab', id: tab.id, name: tab.name, items: tab.items })}
+              onCloseTab={onCloseTab}
+              onCreateTab={name => onCreateTab(name, cartItems)}
+            />
+          )}
+        </div>
+
+      {moveSource && (
+        <MoveItemsModal
+          isOpen
+          onClose={() => setMoveSource(null)}
+          source={moveSource}
+          tabs={moveModalTabs}
+          tableChecks={moveModalChecks}
+          tables={tables}
+          onConfirm={handleMoveConfirm}
+        />
+      )}
+
+      <EditItemsModal
+        isOpen={editSource !== null}
+        onClose={() => setEditSource(null)}
+        source={editSource}
+        onSave={handleEditSave}
+      />
+      </div>
+    </div>
+  );
+};

@@ -15,17 +15,16 @@ interface OrderPanelProps {
   onUpdateQuantity: (orderItemId: string, newQuantity: number) => void;
   onClearOrder: () => void;
   onPayment: () => void;
-  onOpenTabs?: () => void;
+  // Opens the Tables & Tabs modal (the single table-service surface).
+  onOpenTablesTabs?: () => void;
   onLogout: () => void;
   activeTab: Tab | null;
   onSaveTab: () => void;
   activeTableCheck: TableCheck | null;
   onSaveCheck: () => void;
-  // Opens the send-to-table modal (cart standing order → a table's open order).
-  onSendToTable?: () => void;
 }
 
-export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSettings, onUpdateQuantity, onClearOrder, onPayment, onOpenTabs, onLogout, activeTab, onSaveTab, activeTableCheck, onSaveCheck, onSendToTable }) => {
+export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSettings, onUpdateQuantity, onClearOrder, onPayment, onOpenTablesTabs, onLogout, activeTab, onSaveTab, activeTableCheck, onSaveCheck }) => {
   const { t } = useTranslation(['pos', 'common']);
   
   // Try to get layout context (will be undefined if not within LayoutProvider)
@@ -113,31 +112,21 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
    */
   const renderNoTabButtons = () => (
     <>
-      <div className={onOpenTabs ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-1 gap-2'}>
-{onOpenTabs && (
-<button
-	onClick={onOpenTabs}
-	className={`btn btn-info w-full min-h-11 ${orderItems.length === 0 ? 'col-span-2' : ''}`}
->
-          {orderItems.length > 0 ? t('pos:tabs.title') : t('pos:tabs.viewOpenTabs')}
+      {onOpenTablesTabs && (
+        <button
+          onClick={onOpenTablesTabs}
+          className="btn btn-info w-full min-h-11"
+        >
+          {t('pos:tablesTabs.button')}
         </button>
-)}
-        {orderItems.length > 0 && (
-          <button onClick={() => { if (orderItems.length === 0 || window.confirm(t('pos:cart.clearOrderConfirm'))) onClearOrder(); }} className="btn btn-danger w-full min-h-11">
-            {t('pos:cart.clearOrder')}
-          </button>
-        )}
-      </div>
-      
+      )}
+      {orderItems.length > 0 && (
+        <button onClick={() => { if (window.confirm(t('pos:cart.clearOrderConfirm'))) onClearOrder(); }} className="btn btn-danger w-full min-h-11">
+          {t('pos:cart.clearOrder')}
+        </button>
+      )}
+
       <div className="space-y-2">
-        {orderItems.length > 0 && onSendToTable && (
-          <button
-            onClick={onSendToTable}
-            className="btn btn-info w-full min-h-11"
-          >
-            {t('pos:sendToTable.button')}
-          </button>
-        )}
         {orderItems.length > 0 && (
 <button
 	onClick={onPayment}

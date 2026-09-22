@@ -48,6 +48,13 @@ interface FloorPlanViewProps {
   onCloseTab: (tabId: number) => Promise<void>;
   // Returns null when the update failed (the context handler already toasted)
   onUpdateTab: (tabId: number, changes: { name: string; items: OrderItem[] }) => Promise<Tab | null>;
+  // Embedded in TablesTabsModal: hide the internal Bar pseudo-room (the
+  // modal's own Tabs pane replaces it) and intercept table taps — with a
+  // non-empty cart the modal sends the cart instead of opening the detail
+  // panel. pressBusyTableId gives the tap-in-flight feedback on the chip.
+  hideBarSection?: boolean;
+  onTablePress?: (table: Table) => boolean;
+  pressBusyTableId?: string | null;
 }
 
 interface TableInfo {
@@ -64,6 +71,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
   onCreateCheck, onUpdateCheck, onSaveCheck, onCloseCheck, onRequestBill,
   onPayCheck, onTransfer,
   onCreateTab, onPayTab, onAddToTab, onCloseTab, onUpdateTab, tabsEnabled = true,
+  hideBarSection = false, onTablePress, pressBusyTableId = null,
 }) => {
   const { t } = useTranslation(['pos', 'common']);
   const { addToast } = useToast();
@@ -149,14 +157,6 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
     }, 500);
   };
 
-  const handleChipClick = (tableId: string) => {
-    if (longPressFired.current) {
-      longPressFired.current = false;
-      return; // the long-press already acted; don't also select
-    }
-    setSelectedTableId(tableId);
-  };
-
   const handleSetTableStatus = async (status: TableStatus) => {
     if (!statusSheetTable) return;
     const tableId = statusSheetTable.id;
@@ -232,7 +232,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
               {room.name}
             </button>
           ))}
-          {(tabsEnabled ?? true) && tabs.length > 0 && (
+          {(tabsEnabled && !hideBarSection) && tabs.length > 0 && (
             <button
               onClick={() => selectSection({ kind: 'bar' })}
               className={`px-4 py-2 rounded-md text-sm font-semibold transition min-h-11 ${
@@ -252,6 +252,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
           style={{ minHeight: '360px' }}
         >
           {section.kind === 'bar' ? (
+            !hideBarSection && (
             <BarTabsView
               tabs={tabs}
               onPayTab={onPayTab}
@@ -261,6 +262,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
               onCloseTab={onCloseTab}
               onCreateTab={onCreateTab}
             />
+            )
           ) : selectedRoomId ? (
             roomTables.length === 0 ? (
               <div className="flex items-center justify-center h-full">
@@ -282,13 +284,23 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
                   const info = tableInfo.get(table.id);
                   const needsAttention = !!info?.billRequested;
                   const isSelected = selectedTableId === table.id;
+                  const isSending = pressBusyTableId === table.id;
                   const seatedMin = info?.oldestCreatedAt
                     ? Math.max(0, Math.floor((Date.now() - new Date(info.oldestCreatedAt).getTime()) / 60000))
                     : null;
                   return (
                     <button
                       key={table.id}
-                      onClick={() => handleChipClick(table.id)}
+                      onClick={() => {
+                        if (longPressFired.current) {
+                          longPressFired.current = false;
+                          return; // the long-press already acted; don't also act
+                        }
+                        // Embedded with a non-empty cart: the modal consumes
+                        // the tap (auto-send) instead of selecting the table.
+                        if (onTablePress?.(table)) return;
+                        setSelectedTableId(table.id);
+                      }}
                       onPointerDown={startPress(table, info?.checks ?? [])}
                       onPointerUp={cancelPress}
                       onPointerLeave={cancelPress}
@@ -302,6 +314,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
                         font-bold border-4 touch-manipulation select-none transition z-10
                         ${STATUS_COLOR[table.status]}
                         ${isSelected ? 'ring-4 ring-amber-400 ring-offset-2 ring-offset-slate-800' : ''}
+                        ${isSending ? 'ring-4 ring-amber-300 animate-pulse' : ''}
                         ${needsAttention ? 'animate-pulse' : ''}`}
                       style={{
                         left: `${table.x}px`,

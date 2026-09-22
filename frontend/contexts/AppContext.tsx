@@ -4,7 +4,7 @@ import type {
   Transaction, Tab, Till, StockItem, StockAdjustment, OrderActivityLog,
   Room, Table, TableCheck, TaxRate
 } from '@shared/types';
-import type { FloorPlanSection, PosView } from './UIStateContext';
+import type { FloorPlanSection } from './UIStateContext';
 import type { PayTableOrderPayload } from '../services/tableCheckService';
 import { useSessionContext } from './SessionContext';
 import { useGlobalDataContext } from './GlobalDataContext';
@@ -55,8 +55,6 @@ interface AppContextType {
  // Modal & surface State
  isPaymentModalOpen: boolean;
   setIsPaymentModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  posView: PosView;
-  setPosView: React.Dispatch<React.SetStateAction<PosView>>;
   floorPlanSection: FloorPlanSection;
   setFloorPlanSection: React.Dispatch<React.SetStateAction<FloorPlanSection>>;
 
@@ -73,7 +71,7 @@ interface AppContextType {
   handleUpdateQuantity: (orderItemId: string, newQuantity: number) => void;
   clearOrder: (logActivity?: boolean) => void;
   handleConfirmPayment: (paymentMethod: string, tip: number, discount: number, discountReason: string, idempotencyKey: string, issueReceipt?: boolean) => Promise<void>;
-  handleCreateTab: (name?: string) => Promise<void>;
+  handleCreateTab: (name?: string, items?: OrderItem[]) => Promise<void>;
   handleAddToTab: (tabId: number) => Promise<void>;
   handleLoadTab: (tabId: number) => Promise<boolean>;
   handleSaveTab: () => Promise<void>;
@@ -134,8 +132,6 @@ export const useAppContext = () => {
     // Modal & surface State
     isPaymentModalOpen: uiStateContext.isPaymentModalOpen,
     setIsPaymentModalOpen: uiStateContext.setIsPaymentModalOpen,
-    posView: uiStateContext.posView,
-    setPosView: uiStateContext.setPosView,
     floorPlanSection: uiStateContext.floorPlanSection,
     setFloorPlanSection: uiStateContext.setFloorPlanSection,
 
