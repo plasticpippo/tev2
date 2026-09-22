@@ -105,12 +105,16 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
     setSendingTableId(table.id);
     (async () => {
       try {
-        const order = await api.saveTableCheck({
-          tableId: table.id,
-          items: [],
-          status: 'open',
-          ...(check ? { id: check.id, version: check.version, name: check.name } : {}),
-        });
+        // Existing check: append straight to it — a PUT here would replace
+        // items (the update handler treats a present items key as a full
+        // replace) and silently wipe the table's order before the append.
+        const order = check
+          ? check
+          : await api.saveTableCheck({
+              tableId: table.id,
+              items: [],
+              status: 'open',
+            });
         const saved = await api.appendTableCheckItems(order.id, cartItems);
         onCartSent();
         addToast(

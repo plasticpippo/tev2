@@ -182,13 +182,13 @@ describe('TablesTabsModal', () => {
     );
     renderModal({ cartItems: cart, tableChecks: [existing] }, h);
 
-    // Tables pane is active; tap the occupied table's chip.
+    // Tables pane is active; tap the occupied table's chip. The existing
+    // check must NOT go through saveTableCheck (a PUT replaces items) —
+    // the cart appends to it directly.
     fireEvent.click(await screen.findByTitle(/Table 2/));
 
     await waitFor(() => {
-      expect(saveTableCheckMock).toHaveBeenCalledWith(
-        expect.objectContaining({ tableId: 't2', id: existing.id, version: existing.version })
-      );
+      expect(saveTableCheckMock).not.toHaveBeenCalled();
       expect(appendTableCheckItemsMock).toHaveBeenCalledWith(existing.id, cart);
     });
     // Cart cleared, modal stays open, success toast fires.
