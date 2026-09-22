@@ -1,15 +1,18 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Tab } from '@shared/types';
 import { addMoney, multiplyMoney } from '../../utils/money';
+import { VKeyboardInput } from '../VKeyboardInput';
 
 // BarTabsView renders the "Bar" pseudo-room of the floor plan: one full-width
 // row per open bar tab (a vertical list keeps names and buttons readable even
-// with many tabs), with the exact same anatomy and actions as a table check
-// card (Pay / Add items / Move / Edit items / Close) so tabs and checks read
-// as one concept — "open orders". Creating a tab needs zero typing (the
-// server auto-names it); "Edit items" opens the shared EditItemsModal for
-// at-a-glance item adjustments and renaming.
+// with many tabs), with the same actions as a table check card (Pay / Add
+// items / Move / Edit items / Void). '+ Open New Tab' asks for an optional
+// name before creating (blank -> the server auto-numbers it). The list has
+// client-side search + sort (tabs are already in memory). Void asks for a
+// window.confirm (same pattern as InventoryCountPanel) before deleting.
+// Creating a tab with zero typing is still the fast path: Confirm on an empty
+// input creates an auto-named tab.
 
 interface BarTabsViewProps {
   tabs: Tab[];
@@ -17,9 +20,12 @@ interface BarTabsViewProps {
   onAddToTab: (tabId: number) => Promise<void>;
   onMoveTab: (tab: Tab) => void;
   onEditTab: (tab: Tab) => void;
+  // Deletes the tab server-side and refreshes the list (context toasts errors).
   onCloseTab: (tabId: number) => Promise<void>;
-  onCreateTab: () => Promise<void>;
+  onCreateTab: (name?: string) => Promise<void>;
 }
+
+type SortMode = 'newest' | 'oldest' | 'name' | 'amount';
 
 function tabTotal(items: Tab['items']): number {
   return items.reduce((sum, i) => addMoney(sum, multiplyMoney(i.price, i.quantity)), 0);
@@ -33,22 +39,111 @@ export const BarTabsView: React.FC<BarTabsViewProps> = ({
   tabs, onPayTab, onAddToTab, onMoveTab, onEditTab, onCloseTab, onCreateTab,
 }) => {
   const { t } = useTranslation(['pos', 'common']);
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<SortMode>('newest');
+
+  const visibleTabs = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const filtered = q ? tabs.filter(tab => tab.name.toLowerCase().includes(q)) : tabs;
+    const sorted = [...filtered];
+    if (sort === 'newest') sorted.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    else if (sort === 'oldest') sorted.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    else if (sort === 'name') sorted.sort((a, b) => a.name.localeCompare(b.name));
+    else sorted.sort((a, b) => tabTotal(b.items) - tabTotal(a.items));
+    return sorted;
+  }, [tabs, query, sort]);
+
+  const closeDialog = () => {
+    setCreating(false);
+    setNewName('');
+  };
+
+  const confirmCreate = async () => {
+    await onCreateTab(newName);
+    closeDialog();
+  };
+
+  const handleVoid = (tab: Tab) => {
+    const total = tabTotal(tab.items);
+    const message = tab.items.length > 0
+      ? t('pos:floorPlan.voidConfirmItems', { name: tab.name, count: tab.items.length, total: total.toFixed(2) })
+      : t('pos:floorPlan.voidConfirm', { name: tab.name });
+    if (window.confirm(message)) {
+      void onCloseTab(tab.id);
+    }
+  };
 
   return (
     <div className="h-full overflow-y-auto p-4">
       <button
-        onClick={onCreateTab}
+        onClick={() => setCreating(true)}
         className="mb-4 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold
                    text-base px-4 py-3 rounded-xl transition min-h-14"
       >
         + {t('pos:floorPlan.openNewTab')}
       </button>
 
+      {creating && (
+        <div className="mb-4 bg-slate-900 border border-slate-700 rounded-xl p-3 flex flex-col gap-3">
+          <VKeyboardInput
+            k-type="full"
+            type="text"
+            maxLength={100}
+            autoFocus
+            value={newName}
+            onChange={e => setNewName(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') void confirmCreate(); }}
+            placeholder={t('pos:floorPlan.namePlaceholder')}
+            className="w-full p-3 bg-slate-900 border border-slate-700 rounded-md text-white"
+          />
+          <div className="flex gap-2">
+            <button
+              onClick={() => void confirmCreate()}
+              className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-lg text-sm min-h-11"
+            >
+              {t('common:buttons.confirm')}
+            </button>
+            <button
+              onClick={closeDialog}
+              className="flex-1 bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-lg text-sm min-h-11"
+            >
+              {t('common:buttons.cancel')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="mb-4 flex gap-2">
+        <VKeyboardInput
+          k-type="full"
+          type="text"
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          placeholder={t('pos:floorPlan.searchTabs')}
+          className="flex-grow p-3 bg-slate-900 border border-slate-700 rounded-md text-white"
+        />
+        <select
+          value={sort}
+          onChange={e => setSort(e.target.value as SortMode)}
+          aria-label={t('pos:floorPlan.sortTabs')}
+          className="p-3 bg-slate-900 border border-slate-700 rounded-md text-white text-sm min-h-11"
+        >
+          <option value="newest">{t('pos:floorPlan.sortNewest')}</option>
+          <option value="oldest">{t('pos:floorPlan.sortOldest')}</option>
+          <option value="name">{t('pos:floorPlan.sortName')}</option>
+          <option value="amount">{t('pos:floorPlan.sortAmount')}</option>
+        </select>
+      </div>
+
       {tabs.length === 0 ? (
         <p className="text-slate-400 text-center py-10">{t('pos:floorPlan.noOpenTabs')}</p>
+      ) : visibleTabs.length === 0 ? (
+        <p className="text-slate-400 text-center py-10">{t('pos:floorPlan.searchNoMatch')}</p>
       ) : (
         <div className="flex flex-col gap-3">
-          {tabs.map(tab => {
+          {visibleTabs.map(tab => {
             const total = tabTotal(tab.items);
             return (
               <div key={tab.id} className="bg-slate-900 border border-slate-700 rounded-xl p-3 flex flex-col">
@@ -91,14 +186,12 @@ export const BarTabsView: React.FC<BarTabsViewProps> = ({
                   >
                     {t('pos:floorPanel.editItems')}
                   </button>
-                  {tab.items.length === 0 && (
-                    <button
-                      onClick={() => onCloseTab(tab.id)}
-                      className="bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-lg text-sm min-h-11"
-                    >
-                      {t('pos:floorPanel.closeCheck')}
-                    </button>
-                  )}
+                  <button
+                    onClick={() => handleVoid(tab)}
+                    className="bg-red-700 hover:bg-red-600 text-white px-3 py-2 rounded-lg text-sm min-h-11"
+                  >
+                    {t('pos:floorPlan.void')}
+                  </button>
                 </div>
               </div>
             );

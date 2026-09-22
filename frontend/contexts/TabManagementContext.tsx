@@ -17,6 +17,7 @@ interface TabManagementContextType {
   // not be persisted — callers must not open the payment modal in those cases.
   handleLoadTab: (tabId: number) => Promise<boolean>;
   handleSaveTab: () => Promise<void>;
+  // Voids (deletes) a tab regardless of item count; server refresh + toasts.
   handleCloseTab: (tabId: number) => Promise<void>;
   // At-a-glance edit from the floor plan: rename + replace items in one PUT.
   handleUpdateTab: (tabId: number, changes: { name: string; items: OrderItem[] }) => Promise<Tab | null>;
@@ -160,17 +161,14 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
   
   const handleCloseTab = async (tabId: number) => {
     const tab = appData.tabs.find(t => t.id === tabId);
-    if (tab && tab.items.length === 0) {
-      try {
-        await api.deleteTab(tabId);
-        addToast(t('tabs.tabClosed'), 'success', 3000);
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : t('tabs.deleteFailed');
-        addToast(errorMessage, 'error', 5000);
-        console.error('Failed to close tab:', error);
-      }
-    } else if (tab && tab.items.length > 0) {
-      addToast(t('tabs.emptyTab'), 'error', 3000);
+    if (!tab) return;
+    try {
+      await api.deleteTab(tabId);
+      addToast(t('tabs.tabClosed'), 'success', 3000);
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : t('tabs.deleteFailed');
+      addToast(errorMessage, 'error', 5000);
+      console.error('Failed to close tab:', error);
     }
   };
   

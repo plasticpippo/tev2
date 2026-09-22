@@ -215,9 +215,43 @@ describe('FloorPlanView', () => {
     fireEvent.click(payButton);
     expect(h.onPayTab).toHaveBeenCalledWith(7);
 
-    // Creating a tab needs zero typing — the server auto-names it.
+    // Creating a tab goes through the inline name dialog; confirming with a
+    // blank input keeps the zero-typing fast path (server auto-names).
     fireEvent.click(screen.getByRole('button', { name: /Open New Tab/ }));
-    expect(h.onCreateTab).toHaveBeenCalled();
+    fireEvent.change(await screen.findByPlaceholderText('Name (optional)'), { target: { value: 'Giulia' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(h.onCreateTab).toHaveBeenCalledWith('Giulia'));
+  });
+
+  it('searches, sorts and voids bar tabs client-side', async () => {
+    const tabs = [
+      mkTab({ id: 1, name: 'Giulia', items: [mkItem(5, 1)], createdAt: '2026-01-01T10:00:00Z' }),
+      mkTab({ id: 2, name: 'Marco', items: [mkItem(3, 1)], createdAt: '2026-01-02T10:00:00Z' }),
+    ];
+    const h = handlers();
+    window.confirm = vi.fn(() => true);
+    renderFloorPlan({ tabs }, h);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Bar · 2' }));
+
+    // Search filters by name.
+    fireEvent.change(await screen.findByPlaceholderText('Search tabs…'), { target: { value: 'giu' } });
+    expect(await screen.findByText('Giulia')).toBeInTheDocument();
+    expect(screen.queryByText('Marco')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText('Search tabs…'), { target: { value: '' } });
+
+    // Sort by amount: Marco (€3) drops below Giulia (€5).
+    fireEvent.change(screen.getByLabelText('Sort tabs'), { target: { value: 'amount' } });
+    const cards = screen.getAllByText(/^€\d\.\d{2}$/);
+    expect(cards[0]).toHaveTextContent('€5.00');
+    expect(cards[1]).toHaveTextContent('€3.00');
+
+    // Void confirms with the tab name + item count and calls the delete handler.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Void' })[0]);
+    expect(window.confirm).toHaveBeenCalledWith(
+      expect.stringContaining('Giulia')
+    );
+    await waitFor(() => expect(h.onCloseTab).toHaveBeenCalledWith(1));
   });
 
   it('opens the shared edit-items modal from a check card and saves the rename', async () => {
