@@ -123,7 +123,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
         </button>
 )}
         {orderItems.length > 0 && (
-          <button onClick={onClearOrder} className="btn btn-danger w-full min-h-11">
+          <button onClick={() => { if (orderItems.length === 0 || window.confirm(t('pos:cart.clearOrderConfirm'))) onClearOrder(); }} className="btn btn-danger w-full min-h-11">
             {t('pos:cart.clearOrder')}
           </button>
         )}
