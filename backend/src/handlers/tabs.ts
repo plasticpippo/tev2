@@ -3,7 +3,7 @@ import express, { Request, Response } from 'express';
 import { db } from '../db';
 import { logInfo, logError, logWarn } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
-import { requireAdmin } from '../middleware/authorization';
+import { requireRole } from '../middleware/authorization';
 import { safeJsonParse } from '../utils/jsonParser';
 import { generateNextTabName } from '../utils/tabNaming';
 
@@ -497,7 +497,7 @@ tabsRouter.post('/:id/items', authenticateToken, async (req: Request, res: Respo
 });
 
 // DELETE /api/tabs/:id - Delete a tab
-tabsRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
+tabsRouter.delete('/:id', authenticateToken, requireRole(['ADMIN', 'CASHIER']), async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
