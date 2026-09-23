@@ -471,6 +471,7 @@ export const ProductGridLayout: React.FC<ProductGridLayoutProps> = ({
                     variant={variant}
                     product={product}
                     isMakable={makableVariantIds.has(variant.id)}
+                    onClick={() => handleProductClick(variant, product)}
                   />
                 ))}
               </>
