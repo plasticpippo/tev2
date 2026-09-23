@@ -11,6 +11,8 @@ interface GeneralSettingsViewProps {
   onFeaturesUpdate: (features: NonNullable<Settings['features']>) => void;
   login?: Settings['login'];
   onLoginUpdate: (login: NonNullable<Settings['login']>) => void;
+  passwordPolicy?: Settings['passwordPolicy'];
+  onPasswordPolicyUpdate: (policy: NonNullable<Settings['passwordPolicy']>) => void;
 }
 
 // Admin-set feature toggles. UI-gating only: a disabled feature hides its
@@ -108,7 +110,51 @@ const LoginSecuritySettings: React.FC<{
   );
 };
 
-export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({ business, onBusinessInfoUpdate, features, onFeaturesUpdate, login, onLoginUpdate }) => {
+// Password policy (per-tenant, backend-enforced on new/changed passwords).
+const PasswordPolicySettings: React.FC<{
+  policy: NonNullable<Settings['passwordPolicy']>;
+  onUpdate: (policy: NonNullable<Settings['passwordPolicy']>) => void;
+}> = ({ policy, onUpdate }) => {
+  const { t } = useTranslation('admin');
+
+  const toggles = [
+    { key: 'passwordRequireDigit' as const, label: t('settings.security.passwordRequireDigit') },
+    { key: 'passwordRequireUppercase' as const, label: t('settings.security.passwordRequireUppercase') },
+    { key: 'passwordRequireSymbol' as const, label: t('settings.security.passwordRequireSymbol') },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <label htmlFor="password-min-length" className="block text-white font-medium mb-1">{t('settings.security.passwordMinLength')}</label>
+        <p className="text-slate-400 text-sm mb-2">{t('settings.security.passwordPolicyDescription')}</p>
+        <input
+          id="password-min-length"
+          type="number"
+          min={4}
+          max={16}
+          value={policy.passwordMinLength}
+          onChange={(e) => onUpdate({ ...policy, passwordMinLength: Number(e.target.value) })}
+          className="w-24 p-3 bg-slate-800 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none"
+        />
+      </div>
+      {toggles.map(({ key, label }) => (
+        <label key={key} className="flex items-center gap-3 text-white font-medium">
+          <input
+            type="checkbox"
+            checked={policy[key]}
+            onChange={(e) => onUpdate({ ...policy, [key]: e.target.checked })}
+            className="w-5 h-5 accent-amber-600"
+          />
+          {label}
+        </label>
+      ))}
+      <p className="text-slate-400 text-sm">{t('settings.security.passwordPolicyScopeNote')}</p>
+    </div>
+  );
+};
+
+export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({ business, onBusinessInfoUpdate, features, onFeaturesUpdate, login, onLoginUpdate, passwordPolicy, onPasswordPolicyUpdate }) => {
   const { t } = useTranslation('admin');
 
   return (
@@ -132,6 +178,14 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({ busine
         <h3 className="text-xl font-bold text-slate-300 border-t border-slate-700 pt-8">{t('settings.login.title')}</h3>
         {login ? (
           <LoginSecuritySettings login={login} onUpdate={onLoginUpdate} />
+        ) : (
+          <p className="text-slate-400">{t('settings.unknownError')}</p>
+        )}
+      </section>
+      <section>
+        <h3 className="text-xl font-bold text-slate-300 border-t border-slate-700 pt-8">{t('settings.security.passwordPolicy')}</h3>
+        {passwordPolicy ? (
+          <PasswordPolicySettings policy={passwordPolicy} onUpdate={onPasswordPolicyUpdate} />
         ) : (
           <p className="text-slate-400">{t('settings.unknownError')}</p>
         )}

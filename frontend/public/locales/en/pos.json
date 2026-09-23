@@ -255,6 +255,9 @@
   "admin": {
     "panel": "Admin Panel"
   },
+  "gear": {
+    "menu": "Settings menu"
+  },
   "moveModal": {
     "title": "Move items",
     "from": "From",

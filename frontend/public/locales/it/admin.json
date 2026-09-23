@@ -753,6 +753,15 @@
       "days_other": "{count} giorni",
       "pinNote": "Imposta il PIN di ogni dipendente dalla schermata Utenti. Chi non ha un PIN non può accedere in modalità PIN.",
       "nonPasswordWarning": "Gli amministratori non potranno più accedere con nome utente e password. Da quel momento, potrà accedere solo il titolare, con la propria email aziendale (e il codice TOTP, se attivo). Scegli con attenzione."
+    },
+    "security": {
+      "passwordPolicy": "Criteri password",
+      "passwordMinLength": "Lunghezza minima della password (4-16)",
+      "passwordPolicyDescription": "Lunghezza minima richiesta per le password nuove e modificate.",
+      "passwordRequireDigit": "Richiedi almeno una cifra",
+      "passwordRequireUppercase": "Richiedi almeno una lettera maiuscola",
+      "passwordRequireSymbol": "Richiedi almeno un simbolo",
+      "passwordPolicyScopeNote": "Si applica solo alle password nuove e modificate; le password esistenti non sono interessate."
     }
   },
   "itemisedConsumption": {

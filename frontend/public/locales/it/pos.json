@@ -255,6 +255,9 @@
   "admin": {
     "panel": "Pannello Admin"
   },
+  "gear": {
+    "menu": "Menu impostazioni"
+  },
   "moveModal": {
     "title": "Sposta articoli",
     "from": "Da",

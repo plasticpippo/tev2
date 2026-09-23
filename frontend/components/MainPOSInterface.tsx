@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppContext } from '../contexts/AppContext';
 import { loadPersistedState } from '../utils/persistState';
@@ -184,97 +184,72 @@ export const MainPOSInterface: React.FC = () => {
   return (
     <>
    <div className="w-screen h-dvh bg-slate-800 text-white flex flex-col p-4 gap-4 min-w-[320px]">
- <div className="absolute top-2 right-2 flex items-center gap-2 z-30">
- {companyName && (
- <span
- className="bg-slate-900/80 border border-sky-500/30 text-sky-300 text-sm font-semibold py-2 px-4 min-h-11 flex items-center rounded-md"
- title={companyName}
- >
- {companyName}
- </span>
- )}
- <FullscreenToggle />
- {/* Single surface for table service: floor plan + bar tabs */}
- {tablesTabsEnabled && (
- <button
- onClick={() => setIsTablesTabsOpen(true)}
- className="bg-sky-700 hover:bg-sky-600 text-white font-bold py-2 px-4 min-h-11 text-sm rounded-md transition"
- >
- {t('pos:tablesTabs.button')}
- </button>
- )}
- {currentUser.role === 'Admin' && (
- <button
- onClick={() => setIsAdminPanelOpen(true)}
- className="bg-purple-700 hover:bg-purple-600 text-white font-bold py-2 px-4 min-h-11 rounded-md"
- >
- {t('pos:admin.panel')}
- </button>
- )}
- </div>
+ <PosTopBar
+   companyName={companyName}
+   isAdmin={currentUser.role === 'Admin'}
+   onOpenAdmin={() => setIsAdminPanelOpen(true)}
+ />
 
         <main className="flex-grow flex flex-col lg:flex-row gap-4 overflow-hidden min-h-0">
           {assignedTillId ? (
-            <LayoutProvider tillId={assignedTillId} initialCategoryId={'favourites'}>
-              <>
-                {/* Desktop/Tablet: Show both panels side by side */}
-                <div className="hidden md:flex flex-row h-full w-full">
-                  <div className="flex-1 min-w-0 h-full flex flex-col relative z-20">
-                    {/* Product Grid with Layout System */}
-                    <div className="flex-1 overflow-y-auto overflow-x-hidden bg-slate-900">
-                      <ProductGridLayout
-                        products={appData.products}
-                        categories={appData.categories}
-                        onAddToCart={handleAddToCart}
-                        makableVariantIds={makableVariantIds}
-                        assignedTillId={assignedTillId}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="w-full md:w-80 lg:w-96 h-full flex-shrink-0">
-                    {renderOrderPanel()}
+            <PosShellWithLayout assignedTillId={assignedTillId}>
+              {/* Desktop/Tablet: Show both panels side by side */}
+              <div className="hidden md:flex flex-row h-full w-full">
+                <div className="flex-1 min-w-0 h-full flex flex-col relative z-20">
+                  {/* Product Grid with Layout System */}
+                  <div className="flex-1 overflow-y-auto overflow-x-hidden bg-slate-900">
+                    <ProductGridLayout
+                      products={appData.products}
+                      categories={appData.categories}
+                      onAddToCart={handleAddToCart}
+                      makableVariantIds={makableVariantIds}
+                      assignedTillId={assignedTillId}
+                    />
                   </div>
                 </div>
 
-                {/* Mobile: Tab-based view with bottom tabs (< 768px) */}
-                <div className="flex md:hidden flex-col h-full">
-                  {/* Content area - shows either grid or cart based on active tab */}
-                  <div className="flex-1 overflow-hidden">
-                    {activeMobileTab === 'grid' ? (
-                      <div className="h-full flex flex-col">
-                        <div className="flex-1 overflow-y-auto bg-slate-900">
-                          <ProductGridLayout
-                            products={appData.products}
-                            categories={appData.categories}
-                            onAddToCart={handleAddToCart}
-                            makableVariantIds={makableVariantIds}
-                            assignedTillId={assignedTillId}
-                          />
+                <div className="w-full md:w-80 lg:w-96 h-full flex-shrink-0">
+                  {renderOrderPanel()}
+                </div>
+              </div>
+
+              {/* Mobile: Tab-based view with bottom tabs (< 768px) */}
+              <div className="flex md:hidden flex-col h-full">
+                {/* Content area - shows either grid or cart based on active tab */}
+                <div className="flex-1 overflow-hidden">
+                  {activeMobileTab === 'grid' ? (
+                    <div className="h-full flex flex-col">
+                      <div className="flex-1 overflow-y-auto bg-slate-900">
+                        <ProductGridLayout
+                          products={appData.products}
+                          categories={appData.categories}
+                          onAddToCart={handleAddToCart}
+                          makableVariantIds={makableVariantIds}
+                          assignedTillId={assignedTillId}
+                        />
+                      </div>
+                      {currentUser.role === 'Admin' && (
+                        <div className="p-4 border-t border-slate-700 flex-shrink-0 bg-slate-900">
+                          <EditLayoutButton userRole="admin" />
                         </div>
-                        {currentUser.role === 'Admin' && (
-                          <div className="p-4 border-t border-slate-700 flex-shrink-0 bg-slate-900">
-                            <EditLayoutButton userRole="admin" />
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="h-full">
-                        {renderOrderPanel()}
-                      </div>
-                    )}
-                  </div>
-
-                  <MobilePosTabBar
-                    activeTab={activeMobileTab}
-                    onTabChange={setActiveMobileTab}
-                    firstTabLabel={t('pos:productGrid.title')}
-                    orderItemsCount={orderItems.length}
-                  />
+                      )}
+                    </div>
+                  ) : (
+                    <div className="h-full">
+                      {renderOrderPanel()}
+                    </div>
+                  )}
                 </div>
-                <LayoutLoadingOverlay />
-              </>
-            </LayoutProvider>
+
+                <MobilePosTabBar
+                  activeTab={activeMobileTab}
+                  onTabChange={setActiveMobileTab}
+                  firstTabLabel={t('pos:productGrid.title')}
+                  orderItemsCount={orderItems.length}
+                />
+              </div>
+              <LayoutLoadingOverlay />
+            </PosShellWithLayout>
           ) : (
             <div className="flex items-center justify-center h-full text-gray-500 w-full">
               {t('pos:till.pleaseAssignTill')}
@@ -328,9 +303,98 @@ export const MainPOSInterface: React.FC = () => {
   );
 };
 
+// LayoutProvider must wrap the POS shell (not just the grid) so the top-bar
+// gear menu can host EditLayoutButton, which requires useLayout().
+const PosShellWithLayout: React.FC<{ assignedTillId: number; children: React.ReactNode }> = ({ assignedTillId, children }) => (
+  <LayoutProvider tillId={assignedTillId} initialCategoryId={'favourites'}>
+    {children}
+  </LayoutProvider>
+);
+
+// Top-right chrome: fullscreen, then (for admins, or when a company badge
+// exists) a gear button opening a dropdown with the company name, Edit Layout
+// (admin + layout system available) and Admin Panel.
+const PosTopBar: React.FC<{
+  companyName: string | null;
+  isAdmin: boolean;
+  onOpenAdmin: () => void;
+}> = ({ companyName, isAdmin, onOpenAdmin }) => {
+  const { t } = useTranslation(['pos', 'common']);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Click-outside (and Escape) closes the dropdown.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent && e.key !== 'Escape') return;
+      if (e instanceof MouseEvent && menuRef.current?.contains(e.target as Node)) return;
+      setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [menuOpen]);
+
+  // Layout context is available everywhere in the POS shell now (the provider
+  // wraps the whole screen), so Edit Layout can live in this menu.
+  let layoutAvailable = false;
+  try {
+    useLayout();
+    layoutAvailable = true;
+  } catch {
+    layoutAvailable = false;
+  }
+
+  const showGear = isAdmin || !!companyName;
+  if (!showGear) return <div className="absolute top-2 right-2 z-30"><FullscreenToggle /></div>;
+
+  return (
+    <div className="absolute top-2 right-2 flex items-center gap-2 z-30">
+      <FullscreenToggle />
+      <div className="relative" ref={menuRef}>
+        <button
+          onClick={() => setMenuOpen(o => !o)}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          aria-label={t('pos:gear.menu')}
+          className="w-11 h-11 min-h-11 min-w-11 bg-slate-900/80 border border-slate-600 hover:bg-slate-700 rounded-md text-xl flex items-center justify-center transition"
+        >
+          ⚙
+        </button>
+        {menuOpen && (
+          <div role="menu" className="absolute right-0 mt-2 w-56 bg-slate-900 border border-slate-600 rounded-md shadow-lg py-1 z-40">
+            {companyName && (
+              <div className="px-4 py-2 text-sky-300 text-sm font-semibold truncate border-b border-slate-700" title={companyName}>
+                {companyName}
+              </div>
+            )}
+            {isAdmin && layoutAvailable && (
+              <div className="px-2 py-1">
+                <EditLayoutButton userRole="admin" />
+              </div>
+            )}
+            {isAdmin && (
+              <button
+                role="menuitem"
+                onClick={() => { setMenuOpen(false); onOpenAdmin(); }}
+                className="w-full text-left px-4 py-2 min-h-11 text-sm text-white hover:bg-slate-700 transition"
+              >
+                {t('pos:admin.panel')}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
 // Component to show loading states for layout operations
-const LayoutLoadingOverlay: React.FC = () => {
-  const { t } = useTranslation('pos');
+const LayoutLoadingOverlay: React.FC = () => {  const { t } = useTranslation('pos');
   const { isLoading, isSaving } = useLayout();
 
   if (isLoading || isSaving) {

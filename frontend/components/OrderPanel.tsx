@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import type { OrderItem, User, Tab, TableCheck, TaxSettings } from '../../shared/types';
 import { formatCurrency } from '../utils/formatting';
 import { computeOrderTotals } from '../utils/orderTotals';
-import { EditLayoutButton } from '../src/components/EditLayoutButton';
 import { EditModeOverlay } from '../src/components/EditModeOverlay';
 import { useLayout } from '../src/contexts/LayoutContext';
 
@@ -67,22 +66,53 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
   };
 
   /**
+   * Bottom action rows shared by all three states (C3): two big squares
+   * (Tables & Tabs / Payment) plus a slim red Clear bar when there are items.
+   */
+  const renderBottomSquares = () => (
+    <>
+      <div className="flex gap-2">
+        {onOpenTablesTabs && (
+          <button
+            onClick={onOpenTablesTabs}
+            className="btn btn-info flex-1 min-h-11 h-24 max-h-28 flex flex-col items-center justify-center gap-1 text-sm"
+          >
+            <span className="text-2xl leading-none">🪑</span>
+            <span>{t('pos:tablesTabs.button')}</span>
+          </button>
+        )}
+        <button
+          onClick={onPayment}
+          disabled={orderItems.length === 0}
+          className="btn btn-success flex-1 min-h-11 h-24 max-h-28 flex flex-col items-center justify-center gap-1 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <span className="text-2xl leading-none">€</span>
+          <span>{t('pos:cart.payment')}</span>
+        </button>
+      </div>
+      {orderItems.length > 0 && (
+        <button
+          onClick={() => { if (window.confirm(t('pos:cart.clearOrderConfirm'))) onClearOrder(); }}
+          className="btn btn-danger w-full min-h-11 py-1 text-sm"
+        >
+          {t('pos:cart.clearOrder')}
+        </button>
+      )}
+    </>
+  );
+
+  /**
    * Renders the action buttons when a tab is active
    */
   const renderActiveTabButtons = () => (
     <>
-<button
+      <button
 	onClick={onSaveTab}
 	className="btn btn-primary w-full min-h-11"
 >
         {t('pos:cart.saveTabStartNew')}
       </button>
-
-      {orderItems.length > 0 && (
-        <button onClick={onPayment} className="btn btn-success w-full min-h-11">
-          {t('pos:cart.payment')}
-        </button>
-      )}
+      {renderBottomSquares()}
     </>
   );
 
@@ -92,18 +122,13 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
    */
   const renderActiveCheckButtons = () => (
     <>
-<button
+      <button
 	onClick={onSaveCheck}
 	className="btn btn-primary w-full min-h-11"
 >
         {t('pos:cart.saveCheckStartNew')}
       </button>
-
-      {orderItems.length > 0 && (
-        <button onClick={onPayment} className="btn btn-success w-full min-h-11">
-          {t('pos:cart.payment')}
-        </button>
-      )}
+      {renderBottomSquares()}
     </>
   );
 
@@ -112,30 +137,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
    */
   const renderNoTabButtons = () => (
     <>
-      {onOpenTablesTabs && (
-        <button
-          onClick={onOpenTablesTabs}
-          className="btn btn-info w-full min-h-11"
-        >
-          {t('pos:tablesTabs.button')}
-        </button>
-      )}
-      {orderItems.length > 0 && (
-        <button onClick={() => { if (window.confirm(t('pos:cart.clearOrderConfirm'))) onClearOrder(); }} className="btn btn-danger w-full min-h-11">
-          {t('pos:cart.clearOrder')}
-        </button>
-      )}
-
-      <div className="space-y-2">
-        {orderItems.length > 0 && (
-<button
-	onClick={onPayment}
-	className="btn btn-success w-full min-h-11"
->
-            {t('pos:cart.payment')}
-          </button>
-        )}
-      </div>
+      {renderBottomSquares()}
     </>
   );
 
@@ -191,13 +193,6 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
         {/* Edit Mode Overlay - covers this section when in edit mode */}
         {layoutContext && <EditModeOverlay />}
       </div>
-
-      {/* Edit Layout Button Section - above bottom actions */}
-      {layoutContext && user?.role === 'Admin' && (
-        <div className="p-4 border-t border-slate-700 flex-shrink-0">
-          <EditLayoutButton userRole="admin" />
-        </div>
-      )}
 
       {/* Fixed bottom section with payment controls */}
       <div className="p-4 border-t border-slate-700 flex-shrink-0 bg-slate-800">

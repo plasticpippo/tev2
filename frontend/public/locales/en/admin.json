@@ -703,6 +703,15 @@
       "days_other": "{count} days",
       "pinNote": "Set each staff PIN from the Users screen. Staff without a PIN cannot log in in PIN mode.",
       "nonPasswordWarning": "Admins won't be able to sign in with username and password anymore. From now on, only the owner can log in, using their company email (plus TOTP code if enabled). Choose with care."
+    },
+    "security": {
+      "passwordPolicy": "Password policy",
+      "passwordMinLength": "Minimum password length (4-16)",
+      "passwordPolicyDescription": "Minimum length required for new and changed passwords.",
+      "passwordRequireDigit": "Require at least one digit",
+      "passwordRequireUppercase": "Require at least one uppercase letter",
+      "passwordRequireSymbol": "Require at least one symbol",
+      "passwordPolicyScopeNote": "Applies to new and changed passwords only; existing passwords are not affected."
     }
   },
   "itemisedConsumption": {
