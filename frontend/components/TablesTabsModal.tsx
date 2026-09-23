@@ -15,9 +15,10 @@ import * as api from '../services/apiService';
 // it); Tabs pane embeds BarTabsView. With a non-empty cart, tapping a table
 // chip sends the cart to that table automatically: get-or-create the table's
 // open order + server-side append (the exact flow SendToTableModal had, minus
-// the picker), then the cart is cleared via onCartSent and the modal stays
-// open so the user sees the table total update. Empty-cart taps open the
-// table's detail panel as before.
+// the picker), then the cart is cleared via onCartSent and the modal closes
+// on success (stays open on failure). Empty-cart taps on a table with exactly
+// one open check load that check into the POS and close the modal; zero or
+// 2+ checks open the table's detail panel as before.
 
 interface TablesTabsModalProps {
   isOpen: boolean;
@@ -52,8 +53,12 @@ interface TablesTabsModalProps {
   // table's open check, append items); onCartSent clears the cart.
   cartItems: OrderItem[];
   onCartSent: () => void;
+  // Load an existing table check into the POS (empty-cart tap on a single-check table)
+  onLoadCheck: (checkId: string) => Promise<boolean>;
+  // Load a bar tab into the POS cart (tab Edit action)
+  onLoadTab: (tabId: number) => Promise<boolean>;
   // Create a tab, optionally seeding it with the standing cart.
-  onCreateTab: (name?: string, items?: OrderItem[]) => Promise<void>;
+  onCreateTab: (name?: string, items?: OrderItem[]) => Promise<boolean>;
 }
 
 type Pane = 'tables' | 'tabs';
@@ -67,7 +72,7 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
   tables, rooms, tableChecks, tabs, activeTableCheck, currentUserRole,
   onCreateCheck, onUpdateCheck, onSaveCheck, onCloseCheck, onRequestBill,
   onPayCheck, onTransfer, onPayTab, onAddToTab, onCloseTab, onUpdateTab,
-  cartItems, onCartSent, onCreateTab,
+  cartItems, onCartSent, onCreateTab, onLoadCheck, onLoadTab,
 }) => {
   const { t } = useTranslation(['pos', 'common']);
   const { addToast } = useToast();
@@ -96,9 +101,9 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
 
   // Auto-send (tables pane): same two calls SendToTableModal made — the
   // backend get-or-creates the table's single open order, then the items are
-  // appended server-side. Success: clear the cart, keep the modal open (the
-  // service's notifyUpdates refreshes appData so the chip total updates).
-  // Failure: toast, cart untouched. Returns true when it consumed the tap.
+  // Success: clear the cart, close the modal (F1: the send is done; the
+  // refreshed table total is visible on the floor plan behind it).
+  // Failure: toast, cart untouched, modal stays open. Returns true when it consumed the tap.
   const handleTablePress = (table: Table): boolean => {
     if (!hasCart || sendingTableId || table.status === 'unavailable') return false;
     const check = tableChecks.find(c => c.status !== 'paid' && c.tableId === table.id);
@@ -122,6 +127,7 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
           'success',
           4000
         );
+        onClose();
       } catch (error) {
         const message = error instanceof Error ? error.message : t('pos:sendToTable.sendFailed');
         addToast(message, 'error', 5000);
@@ -144,6 +150,9 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
     await onTransfer(source, destination, itemsToMove);
   };
 
+  // Edit-items save. Tab sources are unreachable since F5 (Edit loads the tab
+  // into the POS instead); the tab branch stays for type completeness — only
+  // FloorPlanView's own check-edit path (kind 'check') routes through here.
   const handleEditSave = async (changes: { name: string; items: OrderItem[] }) => {
     if (!editSource) return;
     const src = editSource;
@@ -223,6 +232,7 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
               hideBarSection
               onTablePress={handleTablePress}
               pressBusyTableId={sendingTableId}
+              onTableLoadCheck={async checkId => { const ok = await onLoadCheck(checkId); if (ok) onClose(); return ok; }}
             />
           ) : (
             <BarTabsView
@@ -230,9 +240,9 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
               onPayTab={onPayTab}
               onAddToTab={onAddToTab}
               onMoveTab={tab => setMoveSource({ kind: 'tab', id: tab.id, name: tab.name, items: tab.items })}
-              onEditTab={tab => setEditSource({ kind: 'tab', id: tab.id, name: tab.name, items: tab.items })}
+              onEditTab={tab => { void (async () => { const ok = await onLoadTab(tab.id); if (ok) onClose(); })(); }}
               onCloseTab={onCloseTab}
-              onCreateTab={name => onCreateTab(name, cartItems)}
+              onCreateTab={async name => { const ok = await onCreateTab(name, cartItems); if (ok && cartItems.length > 0) onClose(); }}
             />
           )}
         </div>

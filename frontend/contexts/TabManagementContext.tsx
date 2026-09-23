@@ -13,7 +13,7 @@ interface TabManagementContextType {
   // passed (auto-send from TablesTabsModal with a standing cart), the cart is
   // appended onto the new tab via POST /api/tabs/:id/items and the cart is
   // cleared; an append failure leaves the tab open and the cart intact.
-  handleCreateTab: (name?: string, items?: OrderItem[]) => Promise<void>;
+  handleCreateTab: (name?: string, items?: OrderItem[]) => Promise<boolean>;
   handleAddToTab: (tabId: number) => Promise<void>;
   // Load a tab into the cart. Returns false (with a user-visible toast) when
   // the tab is missing from the local data, has no items, or its session could
@@ -44,8 +44,10 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
   // it the cart items are merged into the tab twice (double charge).
   const addToTabInFlight = useRef(false);
 
-  const handleCreateTab = async (name?: string, items?: OrderItem[]) => {
-    if (!assignedTillId) return;
+  // Returns true on success, false on failure (already toasted) — callers use
+  // it to auto-close (e.g. TablesTabsModal after seeding the tab with a cart).
+  const handleCreateTab = async (name?: string, items?: OrderItem[]): Promise<boolean> => {
+    if (!assignedTillId) return false;
     try {
       const created = await api.saveTab({
         name: name && name.trim() ? name.trim() : undefined,
@@ -70,11 +72,13 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
           console.error('Failed to add items to new tab:', error);
         }
       }
+      return true;
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : t('tabs.createFailed');
       addToast(errorMessage, 'error', 5000);
       console.error('Failed to create tab:', error);
     }
+    return false;
   };
   
   const handleAddToTab = async (tabId: number) => {

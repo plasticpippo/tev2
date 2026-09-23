@@ -137,6 +137,7 @@
     "noTables": "No tables in this room.",
     "selectRoom": "Select a room",
     "billRequested": "Bill Requested",
+    "orderLoaded": "Order in POS",
     "checkCount_one": "{{count}} order",
     "checkCount_other": "{{count}} orders",
     "checkCount_zero": "No orders",

@@ -71,7 +71,7 @@ interface AppContextType {
   handleUpdateQuantity: (orderItemId: string, newQuantity: number) => void;
   clearOrder: (logActivity?: boolean) => void;
   handleConfirmPayment: (paymentMethod: string, tip: number, discount: number, discountReason: string, idempotencyKey: string, issueReceipt?: boolean) => Promise<void>;
-  handleCreateTab: (name?: string, items?: OrderItem[]) => Promise<void>;
+  handleCreateTab: (name?: string, items?: OrderItem[]) => Promise<boolean>;
   handleAddToTab: (tabId: number) => Promise<void>;
   handleLoadTab: (tabId: number) => Promise<boolean>;
   handleSaveTab: () => Promise<void>;

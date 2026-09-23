@@ -137,6 +137,7 @@
     "noTables": "Nessun tavolo in questa sala.",
     "selectRoom": "Seleziona una sala",
     "billRequested": "Conto Richiesto",
+    "orderLoaded": "Ordine in cassa",
     "checkCount_one": "{{count}} ordine",
     "checkCount_other": "{{count}} ordini",
     "checkCount_zero": "Nessun ordine",

@@ -42,7 +42,8 @@ interface FloorPlanViewProps {
   // with tabs off the whole surface is hidden, per admin intent.
   tabsEnabled?: boolean;
   // Bar-tab operations (BarTabsView), passed through from TabManagementContext.
-  onCreateTab: () => Promise<void>;
+  // Returns true on success (used by TablesTabsModal to auto-close).
+  onCreateTab: (name?: string, items?: OrderItem[]) => Promise<boolean>;
   onPayTab: (tabId: number) => Promise<void>;
   onAddToTab: (tabId: number) => Promise<void>;
   onCloseTab: (tabId: number) => Promise<void>;
@@ -52,9 +53,12 @@ interface FloorPlanViewProps {
   // modal's own Tabs pane replaces it) and intercept table taps — with a
   // non-empty cart the modal sends the cart instead of opening the detail
   // panel. pressBusyTableId gives the tap-in-flight feedback on the chip.
+  // onTableLoadCheck: empty-cart tap on a single-check table loads that check
+  // into the POS (returns false + toasts on failure).
   hideBarSection?: boolean;
   onTablePress?: (table: Table) => boolean;
   pressBusyTableId?: string | null;
+  onTableLoadCheck?: (checkId: string) => Promise<boolean>;
 }
 
 interface TableInfo {
@@ -71,7 +75,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
   onCreateCheck, onUpdateCheck, onSaveCheck, onCloseCheck, onRequestBill,
   onPayCheck, onTransfer,
   onCreateTab, onPayTab, onAddToTab, onCloseTab, onUpdateTab, tabsEnabled = true,
-  hideBarSection = false, onTablePress, pressBusyTableId = null,
+  hideBarSection = false, onTablePress, pressBusyTableId = null, onTableLoadCheck,
 }) => {
   const { t } = useTranslation(['pos', 'common']);
   const { addToast } = useToast();
@@ -260,7 +264,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
               onMoveTab={tab => openMove({ kind: 'tab', id: tab.id, name: tab.name, items: tab.items })}
               onEditTab={tab => setEditSource({ kind: 'tab', id: tab.id, name: tab.name, items: tab.items })}
               onCloseTab={onCloseTab}
-              onCreateTab={onCreateTab}
+              onCreateTab={async name => { await onCreateTab(name); }}
             />
             )
           ) : selectedRoomId ? (
@@ -285,6 +289,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
                   const needsAttention = !!info?.billRequested;
                   const isSelected = selectedTableId === table.id;
                   const isSending = pressBusyTableId === table.id;
+                  const isActiveOrder = activeTableCheck?.tableId === table.id;
                   const seatedMin = info?.oldestCreatedAt
                     ? Math.max(0, Math.floor((Date.now() - new Date(info.oldestCreatedAt).getTime()) / 60000))
                     : null;
@@ -299,6 +304,13 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
                         // Embedded with a non-empty cart: the modal consumes
                         // the tap (auto-send) instead of selecting the table.
                         if (onTablePress?.(table)) return;
+                        // Empty cart + exactly one open check: load it into
+                        // the POS (F3); 0 or 2+ checks open the detail panel.
+                        const checks = info?.checks ?? [];
+                        if (checks.length === 1 && onTableLoadCheck) {
+                          void onTableLoadCheck(checks[0].id);
+                          return;
+                        }
                         setSelectedTableId(table.id);
                       }}
                       onPointerDown={startPress(table, info?.checks ?? [])}
@@ -315,6 +327,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
                         ${STATUS_COLOR[table.status]}
                         ${isSelected ? 'ring-4 ring-amber-400 ring-offset-2 ring-offset-slate-800' : ''}
                         ${isSending ? 'ring-4 ring-amber-300 animate-pulse' : ''}
+                        ${isActiveOrder ? 'ring-4 ring-emerald-400 ring-offset-2 ring-offset-slate-800' : ''}
                         ${needsAttention ? 'animate-pulse' : ''}`}
                       style={{
                         left: `${table.x}px`,
@@ -352,6 +365,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
           <Legend className="bg-emerald-500" label={t('pos:table.status.available')} />
           <Legend className="bg-red-500" label={t('pos:table.status.occupied')} />
           <Legend className="bg-amber-400" label={t('pos:floorPlan.billRequested')} />
+          <Legend className="bg-emerald-400" label={t('pos:floorPlan.orderLoaded')} />
           <Legend className="bg-sky-500 border border-sky-600 border-dashed" label={t('pos:table.status.reserved')} />
           <Legend className="bg-slate-500 opacity-50" label={t('pos:table.status.unavailable')} />
         </div>

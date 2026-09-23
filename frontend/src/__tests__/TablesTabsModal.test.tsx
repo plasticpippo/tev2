@@ -172,7 +172,7 @@ describe('TablesTabsModal', () => {
     expect(await screen.findByRole('button', { name: /Open New Tab/ })).toBeInTheDocument();
   });
 
-  it('auto-sends the cart on a table tap: get-or-create, append, clear, stays open', async () => {
+  it('auto-sends the cart on a table tap: get-or-create, append, clear, closes', async () => {
     const h = baseHandlers();
     const cart = [mkItem(8), mkItem(2)]; // €10.00
     const existing = mkCheck({ tableId: 't2', items: [mkItem(12.5)] });
@@ -191,9 +191,9 @@ describe('TablesTabsModal', () => {
       expect(saveTableCheckMock).not.toHaveBeenCalled();
       expect(appendTableCheckItemsMock).toHaveBeenCalledWith(existing.id, cart);
     });
-    // Cart cleared, modal stays open, success toast fires.
+    // Cart cleared, success toast fires, modal closes on success (F1).
     await waitFor(() => expect(h.onCartSent).toHaveBeenCalledTimes(1));
-    expect(h.onClose).not.toHaveBeenCalled();
+    await waitFor(() => expect(h.onClose).toHaveBeenCalled());
     expect(addToast).toHaveBeenCalledWith(
       expect.stringContaining('€22.50'),
       'success',

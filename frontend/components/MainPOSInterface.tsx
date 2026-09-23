@@ -319,6 +319,8 @@ export const MainPOSInterface: React.FC = () => {
         cartItems={orderItems}
         onCartSent={() => clearOrder(false)}
         onCreateTab={handleCreateTab}
+        onLoadCheck={handleLoadCheck}
+        onLoadTab={handleLoadTab}
       />
 
       <VirtualKeyboard />

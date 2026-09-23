@@ -146,49 +146,51 @@ export const BarTabsView: React.FC<BarTabsViewProps> = ({
           {visibleTabs.map(tab => {
             const total = tabTotal(tab.items);
             return (
-              <div key={tab.id} className="bg-slate-900 border border-slate-700 rounded-xl p-3 flex flex-col">
-                <div className="flex items-baseline justify-between mb-1">
-                  <span className="font-semibold text-white truncate">{tab.name}</span>
-                  <span className="text-sm font-semibold text-amber-400 ml-2">€{total.toFixed(2)}</span>
-                </div>
-                <div className="text-xs text-slate-400 mb-2">
-                  {tab.items.length === 0
-                    ? t('pos:floorPanel.emptyCheck')
-                    : t('pos:floorPanel.itemCount', { count: tab.items.length })}
-                  {' · '}
-                  {t('pos:floorPanel.seatedFor', { count: minutesSince(tab.createdAt) })}
+              <div key={tab.id} className="bg-slate-900 border border-slate-700 rounded-xl p-3 flex items-center gap-3">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-baseline min-w-0">
+                    <span className="font-semibold text-white truncate">{tab.name}</span>
+                    <span className="text-sm font-semibold text-amber-400 ml-2 flex-shrink-0">€{total.toFixed(2)}</span>
+                  </div>
+                  <div className="text-xs text-slate-400 truncate">
+                    {tab.items.length === 0
+                      ? t('pos:floorPanel.emptyCheck')
+                      : t('pos:floorPanel.itemCount', { count: tab.items.length })}
+                    {' · '}
+                    {t('pos:floorPanel.seatedFor', { count: minutesSince(tab.createdAt) })}
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap gap-2 mt-auto">
+                <div className="flex-shrink-0 flex gap-2 overflow-x-auto">
                   <button
                     onClick={() => onPayTab(tab.id)}
-                    className="bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold px-4 py-2 rounded-lg text-sm min-h-11"
+                    className="bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold px-3 py-2 text-xs rounded-lg min-h-11"
                   >
                     {t('pos:floorPanel.pay')} €{total.toFixed(2)}
                   </button>
                   <button
                     onClick={() => onAddToTab(tab.id)}
-                    className="bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-2 rounded-lg text-sm min-h-11"
+                    className="bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-2 text-xs rounded-lg min-h-11"
                   >
                     {t('pos:floorPanel.addCart')}
                   </button>
                   {tab.items.length > 0 && (
                     <button
                       onClick={() => onMoveTab(tab)}
-                      className="bg-purple-700 hover:bg-purple-600 text-white px-3 py-2 rounded-lg text-sm min-h-11"
+                      className="bg-purple-700 hover:bg-purple-600 text-white px-3 py-2 text-xs rounded-lg min-h-11"
                     >
                       {t('pos:floorPanel.move')}
                     </button>
                   )}
                   <button
                     onClick={() => onEditTab(tab)}
-                    className="bg-sky-700 hover:bg-sky-600 text-white px-3 py-2 rounded-lg text-sm min-h-11"
+                    className="bg-sky-700 hover:bg-sky-600 text-white px-3 py-2 text-xs rounded-lg min-h-11"
                   >
                     {t('pos:floorPanel.editItems')}
                   </button>
                   <button
                     onClick={() => handleVoid(tab)}
-                    className="bg-red-700 hover:bg-red-600 text-white px-3 py-2 rounded-lg text-sm min-h-11"
+                    className="bg-red-700 hover:bg-red-600 text-white px-3 py-2 text-xs rounded-lg min-h-11"
                   >
                     {t('pos:floorPlan.void')}
                   </button>
