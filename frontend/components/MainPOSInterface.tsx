@@ -182,8 +182,8 @@ export const MainPOSInterface: React.FC = () => {
   );
 
   return (
-    <>
-   <div className="w-screen h-dvh bg-slate-800 text-white flex flex-col p-4 gap-4 min-w-[320px]">
+    <PosShellWithLayout assignedTillId={assignedTillId ?? null}>
+      <div className="w-screen h-dvh bg-slate-800 text-white flex flex-col p-4 gap-4 min-w-[320px]">
  <PosTopBar
    companyName={companyName}
    isAdmin={currentUser.role === 'Admin'}
@@ -192,7 +192,7 @@ export const MainPOSInterface: React.FC = () => {
 
         <main className="flex-grow flex flex-col lg:flex-row gap-4 overflow-hidden min-h-0">
           {assignedTillId ? (
-            <PosShellWithLayout assignedTillId={assignedTillId}>
+            <>
               {/* Desktop/Tablet: Show both panels side by side */}
               <div className="hidden md:flex flex-row h-full w-full">
                 <div className="flex-1 min-w-0 h-full flex flex-col relative z-20">
@@ -249,7 +249,7 @@ export const MainPOSInterface: React.FC = () => {
                 />
               </div>
               <LayoutLoadingOverlay />
-            </PosShellWithLayout>
+            </>
           ) : (
             <div className="flex items-center justify-center h-full text-gray-500 w-full">
               {t('pos:till.pleaseAssignTill')}
@@ -299,13 +299,14 @@ export const MainPOSInterface: React.FC = () => {
       />
 
       <VirtualKeyboard />
-    </>
+    </PosShellWithLayout>
   );
 };
 
-// LayoutProvider must wrap the POS shell (not just the grid) so the top-bar
-// gear menu can host EditLayoutButton, which requires useLayout().
-const PosShellWithLayout: React.FC<{ assignedTillId: number; children: React.ReactNode }> = ({ assignedTillId, children }) => (
+// Wraps the whole POS screen (top bar included) in the LayoutProvider so
+// EditLayoutButton's useLayout() works from the gear menu. The provider is
+// safe with a null till: all fetches/effects guard on !tillId and stay idle.
+const PosShellWithLayout: React.FC<{ assignedTillId: number | null; children: React.ReactNode }> = ({ assignedTillId, children }) => (
   <LayoutProvider tillId={assignedTillId} initialCategoryId={'favourites'}>
     {children}
   </LayoutProvider>
