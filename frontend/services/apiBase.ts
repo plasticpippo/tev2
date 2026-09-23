@@ -191,7 +191,11 @@ export const makeApiRequest = async (url: string, options?: RequestInit, cacheKe
 
   // Create an AbortController for timeout handling
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+  let timedOut = false;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, API_TIMEOUT_MS);
 
   // Abort the fetch controller when the caller's own signal fires, so caller
   // cancellation (e.g. rapid category switch) actually cancels the request.
@@ -258,12 +262,12 @@ export const makeApiRequest = async (url: string, options?: RequestInit, cacheKe
     })
     .catch(error => {
       clearTimeout(timeoutId);
-      // Handle AbortError specifically for timeout
+      // AbortError: timeout (we fired it) vs caller cancellation (signal)
       if (error instanceof Error && error.name === 'AbortError') {
-        throw new Error(i18n.t('api.requestTimeout') as string);
-      }
-      // Don't log or rethrow abort errors - they're expected when cancelling
-      if (error instanceof Error && error.message?.includes('aborted')) {
+        if (timedOut) {
+          throw new Error(i18n.t('api.requestTimeout') as string);
+        }
+        // Caller cancelled - preserve the original AbortError
         throw error;
       }
       console.error(i18n.t('api.requestError', { url }), error);
