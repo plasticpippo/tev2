@@ -290,7 +290,12 @@ export const DraggableProductButton: React.FC<DraggableProductButtonProps> = ({
   };
 
   const handleClick = () => {
-    if (!isEditMode && onClick && isMakable) {
+    if (isEditMode) {
+      // edit-mode taps never reach the parent onClick — surface why (R8b)
+      onClick?.();
+      return;
+    }
+    if (onClick && isMakable) {
       onClick();
     }
   };
