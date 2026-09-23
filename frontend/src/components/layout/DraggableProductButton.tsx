@@ -109,6 +109,7 @@ const useTouchDrag = (
         dragElement.style.pointerEvents = 'none';
         dragElement.style.transform = 'scale(1.05)';
         dragElement.style.width = `${element.offsetWidth}px`;
+        dragElement.style.height = `${element.offsetHeight}px`;
         document.body.appendChild(dragElement);
         dragElementRef.current = dragElement;
       }, TOUCH_DRAG_CONFIG.LONG_PRESS_DURATION);
@@ -278,6 +279,8 @@ export const DraggableProductButton: React.FC<DraggableProductButtonProps> = ({
 
     if (buttonRef.current) {
       const dragImage = buttonRef.current.cloneNode(true) as HTMLElement;
+      dragImage.style.width = `${buttonRef.current.offsetWidth}px`;
+      dragImage.style.height = `${buttonRef.current.offsetHeight}px`;
       dragImage.style.opacity = '0.7';
       document.body.appendChild(dragImage);
       e.dataTransfer.setDragImage(dragImage, buttonRef.current.offsetWidth / 2, buttonRef.current.offsetHeight / 2);
