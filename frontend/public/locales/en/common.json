@@ -636,7 +636,9 @@
     "failedToCreateSharedLayout": "Failed to create shared layout: {{errorMessage}}",
     "sharedLayoutLoaded": "Shared layout loaded successfully!",
     "failedToLoadSharedLayout": "Failed to load shared layout: {{errorMessage}}",
-    "failedToLoadLayout": "Failed to load layout: {{errorMessage}}"
+    "failedToLoadLayout": "Failed to load layout: {{errorMessage}}",
+    "discardChangesOnSwitch": "You have unsaved layout changes. Switch category and discard them?",
+    "editModeEntered": "Edit mode: ordering is paused. Use the toolbar to save or exit."
   },
   "tabs": {
     "createFailed": "Failed to create tab.",

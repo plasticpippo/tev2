@@ -193,6 +193,12 @@ export const makeApiRequest = async (url: string, options?: RequestInit, cacheKe
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
 
+  // Abort the fetch controller when the caller's own signal fires, so caller
+  // cancellation (e.g. rapid category switch) actually cancels the request.
+  if (options?.signal) {
+    options.signal.addEventListener('abort', () => controller.abort(), { once: true });
+  }
+
   // Merge the abort signal with any existing options
   const fetchOptions: RequestInit = {
     ...options,

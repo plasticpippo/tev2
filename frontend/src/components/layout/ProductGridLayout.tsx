@@ -1,12 +1,57 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLayout } from '../../contexts/LayoutContext';
+import { useToast } from '../../../contexts/ToastContext';
 import { DraggableProductButton } from './DraggableProductButton';
 import { CategoryTabs } from '../CategoryTabs';
 import AvailableProductsPanel from '../../../components/AvailableProductsPanel';
 import { useViewport, GRID_COLUMNS_DESKTOP } from '../../hooks/useViewport';
 import { resolveRemappedPositions } from './DraggableProductButton';
 import type { Product, ProductVariant, Category } from '@shared/types';
+
+// Throttle for the edit-mode tap toast (one per ~2s).
+let lastEditTapToast = 0;
+
+// First free cell scanning row-major, skipping occupied cells (col,row).
+export function findFirstFreeCell(
+  positions: { gridColumn: number; gridRow: number }[],
+  columns: number
+): { gridColumn: number; gridRow: number } {
+  const occupied = new Set(positions.map(p => `${p.gridColumn},${p.gridRow}`));
+  for (let row = 1; ; row++) {
+    for (let col = 1; col <= columns; col++) {
+      if (!occupied.has(`${col},${row}`)) return { gridColumn: col, gridRow: row };
+    }
+  }
+}
+
+// First-empty-slot placement: each unpositioned variant gets the first free
+// cell row-major (holes from deleted buttons refill; items no longer pile up
+// below the deepest positioned row).
+export function computeTempPositions(
+  unpositionedIds: number[],
+  positions: { variantId: number; gridColumn: number; gridRow: number }[],
+  columns: number
+): Map<number, { gridColumn: number; gridRow: number }> {
+  const result = new Map<number, { gridColumn: number; gridRow: number }>();
+  const occupied = new Set(positions.map(p => `${p.gridColumn},${p.gridRow}`));
+  let col = 1;
+  let row = 1;
+  const advance = () => {
+    col++;
+    if (col > columns) {
+      col = 1;
+      row++;
+    }
+  };
+  for (const id of unpositionedIds) {
+    while (occupied.has(`${col},${row}`)) advance();
+    result.set(id, { gridColumn: col, gridRow: row });
+    occupied.add(`${col},${row}`);
+    advance();
+  }
+  return result;
+}
 
 // Grid cell component with touch support
 interface GridDropCellProps {
@@ -111,6 +156,7 @@ export const ProductGridLayout: React.FC<ProductGridLayoutProps> = ({
   assignedTillId
 }) => {
   const { t } = useTranslation('pos');
+  const { addToast } = useToast();
   const gridWrapperRef = useRef<HTMLDivElement>(null);
   const {
     currentCategoryId,
@@ -215,25 +261,12 @@ export const ProductGridLayout: React.FC<ProductGridLayoutProps> = ({
   }, [itemsToRender, positionedVariantIds]);
 
   const tempPositions = useMemo(() => {
-    const tempPosMap = new Map<number, React.CSSProperties>();
-    let tempRow = maxRow + 1;
-    let tempCol = 1;
-
-    unpositionedItems.forEach(({ variant }) => {
-      tempPosMap.set(variant.id, {
-        gridColumn: tempCol,
-        gridRow: tempRow,
-      });
-
-      tempCol++;
-      if (tempCol > currentGridColumns) {
-        tempCol = 1;
-        tempRow++;
-      }
-    });
-
-    return tempPosMap;
-  }, [unpositionedItems, maxRow, currentGridColumns]);
+    return computeTempPositions(
+      unpositionedItems.map(({ variant }) => variant.id),
+      categoryLayout?.positions || [],
+      currentGridColumns
+    );
+  }, [unpositionedItems, categoryLayout, currentGridColumns]);
 
   // Don't calculate based on item count - this causes auto-compacting
   // Just use the max row position or minimum (5), plus rows needed for temp positions
@@ -260,6 +293,15 @@ export const ProductGridLayout: React.FC<ProductGridLayoutProps> = ({
   const handleProductClick = (variant: ProductVariant, product: Product) => {
     if (!isEditMode) {
       onAddToCart(variant, product);
+    } else {
+      // ponytail: module-level throttle is per-tab, not per-user — fine for a
+      // single-terminal POS; swap for a ref-based per-session rate limiter if
+      // multi-window use ever matters.
+      const now = Date.now();
+      if (now - lastEditTapToast > 2000) {
+        lastEditTapToast = now;
+        addToast(t('layout.tapIgnoredInEditMode'), 'info');
+      }
     }
   };
   

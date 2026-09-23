@@ -235,7 +235,12 @@
     "confirmUnsavedTitle": "Unsaved Changes",
     "confirmUnsavedMessage": "You have unsaved changes. Discard changes and exit edit mode?",
     "confirmDiscard": "Discard Changes",
-    "keepEditing": "Keep Editing"
+    "keepEditing": "Keep Editing",
+    "confirmResetTitle": "Reset layout?",
+    "confirmResetMessage": "This deletes the saved layout for this till and category. There is no undo.",
+    "confirmReset": "Reset layout",
+    "cancelReset": "Cancel",
+    "tapIgnoredInEditMode": "Ordering is paused while editing the layout"
   },
   "till": {
     "title": "Till",

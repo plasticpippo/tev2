@@ -235,7 +235,12 @@
     "confirmUnsavedTitle": "Modifiche Non Salvate",
     "confirmUnsavedMessage": "Hai modifiche non salvate. Annullare le modifiche e uscire dalla modalità modifica?",
     "confirmDiscard": "Annulla Modifiche",
-    "keepEditing": "Continua a Modificare"
+    "keepEditing": "Continua a Modificare",
+    "confirmResetTitle": "Ripristinare il layout?",
+    "confirmResetMessage": "Elimina il layout salvato per questa cassa e categoria. Non è possibile annullare.",
+    "confirmReset": "Ripristina",
+    "cancelReset": "Annulla",
+    "tapIgnoredInEditMode": "Ordini in pausa durante la modifica del layout"
   },
   "till": {
     "title": "Cassa",

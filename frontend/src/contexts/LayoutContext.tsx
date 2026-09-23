@@ -28,6 +28,7 @@ import {
 } from '../../services/layoutService';
 import { sanitizeName, SanitizationError } from '../../utils/sanitization';
 import { useToast } from '../../contexts/ToastContext';
+import { findFirstFreeCell } from '../components/layout/ProductGridLayout';
 import { DirtyStateManager } from '../utils/DirtyStateManager';
 
 interface LayoutContextValue {
@@ -117,6 +118,10 @@ export const LayoutProvider: React.FC<LayoutProviderProps> = ({
 
   // Cleanup on unmount
   useEffect(() => {
+    // Re-arm on every mount: React 18 StrictMode double-mounts in dev, and the
+    // cleanup below latches isMountedRef to false — without this the second
+    // mount's successful load is discarded and isLoading never clears.
+    isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
       if (abortControllerRef.current) {
@@ -197,9 +202,10 @@ export const LayoutProvider: React.FC<LayoutProviderProps> = ({
       console.error('Error loading layout:', error);
       addToast(t('layoutContext.failedToLoadLayout'), 'error');
     } finally {
-      // Only clear loading state if this request wasn't aborted
-      // Use the captured controller to avoid race conditions with newer requests
-      if (isMountedRef.current && !currentController.signal.aborted) {
+      // Only clear loading state if THIS request is still the latest one.
+      // Gating on isMountedRef latches the overlay in StrictMode double-mount
+      // and on aborted loads; controller identity is the correct freshness test.
+      if (currentController === abortControllerRef.current) {
         setIsLoading(false);
       }
     }
@@ -217,12 +223,13 @@ export const LayoutProvider: React.FC<LayoutProviderProps> = ({
   // Enter edit mode
   const enterEditMode = useCallback(() => {
     setIsEditMode(true);
+    addToast(t('layoutContext.editModeEntered'), 'info');
     // Initialize DirtyStateManager with current state as baseline
     if (dirtyStateManagerRef.current) {
       dirtyStateManagerRef.current.update(currentTillLayout);
       setIsDirty(false);
     }
-  }, [currentTillLayout]);
+  }, [currentTillLayout, addToast, t]);
 
   // Exit edit mode
   const exitEditMode = useCallback(() => {
@@ -230,10 +237,24 @@ export const LayoutProvider: React.FC<LayoutProviderProps> = ({
     // isDirty is now managed by DirtyStateManager
   }, []);
 
-  // Set current category
+  // Set current category (guard unsaved layout changes)
   const setCurrentCategory = useCallback((categoryId: number | 'favourites' | 'all') => {
+    if (isDirty && !window.confirm(t('layoutContext.discardChangesOnSwitch'))) {
+      return;
+    }
     setCurrentCategoryId(categoryId);
-  }, []);
+  }, [isDirty, t]);
+
+  // Warn before leaving the page with unsaved layout changes
+  useEffect(() => {
+    if (!isEditMode || !isDirty) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [isEditMode, isDirty]);
 
   // Get current category layout
   const getCurrentCategoryLayout = useCallback((): CategoryLayout | undefined => {
@@ -282,6 +303,18 @@ export const LayoutProvider: React.FC<LayoutProviderProps> = ({
           p => p.variantId === variantId
         );
 
+        // Previous position of the dragged variant (for swap)
+        const prevPos = existingPositionIndex >= 0
+          ? categoryLayout.positions[existingPositionIndex]
+          : undefined;
+
+        // Collision: another variant already occupies the target cell → swap.
+        // The occupant moves to the dragged variant's previous position (or to
+        // the first free cell if the dragged variant was unpositioned).
+        const occupant = categoryLayout.positions.find(
+          p => p.variantId !== variantId && p.gridColumn === gridColumn && p.gridRow === gridRow
+        );
+
         let newPositions: ButtonPosition[];
 
         if (existingPositionIndex >= 0) {
@@ -294,6 +327,14 @@ export const LayoutProvider: React.FC<LayoutProviderProps> = ({
             ...categoryLayout.positions,
             { variantId, gridColumn, gridRow }
           ];
+        }
+
+        if (occupant) {
+          const occupantIndex = newPositions.findIndex(p => p.variantId === occupant.variantId);
+          const displaced = prevPos
+            ? { variantId: occupant.variantId, gridColumn: prevPos.gridColumn, gridRow: prevPos.gridRow }
+            : { variantId: occupant.variantId, ...findFirstFreeCell(newPositions, GRID_COLUMNS_DESKTOP) };
+          newPositions[occupantIndex] = displaced;
         }
 
         return {

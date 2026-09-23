@@ -636,7 +636,9 @@
     "failedToCreateSharedLayout": "Creazione layout condiviso fallita: {{errorMessage}}",
     "sharedLayoutLoaded": "Layout condiviso caricato con successo!",
     "failedToLoadSharedLayout": "Caricamento layout condiviso fallito: {{errorMessage}}",
-    "failedToLoadLayout": "Caricamento layout non riuscito: {{errorMessage}}"
+    "failedToLoadLayout": "Caricamento layout non riuscito: {{errorMessage}}",
+    "discardChangesOnSwitch": "Ci sono modifiche al layout non salvate. Cambiare categoria e scartarle?",
+    "editModeEntered": "Modalità modifica: ordini in pausa. Usa la barra laterale per salvare o uscire."
   },
   "tabs": {
     "createFailed": "Impossibile creare il conto.",

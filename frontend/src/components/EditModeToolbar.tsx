@@ -7,6 +7,7 @@ export const EditModeToolbar: React.FC = () => {
   const { t } = useTranslation();
   const { saveLayout, resetLayout, discardChanges, isDirty } = useLayout();
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
 
   const handleSave = () => {
     saveLayout();
@@ -30,6 +31,11 @@ export const EditModeToolbar: React.FC = () => {
   };
 
   const handleReset = () => {
+    setShowResetConfirm(true);
+  };
+
+  const handleConfirmReset = () => {
+    setShowResetConfirm(false);
     resetLayout();
   };
 
@@ -107,6 +113,18 @@ export const EditModeToolbar: React.FC = () => {
         onCancel={handleCancelDiscard}
         confirmText={t('pos:layout.confirmDiscard') as string}
         cancelText={t('pos:layout.keepEditing') as string}
+        confirmButtonType="danger"
+      />
+
+      {/* Reset confirmation modal */}
+      <ConfirmationModal
+        show={showResetConfirm}
+        title={t('pos:layout.confirmResetTitle') as string}
+        message={t('pos:layout.confirmResetMessage') as string}
+        onConfirm={handleConfirmReset}
+        onCancel={() => setShowResetConfirm(false)}
+        confirmText={t('pos:layout.confirmReset') as string}
+        cancelText={t('pos:layout.cancelReset') as string}
         confirmButtonType="danger"
       />
     </div>

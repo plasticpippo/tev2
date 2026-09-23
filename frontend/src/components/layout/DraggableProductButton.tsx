@@ -139,11 +139,21 @@ const useTouchDrag = (
       if (isTouchDraggingRef.current) {
         e.preventDefault();
 
-        const customEvent = new CustomEvent('touchDragOver', {
-          detail: { x: touch.clientX, y: touch.clientY, variantId },
-          bubbles: true
-        });
-        element.dispatchEvent(customEvent);
+        // Hit-test at the touch point and dispatch ON the cell under the
+        // finger: the button is not inside a GridDropCell (they're siblings),
+        // so bubbling can never reach the cell's listeners.
+        const findCellAt = (x: number, y: number): HTMLElement | null => {
+          const el = document.elementFromPoint(x, y);
+          return el ? (el.closest('.product-grid-cell') as HTMLElement | null) : null;
+        };
+
+        const dragOverCell = findCellAt(touch.clientX, touch.clientY);
+        if (dragOverCell) {
+          dragOverCell.dispatchEvent(new CustomEvent('touchDragOver', {
+            detail: { x: touch.clientX, y: touch.clientY, variantId },
+            bubbles: true
+          }));
+        }
 
         const scrollContainer = findScrollContainer(element);
         if (scrollContainer) {
@@ -186,11 +196,16 @@ const useTouchDrag = (
         cleanupDragElement();
 
         const touch = e.changedTouches[0];
-        const customEvent = new CustomEvent('touchDrop', {
-          detail: { x: touch.clientX, y: touch.clientY, variantId },
-          bubbles: true
-        });
-        element.dispatchEvent(customEvent);
+        // Same hit-test routing as touchDragOver: dispatch on the cell under
+        // the finger, not on the button (siblings — bubbling never arrives).
+        const dropCell = document.elementFromPoint(touch.clientX, touch.clientY)
+          ?.closest('.product-grid-cell') as HTMLElement | null;
+        if (dropCell) {
+          dropCell.dispatchEvent(new CustomEvent('touchDrop', {
+            detail: { x: touch.clientX, y: touch.clientY, variantId },
+            bubbles: true
+          }));
+        }
 
         isTouchDraggingRef.current = false;
         setIsTouchDragging(false);
@@ -280,11 +295,22 @@ export const DraggableProductButton: React.FC<DraggableProductButtonProps> = ({
     }
   };
 
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleClick();
+    }
+  };
+
   const isActivelyDragging = isDragging || isTouchDragging;
 
   return (
     <div
       ref={buttonRef}
+      role="button"
+      tabIndex={0}
+      aria-label={variant.name}
+      onKeyDown={handleKeyDown}
       draggable={isEditMode && !isMobile}
       onDragStart={handleMouseDragStart}
       onDragEnd={handleMouseDragEnd}
