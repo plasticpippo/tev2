@@ -70,6 +70,7 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
           const errorMessage = error instanceof Error ? error.message : t('tabs.addFailed');
           addToast(errorMessage, 'error', 5000);
           console.error('Failed to add items to new tab:', error);
+          return false; // append failed: cart intact, caller must NOT auto-close
         }
       }
       return true;
