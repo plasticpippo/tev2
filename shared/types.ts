@@ -340,6 +340,12 @@ export interface Settings {
     staffLoginMode: 'PASSWORD' | 'PIN' | 'USER_LIST';
     ownerTokenDays: number;
   };
+  passwordPolicy?: {
+    passwordMinLength: number;
+    passwordRequireDigit: boolean;
+    passwordRequireUppercase: boolean;
+    passwordRequireSymbol: boolean;
+  };
 }
 
 // ---------------------------------------------------------------------------

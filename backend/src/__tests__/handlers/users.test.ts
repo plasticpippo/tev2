@@ -124,6 +124,8 @@ describe('PUT /api/users/:id — password policy (item 16)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     currentCallerRole = 'CASHIER';
+    // No tenant settings row → policy falls back to defaults (min 12).
+    mockedPrisma.settings.findUnique.mockResolvedValue(null);
   });
 
   it('rejects a short new password (min 12)', async () => {
@@ -144,5 +146,29 @@ describe('PUT /api/users/:id — password policy (item 16)', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/currentPassword/);
+  });
+});
+
+describe('makePasswordSchema — per-tenant policy', () => {
+  const { makePasswordSchema } = require('../../handlers/users');
+
+  it('defaults to min 12 with no complexity when settings row is missing', () => {
+    const schema = makePasswordSchema(null);
+    expect(schema.safeParse('aaaaaaaaaaaa').success).toBe(true);
+    expect(schema.safeParse('short').success).toBe(false);
+  });
+
+  it('enforces complexity toggles and names the failed rule', () => {
+    const schema = makePasswordSchema({ passwordMinLength: 8, passwordRequireDigit: true, passwordRequireUppercase: true, passwordRequireSymbol: true });
+    expect(schema.safeParse('Abcdef1!').success).toBe(true);
+    const noDigit = schema.safeParse('Abcdefg!');
+    expect(noDigit.success).toBe(false);
+    expect(noDigit.error!.issues[0].message).toMatch(/digit/i);
+  });
+
+  it('clamps min length into 4-16', () => {
+    expect(makePasswordSchema({ passwordMinLength: 100 }).safeParse('a'.repeat(16)).success).toBe(true);
+    expect(makePasswordSchema({ passwordMinLength: 1 }).safeParse('abcd').success).toBe(true);
+    expect(makePasswordSchema({ passwordMinLength: 1 }).safeParse('abc').success).toBe(false);
   });
 });

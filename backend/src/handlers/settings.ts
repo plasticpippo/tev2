@@ -127,6 +127,12 @@ email: {
       login: {
         staffLoginMode: 'PASSWORD' as const,
         ownerTokenDays: 1
+      },
+      passwordPolicy: {
+        passwordMinLength: 12,
+        passwordRequireDigit: false,
+        passwordRequireUppercase: false,
+        passwordRequireSymbol: false
       }
       });
       return;
@@ -205,6 +211,12 @@ email: {
     login: {
       staffLoginMode: (settings.staffLoginMode ?? 'PASSWORD') as 'PASSWORD' | 'PIN' | 'USER_LIST',
       ownerTokenDays: settings.ownerTokenDays ?? 1
+    },
+    passwordPolicy: {
+      passwordMinLength: settings.passwordMinLength ?? 12,
+      passwordRequireDigit: settings.passwordRequireDigit ?? false,
+      passwordRequireUppercase: settings.passwordRequireUppercase ?? false,
+      passwordRequireSymbol: settings.passwordRequireSymbol ?? false
     }
   };
 
@@ -312,7 +324,7 @@ settingsRouter.delete('/logo', authenticateToken, requireAdmin, async (req: Requ
 settingsRouter.put('/', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const { tax, businessDay, business, receipt, invoice, email, receiptFromPaymentModal, features, login } = req.body as Settings;
+    const { tax, businessDay, business, receipt, invoice, email, receiptFromPaymentModal, features, login, passwordPolicy } = req.body as Settings;
 
     const validTaxModes = ['inclusive', 'exclusive', 'none'];
     if (tax?.mode !== undefined && !validTaxModes.includes(tax.mode)) {
@@ -336,6 +348,14 @@ settingsRouter.put('/', authenticateToken, requireAdmin, async (req: Request, re
     if (login?.ownerTokenDays !== undefined && (login.ownerTokenDays < 1 || login.ownerTokenDays > 7 || !Number.isInteger(login.ownerTokenDays))) {
       res.status(400).json({ error: t('errors:validation.outOfRange') });
       return;
+    }
+
+    // Password policy: min length clamped to 4-16 on write
+    if (passwordPolicy?.passwordMinLength !== undefined) {
+      if (passwordPolicy.passwordMinLength < 4 || passwordPolicy.passwordMinLength > 16 || !Number.isInteger(passwordPolicy.passwordMinLength)) {
+        res.status(400).json({ error: t('errors:validation.outOfRange') });
+        return;
+      }
     }
 
     // Validate defaultTaxRateId if provided
@@ -484,6 +504,10 @@ emailSmtpSecure: email?.smtpSecure !== undefined ? email.smtpSecure : existingSe
       inventoryEnabled: features?.inventory !== undefined ? features.inventory : existingSettings.inventoryEnabled,
       staffLoginMode: login?.staffLoginMode !== undefined ? login.staffLoginMode : existingSettings.staffLoginMode,
       ownerTokenDays: login?.ownerTokenDays !== undefined ? login.ownerTokenDays : existingSettings.ownerTokenDays,
+      passwordMinLength: passwordPolicy?.passwordMinLength !== undefined ? passwordPolicy.passwordMinLength : existingSettings.passwordMinLength,
+      passwordRequireDigit: passwordPolicy?.passwordRequireDigit !== undefined ? passwordPolicy.passwordRequireDigit : existingSettings.passwordRequireDigit,
+      passwordRequireUppercase: passwordPolicy?.passwordRequireUppercase !== undefined ? passwordPolicy.passwordRequireUppercase : existingSettings.passwordRequireUppercase,
+      passwordRequireSymbol: passwordPolicy?.passwordRequireSymbol !== undefined ? passwordPolicy.passwordRequireSymbol : existingSettings.passwordRequireSymbol,
       },
       include: {
         defaultTaxRate: true,
@@ -541,6 +565,10 @@ emailSmtpSecure: email?.smtpSecure ?? false,
       inventoryEnabled: features?.inventory ?? true,
       staffLoginMode: login?.staffLoginMode ?? 'PASSWORD',
       ownerTokenDays: login?.ownerTokenDays ?? 1,
+      passwordMinLength: passwordPolicy?.passwordMinLength ?? 12,
+      passwordRequireDigit: passwordPolicy?.passwordRequireDigit ?? false,
+      passwordRequireUppercase: passwordPolicy?.passwordRequireUppercase ?? false,
+      passwordRequireSymbol: passwordPolicy?.passwordRequireSymbol ?? false,
       },
       include: {
         defaultTaxRate: true,
@@ -623,6 +651,12 @@ email: {
     login: {
       staffLoginMode: (settings.staffLoginMode ?? 'PASSWORD') as 'PASSWORD' | 'PIN' | 'USER_LIST',
       ownerTokenDays: settings.ownerTokenDays ?? 1
+    },
+    passwordPolicy: {
+      passwordMinLength: settings.passwordMinLength ?? 12,
+      passwordRequireDigit: settings.passwordRequireDigit ?? false,
+      passwordRequireUppercase: settings.passwordRequireUppercase ?? false,
+      passwordRequireSymbol: settings.passwordRequireSymbol ?? false
     }
   };
 

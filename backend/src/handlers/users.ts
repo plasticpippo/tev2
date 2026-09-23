@@ -26,8 +26,36 @@ const JWT_SECRET = process.env.JWT_SECRET!;
 
 export const usersRouter = express.Router();
 
-// Password policy: new/changed passwords must be at least 12 chars
-const passwordSchema = z.string().min(12, 'Password must be at least 12 characters');
+// Password policy: per-tenant (Settings → passwordPolicy), applied to
+// new/changed passwords only. Existing passwords are never re-validated.
+type PasswordPolicySettings = {
+  passwordMinLength?: number | null;
+  passwordRequireDigit?: boolean | null;
+  passwordRequireUppercase?: boolean | null;
+  passwordRequireSymbol?: boolean | null;
+};
+
+export const makePasswordSchema = (s: PasswordPolicySettings | null | undefined) => {
+  const min = Math.min(16, Math.max(4, s?.passwordMinLength ?? 12));
+  let schema = z.string().min(min, `Password must be at least ${min} characters`);
+  if (s?.passwordRequireDigit) schema = schema.regex(/\d/, 'Password must contain at least one digit');
+  if (s?.passwordRequireUppercase) schema = schema.regex(/[A-Z]/, 'Password must contain at least one uppercase letter');
+  if (s?.passwordRequireSymbol) schema = schema.regex(/[^A-Za-z0-9]/, 'Password must contain at least one symbol');
+  return schema;
+};
+
+// Shared choke point for every password-setting site (create user, self/admin
+// password change, owner password change): validates against the tenant's
+// policy, returns the first failed rule as the error message, or null if ok.
+export const validatePassword = async (password: string): Promise<string | null> => {
+  const tenantId = getTenantContext() ?? 1;
+  const settings = await prisma.settings.findUnique({
+    where: { tenantId },
+    select: { passwordMinLength: true, passwordRequireDigit: true, passwordRequireUppercase: true, passwordRequireSymbol: true },
+  });
+  const check = makePasswordSchema(settings).safeParse(password);
+  return check.success ? null : check.error.issues[0].message;
+};
 
 // Staff PIN policy: 4-6 digits, bcrypt-hashed like passwords before storage.
 const pinSchema = z.string().regex(/^\d{4,6}$/, 'PIN must be 4-6 digits');
@@ -126,9 +154,9 @@ usersRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res:
       return res.status(400).json({ error: t('users.passwordRequired') });
     }
 
-    const passwordCheck = passwordSchema.safeParse(password);
-    if (!passwordCheck.success) {
-      return res.status(400).json({ error: passwordCheck.error.issues[0].message });
+    const passwordError = await validatePassword(password);
+    if (passwordError) {
+      return res.status(400).json({ error: passwordError });
     }
 
     // Optional PIN: 4-6 digits, stored as a bcrypt HASH; empty string clears.
@@ -249,10 +277,10 @@ usersRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =
     
     // Only hash and update password if provided
     if (password) {
-      // Enforce min length on new passwords
-      const passwordCheck = passwordSchema.safeParse(password);
-      if (!passwordCheck.success) {
-        return res.status(400).json({ error: passwordCheck.error.issues[0].message });
+      // Enforce the tenant's policy on new passwords
+      const passwordError = await validatePassword(password);
+      if (passwordError) {
+        return res.status(400).json({ error: passwordError });
       }
 
       // Verify the current password before allowing a change (admins are

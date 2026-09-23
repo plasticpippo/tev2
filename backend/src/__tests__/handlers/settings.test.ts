@@ -64,6 +64,10 @@ const existingSettings = {
   inventoryEnabled: true,
   staffLoginMode: 'PASSWORD',
   ownerTokenDays: 1,
+  passwordMinLength: 12,
+  passwordRequireDigit: false,
+  passwordRequireUppercase: false,
+  passwordRequireSymbol: false,
 };
 
 describe('PUT /api/settings — fiscal counter monotonicity (item 10)', () => {

@@ -545,6 +545,12 @@ model Settings {
   ownerTokenDays Int @default(1) @map("owner_token_days")
   staffLoginMode String @default("PASSWORD") @map("staff_login_mode")
 
+  // Per-tenant password policy (applies to new/changed passwords only)
+  passwordMinLength Int @default(12) @map("password_min_length")
+  passwordRequireDigit Boolean @default(false) @map("password_require_digit")
+  passwordRequireUppercase Boolean @default(false) @map("password_require_uppercase")
+  passwordRequireSymbol Boolean @default(false) @map("password_require_symbol")
+
   cloudBackupRetention Int @default(30) @map("cloud_backup_retention")
 
   tenantId Int
