@@ -1,7 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppContext } from '../contexts/AppContext';
-import { loadPersistedState } from '../utils/persistState';
 import { LayoutProvider, useLayout } from '../src/contexts/LayoutContext';
 import { ProductGridLayout } from '../src/components/layout/ProductGridLayout';
 
@@ -14,7 +13,6 @@ import { MobilePosTabBar } from './MobilePosTabBar';
 import { TillSetupScreen } from './TillSetupScreen';
 import { VirtualKeyboard } from './VirtualKeyboard';
 import { TablesTabsModal } from './TablesTabsModal';
-import FullscreenToggle from './FullscreenToggle';
 
 export const MainPOSInterface: React.FC = () => {
   const { t } = useTranslation(['pos', 'common']);
@@ -82,8 +80,6 @@ export const MainPOSInterface: React.FC = () => {
   };
 
   // --- RENDER LOGIC ---
-  // Company this machine is bound to (owner login sets it; null self-hosted).
-  const companyName = loadPersistedState().tenantName;
   if (isLoading) {
     return <div className="bg-slate-900 text-white w-screen h-dvh flex items-center justify-center">{t('common:app.loading')}</div>;
   }
@@ -168,6 +164,7 @@ export const MainPOSInterface: React.FC = () => {
       onPayment={() => setIsPaymentModalOpen(true)}
       onOpenTablesTabs={tablesTabsEnabled ? () => setIsTablesTabsOpen(true) : undefined}
       onLogout={handleLogout}
+      onOpenAdmin={() => setIsAdminPanelOpen(true)}
       activeTab={activeTab}
       onSaveTab={handleSaveTab}
       onVoidTab={handleCloseTab}
@@ -179,12 +176,6 @@ export const MainPOSInterface: React.FC = () => {
   return (
     <PosShellWithLayout assignedTillId={assignedTillId ?? null}>
       <div className="w-screen h-dvh bg-slate-800 text-white flex flex-col p-4 gap-4 min-w-[320px]">
- <PosTopBar
-   companyName={companyName}
-   isAdmin={currentUser.role === 'Admin'}
-   onOpenAdmin={() => setIsAdminPanelOpen(true)}
- />
-
         <main className="flex-grow flex flex-col lg:flex-row gap-4 overflow-hidden min-h-0">
           {assignedTillId ? (
             <>
@@ -302,88 +293,6 @@ const PosShellWithLayout: React.FC<{ assignedTillId: number | null; children: Re
     {children}
   </LayoutProvider>
 );
-
-// Top-right chrome: fullscreen, then (for admins, or when a company badge
-// exists) a gear button opening a dropdown with the company name, Edit Layout
-// (admin + layout system available) and Admin Panel.
-const PosTopBar: React.FC<{
-  companyName: string | null;
-  isAdmin: boolean;
-  onOpenAdmin: () => void;
-}> = ({ companyName, isAdmin, onOpenAdmin }) => {
-  const { t } = useTranslation(['pos', 'common']);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  // Click-outside (and Escape) closes the dropdown.
-  useEffect(() => {
-    if (!menuOpen) return;
-    const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent && e.key !== 'Escape') return;
-      if (e instanceof MouseEvent && menuRef.current?.contains(e.target as Node)) return;
-      setMenuOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', close);
-    return () => {
-      document.removeEventListener('mousedown', close);
-      document.removeEventListener('keydown', close);
-    };
-  }, [menuOpen]);
-
-  // Layout context is available everywhere in the POS shell now (the provider
-  // wraps the whole screen), so Edit Layout can live in this menu.
-  let layoutAvailable = false;
-  try {
-    useLayout();
-    layoutAvailable = true;
-  } catch {
-    layoutAvailable = false;
-  }
-
-  const showGear = isAdmin || !!companyName;
-  if (!showGear) return <div className="absolute top-2 right-2 z-30"><FullscreenToggle /></div>;
-
-  return (
-    <div className="absolute top-2 right-2 flex items-center gap-2 z-30">
-      <FullscreenToggle />
-      <div className="relative" ref={menuRef}>
-        <button
-          onClick={() => setMenuOpen(o => !o)}
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          aria-label={t('pos:gear.menu')}
-          className="w-11 h-11 min-h-11 min-w-11 bg-slate-900/80 border border-slate-600 hover:bg-slate-700 rounded-md text-xl flex items-center justify-center transition"
-        >
-          ⚙
-        </button>
-        {menuOpen && (
-          <div role="menu" className="absolute right-0 mt-2 w-56 bg-slate-900 border border-slate-600 rounded-md shadow-lg py-1 z-40">
-            {companyName && (
-              <div className="px-4 py-2 text-sky-300 text-sm font-semibold truncate border-b border-slate-700" title={companyName}>
-                {companyName}
-              </div>
-            )}
-            {isAdmin && layoutAvailable && (
-              <div className="px-2 py-1">
-                <EditLayoutButton userRole="admin" />
-              </div>
-            )}
-            {isAdmin && (
-              <button
-                role="menuitem"
-                onClick={() => { setMenuOpen(false); onOpenAdmin(); }}
-                className="w-full text-left px-4 py-2 min-h-11 text-sm text-white hover:bg-slate-700 transition"
-              >
-                {t('pos:admin.panel')}
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
 
 // Component to show loading states for layout operations
 const LayoutLoadingOverlay: React.FC = () => {  const { t } = useTranslation('pos');

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OrderItem, User, Tab, TableCheck, TaxSettings } from '../../shared/types';
 import { formatCurrency } from '../utils/formatting';
@@ -6,6 +6,8 @@ import { computeOrderTotals } from '../utils/orderTotals';
 import { addMoney, multiplyMoney } from '../utils/money';
 import { EditModeOverlay } from '../src/components/EditModeOverlay';
 import { useLayout } from '../src/contexts/LayoutContext';
+import { EditLayoutButton } from '../src/components/EditLayoutButton';
+import FullscreenToggle from './FullscreenToggle';
 
 interface OrderPanelProps {
   orderItems: OrderItem[];
@@ -18,6 +20,8 @@ interface OrderPanelProps {
   // Opens the Tables & Tabs modal (the single table-service surface).
   onOpenTablesTabs?: () => void;
   onLogout: () => void;
+  // Opens the admin panel from the header gear menu.
+  onOpenAdmin: () => void;
   activeTab: Tab | null;
   onSaveTab: () => void;
   // Voids the active tab (confirm handled inside OrderPanel); context toasts errors.
@@ -26,9 +30,9 @@ interface OrderPanelProps {
   onSaveCheck: () => void;
 }
 
-export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSettings, onUpdateQuantity, onClearOrder, onPayment, onOpenTablesTabs, onLogout, activeTab, onSaveTab, onVoidTab, activeTableCheck, onSaveCheck }) => {
+export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSettings, onUpdateQuantity, onClearOrder, onPayment, onOpenTablesTabs, onLogout, onOpenAdmin, activeTab, onSaveTab, onVoidTab, activeTableCheck, onSaveCheck }) => {
   const { t } = useTranslation(['pos', 'common']);
-  
+
   // Try to get layout context (will be undefined if not within LayoutProvider)
   let layoutContext;
   try {
@@ -37,6 +41,28 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
     // Not within LayoutProvider, that's okay
     layoutContext = null;
   }
+
+  // Header gear menu (moved from the old PosTopBar): fullscreen toggle, then
+  // (for admins) a gear opening a dropdown with Edit Layout (admin + layout
+  // available) and Admin Panel. Click-outside and Escape close it.
+  const isAdmin = user?.role === 'Admin';
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent && e.key !== 'Escape') return;
+      if (e instanceof MouseEvent && menuRef.current?.contains(e.target as Node)) return;
+      setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [menuOpen]);
 
   const { subtotal } = computeOrderTotals(orderItems, taxSettings);
 
@@ -80,7 +106,10 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
             onClick={onOpenTablesTabs}
             className="btn btn-info flex-1 min-h-11 h-24 max-h-28 flex flex-col items-center justify-center gap-1 text-sm"
           >
-            <span className="text-2xl leading-none">🪑</span>
+            <svg className="w-7 h-7" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" aria-hidden="true">
+              {/* Chair (was an emoji) */}
+              <path strokeLinecap="round" strokeLinejoin="round" d="M7 3.75h10a1 1 0 0 1 1 1V12H6V4.75a1 1 0 0 1 1-1ZM6 12l-1.5 7.5M18 12l1.5 7.5M4.5 12h15M15 16.5H9" />
+            </svg>
             <span>{t('pos:tablesTabs.button')}</span>
           </button>
         )}
@@ -167,9 +196,47 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
             </span>
           </p>
         </div>
-        <button onClick={onLogout} className="btn btn-danger btn-sm min-h-11 min-w-11">
-          {t('common:buttons.logout')}
-        </button>
+        <div className="flex items-center gap-2">
+          {isAdmin && (
+            <>
+              <FullscreenToggle />
+              <div className="relative" ref={menuRef}>
+                <button
+                  onClick={() => setMenuOpen(o => !o)}
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  aria-label={t('pos:gear.menu')}
+                  className="w-11 h-11 min-h-11 min-w-11 bg-slate-900/80 border border-slate-600 hover:bg-slate-700 rounded-md flex items-center justify-center transition"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" aria-hidden="true">
+                    {/* Heroicons outline "cog-6-tooth" */}
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 0 1 0 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 0 1 0-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28Z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                  </svg>
+                </button>
+                {menuOpen && (
+                  <div role="menu" className="absolute right-0 mt-2 w-56 bg-slate-900 border border-slate-600 rounded-md shadow-lg py-1 z-40">
+                    {layoutContext && (
+                      <div className="px-2 py-1">
+                        <EditLayoutButton userRole="admin" />
+                      </div>
+                    )}
+                    <button
+                      role="menuitem"
+                      onClick={() => { setMenuOpen(false); onOpenAdmin(); }}
+                      className="w-full text-left px-4 py-2 min-h-11 text-sm text-white hover:bg-slate-700 transition"
+                    >
+                      {t('pos:admin.panel')}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+          <button onClick={onLogout} className="btn btn-danger btn-sm min-h-11 min-w-11">
+            {t('common:buttons.logout')}
+          </button>
+        </div>
       </div>
 
       {/* Active Tab indicator */}

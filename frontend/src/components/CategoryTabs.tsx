@@ -16,7 +16,8 @@ export const CategoryTabs: React.FC<CategoryTabsProps> = ({
   const { currentCategoryId, setCurrentCategory } = useLayout();
 
   // Filter categories visible for this till
-  // Exclude categories named "Favorites" or "Favourites" since there's a hardcoded ⭐ Favourites button
+  // Exclude categories named "Favorites"/"Favourites": the hardcoded
+  // Favourites button covers them.
   const visibleCategories = React.useMemo(() => {
     const filtered = categories.filter(c =>
       c.name.toLowerCase() !== 'favorites' &&

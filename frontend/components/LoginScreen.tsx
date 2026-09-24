@@ -170,7 +170,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
         
         {isCompanyLogin ? (
           <>
-            <div className="text-center mb-3" aria-hidden>☁️</div>
+            <div className="text-center mb-3 flex justify-center" aria-hidden>
+              <svg className="w-10 h-10 text-sky-400" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
+                {/* Cloud (was an emoji) */}
+                <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15a4.5 4.5 0 0 0 4.5 4.5h9.75a3.75 3.75 0 0 0 1.26-7.287 5.25 5.25 0 0 0-10.233-2.33A4.502 4.502 0 0 0 2.25 15Z" />
+              </svg>
+            </div>
             <h2 className="text-center text-2xl font-bold text-sky-300 mb-2">AssoPOS Cloud</h2>
             <p className="text-center text-slate-400 mb-6 text-sm">{t('company.firstLoginHint')}</p>
           </>

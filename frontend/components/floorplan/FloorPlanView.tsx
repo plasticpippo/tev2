@@ -334,7 +334,12 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
                       }}
                     >
                       <span className={`text-sm leading-none px-1 truncate max-w-full ${table.status === 'unavailable' ? 'line-through' : ''}`}>
-                        {table.status === 'reserved' && <span className="mr-0.5" aria-hidden>⏰</span>}
+                        {table.status === 'reserved' && (
+                          <svg className="w-3.5 h-3.5 inline-block mr-0.5 align-[-2px]" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true">
+                            {/* Clock (was an emoji) */}
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                          </svg>
+                        )}
                         {table.name}
                       </span>
                       {info && info.checks.length > 0 && (
