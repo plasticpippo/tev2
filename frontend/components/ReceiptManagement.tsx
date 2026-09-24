@@ -1,14 +1,13 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { format } from 'date-fns';
 import type { Receipt, ReceiptStatus, PaginatedResponse, Customer } from '@shared/types';
 import { formatCurrency, formatDate } from '../utils/formatting';
 import * as receiptService from '../services/receiptService';
 import type { EmailJob } from '../services/receiptService';
-import { DatePicker } from './analytics/DatePicker';
 import { FormModal } from './ui/FormModal';
 import { PageHeader } from './ui/PageHeader';
+import { FilterBar, FilterBarInput, FilterBarSelect, FilterBarDate, FilterBarPopover } from './ui/FilterBar';
 
 type GenerationStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
@@ -39,8 +38,8 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState<ReceiptStatus | 'all'>('all');
     const [generationStatusFilter, setGenerationStatusFilter] = useState<GenerationStatus | 'all'>('all');
-    const [dateFrom, setDateFrom] = useState<Date | null>(null);
-    const [dateTo, setDateTo] = useState<Date | null>(null);
+    const [dateFrom, setDateFrom] = useState(''); // yyyy-MM-dd, '' = unset
+    const [dateTo, setDateTo] = useState('');
     const [selectedReceipt, setSelectedReceipt] = useState<Receipt | null>(null);
     const [showDetailModal, setShowDetailModal] = useState(false);
     const [emailSending, setEmailSending] = useState(false);
@@ -48,7 +47,6 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
     const [issuingReceipt, setIssuingReceipt] = useState<Receipt | null>(null);
     const [issueResult, setIssueResult] = useState<{ success: boolean; message?: string } | null>(null);
     const [retryingReceipt, setRetryingReceipt] = useState<number | null>(null);
-    const [emailStatusFilter, setEmailStatusFilter] = useState<string>('all');
     const [emailJobs, setEmailJobs] = useState<EmailJob[]>([]);
 
     const [customerFilter, setCustomerFilter] = useState<Customer | null>(null);
@@ -69,8 +67,8 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
             generationStatus: generationStatusFilter === 'all' ? undefined : generationStatusFilter,
             search: search || undefined,
             customerId: customerFilter?.id,
-            startDate: dateFrom ? format(dateFrom, 'yyyy-MM-dd') : undefined,
-            endDate: dateTo ? format(dateTo, 'yyyy-MM-dd') : undefined,
+            startDate: dateFrom || undefined,
+            endDate: dateTo || undefined,
             sortBy: 'createdAt',
             sortOrder: 'desc'
         });
@@ -116,6 +114,11 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
         };
     }, [customerSearch, searchCustomers]);
 
+    // Auto-apply: any filter change resets to page 1 (fetch triggers via deps).
+    useEffect(() => {
+        setPagination(prev => (prev.page === 1 ? prev : { ...prev, page: 1 }));
+    }, [search, statusFilter, generationStatusFilter, dateFrom, dateTo, customerFilter?.id]);
+
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
             const target = event.target as HTMLElement;
@@ -130,18 +133,13 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
     useEffect(() => {
         fetchReceipts();
     }, [fetchReceipts]);
-  
-  const handleSearch = () => {
-    setPagination(prev => ({ ...prev, page: 1 }));
-    fetchReceipts();
-  };
-  
+
     const handleClearFilters = () => {
         setSearch('');
         setStatusFilter('all');
         setGenerationStatusFilter('all');
-        setDateFrom(null);
-        setDateTo(null);
+        setDateFrom('');
+        setDateTo('');
         setCustomerFilter(null);
         setCustomerSearch('');
         setPagination(prev => ({ ...prev, page: 1 }));
@@ -237,28 +235,28 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
   const getStatusBadgeClass = (status: ReceiptStatus) => {
     switch (status) {
       case 'draft':
-        return 'bg-yellow-100 text-yellow-800';
+        return 'bg-yellow-900/40 text-yellow-300';
       case 'issued':
-        return 'bg-green-100 text-green-800';
+        return 'bg-green-900/40 text-green-300';
       case 'voided':
-        return 'bg-red-100 text-red-800';
+        return 'bg-red-900/40 text-red-300';
       case 'emailed':
-        return 'bg-blue-100 text-blue-800';
+        return 'bg-blue-900/40 text-blue-300';
       default:
-        return 'bg-slate-100 text-slate-800';
+        return 'bg-slate-700 text-slate-300';
     }
   };
 
   const getGenerationStatusBadgeClass = (status: string) => {
     switch (status) {
       case 'pending':
-        return 'bg-yellow-100 text-yellow-800';
+        return 'bg-yellow-900/40 text-yellow-300';
       case 'completed':
-        return 'bg-green-100 text-green-800';
+        return 'bg-green-900/40 text-green-300';
       case 'failed':
-        return 'bg-red-100 text-red-800';
+        return 'bg-red-900/40 text-red-300';
       default:
-        return 'bg-slate-100 text-slate-800';
+        return 'bg-slate-700 text-slate-300';
     }
   };
 
@@ -282,14 +280,14 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
   const getEmailStatusBadgeClass = (status: string | null | undefined) => {
     switch (status) {
       case 'sent':
-        return 'bg-green-100 text-green-800';
+        return 'bg-green-900/40 text-green-300';
       case 'pending':
       case 'processing':
-        return 'bg-yellow-100 text-yellow-800';
+        return 'bg-yellow-900/40 text-yellow-300';
       case 'failed':
-        return 'bg-red-100 text-red-800';
+        return 'bg-red-900/40 text-red-300';
       default:
-        return 'bg-slate-100 text-slate-800';
+        return 'bg-slate-700 text-slate-300';
     }
   };
 
@@ -310,178 +308,122 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
     }
   };
   
-  const filteredReceipts = useMemo(() => receipts, [receipts]);
+  const filteredReceipts = receipts;
   
+  // Chips describing active filters (customer name kept human-readable).
+  const activeFilterChips = [
+    ...(search ? [{ label: `${t('filterBar.search')}: ${search}`, onRemove: () => setSearch('') }] : []),
+    ...(statusFilter !== 'all' ? [{ label: `${t('filterBar.status')}: ${t(`receipts.status.${statusFilter}`)}`, onRemove: () => setStatusFilter('all') }] : []),
+    ...(generationStatusFilter !== 'all' ? [{ label: `${t('receipts.filters.generationStatus')}: ${t(`receipts.generationStatus.${generationStatusFilter}`)}`, onRemove: () => setGenerationStatusFilter('all') }] : []),
+    ...(dateFrom ? [{ label: `${t('filterBar.from')} ${dateFrom}`, onRemove: () => setDateFrom('') }] : []),
+    ...(dateTo ? [{ label: `${t('filterBar.to')} ${dateTo}`, onRemove: () => setDateTo('') }] : []),
+    ...(customerFilter ? [{ label: `${t('filterBar.customer')}: ${customerFilter.name}`, onRemove: handleClearCustomerFilter }] : []),
+  ];
+  const popoverFilterCount = (dateFrom ? 1 : 0) + (dateTo ? 1 : 0) + (customerFilter ? 1 : 0);
+
   return (
     <div className="h-full flex flex-col">
       <div className="flex-shrink-0">
-        <PageHeader title={t('receipts.management.title')} />
-      </div>
-      
-      <div className="bg-slate-800 p-4 rounded-lg mb-4 flex-shrink-0 space-y-4">
-        <div className="flex flex-wrap gap-4">
-          <div className="flex-1 min-w-[200px]">
-            <label htmlFor="receipt-search" className="block text-sm font-medium text-slate-400 mb-1">
-              {t('receipts.filters.search')}
-            </label>
-            <input
-              id="receipt-search"
-              type="text"
+        <PageHeader
+          title={t('receipts.management.title')}
+        >
+          <FilterBar
+            chips={activeFilterChips}
+            onClearAll={handleClearFilters}
+          >
+            <FilterBarInput
               value={search}
-              onChange={e => setSearch(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && handleSearch()}
+              onChange={setSearch}
               placeholder={t('receipts.filters.searchPlaceholder')}
-              className="w-full bg-slate-900 p-2 rounded-md border border-slate-700 text-sm"
+              ariaLabel={t('receipts.filters.search')}
             />
-          </div>
-          
-              <div className="w-40">
-                <label htmlFor="receipt-status" className="block text-sm font-medium text-slate-400 mb-1">
-                  {t('receipts.filters.status')}
-                </label>
-                <select
-                  id="receipt-status"
-                  value={statusFilter}
-                  onChange={e => setStatusFilter(e.target.value as ReceiptStatus | 'all')}
-                  className="w-full bg-slate-900 p-2 rounded-md border border-slate-700 text-sm"
-                >
-                  <option value="all">{t('receipts.filters.allStatuses')}</option>
-                  {STATUS_OPTIONS.map(status => (
-                    <option key={status} value={status}>{t(`receipts.status.${status}`)}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="w-40">
-                <label htmlFor="generation-status" className="block text-sm font-medium text-slate-400 mb-1">
-                  {t('receipts.filters.generationStatus')}
-                </label>
-                <select
-                  id="generation-status"
-                  value={generationStatusFilter}
-                  onChange={e => setGenerationStatusFilter(e.target.value as GenerationStatus | 'all')}
-                  className="w-full bg-slate-900 p-2 rounded-md border border-slate-700 text-sm"
-                >
-                  <option value="all">{t('receipts.filters.allGenerationStatuses')}</option>
-                  {GENERATION_STATUS_OPTIONS.map(status => (
-                    <option key={status} value={status}>{t(`receipts.generationStatus.${status}`)}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="w-40">
-                <label htmlFor="email-status" className="block text-sm font-medium text-slate-400 mb-1">
-                  {t('receipts.filters.emailStatus')}
-                </label>
-                <select
-                  id="email-status"
-                  value={emailStatusFilter}
-                  onChange={e => setEmailStatusFilter(e.target.value)}
-                  className="w-full bg-slate-900 p-2 rounded-md border border-slate-700 text-sm"
-                >
-                  <option value="all">{t('receipts.filters.allEmailStatuses')}</option>
-                  <option value="pending">{t('receipts.emailStatus.pending')}</option>
-                  <option value="sent">{t('receipts.emailStatus.sent')}</option>
-                  <option value="failed">{t('receipts.emailStatus.failed')}</option>
-                </select>
-              </div>
-           
-<div className="w-auto">
-        <label className="block text-sm font-medium text-slate-400 mb-1">
-          {t('receipts.filters.dateFrom')}
-        </label>
-        <DatePicker
-          selectedDate={dateFrom}
-          onDateChange={setDateFrom}
-          maxDate={dateTo || new Date()}
-          placeholder={t('receipts.filters.dateFrom')}
-        />
-      </div>
-
-            <div className="w-auto">
-                <label className="block text-sm font-medium text-slate-400 mb-1">
-                    {t('receipts.filters.dateTo')}
-                </label>
-                <DatePicker
-                    selectedDate={dateTo}
-                    onDateChange={setDateTo}
-                    maxDate={new Date()}
-                    minDate={dateFrom || undefined}
-                    placeholder={t('receipts.filters.dateTo')}
-                />
-            </div>
-
-            <div className="w-48 relative customer-filter-dropdown">
-                <label className="block text-sm font-medium text-slate-400 mb-1">
-                    {t('receipts.filters.customer')}
-                </label>
-                {customerFilter ? (
+            <FilterBarSelect
+              value={statusFilter}
+              onChange={v => setStatusFilter(v as ReceiptStatus | 'all')}
+              options={[
+                { value: 'all', label: t('receipts.filters.allStatuses') },
+                ...STATUS_OPTIONS.map(status => ({ value: status, label: t(`receipts.status.${status}`) })),
+              ]}
+              ariaLabel={t('receipts.filters.status')}
+            />
+            <FilterBarSelect
+              value={generationStatusFilter}
+              onChange={v => setGenerationStatusFilter(v as GenerationStatus | 'all')}
+              options={[
+                { value: 'all', label: t('receipts.filters.allGenerationStatuses') },
+                ...GENERATION_STATUS_OPTIONS.map(status => ({ value: status, label: t(`receipts.generationStatus.${status}`) })),
+              ]}
+              ariaLabel={t('receipts.filters.generationStatus')}
+            />
+            <FilterBarPopover activeCount={popoverFilterCount}>
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">{t('filterBar.customer')}</label>
+                <div className="w-full relative customer-filter-dropdown">
+                  {customerFilter ? (
                     <div className="flex items-center gap-2 bg-slate-900 p-2 rounded-md border border-amber-600">
-                        <span className="flex-1 text-sm text-white truncate">{customerFilter.name}</span>
-                        <button
-                            onClick={handleClearCustomerFilter}
-                            className="text-slate-400 hover:text-white"
-                            title={t('receipts.filters.clearCustomer')}
-                        >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                            </svg>
-                        </button>
+                      <span className="flex-1 text-sm text-white truncate">{customerFilter.name}</span>
+                      <button
+                        onClick={handleClearCustomerFilter}
+                        className="text-slate-400 hover:text-white"
+                        title={t('receipts.filters.clearCustomer')}
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                      </button>
                     </div>
-                ) : (
+                  ) : (
                     <div className="relative">
-                        <input
-                            type="text"
-                            value={customerSearch}
-                            onChange={e => {
-                                setCustomerSearch(e.target.value);
-                                setShowCustomerDropdown(true);
-                            }}
-                            onFocus={() => setShowCustomerDropdown(true)}
-                            placeholder={t('receipts.filters.customerPlaceholder')}
-                            className="w-full bg-slate-900 p-2 rounded-md border border-slate-700 text-sm"
-                        />
-                        {showCustomerDropdown && customerSearch.length >= 2 && (
-                            <div className="absolute z-20 mt-1 w-full bg-slate-800 border border-slate-600 rounded-md max-h-48 overflow-y-auto">
-                                {customerOptionsLoading ? (
-                                    <div className="p-2 text-slate-400 text-sm">{t('receipts.loading')}</div>
-                                ) : customerOptions.length > 0 ? (
-                                    customerOptions.map(customer => (
-                                        <button
-                                            key={customer.id}
-                                            onClick={() => handleSelectCustomer(customer)}
-                                            className="w-full text-left px-3 py-2 hover:bg-slate-700 text-sm text-white"
-                                        >
-                                            <div className="font-medium">{customer.name}</div>
-                                            {customer.email && (
-                                                <div className="text-xs text-slate-400">{customer.email}</div>
-                                            )}
-                                        </button>
-                                    ))
-) : (
-<div className="p-2 text-slate-400 text-sm">{t('receipts.customer.noResults')}</div>
-)}
-</div>
-)}
+                      <input
+                        type="text"
+                        value={customerSearch}
+                        onChange={e => {
+                          setCustomerSearch(e.target.value);
+                          setShowCustomerDropdown(true);
+                        }}
+                        onFocus={() => setShowCustomerDropdown(true)}
+                        placeholder={t('receipts.filters.customerPlaceholder')}
+                        className="w-full bg-slate-900 p-2 rounded-md border border-slate-700 text-sm"
+                      />
+                      {showCustomerDropdown && customerSearch.length >= 2 && (
+                        <div className="absolute z-50 mt-1 w-full bg-slate-800 border border-slate-600 rounded-md max-h-48 overflow-y-auto">
+                          {customerOptionsLoading ? (
+                            <div className="p-2 text-slate-400 text-sm">{t('receipts.loading')}</div>
+                          ) : customerOptions.length > 0 ? (
+                            customerOptions.map(customer => (
+                              <button
+                                key={customer.id}
+                                onClick={() => handleSelectCustomer(customer)}
+                                className="w-full text-left px-3 py-2 hover:bg-slate-700 text-sm text-white"
+                              >
+                                <div className="font-medium">{customer.name}</div>
+                                {customer.email && (
+                                  <div className="text-xs text-slate-400">{customer.email}</div>
+                                )}
+                              </button>
+                            ))
+                          ) : (
+                            <div className="p-2 text-slate-400 text-sm">{t('receipts.customer.noResults')}</div>
+                          )}
+                        </div>
+                      )}
                     </div>
-                )}
-            </div>
-        </div>
-        
-        <div className="flex gap-2">
-          <button
-            onClick={handleSearch}
-            className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-white font-bold rounded-md transition"
-          >
-            {t('receipts.buttons.search')}
-          </button>
-          <button
-            onClick={handleClearFilters}
-            className="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-md transition"
-          >
-            {t('receipts.buttons.clearFilters')}
-          </button>
-        </div>
+                  )}
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <div className="flex-1">
+                  <label className="block text-xs font-medium text-slate-400 mb-1">{t('filterBar.dateFrom')}</label>
+                  <FilterBarDate value={dateFrom} onChange={setDateFrom} max={dateTo || undefined} ariaLabel={t('filterBar.dateFrom')} className="w-full" />
+                </div>
+                <div className="flex-1">
+                  <label className="block text-xs font-medium text-slate-400 mb-1">{t('filterBar.dateTo')}</label>
+                  <FilterBarDate value={dateTo} onChange={setDateTo} min={dateFrom || undefined} ariaLabel={t('filterBar.dateTo')} className="w-full" />
+                </div>
+              </div>
+            </FilterBarPopover>
+          </FilterBar>
+        </PageHeader>
       </div>
       
       {error && (
@@ -616,7 +558,7 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
                           </>
                         )}
                         {!receipt.generationStatus && (
-                          <span className="px-2 py-1 rounded text-xs font-medium bg-slate-100 text-slate-800">
+                          <span className="px-2 py-1 rounded text-xs font-medium bg-slate-700 text-slate-300">
                             {t('receipts.generationStatus.completed')}
                           </span>
                         )}
@@ -641,7 +583,7 @@ export const ReceiptManagement: React.FC<ReceiptManagementProps> = ({ onDataUpda
                           )}
                         </div>
                       ) : (
-                        <span className="px-2 py-1 rounded text-xs font-medium bg-slate-100 text-slate-800">
+                        <span className="px-2 py-1 rounded text-xs font-medium bg-slate-700 text-slate-300">
                           {t('receipts.emailStatus.notSent')}
                         </span>
                       )}
@@ -806,14 +748,14 @@ const ReceiptDetailModal: React.FC<ReceiptDetailModalProps> = ({
     const getEmailStatusBadgeClass = (status: string | null | undefined) => {
         switch (status) {
             case 'sent':
-                return 'bg-green-100 text-green-800';
+                return 'bg-green-900/40 text-green-300';
             case 'pending':
             case 'processing':
-                return 'bg-yellow-100 text-yellow-800';
+                return 'bg-yellow-900/40 text-yellow-300';
             case 'failed':
-                return 'bg-red-100 text-red-800';
+                return 'bg-red-900/40 text-red-300';
             default:
-                return 'bg-slate-100 text-slate-800';
+                return 'bg-slate-700 text-slate-300';
         }
     };
   

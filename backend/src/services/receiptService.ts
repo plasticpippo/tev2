@@ -334,7 +334,8 @@ export async function listReceipts(
   if (filters.search) {
     where.OR = [
       { receiptNumber: { contains: filters.search } },
-      { customerSnapshot: { path: 'name', string_contains: filters.search } },
+      // MySQL JSON path must be rooted ($.name); bare 'name' → error 3143.
+      { customerSnapshot: { path: '$.name', string_contains: filters.search } },
       { emailRecipient: { contains: filters.search } },
     ];
   }

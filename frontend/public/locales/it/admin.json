@@ -1614,5 +1614,28 @@
     "backup": {
       "emailAndPasswordRequired": "Email e password sono obbligatorie"
     }
+  },
+  "filterBar": {
+    "search": "Cerca",
+    "moreFilters": "Altri filtri",
+    "clearAll": "Cancella tutto",
+    "activeCount_one": "{{count}} attivo",
+    "activeCount_other": "{{count}} attivi",
+    "from": "Dal",
+    "to": "Al",
+    "removeFilter": "Rimuovi filtro: {{filter}}",
+    "customer": "Cliente",
+    "customerPlaceholder": "Cerca cliente...",
+    "dateFrom": "Data inizio",
+    "dateTo": "Data fine",
+    "status": "Stato",
+    "category": "Categoria",
+    "stockItemType": "Tipo",
+    "apply": "Applica",
+    "reset": "Reimposta",
+    "stockLevel": "Livello scorte",
+    "sortBy": "Ordina per",
+    "order": "Ordine",
+    "presets": "Preimpostazioni"
   }
 }

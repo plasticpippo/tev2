@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Category, StockItem } from '../../../shared/types';
+import { FilterBar, FilterBarSelect, FilterBarDate } from '../ui/FilterBar';
 
 interface FilterProps {
   categories: Category[];
@@ -13,10 +14,10 @@ interface FilterProps {
   }) => void;
 }
 
-export const ItemisedConsumptionFilter: React.FC<FilterProps> = ({ 
-  categories, 
-  stockItems, 
-  onFilterChange 
+export const ItemisedConsumptionFilter: React.FC<FilterProps> = ({
+  categories,
+  stockItems,
+  onFilterChange
 }) => {
   const { t } = useTranslation('admin');
   const [startDate, setStartDate] = useState<string>('');
@@ -51,75 +52,38 @@ export const ItemisedConsumptionFilter: React.FC<FilterProps> = ({
     setSelectedStockItemType('all');
   };
 
+  const categoryName = categories.find(c => c.id.toString() === selectedCategory)?.name;
+  const chips = [
+    ...(startDate ? [{ label: `${t('filterBar.dateFrom')}: ${startDate}`, onRemove: () => setStartDate('') }] : []),
+    ...(endDate ? [{ label: `${t('filterBar.dateTo')}: ${endDate}`, onRemove: () => setEndDate('') }] : []),
+    ...(selectedCategory !== 'all' ? [{ label: `${t('filterBar.category')}: ${categoryName}`, onRemove: () => setSelectedCategory('all') }] : []),
+    ...(selectedStockItemType !== 'all' ? [{ label: `${t('filterBar.stockItemType')}: ${selectedStockItemType}`, onRemove: () => setSelectedStockItemType('all') }] : []),
+  ];
+
   return (
-    <div className="bg-slate-800 p-4 rounded-lg mb-6">
-      <h3 className="text-lg font-semibold text-slate-300 mb-4">{t('itemisedConsumption.filterData')}</h3>
-      
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Date Range */}
-        <div>
-          <label className="block text-sm font-medium text-slate-400 mb-1">{t('itemisedConsumption.startDate')}</label>
-          <input
-            type="date"
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-            className="w-full p-2 rounded-md bg-slate-700 border border-slate-600 text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-          />
-        </div>
-        
-        <div>
-          <label className="block text-sm font-medium text-slate-400 mb-1">{t('itemisedConsumption.endDate')}</label>
-          <input
-            type="date"
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-            className="w-full p-2 rounded-md bg-slate-700 border border-slate-600 text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-          />
-        </div>
-        
-        {/* Category Filter */}
-        <div>
-          <label className="block text-sm font-medium text-slate-400 mb-1">{t('itemisedConsumption.category')}</label>
-          <select
-            value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
-            className="w-full p-2 rounded-md bg-slate-700 border border-slate-600 text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-          >
-            <option value="all">{t('itemisedConsumption.allCategories')}</option>
-            {categories.map(category => (
-              <option key={category.id} value={category.id.toString()}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        
-        {/* Stock Item Type Filter */}
-        <div>
-          <label className="block text-sm font-medium text-slate-400 mb-1">{t('itemisedConsumption.stockItemType')}</label>
-          <select
-            value={selectedStockItemType}
-            onChange={(e) => setSelectedStockItemType(e.target.value)}
-            className="w-full p-2 rounded-md bg-slate-700 border border-slate-600 text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-          >
-            <option value="all">{t('itemisedConsumption.allTypes')}</option>
-            {stockItemTypes.map(type => (
-              <option key={type} value={type}>
-                {type}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-      
-<div className="flex gap-3 mt-4">
-<button
-onClick={handleResetFilters}
-className="bg-slate-600 hover:bg-slate-500 text-white font-semibold py-2 px-4 min-h-11 rounded-md transition"
->
-{t('itemisedConsumption.resetFilters')}
-</button>
-</div>
+    <div className="mb-6">
+      <FilterBar chips={chips} onClearAll={handleResetFilters}>
+        <FilterBarDate value={startDate} onChange={setStartDate} max={endDate || undefined} ariaLabel={t('filterBar.dateFrom')} />
+        <FilterBarDate value={endDate} onChange={setEndDate} min={startDate || undefined} ariaLabel={t('filterBar.dateTo')} />
+        <FilterBarSelect
+          value={selectedCategory}
+          onChange={setSelectedCategory}
+          options={[
+            { value: 'all', label: t('itemisedConsumption.allCategories') },
+            ...categories.map(c => ({ value: c.id.toString(), label: c.name })),
+          ]}
+          ariaLabel={t('filterBar.category')}
+        />
+        <FilterBarSelect
+          value={selectedStockItemType}
+          onChange={setSelectedStockItemType}
+          options={[
+            { value: 'all', label: t('itemisedConsumption.allTypes') },
+            ...stockItemTypes.map(type => ({ value: type, label: type })),
+          ]}
+          ariaLabel={t('filterBar.stockItemType')}
+        />
+      </FilterBar>
     </div>
   );
 };

@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Category, Product } from '@shared/types';
+import { FilterBar, FilterBarSelect, FilterBarDate, FilterBarPopover } from '../ui/FilterBar';
 
 interface AdvancedFilterProps {
   categories: Category[];
@@ -9,6 +10,35 @@ interface AdvancedFilterProps {
   initialFilters?: any;
   showTimeFilters?: boolean;
 }
+
+/** Time input with built-in debounce (native time inputs fire change per typed segment). */
+const DebouncedTimeInput: React.FC<{
+  value: string;
+  onChange: (v: string) => void;
+  ariaLabel?: string;
+  debounceMs?: number;
+}> = ({ value, onChange, ariaLabel, debounceMs = 300 }) => {
+  const [local, setLocal] = useState(value);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => { setLocal(value); }, [value]);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+
+  return (
+    <input
+      type="time"
+      value={local}
+      aria-label={ariaLabel}
+      onChange={(e) => {
+        const v = e.target.value;
+        setLocal(v);
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(() => onChange(v), debounceMs);
+      }}
+      className="w-full h-9 bg-slate-900 border border-slate-700 rounded-md text-sm text-slate-200 px-2.5 focus:border-amber-600 focus:outline-none"
+    />
+  );
+};
 
 export const AdvancedFilter: React.FC<AdvancedFilterProps> = ({
   categories,
@@ -27,18 +57,14 @@ export const AdvancedFilter: React.FC<AdvancedFilterProps> = ({
   const [sortBy, setSortBy] = useState<'revenue' | 'quantity' | 'name'>(initialFilters.sortBy || 'revenue');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>(initialFilters.sortOrder || 'desc');
 
-  // Effect to clear time values when corresponding date values are cleared
+  // Clear time values when the corresponding date is cleared.
   useEffect(() => {
-    if (!startDate && startTime) {
-      setStartTime('');
-    }
-    if (!endDate && endTime) {
-      setEndTime('');
-    }
-  }, [startDate, endDate]);
+    if (!startDate && startTime) setStartTime('');
+    if (!endDate && endTime) setEndTime('');
+  }, [startDate, endDate, startTime, endTime]);
 
   useEffect(() => {
-    const filters = {
+    onFilterChange({
       startDate: startDate || undefined,
       endDate: endDate || undefined,
       startTime: (startTime && startDate) ? `${startDate}T${startTime}` : undefined,
@@ -47,159 +73,86 @@ export const AdvancedFilter: React.FC<AdvancedFilterProps> = ({
       categoryId: selectedCategoryId || undefined,
       sortBy,
       sortOrder
-    };
-    
-    onFilterChange(filters);
+    });
   }, [startDate, endDate, startTime, endTime, selectedProductId, selectedCategoryId, sortBy, sortOrder]);
 
-  const getSortByLabel = (option: string) => {
-    switch (option) {
-      case 'revenue': return t('analytics.revenue');
-      case 'quantity': return t('analytics.quantity');
-      case 'name': return t('analytics.name');
-      default: return option.charAt(0).toUpperCase() + option.slice(1);
-    }
+  const clearAll = () => {
+    setStartDate('');
+    setEndDate('');
+    setStartTime('');
+    setEndTime('');
+    setSelectedProductId('');
+    setSelectedCategoryId('');
+    setSortBy('revenue');
+    setSortOrder('desc');
   };
 
+  const categoryName = categories.find(c => c.id === selectedCategoryId)?.name;
+  const productName = products.find(p => p.id === selectedProductId)?.name;
+  const chips = [
+    startDate && { label: `${t('analytics.startDate')}: ${startDate}`, onRemove: () => setStartDate('') },
+    endDate && { label: `${t('analytics.endDate')}: ${endDate}`, onRemove: () => setEndDate('') },
+    selectedCategoryId && categoryName && { label: `${t('analytics.category')}: ${categoryName}`, onRemove: () => setSelectedCategoryId('') },
+    selectedProductId && productName && { label: `${t('analytics.product')}: ${productName}`, onRemove: () => setSelectedProductId('') },
+    sortBy !== 'revenue' && { label: `${t('analytics.sortBy')}: ${t(`analytics.${sortBy}`)}`, onRemove: () => setSortBy('revenue') },
+    sortOrder !== 'desc' && { label: t(`analytics.${sortOrder}`), onRemove: () => setSortOrder('desc') },
+  ].filter(Boolean) as { label: string; onRemove: () => void }[];
+
+  const timeActive = (startTime ? 1 : 0) + (endTime ? 1 : 0);
+
   return (
-    <div className="bg-slate-800 p-4 rounded-lg mb-6">
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div>
-          <label htmlFor="start-date" className="block text-sm font-medium text-slate-300 mb-1">{t('analytics.startDate')}</label>
-          <input
-            id="start-date"
-            data-testid="start-date-input"
-            type="date"
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-            className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-md text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-          />
-        </div>
-        
-        <div>
-          <label htmlFor="end-date" className="block text-sm font-medium text-slate-300 mb-1">{t('analytics.endDate')}</label>
-          <input
-            id="end-date"
-            data-testid="end-date-input"
-            type="date"
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-            className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-md text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-          />
-        </div>
-        
-        {/* Time filters - shown when showTimeFilters prop is true or when either time has a value */}
-        {(showTimeFilters || startTime || endTime) && (
-          <>
-            <div>
-              <label htmlFor="start-time" className="block text-sm font-medium text-slate-300 mb-1">{t('analytics.startTime')}</label>
-              <input
-                id="start-time"
-                data-testid="start-time-input"
-                type="time"
-                value={startTime}
-                onChange={(e) => setStartTime(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-md text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-              />
-            </div>
-            
-            <div>
-              <label htmlFor="end-time" className="block text-sm font-medium text-slate-300 mb-1">{t('analytics.endTime')}</label>
-              <input
-                id="end-time"
-                data-testid="end-time-input"
-                type="time"
-                value={endTime}
-                onChange={(e) => setEndTime(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-md text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-              />
-            </div>
-          </>
-        )}
-        
-        {/* Time filter hint */}
-        {(showTimeFilters || startTime || endTime) && (
-          <p className="col-span-full text-xs text-slate-400">{t('analytics.timeFilterHint')}</p>
-        )}
-        
-        <div>
-          <label htmlFor="category-select" className="block text-sm font-medium text-slate-300 mb-1">{t('analytics.category')}</label>
-          <select
-            id="category-select"
-            data-testid="category-select"
-            value={selectedCategoryId}
-            onChange={(e) => setSelectedCategoryId(e.target.value ? Number(e.target.value) : '')}
-            className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-md text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-          >
-            <option value="">{t('analytics.allCategories')}</option>
-            {categories.map(category => (
-              <option key={category.id} value={category.id}>{category.name}</option>
-            ))}
-          </select>
-        </div>
-        
-        <div>
-          <label htmlFor="product-select" className="block text-sm font-medium text-slate-300 mb-1">{t('analytics.product')}</label>
-          <select
-            id="product-select"
-            data-testid="product-select"
-            value={selectedProductId}
-            onChange={(e) => setSelectedProductId(e.target.value ? Number(e.target.value) : '')}
-            className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-md text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-          >
-            <option value="">{t('analytics.allProducts')}</option>
-            {products.map(product => (
-              <option key={product.id} value={product.id}>{product.name}</option>
-            ))}
-          </select>
-        </div>
-      </div>
-      
-      <div className="mt-4 flex flex-wrap gap-4">
-        <div>
-          <label className="block text-sm font-medium text-slate-300 mb-1">{t('analytics.sortBy')}</label>
-          <div role="radiogroup" aria-label={t('analytics.sortBy')} className="flex gap-2">
-            {(['revenue', 'quantity', 'name'] as const).map(option => (
-              <button
-                key={option}
-                type="button"
-                onClick={() => setSortBy(option)}
-                className={`px-3 py-1 text-sm rounded-md ${
-                  sortBy === option
-                    ? 'bg-amber-500 text-white'
-                    : 'bg-slate-700 hover:bg-slate-600'
-                }`}
-                role="radio"
-                aria-checked={sortBy === option}
-              >
-                {getSortByLabel(option)}
-              </button>
-            ))}
+    <FilterBar chips={chips} onClearAll={clearAll}>
+      <FilterBarDate value={startDate} onChange={setStartDate} max={endDate || undefined} ariaLabel={t('analytics.startDate')} />
+      <FilterBarDate value={endDate} onChange={setEndDate} min={startDate || undefined} ariaLabel={t('analytics.endDate')} />
+      <FilterBarSelect
+        value={String(selectedCategoryId)}
+        onChange={(v) => setSelectedCategoryId(v ? Number(v) : '')}
+        options={[
+          { value: '', label: t('analytics.allCategories') },
+          ...categories.map(c => ({ value: String(c.id), label: c.name })),
+        ]}
+        ariaLabel={t('analytics.category')}
+      />
+      <FilterBarSelect
+        value={String(selectedProductId)}
+        onChange={(v) => setSelectedProductId(v ? Number(v) : '')}
+        options={[
+          { value: '', label: t('analytics.allProducts') },
+          ...products.map(p => ({ value: String(p.id), label: p.name })),
+        ]}
+        ariaLabel={t('analytics.product')}
+      />
+      <FilterBarSelect
+        value={sortBy}
+        onChange={(v) => setSortBy(v as 'revenue' | 'quantity' | 'name')}
+        options={[
+          { value: 'revenue', label: `${t('analytics.sortBy')}: ${t('analytics.revenue')}` },
+          { value: 'quantity', label: `${t('analytics.sortBy')}: ${t('analytics.quantity')}` },
+          { value: 'name', label: `${t('analytics.sortBy')}: ${t('analytics.name')}` },
+        ]}
+        ariaLabel={t('analytics.sortBy')}
+      />
+      <FilterBarSelect
+        value={sortOrder}
+        onChange={(v) => setSortOrder(v as 'asc' | 'desc')}
+        options={[
+          { value: 'asc', label: t('analytics.ascending') },
+          { value: 'desc', label: t('analytics.descending') },
+        ]}
+        ariaLabel={t('analytics.order')}
+      />
+      {(showTimeFilters || startTime || endTime) && (
+        <FilterBarPopover activeCount={timeActive}>
+          <div>
+            <label className="block text-xs font-medium text-slate-400 mb-1">{t('analytics.startTime')}</label>
+            <DebouncedTimeInput value={startTime} onChange={setStartTime} ariaLabel={t('analytics.startTime')} />
           </div>
-        </div>
-        
-        <div>
-          <label className="block text-sm font-medium text-slate-300 mb-1">{t('analytics.order')}</label>
-          <div role="radiogroup" aria-label={t('analytics.order')} className="flex gap-2">
-            {(['asc', 'desc'] as const).map(option => (
-              <button
-                key={option}
-                type="button"
-                onClick={() => setSortOrder(option)}
-                className={`px-3 py-1 text-sm rounded-md ${
-                  sortOrder === option
-                    ? 'bg-amber-500 text-white'
-                    : 'bg-slate-700 hover:bg-slate-600'
-                }`}
-                role="radio"
-                aria-checked={sortOrder === option}
-              >
-                {option === 'asc' ? t('analytics.ascending') : t('analytics.descending')}
-              </button>
-            ))}
+          <div>
+            <label className="block text-xs font-medium text-slate-400 mb-1">{t('analytics.endTime')}</label>
+            <DebouncedTimeInput value={endTime} onChange={setEndTime} ariaLabel={t('analytics.endTime')} />
           </div>
-        </div>
-      </div>
-    </div>
+        </FilterBarPopover>
+      )}
+    </FilterBar>
   );
 };

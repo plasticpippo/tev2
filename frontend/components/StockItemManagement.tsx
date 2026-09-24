@@ -9,6 +9,7 @@ import { FormModal } from './ui/FormModal';
 import { FormField } from './ui/FormField';
 import { PageHeader } from './ui/PageHeader';
 import { DataTable, type Column } from './ui/DataTable';
+import { FilterBar, FilterBarInput, FilterBarSelect } from './ui/FilterBar';
 import { v4 as uuidv4 } from 'uuid';
 
 interface StockItemModalProps {
@@ -262,27 +263,26 @@ export const StockItemManagement: React.FC<StockItemManagementProps> = ({ stockI
   const [deleteError, setDeleteError] = useState<string>('');
   const [isDeleting, setIsDeleting] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'Ingredient' | 'Sellable Good'>('all');
   const [filteredItems, setFilteredItems] = useState<StockItem[]>([]);
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Filter stock items based on search query
+  // Filter stock items based on search query + type filter
   useEffect(() => {
     if (searchTimeoutRef.current) {
       clearTimeout(searchTimeoutRef.current);
     }
 
     searchTimeoutRef.current = setTimeout(() => {
-      if (!searchQuery.trim()) {
-        setFilteredItems(stockItems);
-      } else {
-        const query = searchQuery.toLowerCase();
-        const filtered = stockItems.filter(item =>
+      const query = searchQuery.toLowerCase().trim();
+      const filtered = stockItems.filter(item =>
+        (typeFilter === 'all' || item.type === typeFilter) &&
+        (!query ||
           item.name.toLowerCase().includes(query) ||
           item.type.toLowerCase().includes(query) ||
-          item.baseUnit.toLowerCase().includes(query)
-        );
-        setFilteredItems(filtered);
-      }
+          item.baseUnit.toLowerCase().includes(query))
+      );
+      setFilteredItems(filtered);
     }, 300);
 
     return () => {
@@ -290,7 +290,7 @@ export const StockItemManagement: React.FC<StockItemManagementProps> = ({ stockI
         clearTimeout(searchTimeoutRef.current);
       }
     };
-  }, [searchQuery, stockItems]);
+  }, [searchQuery, typeFilter, stockItems]);
 
   // Reset filtered items when stockItems changes
   useEffect(() => {
@@ -408,33 +408,29 @@ return (
         />
       </div>
       
-      {/* Search input */}
+      {/* Search + type filter */}
       <div className="flex-shrink-0 mb-4">
-        <div className="relative">
-          <VKeyboardInput
-            k-type="full"
-            type="text"
-            placeholder={t('stockItems.searchPlaceholder')}
+        <FilterBar
+          chips={typeFilter !== 'all' ? [{ label: `${t('filterBar.stockItemType')}: ${t(typeFilter === 'Ingredient' ? 'stockItems.types.ingredient' : 'stockItems.types.sellableGood')}`, onRemove: () => setTypeFilter('all') }] : []}
+          onClearAll={typeFilter !== 'all' ? () => setTypeFilter('all') : undefined}
+        >
+          <FilterBarInput
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full p-3 bg-slate-900 border border-slate-700 rounded-md pl-10"
+            onChange={setSearchQuery}
+            placeholder={t('stockItems.searchPlaceholder')}
+            ariaLabel={t('stockItems.searchPlaceholder')}
           />
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-            <svg className="h-5 w-5 text-slate-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-          </div>
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery('')}
-              className="absolute inset-y-0 right-0 pr-3 flex items-center"
-            >
-              <svg className="h-5 w-5 text-slate-400 hover:text-slate-300" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          )}
-        </div>
+          <FilterBarSelect
+            value={typeFilter}
+            onChange={v => setTypeFilter(v as 'all' | 'Ingredient' | 'Sellable Good')}
+            options={[
+              { value: 'all', label: t('filterBar.stockItemType') },
+              { value: 'Ingredient', label: t('stockItems.types.ingredient') },
+              { value: 'Sellable Good', label: t('stockItems.types.sellableGood') },
+            ]}
+            ariaLabel={t('filterBar.stockItemType')}
+          />
+        </FilterBar>
         {searchQuery.trim() && (
           <p className="text-sm text-slate-400 mt-2">
             {t('stockItems.searchResults', { count: filteredItems.length })}

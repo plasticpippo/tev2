@@ -8,6 +8,8 @@ import { ReceiptGenerationModal } from './ReceiptGenerationModal';
 import { InvoiceGenerationModal } from './InvoiceGenerationModal';
 import { getAuthHeaders } from '../services/apiBase';
 import { voidTransaction, getTransactionConsumption } from '../services/transactionService';
+import { FilterBar, FilterBarSelect, FilterBarPopover } from './ui/FilterBar';
+import { DateRangePresetTabs } from './ui/DateRangePresetTabs';
 
 const API_BASE = import.meta.env.VITE_API_BASE || '';
 
@@ -233,119 +235,110 @@ export const TransactionHistory: React.FC<TransactionHistoryProps> = ({ transact
     }
   }, [selectedTransaction, voidReason, onDataUpdate]);
     
-const DateRangeButton: React.FC<{preset: DateRangePreset, label: string}> = ({preset, label}) => (
-<button
-onClick={() => setDateRange(preset)}
-className={`px-3 py-2 min-h-11 text-sm rounded-md transition ${dateRange === preset ? 'bg-amber-500 text-white' : 'bg-slate-700 hover:bg-slate-600'}`}
-aria-pressed={dateRange === preset}
-aria-label={t('transactions.ariaLabels.filterBy', { filter: label })}
-data-testid={`date-range-${preset}`}
->
-{label}
-</button>
-);
-    
+const DATE_PRESETS: { key: DateRangePreset; labelKey: string }[] = [
+    { key: 'today', labelKey: 'transactions.dateRange.today' },
+    { key: 'yesterday', labelKey: 'transactions.dateRange.yesterday' },
+    { key: '7days', labelKey: 'transactions.dateRange.last7Days' },
+    { key: '30days', labelKey: 'transactions.dateRange.last30Days' },
+    { key: 'custom', labelKey: 'transactions.dateRange.custom' },
+];
+
+const tillName = (id: number) => tills.find(tl => tl.id === id)?.name ?? String(id);
+const userName = (id: number) => users.find(u => u.id === id)?.name ?? String(id);
+
+// Chips for non-default filters only (custom range, specific till/user).
+const activeFilterChips = [
+    ...(dateRange === 'custom' && customStart ? [{ label: `${t('transactions.filters.from')} ${customStart}`, onRemove: () => setCustomStart('') }] : []),
+    ...(dateRange === 'custom' && customEnd ? [{ label: `${t('transactions.filters.to')} ${customEnd}`, onRemove: () => setCustomEnd('') }] : []),
+    ...(selectedTillId !== 'all' ? [{ label: `${t('transactions.filters.till')}: ${tillName(selectedTillId)}`, onRemove: () => setSelectedTillId('all') }] : []),
+    ...(selectedUserId !== 'all' ? [{ label: `${t('transactions.filters.user')}: ${userName(selectedUserId)}`, onRemove: () => setSelectedUserId('all') }] : []),
+];
+
+const handleClearFilters = () => {
+    setDateRange('30days');
+    setCustomStart('');
+    setCustomEnd('');
+    setCustomStartTime('00:00');
+    setCustomEndTime('23:59');
+    setSelectedTillId('all');
+    setSelectedUserId('all');
+};
+
 return (
     <>
       <div className="h-full flex flex-col">
         <h2 className="text-2xl font-bold text-slate-300 mb-4 flex-shrink-0">{t('transactions.title')}</h2>
             
-            <div className="bg-slate-800 p-4 rounded-lg mb-4 flex-shrink-0 space-y-4">
-                {/* Row 1: Date Presets */}
-                <div className="flex flex-wrap gap-2">
-                    <DateRangeButton preset="today" label={t('transactions.dateRange.today')}/>
-                    <DateRangeButton preset="yesterday" label={t('transactions.dateRange.yesterday')}/>
-                    <DateRangeButton preset="7days" label={t('transactions.dateRange.last7Days')}/>
-                    <DateRangeButton preset="30days" label={t('transactions.dateRange.last30Days')}/>
-<button
-onClick={() => setDateRange('custom')}
-className={`px-3 py-2 min-h-11 text-sm rounded-md transition ${dateRange === 'custom' ? 'bg-amber-500 text-white' : 'bg-slate-700 hover:bg-slate-600'}`}
-aria-label={t('transactions.ariaLabels.filterByCustomDateRange')}
-aria-pressed={dateRange === 'custom'}
->
-{t('transactions.dateRange.custom')}
-</button>
-                </div>
-
-                {/* Additional Filters */}
-                <div>
-                    {dateRange === 'custom' ? (
-                        <div className="space-y-4">
-                            {/* Row 2 (Custom): Till & User */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div>
-                                    <label htmlFor="till-select" className="block text-sm font-medium text-slate-400 mb-1">{t('transactions.filters.till')}</label>
-                                    <select id="till-select" value={selectedTillId} onChange={e => setSelectedTillId(e.target.value === 'all' ? 'all' : Number(e.target.value))} className="w-full bg-slate-900 p-2 rounded-md border border-slate-700 text-sm" aria-label={t('transactions.ariaLabels.filterByTill')} data-testid="till-select" role="combobox">
-                                        <option value="all">{t('transactions.allTills')}</option>
-                                        {tills.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-                                    </select>
-                                </div>
-                                <div>
-                                    <label htmlFor="user-select" className="block text-sm font-medium text-slate-400 mb-1">{t('transactions.filters.user')}</label>
-                                    <select id="user-select" value={selectedUserId} onChange={e => setSelectedUserId(e.target.value === 'all' ? 'all' : Number(e.target.value))} className="w-full bg-slate-900 p-2 rounded-md border border-slate-700 text-sm" aria-label={t('transactions.ariaLabels.filterByUser')} data-testid="user-select" role="combobox">
-                                        <option value="all">{t('transactions.allUsers')}</option>
-                                        {users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
-                                    </select>
-                                </div>
-                            </div>
-                            {/* Row 3 (Custom): Date/Time Pickers */}
-                            <div className="flex items-center gap-2 flex-wrap bg-slate-900 p-2 rounded-md border border-slate-700">
-                                <label htmlFor="custom-start-date" className="text-sm text-slate-400">{t('transactions.filters.from')}</label>
-                                <input
-                                    id="custom-start-date"
-                                    type="date"
-                                    value={customStart}
-                                    onChange={e => setCustomStart(e.target.value)}
-                                    className="bg-slate-700 p-2 rounded-md text-sm"
-                                />
-                                <input
-                                    id="custom-start-time"
-                                    type="time"
-                                    value={customStartTime}
-                                    onChange={e => setCustomStartTime(e.target.value)}
-                                    className="bg-slate-700 p-2 rounded-md text-sm"
-                                    aria-label={t('transactions.ariaLabels.startTime')}
-                                />
-                                <label htmlFor="custom-end-date" className="text-sm text-slate-400">{t('transactions.filters.to')}</label>
-                                <input
-                                    id="custom-end-date"
-                                    type="date"
-                                    value={customEnd}
-                                    onChange={e => setCustomEnd(e.target.value)}
-                                    className="bg-slate-700 p-2 rounded-md text-sm"
-                                    aria-label={t('transactions.ariaLabels.endDate')}
-                                />
-                                <input
-                                    id="custom-end-time"
-                                    type="time"
-                                    value={customEndTime}
-                                    onChange={e => setCustomEndTime(e.target.value)}
-                                    className="bg-slate-700 p-2 rounded-md text-sm"
-                                    aria-label={t('transactions.ariaLabels.endTime')}
-                                />
-                            </div>
+            <FilterBar
+                chips={activeFilterChips}
+                onClearAll={handleClearFilters}
+            >
+                <DateRangePresetTabs
+                    presets={DATE_PRESETS.map(p => ({ key: p.key, label: t(p.labelKey) }))}
+                    value={dateRange}
+                    onChange={key => setDateRange(key as DateRangePreset)}
+                />
+                <FilterBarSelect
+                    value={String(selectedTillId)}
+                    onChange={v => setSelectedTillId(v === 'all' ? 'all' : Number(v))}
+                    options={[
+                        { value: 'all', label: t('transactions.allTills') },
+                        ...tills.map(till => ({ value: String(till.id), label: till.name })),
+                    ]}
+                    ariaLabel={t('transactions.ariaLabels.filterByTill')}
+                    title={t('transactions.filters.till')}
+                />
+                <FilterBarSelect
+                    value={String(selectedUserId)}
+                    onChange={v => setSelectedUserId(v === 'all' ? 'all' : Number(v))}
+                    options={[
+                        { value: 'all', label: t('transactions.allUsers') },
+                        ...users.map(user => ({ value: String(user.id), label: user.name })),
+                    ]}
+                    ariaLabel={t('transactions.ariaLabels.filterByUser')}
+                    title={t('transactions.filters.user')}
+                />
+                {dateRange === 'custom' && (
+                    <FilterBarPopover label={t('transactions.dateRange.custom')}>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <label htmlFor="custom-start-date" className="text-sm text-slate-400">{t('transactions.filters.from')}</label>
+                            <input
+                                id="custom-start-date"
+                                type="date"
+                                value={customStart}
+                                onChange={e => setCustomStart(e.target.value)}
+                                className="bg-slate-700 p-2 rounded-md text-sm"
+                                aria-label={t('transactions.ariaLabels.filterBy', { filter: t('transactions.filters.from') })}
+                            />
+                            <input
+                                id="custom-start-time"
+                                type="time"
+                                value={customStartTime}
+                                onChange={e => setCustomStartTime(e.target.value)}
+                                className="bg-slate-700 p-2 rounded-md text-sm"
+                                aria-label={t('transactions.ariaLabels.startTime')}
+                            />
+                            <label htmlFor="custom-end-date" className="text-sm text-slate-400">{t('transactions.filters.to')}</label>
+                            <input
+                                id="custom-end-date"
+                                type="date"
+                                value={customEnd}
+                                onChange={e => setCustomEnd(e.target.value)}
+                                className="bg-slate-700 p-2 rounded-md text-sm"
+                                aria-label={t('transactions.ariaLabels.filterBy', { filter: t('transactions.filters.to') })}
+                            />
+                            <input
+                                id="custom-end-time"
+                                type="time"
+                                value={customEndTime}
+                                onChange={e => setCustomEndTime(e.target.value)}
+                                className="bg-slate-700 p-2 rounded-md text-sm"
+                                aria-label={t('transactions.ariaLabels.endTime')}
+                            />
                         </div>
-                    ) : (
-                        /* Row 2 (Preset): Till & User */
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div>
-                                <label htmlFor="till-select-preset" className="block text-sm font-medium text-slate-400 mb-1">{t('transactions.filters.till')}</label>
-                                <select id="till-select-preset" value={selectedTillId} onChange={e => setSelectedTillId(e.target.value === 'all' ? 'all' : Number(e.target.value))} className="w-full bg-slate-900 p-2 rounded-md border border-slate-700 text-sm" aria-label={t('transactions.ariaLabels.filterByTill')} role="combobox" data-testid="till-select">
-                                    <option value="all">{t('transactions.allTills')}</option>
-                                    {tills.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-                                </select>
-                            </div>
-                            <div>
-                                <label htmlFor="user-select-preset" className="block text-sm font-medium text-slate-400 mb-1">{t('transactions.filters.user')}</label>
-                                <select id="user-select-preset" value={selectedUserId} onChange={e => setSelectedUserId(e.target.value === 'all' ? 'all' : Number(e.target.value))} className="w-full bg-slate-900 p-2 rounded-md border border-slate-700 text-sm" aria-label={t('transactions.ariaLabels.filterByUser')}>
-                                    <option value="all">{t('transactions.allUsers')}</option>
-                                    {users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
-                                </select>
-                            </div>
-                        </div>
-                    )}
-                </div>
-            </div>
+                    </FilterBarPopover>
+                )}
+            </FilterBar>
 
 
             <div className="mb-2 text-slate-400 text-sm" aria-live="polite">

@@ -7,6 +7,7 @@ import { VKeyboardInput } from './VKeyboardInput';
 import { FormModal } from './ui/FormModal';
 import { FormField } from './ui/FormField';
 import { PageHeader } from './ui/PageHeader';
+import { FilterBar, FilterBarInput, FilterBarSelect } from './ui/FilterBar';
 
 interface AdjustmentModalProps {
     stockItems: StockItem[];
@@ -167,16 +168,26 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({ stockI
 {t('inventoryManagement.sellableGoods')}
 </button>
                 </div>
-                <div className="bg-slate-800 p-2 rounded-md flex gap-2 items-center">
-                    <input type="text" placeholder={t('inventoryManagement.searchByName')} value={searchTerm} onChange={e => setSearchTerm(e.target.value)} className="flex-grow p-2 bg-slate-900 border border-slate-700 rounded-md text-sm" />
-                    <select onChange={e => setCategoryFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))} value={categoryFilter} className="bg-slate-900 border border-slate-700 p-2 rounded-md text-sm">
-                        <option value="all">{t('inventoryManagement.allCategories')}</option>
-                        {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </select>
+                <FilterBar>
+                    <FilterBarInput
+                        value={searchTerm}
+                        onChange={setSearchTerm}
+                        placeholder={t('inventoryManagement.searchByName')}
+                        ariaLabel={t('inventoryManagement.searchByName')}
+                    />
+                    <FilterBarSelect
+                        value={String(categoryFilter)}
+                        onChange={v => setCategoryFilter(v === 'all' ? 'all' : Number(v))}
+                        options={[
+                            { value: 'all', label: t('inventoryManagement.allCategories') },
+                            ...categories.map(c => ({ value: String(c.id), label: c.name })),
+                        ]}
+                        ariaLabel={t('inventoryManagement.allCategories')}
+                    />
 <button onClick={() => setStockLevelFilter('all')} className={`btn min-h-11 ${stockLevelFilter === 'all' ? 'btn-primary' : 'btn-secondary'} btn-sm`}>{t('inventoryManagement.all')}</button>
 <button onClick={() => setStockLevelFilter('low')} className={`btn min-h-11 ${stockLevelFilter === 'low' ? 'btn-warning' : 'btn-secondary'} btn-sm`}>{t('inventoryManagement.low')}</button>
 <button onClick={() => setStockLevelFilter('out')} className={`btn min-h-11 ${stockLevelFilter === 'out' ? 'btn-danger' : 'btn-secondary'} btn-sm`}>{t('inventoryManagement.out')}</button>
-                </div>
+                </FilterBar>
             </div>
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4 overflow-hidden h-full">

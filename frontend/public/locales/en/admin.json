@@ -1615,5 +1615,28 @@
     "backup": {
       "emailAndPasswordRequired": "Email and password are required"
     }
+  },
+  "filterBar": {
+    "search": "Search",
+    "moreFilters": "More filters",
+    "clearAll": "Clear all",
+    "activeCount_one": "{{count}} active",
+    "activeCount_other": "{{count}} active",
+    "from": "From",
+    "to": "To",
+    "removeFilter": "Remove filter: {{filter}}",
+    "customer": "Customer",
+    "customerPlaceholder": "Search customer...",
+    "dateFrom": "From date",
+    "dateTo": "To date",
+    "status": "Status",
+    "category": "Category",
+    "stockItemType": "Type",
+    "apply": "Apply",
+    "reset": "Reset",
+    "stockLevel": "Stock level",
+    "sortBy": "Sort by",
+    "order": "Order",
+    "presets": "Presets"
   }
 }

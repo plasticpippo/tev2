@@ -4,7 +4,9 @@ import type { DailyClosing } from '@shared/types';
 import { getDailyClosings } from '../services/dailyClosingService';
 import { formatMoney, isMoneyValid } from '../utils/money';
 import { DailyClosingDetailsModal } from './DailyClosingDetailsModal';
-import { format } from 'date-fns';
+import { format, subDays, startOfToday } from 'date-fns';
+import { FilterBar, FilterBarDate } from './ui/FilterBar';
+import { DateRangePresetTabs } from './ui/DateRangePresetTabs';
 
 interface DailyClosingSummaryViewProps {
   currentUserRole: string;
@@ -18,6 +20,16 @@ export const DailyClosingSummaryView: React.FC<DailyClosingSummaryViewProps> = (
   const [selectedClosing, setSelectedClosing] = useState<DailyClosing | null>(null);
   const [dateFilter, setDateFilter] = useState<string>('');
   const [dateToFilter, setDateToFilter] = useState<string>('');
+  const [preset, setPreset] = useState<string>('custom');
+
+  const applyPreset = (key: string) => {
+    setPreset(key);
+    if (key === 'custom') return;
+    const today = startOfToday();
+    const from = key === 'today' ? today : subDays(today, key === '7days' ? 6 : 29);
+    setDateFilter(format(from, 'yyyy-MM-dd'));
+    setDateToFilter(format(today, 'yyyy-MM-dd'));
+  };
 
   // Fetch daily closings
   useEffect(() => {
@@ -161,38 +173,27 @@ export const DailyClosingSummaryView: React.FC<DailyClosingSummaryViewProps> = (
       </div>
 
       {/* Date Filter Controls */}
-      <div className="bg-slate-800 p-4 rounded-lg mb-6 flex-shrink-0">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-          <div>
-            <label className="block text-sm font-medium text-slate-400 mb-1">{t('dailyClosing.filters.fromDate')}</label>
-            <input
-              type="date"
-              value={dateFilter}
-              onChange={(e) => setDateFilter(e.target.value)}
-              className="w-full bg-slate-900 p-2 rounded-md border border-slate-700 text-white"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-400 mb-1">{t('dailyClosing.filters.toDate')}</label>
-            <input
-              type="date"
-              value={dateToFilter}
-              onChange={(e) => setDateToFilter(e.target.value)}
-              className="w-full bg-slate-900 p-2 rounded-md border border-slate-700 text-white"
-            />
-          </div>
-          <div className="flex items-end">
-<button
-onClick={() => {
-setDateFilter('');
-setDateToFilter('');
-}}
-className="w-full py-2 px-4 min-h-11 bg-slate-700 text-white rounded-md hover:bg-slate-600 transition"
->
-{t('dailyClosing.filters.clearFilters')}
-</button>
-          </div>
-        </div>
+      <div className="flex-shrink-0 mb-4">
+        <FilterBar
+          chips={[
+            ...(dateFilter ? [{ label: `${t('filterBar.from')} ${dateFilter}`, onRemove: () => { setDateFilter(''); setPreset('custom'); } }] : []),
+            ...(dateToFilter ? [{ label: `${t('filterBar.to')} ${dateToFilter}`, onRemove: () => { setDateToFilter(''); setPreset('custom'); } }] : []),
+          ]}
+          onClearAll={dateFilter || dateToFilter ? () => { setDateFilter(''); setDateToFilter(''); setPreset('custom'); } : undefined}
+        >
+          <DateRangePresetTabs
+            presets={[
+              { key: 'today', label: t('analytics.today') },
+              { key: '7days', label: t('analytics.last7Days') },
+              { key: '30days', label: t('analytics.last30Days') },
+              { key: 'custom', label: t('analytics.custom') },
+            ]}
+            value={preset}
+            onChange={applyPreset}
+          />
+          <FilterBarDate value={dateFilter} onChange={(v) => { setDateFilter(v); setPreset('custom'); }} max={dateToFilter || undefined} ariaLabel={t('dailyClosing.filters.fromDate')} />
+          <FilterBarDate value={dateToFilter} onChange={(v) => { setDateToFilter(v); setPreset('custom'); }} min={dateFilter || undefined} ariaLabel={t('dailyClosing.filters.toDate')} />
+        </FilterBar>
       </div>
 
       {/* Summary Cards */}
