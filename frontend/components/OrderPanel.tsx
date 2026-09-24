@@ -22,6 +22,8 @@ interface OrderPanelProps {
   onLogout: () => void;
   // Opens the admin panel from the header gear menu.
   onOpenAdmin: () => void;
+  // Bound company name (cloud): shown as a slim badge in the header.
+  companyName?: string | null;
   activeTab: Tab | null;
   onSaveTab: () => void;
   // Voids the active tab (confirm handled inside OrderPanel); context toasts errors.
@@ -30,7 +32,7 @@ interface OrderPanelProps {
   onSaveCheck: () => void;
 }
 
-export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSettings, onUpdateQuantity, onClearOrder, onPayment, onOpenTablesTabs, onLogout, onOpenAdmin, activeTab, onSaveTab, onVoidTab, activeTableCheck, onSaveCheck }) => {
+export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSettings, onUpdateQuantity, onClearOrder, onPayment, onOpenTablesTabs, onLogout, onOpenAdmin, companyName, activeTab, onSaveTab, onVoidTab, activeTableCheck, onSaveCheck }) => {
   const { t } = useTranslation(['pos', 'common']);
 
   // Try to get layout context (will be undefined if not within LayoutProvider)
@@ -45,7 +47,8 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
   // Header gear menu (moved from the old PosTopBar): fullscreen toggle, then
   // (for admins) a gear opening a dropdown with Edit Layout (admin + layout
   // available) and Admin Panel. Click-outside and Escape close it.
-  const isAdmin = user?.role === 'Admin';
+  const isAdmin = /^admin$/i.test(user?.role ?? '');
+  const showGear = isAdmin || !!companyName;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -197,10 +200,9 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {isAdmin && (
-            <>
-              <FullscreenToggle />
-              <div className="relative" ref={menuRef}>
+          <FullscreenToggle />
+          {showGear && (
+            <div className="relative" ref={menuRef}>
                 <button
                   onClick={() => setMenuOpen(o => !o)}
                   aria-haspopup="menu"
@@ -216,7 +218,12 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
                 </button>
                 {menuOpen && (
                   <div role="menu" className="absolute right-0 mt-2 w-56 bg-slate-900 border border-slate-600 rounded-md shadow-lg py-1 z-40">
-                    {layoutContext && (
+                    {companyName && (
+                      <div className="px-4 py-2 text-sky-300 text-sm font-semibold truncate border-b border-slate-700" title={companyName}>
+                        {companyName}
+                      </div>
+                    )}
+                    {isAdmin && layoutContext && (
                       <div className="px-2 py-1">
                         <EditLayoutButton userRole="admin" />
                       </div>
@@ -231,7 +238,6 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
                   </div>
                 )}
               </div>
-            </>
           )}
           <button onClick={onLogout} className="btn btn-danger btn-sm min-h-11 min-w-11">
             {t('common:buttons.logout')}

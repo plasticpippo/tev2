@@ -13,6 +13,7 @@ import { MobilePosTabBar } from './MobilePosTabBar';
 import { TillSetupScreen } from './TillSetupScreen';
 import { VirtualKeyboard } from './VirtualKeyboard';
 import { TablesTabsModal } from './TablesTabsModal';
+import { loadPersistedState } from '../utils/persistState';
 
 export const MainPOSInterface: React.FC = () => {
   const { t } = useTranslation(['pos', 'common']);
@@ -68,6 +69,9 @@ export const MainPOSInterface: React.FC = () => {
   // The modal is the only tables/tabs surface; hidden entirely when both
   // features are off.
   const tablesTabsEnabled = tabsEnabled || tablesEnabled;
+
+  // Company this machine is bound to (owner login sets it; null self-hosted).
+  const companyName = loadPersistedState().tenantName;
 
   // Paying a check = load it into the cart (which the payment engine already
   // knows how to settle atomically via activeTableCheckId) and open the
@@ -165,6 +169,7 @@ export const MainPOSInterface: React.FC = () => {
       onOpenTablesTabs={tablesTabsEnabled ? () => setIsTablesTabsOpen(true) : undefined}
       onLogout={handleLogout}
       onOpenAdmin={() => setIsAdminPanelOpen(true)}
+      companyName={companyName}
       activeTab={activeTab}
       onSaveTab={handleSaveTab}
       onVoidTab={handleCloseTab}
