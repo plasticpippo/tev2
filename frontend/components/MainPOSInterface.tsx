@@ -41,7 +41,6 @@ export const MainPOSInterface: React.FC = () => {
     clearOrder,
     handleConfirmPayment,
     handleCreateTab,
-    handleAddToTab,
     handleLoadTab,
     handleCloseTab,
     handleSaveTab,
@@ -72,18 +71,13 @@ export const MainPOSInterface: React.FC = () => {
   // features are off.
   const tablesTabsEnabled = tabsEnabled || tablesEnabled;
 
-  // Paying a check/tab = load it into the cart (which the payment engine
-  // already knows how to settle atomically via activeTableCheckId/activeTabId)
-  // and open the payment modal. Everything needed is already in AppContext.
-  // The loaders toast on failure (missing/empty check or tab, session save
-  // error) — opening a €0.00 modal over the wrong cart is the bug this guards.
+  // Paying a check = load it into the cart (which the payment engine already
+  // knows how to settle atomically via activeTableCheckId) and open the
+  // payment modal. Everything needed is already in AppContext. The loader
+  // toasts on failure (missing/empty check, session save error) — opening a
+  // €0.00 modal over the wrong cart is the bug this guards.
   const handlePayCheck = async (checkId: string) => {
     if (!(await handleLoadCheck(checkId))) return;
-    setIsPaymentModalOpen(true);
-  };
-
-  const handlePayTab = async (tabId: number) => {
-    if (!(await handleLoadTab(tabId))) return;
     setIsPaymentModalOpen(true);
   };
 
@@ -176,6 +170,7 @@ export const MainPOSInterface: React.FC = () => {
       onLogout={handleLogout}
       activeTab={activeTab}
       onSaveTab={handleSaveTab}
+      onVoidTab={handleCloseTab}
       activeTableCheck={activeTableCheck}
       onSaveCheck={handleSaveCheck}
     />
@@ -287,9 +282,6 @@ export const MainPOSInterface: React.FC = () => {
         onRequestBill={handleRequestBill}
         onPayCheck={handlePayCheck}
         onTransfer={handleTransfer}
-        onPayTab={handlePayTab}
-        onAddToTab={handleAddToTab}
-        onCloseTab={handleCloseTab}
         onUpdateTab={handleUpdateTab}
         cartItems={orderItems}
         onCartSent={() => clearOrder(false)}
@@ -297,7 +289,6 @@ export const MainPOSInterface: React.FC = () => {
         onLoadCheck={handleLoadCheck}
         onLoadTab={handleLoadTab}
       />
-
       <VirtualKeyboard />
     </PosShellWithLayout>
   );

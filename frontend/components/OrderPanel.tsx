@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { OrderItem, User, Tab, TableCheck, TaxSettings } from '../../shared/types';
 import { formatCurrency } from '../utils/formatting';
 import { computeOrderTotals } from '../utils/orderTotals';
+import { addMoney, multiplyMoney } from '../utils/money';
 import { EditModeOverlay } from '../src/components/EditModeOverlay';
 import { useLayout } from '../src/contexts/LayoutContext';
 
@@ -19,11 +20,13 @@ interface OrderPanelProps {
   onLogout: () => void;
   activeTab: Tab | null;
   onSaveTab: () => void;
+  // Voids the active tab (confirm handled inside OrderPanel); context toasts errors.
+  onVoidTab: (tabId: number) => void;
   activeTableCheck: TableCheck | null;
   onSaveCheck: () => void;
 }
 
-export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSettings, onUpdateQuantity, onClearOrder, onPayment, onOpenTablesTabs, onLogout, activeTab, onSaveTab, activeTableCheck, onSaveCheck }) => {
+export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSettings, onUpdateQuantity, onClearOrder, onPayment, onOpenTablesTabs, onLogout, activeTab, onSaveTab, onVoidTab, activeTableCheck, onSaveCheck }) => {
   const { t } = useTranslation(['pos', 'common']);
   
   // Try to get layout context (will be undefined if not within LayoutProvider)
@@ -106,11 +109,21 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
    */
   const renderActiveTabButtons = () => (
     <>
-      <button
-	onClick={onSaveTab}
-	className="btn btn-primary w-full min-h-11"
->
+      <button	onClick={onSaveTab}	className="btn btn-primary w-full min-h-11">
         {t('pos:cart.saveTabStartNew')}
+      </button>
+      <button
+        onClick={() => {
+          if (!activeTab) return;
+          const total = orderItems.reduce((sum, i) => addMoney(sum, multiplyMoney(i.price, i.quantity)), 0);
+          const message = orderItems.length > 0
+            ? t('pos:floorPlan.voidConfirmItems', { name: activeTab.name, count: orderItems.length, total: total.toFixed(2) })
+            : t('pos:floorPlan.voidConfirm', { name: activeTab.name });
+          if (window.confirm(message)) onVoidTab(activeTab.id);
+        }}
+        className="btn btn-danger w-full min-h-11"
+      >
+        {t('pos:cart.voidTab')}
       </button>
       {renderBottomSquares()}
     </>

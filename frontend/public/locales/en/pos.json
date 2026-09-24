@@ -40,6 +40,7 @@
     "items_other": "{{count}} items",
     "payment": "Payment",
     "saveTabStartNew": "Save Tab & Start New Order",
+    "voidTab": "Void Tab",
     "saveCheckStartNew": "Add to Order & Start New",
     "itemVariant": "Item {{variantId}}"
   },

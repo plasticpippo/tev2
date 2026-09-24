@@ -6,22 +6,19 @@ import { VKeyboardInput } from '../VKeyboardInput';
 
 // BarTabsView renders the "Bar" pseudo-room of the floor plan: one full-width
 // row per open bar tab (a vertical list keeps names and buttons readable even
-// with many tabs), with the same actions as a table check card (Pay / Add
-// items / Move / Edit items / Void). '+ Open New Tab' asks for an optional
-// name before creating (blank -> the server auto-numbers it). The list has
-// client-side search + sort (tabs are already in memory). Void asks for a
-// window.confirm (same pattern as InventoryCountPanel) before deleting.
-// Creating a tab with zero typing is still the fast path: Confirm on an empty
-// input creates an auto-named tab.
+// with many tabs), with exactly two actions per card: LOAD (loads the tab into
+// the POS cart; disabled for empty tabs) and TRANSFER (MoveItemsModal). Pay =
+// Load then Payment from the POS; void lives in the POS cart (OrderPanel).
+// '+ Open New Tab' asks for an optional name before creating (blank -> the
+// server auto-numbers it). The list has client-side search + sort (tabs are
+// already in memory).
 
 interface BarTabsViewProps {
   tabs: Tab[];
-  onPayTab: (tabId: number) => Promise<void>;
-  onAddToTab: (tabId: number) => Promise<void>;
+  // Loads the tab into the POS cart (TabManagementContext.handleLoadTab).
+  onLoadTab: (tab: Tab) => void;
+  // Opens the shared MoveItemsModal for the tab.
   onMoveTab: (tab: Tab) => void;
-  onEditTab: (tab: Tab) => void;
-  // Deletes the tab server-side and refreshes the list (context toasts errors).
-  onCloseTab: (tabId: number) => Promise<void>;
   onCreateTab: (name?: string) => Promise<void>;
 }
 
@@ -36,7 +33,7 @@ function minutesSince(iso: string): number {
 }
 
 export const BarTabsView: React.FC<BarTabsViewProps> = ({
-  tabs, onPayTab, onAddToTab, onMoveTab, onEditTab, onCloseTab, onCreateTab,
+  tabs, onLoadTab, onMoveTab, onCreateTab,
 }) => {
   const { t } = useTranslation(['pos', 'common']);
   const [creating, setCreating] = useState(false);
@@ -63,16 +60,6 @@ export const BarTabsView: React.FC<BarTabsViewProps> = ({
   const confirmCreate = async () => {
     await onCreateTab(newName);
     closeDialog();
-  };
-
-  const handleVoid = (tab: Tab) => {
-    const total = tabTotal(tab.items);
-    const message = tab.items.length > 0
-      ? t('pos:floorPlan.voidConfirmItems', { name: tab.name, count: tab.items.length, total: total.toFixed(2) })
-      : t('pos:floorPlan.voidConfirm', { name: tab.name });
-    if (window.confirm(message)) {
-      void onCloseTab(tab.id);
-    }
   };
 
   return (
@@ -163,36 +150,19 @@ export const BarTabsView: React.FC<BarTabsViewProps> = ({
 
                 <div className="flex-shrink-0 flex gap-2 overflow-x-auto">
                   <button
-                    onClick={() => onPayTab(tab.id)}
-                    className="bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold px-3 py-2 text-xs rounded-lg min-h-11"
+                    onClick={() => onLoadTab(tab)}
+                    disabled={tab.items.length === 0}
+                    aria-disabled={tab.items.length === 0}
+                    className="bg-sky-700 hover:bg-sky-600 text-white font-bold px-3 py-2 text-xs rounded-lg
+                               min-h-11 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {t('pos:floorPanel.pay')} €{total.toFixed(2)}
+                    {t('pos:floorPanel.load')}
                   </button>
                   <button
-                    onClick={() => onAddToTab(tab.id)}
-                    className="bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-2 text-xs rounded-lg min-h-11"
+                    onClick={() => onMoveTab(tab)}
+                    className="bg-purple-700 hover:bg-purple-600 text-white font-bold px-3 py-2 text-xs rounded-lg min-h-11"
                   >
-                    {t('pos:floorPanel.addCart')}
-                  </button>
-                  {tab.items.length > 0 && (
-                    <button
-                      onClick={() => onMoveTab(tab)}
-                      className="bg-purple-700 hover:bg-purple-600 text-white px-3 py-2 text-xs rounded-lg min-h-11"
-                    >
-                      {t('pos:floorPanel.move')}
-                    </button>
-                  )}
-                  <button
-                    onClick={() => onEditTab(tab)}
-                    className="bg-sky-700 hover:bg-sky-600 text-white px-3 py-2 text-xs rounded-lg min-h-11"
-                  >
-                    {t('pos:floorPanel.editItems')}
-                  </button>
-                  <button
-                    onClick={() => handleVoid(tab)}
-                    className="bg-red-700 hover:bg-red-600 text-white px-3 py-2 text-xs rounded-lg min-h-11"
-                  >
-                    {t('pos:floorPlan.void')}
+                    {t('pos:floorPanel.transfer')}
                   </button>
                 </div>
               </div>

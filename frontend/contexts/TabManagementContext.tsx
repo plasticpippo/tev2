@@ -86,6 +86,11 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
     // Guard BEFORE any await: a second click during the in-flight save/session
     // calls would merge the cart into the tab a second time (double charge).
     if (addToTabInFlight.current) return;
+    // The loaded cart IS this tab's contents (loading a tab puts it in the
+    // cart); appending the cart back onto the same tab doubles the order, so
+    // adding to the active tab is a no-op. FloorPlanView also renders an
+    // Add-to-Tab path, hence the guard here in the shared handler.
+    if (activeTab?.id === tabId) return;
     const tab = appData.tabs.find(t => t.id === tabId);
     if (!tab || orderItems.length === 0 || !currentUser) return;
     addToTabInFlight.current = true;

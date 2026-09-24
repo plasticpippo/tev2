@@ -31,6 +31,9 @@ const clearOrder = vi.fn();
 const setActiveTableCheck = vi.fn();
 const setActiveTab = vi.fn();
 
+// Mutable so the D5 active-tab guard test can simulate a loaded tab.
+const orderState = vi.hoisted(() => ({ activeTab: null as Tab | null }));
+
 const orderItems: OrderItem[] = [
   {
     id: 'oi1',
@@ -85,7 +88,7 @@ vi.mock('../../contexts/OrderContext', () => ({
     orderItems,
     setOrderItems: vi.fn(),
     clearOrder,
-    activeTab: null,
+    activeTab: orderState.activeTab,
     setActiveTab,
     activeTableCheck: null,
     setActiveTableCheck,
@@ -144,7 +147,29 @@ function flush() {
 describe('Add-to-Tab in-flight guard (TabManagementContext)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    orderState.activeTab = null;
     mocks.updateOrderSessionStatus.mockResolvedValue(true);
+  });
+
+  it('no-ops when the target tab is the loaded (active) tab (D5)', async () => {
+    // The loaded cart IS the tab: appending it back would double the order.
+    orderState.activeTab = tab;
+    const getCtx = renderTabProbe();
+
+    await getCtx().handleAddToTab(1);
+
+    expect(mocks.appendTabItems).not.toHaveBeenCalled();
+    expect(clearOrder).not.toHaveBeenCalled();
+  });
+
+  it('still appends when the target tab is a different one', async () => {
+    orderState.activeTab = { ...tab, id: 99 };
+    mocks.appendTabItems.mockResolvedValue({ ...tab, version: 1 });
+    const getCtx = renderTabProbe();
+
+    await getCtx().handleAddToTab(1);
+
+    expect(mocks.appendTabItems).toHaveBeenCalledTimes(1);
   });
 
   it('ignores a second click while the first add is in flight', async () => {

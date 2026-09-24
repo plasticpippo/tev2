@@ -44,9 +44,9 @@ interface FloorPlanViewProps {
   // Bar-tab operations (BarTabsView), passed through from TabManagementContext.
   // Returns true on success (used by TablesTabsModal to auto-close).
   onCreateTab: (name?: string, items?: OrderItem[]) => Promise<boolean>;
-  onPayTab: (tabId: number) => Promise<void>;
-  onAddToTab: (tabId: number) => Promise<void>;
-  onCloseTab: (tabId: number) => Promise<void>;
+  // Load a bar tab into the POS cart (BarTabsView's Load button). Returns
+  // false on failure (context toasts); callers close on success.
+  onLoadTab: (tabId: number) => Promise<boolean>;
   // Returns null when the update failed (the context handler already toasted)
   onUpdateTab: (tabId: number, changes: { name: string; items: OrderItem[] }) => Promise<Tab | null>;
   // Embedded in TablesTabsModal: hide the internal Bar pseudo-room (the
@@ -74,7 +74,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
   tables, rooms, tableChecks, tabs, activeTableCheck, currentUserRole,
   onCreateCheck, onUpdateCheck, onSaveCheck, onCloseCheck, onRequestBill,
   onPayCheck, onTransfer,
-  onCreateTab, onPayTab, onAddToTab, onCloseTab, onUpdateTab, tabsEnabled = true,
+  onCreateTab, onUpdateTab, onLoadTab, tabsEnabled = true,
   hideBarSection = false, onTablePress, pressBusyTableId = null, onTableLoadCheck,
 }) => {
   const { t } = useTranslation(['pos', 'common']);
@@ -259,11 +259,8 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
             !hideBarSection && (
             <BarTabsView
               tabs={tabs}
-              onPayTab={onPayTab}
-              onAddToTab={onAddToTab}
+              onLoadTab={tab => { void onLoadTab(tab.id); }}
               onMoveTab={tab => openMove({ kind: 'tab', id: tab.id, name: tab.name, items: tab.items })}
-              onEditTab={tab => setEditSource({ kind: 'tab', id: tab.id, name: tab.name, items: tab.items })}
-              onCloseTab={onCloseTab}
               onCreateTab={async name => { await onCreateTab(name); }}
             />
             )

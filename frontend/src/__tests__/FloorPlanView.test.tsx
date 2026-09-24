@@ -110,7 +110,7 @@ const handlers = () => ({
   onPayCheck: vi.fn().mockResolvedValue(undefined),
   onTransfer: vi.fn().mockResolvedValue(undefined),
   onCreateTab: vi.fn().mockResolvedValue(undefined),
-  onPayTab: vi.fn().mockResolvedValue(undefined),
+  onLoadTab: vi.fn().mockResolvedValue(true),
   onAddToTab: vi.fn().mockResolvedValue(undefined),
   onCloseTab: vi.fn().mockResolvedValue(undefined),
   onUpdateTab: vi.fn().mockResolvedValue(mkTab({})),
@@ -201,7 +201,7 @@ describe('FloorPlanView', () => {
     expect(h.onPayCheck).toHaveBeenCalledWith('c1');
   });
 
-  it('shows a Bar section chip when tabs exist, with pay/create actions', async () => {
+  it('shows a Bar section chip when tabs exist, with load/create actions', async () => {
     const tab = mkTab({ items: [mkItem(6, 1)] }); // €6.00
     const h = handlers();
     renderFloorPlan({ tabs: [tab] }, h);
@@ -209,11 +209,17 @@ describe('FloorPlanView', () => {
     const barChip = await screen.findByRole('button', { name: 'Bar · 1' });
     fireEvent.click(barChip);
 
-    // The tab card has the same anatomy as a check card: name, total, Pay.
+    // Tab cards have exactly two actions: Load and Transfer. Pay happens from
+    // the POS (Load then Payment); Add/Edit/Void are gone from the cards.
     expect(await screen.findByText('Tab 7')).toBeInTheDocument();
-    const payButton = await screen.findByRole('button', { name: /Pay €6\.00/ });
-    fireEvent.click(payButton);
-    expect(h.onPayTab).toHaveBeenCalledWith(7);
+    const loadButton = await screen.findByRole('button', { name: 'Load' });
+    fireEvent.click(loadButton);
+    expect(h.onLoadTab).toHaveBeenCalledWith(7);
+    expect(screen.getByRole('button', { name: 'Transfer' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Pay/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add cart/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit items' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Void' })).not.toBeInTheDocument();
 
     // Creating a tab goes through the inline name dialog; confirming with a
     // blank input keeps the zero-typing fast path (server auto-names).
@@ -223,13 +229,12 @@ describe('FloorPlanView', () => {
     await waitFor(() => expect(h.onCreateTab).toHaveBeenCalledWith('Giulia'));
   });
 
-  it('searches, sorts and voids bar tabs client-side', async () => {
+  it('searches and sorts bar tabs client-side', async () => {
     const tabs = [
       mkTab({ id: 1, name: 'Giulia', items: [mkItem(5, 1)], createdAt: '2026-01-01T10:00:00Z' }),
       mkTab({ id: 2, name: 'Marco', items: [mkItem(3, 1)], createdAt: '2026-01-02T10:00:00Z' }),
     ];
     const h = handlers();
-    window.confirm = vi.fn(() => true);
     renderFloorPlan({ tabs }, h);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Bar · 2' }));
@@ -245,13 +250,6 @@ describe('FloorPlanView', () => {
     const cards = screen.getAllByText(/^€\d\.\d{2}$/);
     expect(cards[0]).toHaveTextContent('€5.00');
     expect(cards[1]).toHaveTextContent('€3.00');
-
-    // Void confirms with the tab name + item count and calls the delete handler.
-    fireEvent.click(screen.getAllByRole('button', { name: 'Void' })[0]);
-    expect(window.confirm).toHaveBeenCalledWith(
-      expect.stringContaining('Giulia')
-    );
-    await waitFor(() => expect(h.onCloseTab).toHaveBeenCalledWith(1));
   });
 
   it('opens the shared edit-items modal from a check card and saves the rename', async () => {
@@ -278,43 +276,21 @@ describe('FloorPlanView', () => {
     });
   });
 
-  it('opens the edit-items modal from a bar tab card and applies item edits', async () => {
-    const tab = mkTab({ items: [mkItem(3, 1)] }); // €3.00, +1 -> €6.00
+  it('disables Load (not Transfer) on an empty tab card and drops removed actions', async () => {
+    // D1/D4: cards carry exactly Load + Transfer; empty tab -> Load greyed out.
     const h = handlers();
+    const tab = mkTab({ items: [] });
     renderFloorPlan({ tabs: [tab] }, h);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Bar · 1' }));
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit items' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Increase quantity' }));
-    fireEvent.click(screen.getByRole('button', { name: /Save · €6\.00/ }));
-
-    await waitFor(() => {
-      expect(h.onUpdateTab).toHaveBeenCalledWith(7, {
-        name: 'Tab 7',
-        items: [expect.objectContaining({ id: tab.items[0].id, quantity: 2 })],
-      });
-    });
-  });
-
-  it('keeps the edit-items modal open (edits preserved) when the update fails', async () => {
-    const tab = mkTab({ items: [mkItem(3, 1)] });
-    const h = handlers();
-    h.onUpdateTab.mockResolvedValue(null); // context contract for "update failed"
-    renderFloorPlan({ tabs: [tab] }, h);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Bar · 1' }));
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit items' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Increase quantity' }));
-    fireEvent.click(screen.getByRole('button', { name: /Save · €6\.00/ }));
-
-    await waitFor(() => {
-      expect(h.onUpdateTab).toHaveBeenCalled();
-    });
-    // Modal must still be open with the pending edits
-    expect(screen.getByRole('button', { name: /Save · €6\.00/ })).toBeInTheDocument();
-    expect(screen.getByText('2')).toBeInTheDocument();
+    const load = await screen.findByRole('button', { name: 'Load' });
+    expect(load).toBeDisabled();
+    expect(load).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Transfer' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Edit items' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Void' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add cart/ })).not.toBeInTheDocument();
   });
 
   it('long-presses a check-free table into the status sheet and reserves it', async () => {

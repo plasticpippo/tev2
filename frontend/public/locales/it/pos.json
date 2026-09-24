@@ -40,6 +40,7 @@
     "items_other": "{{count}} articoli",
     "payment": "Pagamento",
     "saveTabStartNew": "Salva Conto & Nuovo Ordine",
+    "voidTab": "Storna Conto",
     "saveCheckStartNew": "Aggiungi all'Ordine e Nuovo",
     "itemVariant": "Articolo {{variantId}}"
   },

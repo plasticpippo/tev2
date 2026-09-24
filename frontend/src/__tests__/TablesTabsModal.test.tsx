@@ -108,12 +108,13 @@ const baseHandlers = () => ({
   onRequestBill: vi.fn().mockResolvedValue(undefined),
   onPayCheck: vi.fn().mockResolvedValue(undefined),
   onTransfer: vi.fn().mockResolvedValue(undefined),
-  onPayTab: vi.fn().mockResolvedValue(undefined),
-  onAddToTab: vi.fn().mockResolvedValue(undefined),
   onCloseTab: vi.fn().mockResolvedValue(undefined),
   onUpdateTab: vi.fn().mockResolvedValue(null),
   onCartSent: vi.fn(),
   onCreateTab: vi.fn().mockResolvedValue(undefined),
+  onLoadCheck: vi.fn().mockResolvedValue(true),
+  // Load a bar tab: true on success (modal auto-closes), false on failure.
+  onLoadTab: vi.fn().mockResolvedValue(true),
 });
 
 const renderModal = (
@@ -239,6 +240,32 @@ describe('TablesTabsModal', () => {
       expect(addToast).toHaveBeenCalledWith('network down', 'error', 5000);
     });
     expect(h.onCartSent).not.toHaveBeenCalled();
+    expect(h.onClose).not.toHaveBeenCalled();
+  });
+
+  it('tab card Load loads the tab and closes the modal on success', async () => {
+    const h = baseHandlers();
+    const tab = mkTab({ items: [mkItem(4)] });
+    renderModal({ tabs: [tab] }, h);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tabs' }));
+
+    // D1: exactly two buttons per card.
+    fireEvent.click(await screen.findByRole('button', { name: 'Load' }));
+    await waitFor(() => expect(h.onLoadTab).toHaveBeenCalledWith(7));
+    await waitFor(() => expect(h.onClose).toHaveBeenCalled());
+  });
+
+  it('tab card Load keeps the modal open when loading fails', async () => {
+    const h = baseHandlers();
+    h.onLoadTab.mockResolvedValue(false); // e.g. empty tab / session save failure
+    const tab = mkTab({ items: [mkItem(4)] });
+    renderModal({ tabs: [tab] }, h);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tabs' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Load' }));
+    await waitFor(() => expect(h.onLoadTab).toHaveBeenCalledWith(7));
     expect(h.onClose).not.toHaveBeenCalled();
   });
 });

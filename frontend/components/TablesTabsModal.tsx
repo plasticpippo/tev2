@@ -44,9 +44,6 @@ interface TablesTabsModalProps {
     destination: { kind: 'check' | 'tab'; id?: string | number; newName?: string },
     itemsToMove: OrderItem[]
   ) => Promise<void>;
-  onPayTab: (tabId: number) => Promise<void>;
-  onAddToTab: (tabId: number) => Promise<void>;
-  onCloseTab: (tabId: number) => Promise<void>;
   // Returns null when the update failed (the context handler already toasted)
   onUpdateTab: (tabId: number, changes: { name: string; items: OrderItem[] }) => Promise<Tab | null>;
   // Cart auto-send: non-empty cart = a table tap sends it (get-or-create the
@@ -71,7 +68,7 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
   isOpen, onClose, showTables, showTabs,
   tables, rooms, tableChecks, tabs, activeTableCheck, currentUserRole,
   onCreateCheck, onUpdateCheck, onSaveCheck, onCloseCheck, onRequestBill,
-  onPayCheck, onTransfer, onPayTab, onAddToTab, onCloseTab, onUpdateTab,
+  onPayCheck, onTransfer, onUpdateTab,
   cartItems, onCartSent, onCreateTab, onLoadCheck, onLoadTab,
 }) => {
   const { t } = useTranslation(['pos', 'common']);
@@ -224,9 +221,7 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
               onPayCheck={onPayCheck}
               onTransfer={onTransfer}
               onCreateTab={onCreateTab}
-              onPayTab={onPayTab}
-              onAddToTab={onAddToTab}
-              onCloseTab={onCloseTab}
+              onLoadTab={onLoadTab}
               onUpdateTab={onUpdateTab}
               tabsEnabled={false}
               hideBarSection
@@ -237,11 +232,8 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
           ) : (
             <BarTabsView
               tabs={tabs}
-              onPayTab={onPayTab}
-              onAddToTab={onAddToTab}
+              onLoadTab={tab => { void (async () => { const ok = await onLoadTab(tab.id); if (ok) onClose(); })(); }}
               onMoveTab={tab => setMoveSource({ kind: 'tab', id: tab.id, name: tab.name, items: tab.items })}
-              onEditTab={tab => { void (async () => { const ok = await onLoadTab(tab.id); if (ok) onClose(); })(); }}
-              onCloseTab={onCloseTab}
               onCreateTab={async name => { const ok = await onCreateTab(name, cartItems); if (ok && cartItems.length > 0) onClose(); }}
             />
           )}
