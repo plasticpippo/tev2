@@ -252,7 +252,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
                 <Route path="/settings" element={<SettingsView />}>
                   <Route index element={<Navigate to="general" replace />} />
                   <Route path="general" element={
-                    <GeneralSettingsView business={settings.business} onBusinessInfoUpdate={handleBusinessInfoUpdate} features={settings.features} onFeaturesUpdate={handleFeaturesUpdate} login={settings.login} onLoginUpdate={handleLoginSettingsUpdate} passwordPolicy={settings.passwordPolicy} onPasswordPolicyUpdate={handlePasswordPolicyUpdate} />
+                    <GeneralSettingsView business={settings.business} onBusinessInfoUpdate={handleBusinessInfoUpdate} features={settings.features} onFeaturesUpdate={handleFeaturesUpdate} />
                   } />
                   <Route path="business-day" element={
                     <BusinessDaySettings settings={settings.businessDay} onUpdate={handleBusinessDayUpdate} />
@@ -262,7 +262,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
                     <ReceiptSettings settings={settings.receiptFromPaymentModal} onUpdate={handleReceiptUpdate} />
                   } />
                   <Route path="email" element={<EmailSettings settings={settings.email} onUpdate={handleEmailUpdate} />} />
-                  <Route path="security" element={<SecuritySettingsView />} />
+                  <Route path="security" element={<SecuritySettingsView login={settings.login} onLoginUpdate={handleLoginSettingsUpdate} passwordPolicy={settings.passwordPolicy} onPasswordPolicyUpdate={handlePasswordPolicyUpdate} />} />
                   <Route path="backup" element={<BackupSettings />} />
                 </Route>
                 <Route path="*" element={<Navigate to="/" replace />} />

@@ -699,8 +699,8 @@
       },
       "ownerTokenDays": "Owner session length",
       "ownerTokenDaysDescription": "How long the owner (company email) stays logged in on a machine: from 1 to 7 days.",
-      "days": "{count} day",
-      "days_other": "{count} days",
+      "days": "{{count}} day",
+      "days_other": "{{count}} days",
       "pinNote": "Set each staff PIN from the Users screen. Staff without a PIN cannot log in in PIN mode.",
       "nonPasswordWarning": "Admins won't be able to sign in with username and password anymore. From now on, only the owner can log in, using their company email (plus TOTP code if enabled). Choose with care."
     },
