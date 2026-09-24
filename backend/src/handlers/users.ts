@@ -59,7 +59,7 @@ export const validatePassword = async (password: string): Promise<string | null>
 
 // Staff PIN policy: 4-6 digits, bcrypt-hashed like passwords before storage.
 const pinSchema = z.string().regex(/^\d{4,6}$/, 'PIN must be 4-6 digits');
-const STAFF_LOGIN_MODES = ['PASSWORD', 'PIN', 'USER_LIST'] as const;
+const STAFF_LOGIN_MODES = ['PASSWORD', 'PIN', 'USER_LIST', 'USER_LIST_PIN'] as const;
 type StaffLoginMode = (typeof STAFF_LOGIN_MODES)[number];
 
 // Staff modes and how the caller must prove identity. Owner (email) logins
@@ -68,6 +68,8 @@ const staffModeConfig: Record<StaffLoginMode, { kind: 'password' | 'pin' | 'none
   PASSWORD: { kind: 'password' },
   PIN: { kind: 'pin' },
   USER_LIST: { kind: 'none' },
+  // User list + PIN: identify by tap, prove by PIN.
+  USER_LIST_PIN: { kind: 'pin' },
 };
 
 // Equalize login timing for unknown usernames: a real bcrypt compare runs
@@ -93,8 +95,8 @@ usersRouter.get('/', authenticateToken, async (req: Request, res: Response) => {
 });
 
 // GET /api/users/staff-list - PUBLIC (tenant-bound, no auth token) list of
-// staff for USER_LIST login mode. Minimal fields only: no emails, no pins,
-// no admins. Only meaningful when the tenant's staffLoginMode is USER_LIST.
+// staff for USER_LIST / USER_LIST_PIN login modes. Minimal fields only: no
+// emails, no pins, no admins.
 usersRouter.get('/staff-list', async (req: Request, res: Response) => {
   try {
     const tenantId = req.tenantId ?? 1;
@@ -453,9 +455,10 @@ usersRouter.post('/login', loginRateLimiter, async (req: Request, res: Response)
       }
       const credentialKind = staffModeConfig[tenantMode].kind;
 
-      if (credentialKind === 'none') {
-        // USER_LIST: no secret at all — but only for non-admin staff, and
-        // only when the request explicitly declares a list login.
+      if (tenantMode === 'USER_LIST' || tenantMode === 'USER_LIST_PIN') {
+        // List modes: identify the user by tap (id or username), no secret
+        // typed yet — but only for non-admin staff, and only when the request
+        // explicitly declares a list login.
         if (!listLogin) {
           return res.status(401).json({ error: t('auth.invalidCredentials') });
         }
@@ -470,16 +473,23 @@ usersRouter.post('/login', loginRateLimiter, async (req: Request, res: Response)
           });
           return res.status(401).json({ error: t('auth.invalidCredentials') });
         }
-        return finishStaffNoSecretLogin(req, res, user, username ?? String(userId), t);
+        if (tenantMode === 'USER_LIST') {
+          return finishStaffNoSecretLogin(req, res, user, username ?? String(userId), t);
+        }
+        // USER_LIST_PIN: user resolved, fall through to the PIN check below.
       }
 
       if (!password && !pin) {
         return res.status(400).json({ error: t('auth.missingCredentials') });
       }
 
-      user = await db.user.findFirst({
-        where: { tenantId, username }
-      });
+      // USER_LIST_PIN already resolved the user above; classic PIN mode
+      // looks the user up by username here.
+      if (tenantMode !== 'USER_LIST_PIN') {
+        user = await db.user.findFirst({
+          where: { tenantId, username }
+        });
+      }
 
       if (credentialKind === 'pin') {
         // PIN mode: staff MUST use a PIN. Password attempts in PIN mode get a

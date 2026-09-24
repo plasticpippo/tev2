@@ -21,7 +21,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
   const [staffList, setStaffList] = useState<Array<{ id: number; name: string; role: string }>>([]);
   // Tenant's staff login mode (PASSWORD | PIN | USER_LIST). Defaults to the
   // classic form while tenant-info is loading or unreachable.
-  const [staffMode, setStaffMode] = useState<'PASSWORD' | 'PIN' | 'USER_LIST'>('PASSWORD');
+  const [staffMode, setStaffMode] = useState<'PASSWORD' | 'PIN' | 'USER_LIST' | 'USER_LIST_PIN'>('PASSWORD');
+  // In USER_LIST_PIN mode: the tapped staff member awaiting their PIN.
+  const [pinTarget, setPinTarget] = useState<{ id: number; name: string } | null>(null);
   const [totpCode, setTotpCode] = useState('');
   const [pendingToken, setPendingToken] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -40,9 +42,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
     userApi.getTenantInfo().then((info) => {
       if (cancelled) return;
       const mode = info.staffLoginMode;
-      if (mode === 'PIN' || mode === 'USER_LIST' || mode === 'PASSWORD') {
+      if (mode === 'PIN' || mode === 'USER_LIST' || mode === 'USER_LIST_PIN' || mode === 'PASSWORD') {
         setStaffMode(mode);
-        if (mode === 'USER_LIST') {
+        if (mode === 'USER_LIST' || mode === 'USER_LIST_PIN') {
           userApi.getStaffList().then(l => { if (!cancelled) setStaffList(l); }).catch(() => {});
         }
       }
@@ -156,6 +158,23 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
     } finally { setIsLoading(false); }
   };
 
+  // USER_LIST_PIN: staff taps their name, then enters their PIN.
+  const handleListPinLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pinTarget) return;
+    setError(''); setIsLoading(true);
+    try {
+      const result = await userApi.login(pinTarget.name, '', { mode: 'USER_LIST_PIN', pin, listLogin: true, userId: pinTarget.id });
+      const { tenantSlug, tenantName } = loadPersistedState();
+      setBinding(tenantSlug ? { slug: tenantSlug, name: tenantName } : null);
+      await finishLogin(result);
+    } catch (err: any) {
+      setError(err.status === 401 ? t('errors.invalidCredentials')
+        : err.status === 429 ? t('errors.tooManyAttempts')
+        : err.status >= 500 ? t('errors.serverError') : t('errors.loginFailed'));
+    } finally { setIsLoading(false); }
+  };
+
   // Unbound machine = the company (owner email) login on the apex domain.
   // Give it its own look so owners can tell it apart from the staff login.
   const isCompanyLogin = !binding;
@@ -240,6 +259,68 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
             ))}
           </div>
           {staffList.length === 0 && <p className="text-center text-slate-400 text-sm">{t('staff.userListEmpty')}</p>}
+          {error && <p className="text-red-500 text-center mt-2">{error}</p>}
+          {binding && (
+            <button
+              type="button"
+              onClick={switchCompany}
+              className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
+            >
+              {t('company.switch')}
+            </button>
+          )}
+        </div>
+        ) : staffMode === 'USER_LIST_PIN' ? (
+        <div className="space-y-4">
+          {!pinTarget ? (
+            <>
+              <p className="text-center text-slate-300 font-medium">{t('staff.userListTitle')}</p>
+              <div className="grid grid-cols-2 gap-3 max-h-72 overflow-y-auto">
+                {staffList.map(u => (
+                  <button
+                    key={u.id}
+                    type="button"
+                    disabled={isLoading}
+                    onClick={() => { setPinTarget({ id: u.id, name: u.name }); setPin(''); setError(''); }}
+                    className="p-4 bg-slate-900 hover:bg-slate-700 border border-slate-700 rounded-md text-white font-semibold transition disabled:opacity-50"
+                  >
+                    {u.name}
+                  </button>
+                ))}
+              </div>
+              {staffList.length === 0 && <p className="text-center text-slate-400 text-sm">{t('staff.userListEmpty')}</p>}
+            </>
+          ) : (
+            <form onSubmit={handleListPinLogin} className="space-y-4">
+              <p className="text-center text-slate-300 font-medium">{t('staff.pinFor', { name: pinTarget.name })}</p>
+              <VKeyboardInput
+                autoFocus
+                k-type="numeric"
+                type="password"
+                inputMode="numeric"
+                maxLength={6}
+                autoComplete="off"
+                value={pin}
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+                placeholder={t('staff.pinPlaceholder')}
+                className="w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none transition text-center text-2xl tracking-[0.3em]"
+              />
+              <button
+                type="submit"
+                disabled={isLoading || pin.length < 4}
+                className="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-3 text-lg rounded-md transition disabled:bg-slate-600 disabled:cursor-wait"
+              >
+                {isLoading ? t('login.loggingIn') : t('login.loginButton')}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setPinTarget(null); setPin(''); setError(''); }}
+                className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
+              >
+                ← {t('login.title')}
+              </button>
+            </form>
+          )}
           {error && <p className="text-red-500 text-center mt-2">{error}</p>}
           {binding && (
             <button

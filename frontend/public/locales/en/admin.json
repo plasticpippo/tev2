@@ -690,12 +690,14 @@
       "modes": {
         "PASSWORD": "Username + password",
         "PIN": "Username + PIN",
-        "USER_LIST": "User list (tap to log in, no secret)"
+        "USER_LIST": "User list (tap to log in, no secret)",
+        "USER_LIST_PIN": "User list + PIN (tap a name, then enter PIN)"
       },
       "modeDescriptions": {
         "PASSWORD": "Classic login with username and password.",
         "PIN": "Staff log in with a 4-6 digit PIN set by the admin. Passwords are rejected for staff.",
-        "USER_LIST": "The till shows a button per staff member; tapping it logs in without any secret. Only for trusted venues."
+        "USER_LIST": "The till shows a button per staff member; tapping it logs in without any secret. Only for trusted venues.",
+        "USER_LIST_PIN": "The till shows a button per staff member; tapping it asks for that person's 4-6 digit PIN."
       },
       "ownerTokenDays": "Owner session length",
       "ownerTokenDaysDescription": "How long the owner (company email) stays logged in on a machine: from 1 to 7 days.",

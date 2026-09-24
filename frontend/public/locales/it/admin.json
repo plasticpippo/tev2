@@ -740,12 +740,14 @@
       "modes": {
         "PASSWORD": "Nome utente + password",
         "PIN": "Nome utente + PIN",
-        "USER_LIST": "Elenco utenti (tocca per accedere, senza segreto)"
+        "USER_LIST": "Elenco utenti (tocca per accedere, senza segreto)",
+        "USER_LIST_PIN": "Elenco utenti + PIN (tocca un nome, poi inserisci il PIN)"
       },
       "modeDescriptions": {
         "PASSWORD": "Accesso classico con nome utente e password.",
         "PIN": "Lo staff accede con un PIN di 4-6 cifre impostato dall'amministratore. La password viene rifiutata per lo staff.",
-        "USER_LIST": "Il terminale mostra un pulsante per ogni membro dello staff; toccandolo si accede senza alcun segreto. Solo per locali fidati."
+        "USER_LIST": "Il terminale mostra un pulsante per ogni membro dello staff; toccandolo si accede senza alcun segreto. Solo per locali fidati.",
+        "USER_LIST_PIN": "Il terminale mostra un pulsante per ogni membro dello staff; toccandolo chiede il PIN di 4-6 cifre della persona."
       },
       "ownerTokenDays": "Durata sessione titolare",
       "ownerTokenDaysDescription": "Per quanto tempo il titolare (email aziendale) resta connesso su una macchina: da 1 a 7 giorni.",

@@ -209,7 +209,7 @@ email: {
       inventory: settings.inventoryEnabled ?? true
     },
     login: {
-      staffLoginMode: (settings.staffLoginMode ?? 'PASSWORD') as 'PASSWORD' | 'PIN' | 'USER_LIST',
+      staffLoginMode: (settings.staffLoginMode ?? 'PASSWORD') as 'PASSWORD' | 'PIN' | 'USER_LIST' | 'USER_LIST_PIN',
       ownerTokenDays: settings.ownerTokenDays ?? 1
     },
     passwordPolicy: {
@@ -341,7 +341,7 @@ settingsRouter.put('/', authenticateToken, requireAdmin, async (req: Request, re
     }
 
     // Validate login settings
-    if (login?.staffLoginMode !== undefined && !['PASSWORD', 'PIN', 'USER_LIST'].includes(login.staffLoginMode)) {
+    if (login?.staffLoginMode !== undefined && !['PASSWORD', 'PIN', 'USER_LIST', 'USER_LIST_PIN'].includes(login.staffLoginMode)) {
       res.status(400).json({ error: t('errors:validation.invalidValue') });
       return;
     }
@@ -649,7 +649,7 @@ email: {
       inventory: settings.inventoryEnabled ?? true
     },
     login: {
-      staffLoginMode: (settings.staffLoginMode ?? 'PASSWORD') as 'PASSWORD' | 'PIN' | 'USER_LIST',
+      staffLoginMode: (settings.staffLoginMode ?? 'PASSWORD') as 'PASSWORD' | 'PIN' | 'USER_LIST' | 'USER_LIST_PIN',
       ownerTokenDays: settings.ownerTokenDays ?? 1
     },
     passwordPolicy: {

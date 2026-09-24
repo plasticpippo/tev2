@@ -71,10 +71,10 @@ export const deleteUser = async (userId: number): Promise<{ success: boolean; me
   }
 };
 
-// Staff login request extras: mode ('PASSWORD'|'PIN'|'USER_LIST'), pin for
-// PIN mode, listLogin for USER_LIST mode. Owner email login ignores them.
+// Staff login request extras: mode ('PASSWORD'|'PIN'|'USER_LIST'|'USER_LIST_PIN'),
+// pin for PIN-based modes, listLogin for list modes. Owner email login ignores them.
 export interface LoginOptions {
-  mode?: 'PASSWORD' | 'PIN' | 'USER_LIST';
+  mode?: 'PASSWORD' | 'PIN' | 'USER_LIST' | 'USER_LIST_PIN';
   pin?: string;
   listLogin?: boolean;
   userId?: number;
