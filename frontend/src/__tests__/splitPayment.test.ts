@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { lineTotal, sumItemsTotal, deriveItemCoverage } from '../../utils/splitPayment';
+import { lineTotal, sumItemsTotal, deriveItemCoverage, deriveEqualPartsCoverage, subtractQuantities } from '../../utils/splitPayment';
 import type { OrderItem } from '../../../shared/types';
 
 const mk = (id: string, price: number, quantity = 1): OrderItem => ({
@@ -56,5 +56,76 @@ describe('splitPayment math', () => {
     expect(deriveItemCoverage(items, 0).items).toHaveLength(0);
     expect(deriveItemCoverage(items, -1).items).toHaveLength(0);
     expect(deriveItemCoverage(items, NaN).items).toHaveLength(0);
+  });
+});
+
+describe('equal-parts coverage', () => {
+  it('splits evenly divisible totals into exact parts', () => {
+    // 30.00 / 3 = 10.00 per part; units 10,10,10 → each payment takes one
+    const items = [mk('a', 10), mk('b', 10), mk('c', 10)];
+    const cov = deriveEqualPartsCoverage(items, 3);
+    expect(cov.total).toBe(10);
+    // pay one part, remaining = 2 items → next part again 10
+    const rest = subtractQuantities(items, cov.items);
+    expect(rest).toHaveLength(2);
+    expect(deriveEqualPartsCoverage(rest, 2).total).toBe(10);
+    // last part takes everything left
+    const rest2 = subtractQuantities(rest, deriveEqualPartsCoverage(rest, 2).items);
+    expect(rest2).toHaveLength(1);
+    expect(deriveEqualPartsCoverage(rest2, 1).total).toBe(10);
+    expect(subtractQuantities(rest2, deriveEqualPartsCoverage(rest2, 1).items)).toHaveLength(0);
+  });
+
+  it('last part takes the rounding residue so parts sum to the total', () => {
+    // 10.00 / 3 = 3.33(3) → part 1 & 2 ≈ 3.33 in units, last part = rest
+    const items = [mk('a', 10)];
+    const p1 = deriveEqualPartsCoverage(items, 3);
+    const r1 = subtractQuantities(items, p1.items);
+    const p2 = deriveEqualPartsCoverage(r1, 2);
+    const r2 = subtractQuantities(r1, p2.items);
+    const p3 = deriveEqualPartsCoverage(r2, 1);
+    expect(p1.total + p2.total + p3.total).toBe(10);
+  });
+
+  it('splits a multi-quantity line per unit', () => {
+    // 4 × 2.50 = 10.00; /2 = 5.00 → two units per payment
+    const items = [mk('x', 2.5, 4)];
+    const cov = deriveEqualPartsCoverage(items, 2);
+    expect(cov.total).toBe(5);
+    expect(cov.items).toHaveLength(2);
+    expect(cov.items.every(i => i.quantity === 1)).toBe(true);
+  });
+
+  it('handles unequal prices staying under target per part', () => {
+    // total 25 / 2 = 12.50: units 10 + 2 + 13 → part takes 10+2=12
+    const items = [mk('ten', 10), mk('two', 2), mk('thirteen', 13)];
+    const cov = deriveEqualPartsCoverage(items, 2);
+    expect(cov.total).toBeLessThanOrEqual(12.5);
+    const rest = subtractQuantities(items, cov.items);
+    // last part takes all that's left
+    expect(deriveEqualPartsCoverage(rest, 1).total).toBe(13);
+  });
+
+  it('rejects invalid part counts', () => {
+    const items = [mk('a', 5)];
+    expect(deriveEqualPartsCoverage(items, 0).items).toHaveLength(0);
+    expect(deriveEqualPartsCoverage(items, -2).items).toHaveLength(0);
+    expect(deriveEqualPartsCoverage(items, 1.5).items).toHaveLength(0);
+  });
+});
+
+describe('subtractQuantities', () => {
+  it('drops fully-paid lines and reduces multi-quantity lines per unit', () => {
+    const items = [mk('a', 3, 2), mk('b', 1)];
+    const rest = subtractQuantities(items, [{ ...items[0], quantity: 1 }]);
+    expect(rest.map(i => [i.id, i.quantity])).toEqual([['a', 1], ['b', 1]]);
+    const rest2 = subtractQuantities(items, [items[0], items[1]]);
+    expect(rest2).toHaveLength(0);
+  });
+
+  it('keeps item fields intact on partial payment', () => {
+    const items = [mk('a', 3, 2)];
+    const rest = subtractQuantities(items, [{ ...items[0], quantity: 1 }]);
+    expect(rest[0]).toMatchObject({ id: 'a', price: 3, variantId: 1, name: 'a' });
   });
 });

@@ -39,6 +39,7 @@ export const MainPOSInterface: React.FC = () => {
     handleUpdateQuantity,
     clearOrder,
     handleConfirmPayment,
+    handleConfirmPartialPayment,
     handleCreateTab,
     handleLoadTab,
     handleCloseTab,
@@ -256,6 +257,7 @@ export const MainPOSInterface: React.FC = () => {
         taxSettings={appData.settings!.tax}
         settings={appData.settings}
         onConfirmPayment={handleConfirmPayment}
+        onConfirmPartialPayment={handleConfirmPartialPayment}
         tableOrder={activeTableCheck ? { checkId: activeTableCheck.id, items: activeTableCheck.items } : null}
         onPayOrderItems={handlePayOrderItems}
       />

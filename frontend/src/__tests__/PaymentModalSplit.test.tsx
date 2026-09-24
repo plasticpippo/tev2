@@ -35,6 +35,7 @@ const tableOrder = { checkId: 'c1', items: orderItems };
 
 const baseProps = {
   onClose: vi.fn(),
+  orderItems,
   taxSettings,
   settings: null,
 };
@@ -54,6 +55,26 @@ const renderSplit = (
     />
   );
   return { onPayOrderItems };
+};
+
+const renderCartPartial = (
+  props: Partial<React.ComponentProps<typeof PaymentModal>> = {},
+  onConfirmPartialPayment = vi.fn().mockResolvedValue(true)
+) => {
+  render(
+    <PaymentModal
+      {...baseProps}
+      isOpen
+      orderItems={orderItems}
+      onConfirmPartialPayment={onConfirmPartialPayment}
+      {...props}
+    />
+  );
+  return { onConfirmPartialPayment };
+};
+
+const switchTo = async (label: string | RegExp) => {
+  fireEvent.click(await screen.findByRole('button', { name: label }));
 };
 
 describe('PaymentModal split-payment (table order)', () => {
@@ -168,5 +189,170 @@ describe('PaymentModal split-payment (table order)', () => {
     // Selection preserved, still open for retry (line still shows ✓)
     const bigLine = screen.getByText(/big × 1/).closest('button')!;
     expect(bigLine).toHaveTextContent('✓');
+  });
+
+  it('equal parts: hint shows per-part amount and parts left; confirm pays one part per unit quantities', async () => {
+    const { onPayOrderItems } = renderSplit();
+    await switchTo('Equal parts');
+    fireEvent.click(screen.getByRole('button', { name: '3' }));
+
+    // 3 parts of €10.50 → target €3.50/part; greedy cheapest-first picks the
+    // €2.50 unit for part 1 (all 3 payments still ahead)
+    expect(await screen.findByText(/Each payment: .*2,50.*3 left/)).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+
+    await waitFor(() => {
+      expect(onPayOrderItems).toHaveBeenCalledWith('c1', expect.objectContaining({
+        amount: 2.5,
+        method: 'Cash',
+      }));
+    });
+    const payload = onPayOrderItems.mock.calls[0][1];
+    expect(payload.items.map((i: OrderItem) => i.id)).toEqual(['cheap']);
+    // Per-unit lines (quantity 1)
+    expect(payload.items.every((i: OrderItem) => i.quantity === 1)).toBe(true);
+
+    // Modal stays open: 2 parts left of 3 (remaining big 5.00 + mid 3.00,
+    // target €4.00 → only mid 3.00 fits this payment)
+    expect(await screen.findByText(/Each payment: .*3,00.*2 left/)).toBeInTheDocument();
+    expect(screen.getByText(/Outstanding/).parentElement).toHaveTextContent(formatCurrency(8));
+  });
+
+  it('pay single items: every tap accumulates one unit; right-pane tap removes one; clear empties', async () => {
+    const { onPayOrderItems } = renderSplit({ orderItems: [mk('pizza', 4, 3)] });
+    await switchTo('Pay single items');
+
+    // Left pane shows 3 × pizza with a per-unit chip; tap twice → 2 units
+    expect(screen.getByText(/3 × pizza/)).toBeInTheDocument();
+    const pizzaLine = screen.getByText(/3 × pizza/).closest('button')!;
+    fireEvent.click(pizzaLine);
+    fireEvent.click(pizzaLine);
+    // 2 × €4,00 — one span on the right-pane entry, one in "This payment"
+    expect(screen.getAllByText(formatCurrency(8))).toHaveLength(2);
+
+    // Remove one unit from the right pane (the paying list holds 2 × pizza)
+    fireEvent.click(screen.getByRole('button', { name: /Remove from payment: pizza/ }));
+    expect(await screen.findByText(/^1 × pizza$/)).toBeInTheDocument();
+    // The paying list shows 1 unit (€4,00); the "This payment" total matches too
+    expect(screen.getAllByText(formatCurrency(4))).toHaveLength(2);
+
+    // Re-add one and clear everything
+    fireEvent.click(pizzaLine);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(screen.queryByText(/Remove from payment/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Pay with CASH/ })).toBeDisabled();
+
+    // Pay the 2 accumulated units
+    fireEvent.click(pizzaLine);
+    fireEvent.click(pizzaLine);
+    fireEvent.click(await screen.findByRole('button', { name: /Pay with CARD/ }));
+
+    await waitFor(() => {
+      expect(onPayOrderItems).toHaveBeenCalledWith('c1', expect.objectContaining({
+        amount: 8,
+        method: 'Card',
+      }));
+    });
+    // Per-unit quantity-1 lines (backend merges by id)
+    const payload = onPayOrderItems.mock.calls[0][1];
+    expect(payload.items).toHaveLength(2);
+    expect(payload.items.every((i: OrderItem) => i.id === 'pizza' && i.quantity === 1)).toBe(true);
+    // After paying 2 of 3 units, one unit remains in the left pane
+    expect(await screen.findByText(/1 × pizza/)).toBeInTheDocument();
+  });
+});
+
+describe('PaymentModal split-payment (regular cart flow via onConfirmPartialPayment)', () => {
+  beforeEach(() => {
+    localStorage.setItem('i18nextLng', 'en');
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it('equal parts: confirm calls onConfirmPartialPayment with per-unit items and keeps remainder locally', async () => {
+    const { onConfirmPartialPayment } = renderCartPartial();
+    await switchTo('Equal parts');
+
+    // Target €3.50 → part 1 = €2.50 (cheap unit)
+    expect(await screen.findByText(/Each payment: .*2,50.*2 left/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: /Pay with CARD/ }));
+
+    await waitFor(() => {
+      expect(onConfirmPartialPayment).toHaveBeenCalledWith(
+        'Card',
+        expect.arrayContaining([
+          expect.objectContaining({ id: 'cheap', quantity: 1 }),
+        ]),
+        0,
+        expect.any(String),
+        undefined,
+        'none',
+        undefined
+      );
+    });
+    // Provider accepted → modal stays open on the remainder (outstanding 8.00)
+    expect(await screen.findByText(/Outstanding/)).toBeInTheDocument();
+    expect(screen.getByText(/Outstanding/).parentElement).toHaveTextContent(formatCurrency(8));
+    expect(screen.getByRole('button', { name: /Pay with CASH/ })).toBeInTheDocument();
+  });
+
+  it('pay single items: accumulates taps, posts paying list, shows allPaid when nothing remains', async () => {
+    const { onConfirmPartialPayment } = renderCartPartial();
+    await switchTo('Pay single items');
+
+    // Pay the whole cart line by line → allPaid + Done
+    fireEvent.click(screen.getByText(/1 × big/).closest('button')!);
+    fireEvent.click(screen.getByText(/1 × mid/).closest('button')!);
+    fireEvent.click(screen.getByText(/1 × cheap/).closest('button')!);
+    fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+
+    await waitFor(() => {
+      expect(onConfirmPartialPayment).toHaveBeenCalledTimes(1);
+    });
+    expect(await screen.findByText('All items paid')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Pay with CASH/ })).not.toBeInTheDocument();
+  });
+
+  it('a failed partial payment (false) keeps the selection and stays open', async () => {
+    const { onConfirmPartialPayment } = renderCartPartial({}, vi.fn().mockResolvedValue(false));
+    await switchTo('Pay single items');
+
+    fireEvent.click(screen.getByText(/1 × big/).closest('button')!);
+    fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+
+    await waitFor(() => {
+      expect(onConfirmPartialPayment).toHaveBeenCalled();
+    });
+    // Selection intact: big still on the paying list (right-pane entry exists),
+    // nothing subtracted
+    expect(screen.getByRole('button', { name: /Remove from payment: big/ })).toBeInTheDocument();
+    expect(screen.getByText(/Paying now/)).toBeInTheDocument();
+  });
+
+  it('no onConfirmPartialPayment → plain cart flow, no split switcher', () => {
+    render(
+      <PaymentModal
+        {...baseProps}
+        isOpen
+        orderItems={orderItems}
+        onConfirmPayment={vi.fn()}
+      />
+    );
+    expect(screen.queryByText('Split by')).not.toBeInTheDocument();
+    expect(screen.getByText('Final Total')).toBeInTheDocument();
+  });
+
+  it('cart flow with provider: Split by switcher appears and Cart tab returns to whole payment', async () => {
+    renderCartPartial();
+    expect(await screen.findByText('Split by')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cart' }));
+    expect(await screen.findByText('Final Total')).toBeInTheDocument();
+    // Going back to the whole-cart view keeps the pay buttons working normally
+    expect(screen.getByRole('button', { name: /Pay with CASH/ })).toBeEnabled();
   });
 });

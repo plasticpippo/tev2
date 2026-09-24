@@ -58,10 +58,12 @@ describe('PaymentModal tip/discount reset on reopen (bug 1.1)', () => {
   it('resets tip, discount and discount reason when reopened', async () => {
     const { rerender } = renderModal(true);
 
-    // Cashier sets a tip, a discount and a reason for the current customer
+    // Cashier sets a tip, a discount and a reason for the current customer.
+    // The admin discount section is collapsed by default — expand it first.
     const increaseTip = await screen.findByRole('button', { name: 'Increase tip' });
     fireEvent.click(increaseTip);
     fireEvent.click(increaseTip);
+    fireEvent.click(screen.getByRole('button', { name: 'Discount', expanded: false }));
     fireEvent.click(screen.getByRole('button', { name: 'Increase discount' }));
     fireEvent.change(screen.getByPlaceholderText('Enter reason for discount...'), {
       target: { value: 'staff meal' },
@@ -78,8 +80,10 @@ describe('PaymentModal tip/discount reset on reopen (bug 1.1)', () => {
     rerender(<PaymentModal {...props} isOpen />);
     expect(screen.queryByText(formatCurrency(2))).not.toBeInTheDocument();
     expect(screen.queryByText(formatCurrency(1))).not.toBeInTheDocument();
-    // Tip (stepper + totals row) and discount (stepper) are all back to zero
-    expect(screen.getAllByText(formatCurrency(0))).toHaveLength(3);
+    // Tip (stepper + totals row) is back to zero; the discount stepper (third
+    // €0,00 in the old layout) only renders once the section is expanded
+    expect(screen.getAllByText(formatCurrency(0))).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Discount', expanded: false }));
     expect(screen.getByPlaceholderText('Enter reason for discount...')).toHaveValue('');
   });
 });

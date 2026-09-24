@@ -102,7 +102,19 @@
       "coversNothing": "This amount doesn't cover any whole item yet.",
       "thisPayment": "This payment",
       "fullyPaid": "Order fully paid",
-      "done": "Done"
+      "done": "Done",
+      "mode": "Split by",
+      "equalParts": "Equal parts",
+      "parts": "Parts",
+      "partsUnit": "ppl",
+      "equalPartsHint": "Each payment: {{amount}} · {{remainingPayments}} left",
+      "paySingleItems": "Pay single items",
+      "payItemsHint": "Tap an item on the left to add it to the payment. Every tap adds one.",
+      "cart": "Cart",
+      "paying": "Paying now",
+      "removeItem": "Remove from payment",
+      "clearSelection": "Clear",
+      "allPaid": "All items paid"
     }
   },
   "order": {

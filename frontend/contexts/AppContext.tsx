@@ -71,6 +71,7 @@ interface AppContextType {
   handleUpdateQuantity: (orderItemId: string, newQuantity: number) => void;
   clearOrder: (logActivity?: boolean) => void;
   handleConfirmPayment: (paymentMethod: string, tip: number, discount: number, discountReason: string, idempotencyKey: string, issueReceipt?: boolean) => Promise<void>;
+  handleConfirmPartialPayment: (paymentMethod: string, items: OrderItem[], tip: number, idempotencyKey: string, issueReceipt?: boolean) => Promise<boolean>;
   handleCreateTab: (name?: string, items?: OrderItem[]) => Promise<boolean>;
   handleAddToTab: (tabId: number) => Promise<void>;
   handleLoadTab: (tabId: number) => Promise<boolean>;
@@ -148,6 +149,7 @@ export const useAppContext = () => {
     handleUpdateQuantity: orderContext.handleUpdateQuantity,
     clearOrder: orderContext.clearOrder,
     handleConfirmPayment: paymentContext.handleConfirmPayment,
+    handleConfirmPartialPayment: paymentContext.handleConfirmPartialPayment,
     handleCreateTab: tabManagementContext.handleCreateTab,
     handleAddToTab: tabManagementContext.handleAddToTab,
     handleLoadTab: tabManagementContext.handleLoadTab,
