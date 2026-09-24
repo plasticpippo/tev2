@@ -669,7 +669,9 @@
   "tabManagementContext": {
     "placeholderTillName": "Cassa Sconosciuta",
     "itemFallbackName": "Articolo {{variantId}}",
-    "orderSessionAssignTabFailed": "Impossibile aggiornare lo stato della sessione ordine durante l'assegnazione al tab"
+    "orderSessionAssignTabFailed": "Impossibile aggiornare lo stato della sessione ordine durante l'assegnazione al tab",
+    "loadEmpty": "Questo tab non ha articoli da caricare.",
+    "loadConfirmReplace": "Il carrello corrente verrà sostituito dagli articoli di questo tab. Continuare?"
   },
   "orderContext": {
     "sessionSaveFailed": "Impossibile salvare la sessione dell'ordine. Riprova."

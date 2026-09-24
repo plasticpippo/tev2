@@ -193,6 +193,9 @@ export const TabManagementProvider: React.FC<TabManagementProviderProps> = ({ ch
     if (!tab) return;
     try {
       await api.deleteTab(tabId);
+      // Voiding the loaded tab must also drop the cart + banner, or Save Tab
+      // would resurrect the voided content (F2, e2e tab-cards-2btn).
+      if (activeTab?.id === tabId) clearOrder(false);
       addToast(t('tabs.tabClosed'), 'success', 3000);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : t('tabs.deleteFailed');

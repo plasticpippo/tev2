@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   saveTableCheck: vi.fn(),
   appendTableCheckItems: vi.fn(),
   updateOrderSessionStatus: vi.fn(),
+  deleteTab: vi.fn(),
 }));
 
 vi.mock('../../services/apiService', () => mocks);
@@ -207,6 +208,28 @@ describe('Add-to-Tab in-flight guard (TabManagementContext)', () => {
     await getCtx().handleAddToTab(1); // must not be blocked by the guard
 
     expect(mocks.appendTabItems).toHaveBeenCalledTimes(2);
+  });
+
+  it('voiding the loaded tab clears the cart (F2)', async () => {
+    orderState.activeTab = tab;
+    mocks.deleteTab.mockResolvedValue(undefined);
+    const getCtx = renderTabProbe();
+
+    await getCtx().handleCloseTab(1);
+
+    expect(mocks.deleteTab).toHaveBeenCalledWith(1);
+    expect(clearOrder).toHaveBeenCalledWith(false);
+  });
+
+  it('voiding a different tab leaves the loaded cart alone (F2)', async () => {
+    orderState.activeTab = { ...tab, id: 99 };
+    mocks.deleteTab.mockResolvedValue(undefined);
+    const getCtx = renderTabProbe();
+
+    await getCtx().handleCloseTab(1);
+
+    expect(mocks.deleteTab).toHaveBeenCalledWith(1);
+    expect(clearOrder).not.toHaveBeenCalled();
   });
 });
 

@@ -669,7 +669,9 @@
   "tabManagementContext": {
     "placeholderTillName": "Unknown Till",
     "itemFallbackName": "Item {{variantId}}",
-    "orderSessionAssignTabFailed": "Failed to update order session status when assigning to tab"
+    "orderSessionAssignTabFailed": "Failed to update order session status when assigning to tab",
+    "loadEmpty": "This tab has no items to load.",
+    "loadConfirmReplace": "The current cart will be replaced by this tab's items. Continue?"
   },
   "orderContext": {
     "sessionSaveFailed": "Failed to save the order session. Please try again."
