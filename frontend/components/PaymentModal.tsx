@@ -5,7 +5,7 @@ import { formatCurrency } from '../utils/formatting';
 import { useSessionContext } from '../contexts/SessionContext';
 import { roundMoney, addMoney, subtractMoney } from '../utils/money';
 import { computeOrderTotals } from '../utils/orderTotals';
-import { lineTotal, sumItemsTotal, deriveItemCoverage, deriveEqualPartsCoverage, subtractQuantities } from '../utils/splitPayment';
+import { lineTotal, sumItemsTotal, deriveItemCoverage, deriveEqualPartsCoverage } from '../utils/splitPayment';
 import { generateIdempotencyKey } from '../utils/idempotency';
 import { getCustomers, searchCustomers } from '../services/receiptService';
 
@@ -84,13 +84,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   // Cart flow gains the split modes only when the parent can settle partials.
   const cartPartialAvailable = !isTableSplit && !!onConfirmPartialPayment;
 
-  // Remaining unpaid units, tracked locally per session (both flows): the
-  // server decrements paid quantities, and the parent refreshes its copy.
-  const [paidUnits, setPaidUnits] = useState<OrderItem[]>([]);
-  const remainingItems = useMemo(
-    () => subtractQuantities(orderItems, paidUnits),
-    [orderItems, paidUnits]
-  );
+  // Remaining unpaid lines: the PARENT is authoritative. After a partial
+  // payment the parent refreshes its items (cart flow: setOrderItems(remainder);
+  // table flow: refreshed tableOrder items) and this prop updates. A local
+  // paid-units ledger subtracted the same units a second time once the
+  // refresh landed (paid items vanished / outstanding under-reported).
+  const remainingItems = orderItems;
 
   const [tip, setTip] = useState(0);
   const [discount, setDiscount] = useState(0);
@@ -103,6 +102,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [customerSearchLoading, setCustomerSearchLoading] = useState(false);
   const isProcessingRef = useRef(false);
+  // Brief hard lockout after a successful split payment: a double-tap lands
+  // while isProcessingRef has already been released and would fire a second
+  // part back-to-back.
+  const lockoutUntilRef = useRef(0);
 
   // Split-payment state.
   // items mode (table flow): which lines the tap-selection covers, plus the
@@ -146,7 +149,6 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       setDiscountOpen(false);
       setSelectedIds(new Set());
       setAmountInput('');
-      setPaidUnits([]);
       setPayingUnits([]);
       setParts(2);
       setPaidParts(0);
@@ -204,6 +206,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const finalTotal = roundMoney(Math.max(0, addMoney(totalAfterDiscount, tip)));
 
   // Split-payment derived state.
+  const remainingUnits = remainingItems.reduce((n, i) => n + i.quantity, 0);
   // items mode: exact sum of tapped lines, or greedy whole-line coverage under
   //   the typed amount.
   // parts mode: this payment's share of the remaining items.
@@ -218,7 +221,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
   // ponytail: clamp to the remaining units — when fewer units are left than
   // parts, the last unit IS the last part (otherwise parts mode dead-ends).
-  const partsLeft = Math.max(1, Math.min(parts - paidParts, remainingItems.reduce((n, i) => n + i.quantity, 0)));
+  const partsLeft = Math.max(1, Math.min(parts - paidParts, remainingUnits));
   const partsCoverage = deriveEqualPartsCoverage(remainingItems, partsLeft);
 
   // single mode: group the tapped units per item for the right pane.
@@ -274,6 +277,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
   const handlePayment = async (paymentMethod: string) => {
     if (isProcessingRef.current) return;
+    if (Date.now() < lockoutUntilRef.current) return;
     if (invoiceCustomerRequired) return;
     const usePartial =
       (isTableSplit && (splitTab === 'parts' || splitTab === 'single')) ||
@@ -313,10 +317,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           );
         }
         if (!ok) return; // failure: stay open, no state change
-        setPaidUnits(prev => [...prev, ...payItems]);
+        // Paid lines are dropped when the parent refreshes its items — no
+        // local subtraction (double-subtraction bug).
         setPayingUnits([]);
         setTip(0);
         if (splitTab === 'parts') setPaidParts(p => p + 1);
+        lockoutAfterPayment();
         return;
       }
 
@@ -333,9 +339,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           issueReceipt,
         });
         if (!result) return; // failure: context toasted; stay open to retry
-        // Update the remaining-items view locally (the parent also refreshes
-        // its copy of the order) and keep the modal open for the next split.
-        setPaidUnits(prev => [...prev, ...coverage.items]);
+        // Parent refreshes the check; nothing to subtract locally.
         setSelectedIds(new Set());
         setAmountInput('');
         setTip(0);
@@ -364,6 +368,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     { value: 'receipt', label: t('payment.documentReceipt'), activeClass: 'bg-amber-600 text-white' },
     ...(invoicesEnabled ? [{ value: 'invoice' as const, label: t('payment.documentInvoice'), activeClass: 'bg-blue-600 text-white' }] : []),
   ];
+
+  // Hard lockout for 600ms after a successful split payment.
+  const lockoutAfterPayment = () => {
+    lockoutUntilRef.current = Date.now() + 600;
+  };
 
   // Shared JSX blocks (stateless) reused by the split-session and cart views.
   const tipStepper = (
@@ -560,7 +569,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                       >
                         -
                       </button>
-                      <span className="w-16 text-center font-bold text-white">{partsLeft} {t('payment.split.partsUnit')}</span>
+                      <span className="w-16 text-center font-bold text-white">{parts} {t('payment.split.partsUnit')}</span>
                       <button
                         type="button"
                         onClick={() => setParts(p => Math.min(12, p + 1))}
@@ -571,6 +580,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                         +
                       </button>
                     </div>
+                    {remainingUnits < parts && (
+                      <p className="text-xs text-amber-400 mt-1">{t('payment.split.partsCappedHint', { count: remainingUnits })}</p>
+                    )}
                     <p className="text-sm text-amber-300 mt-2">
                       {t('payment.split.equalPartsHint', {
                         amount: formatCurrency(partsCoverage.total),
@@ -633,8 +645,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                                 className="w-full min-h-11 flex justify-between items-center gap-2 p-3 rounded-md border bg-amber-700/40 border-amber-500 text-left transition"
                               >
                                 <span className="text-white truncate">{g.count} × {g.item.name}</span>
-                                <span className="font-semibold text-slate-200 flex-shrink-0">
+                                <span className="font-semibold text-slate-200 flex-shrink-0 flex items-center gap-2">
                                   {formatCurrency(lineTotal({ ...g.item, quantity: g.count }))}
+                                  {/* Visible remove affordance (row-tap also removes) */}
+                                  <span className="w-11 h-11 min-h-11 min-w-11 -mr-1 flex items-center justify-center text-xl font-bold text-amber-200" aria-hidden="true">✕</span>
                                 </span>
                               </button>
                             ))}
@@ -807,16 +821,26 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                       <div className="mb-2">
                         <label className="block text-slate-400 text-sm mb-1">{t('payment.quickAdd')}</label>
                         <div className="flex gap-2">
-                          {[10, 20, 50].map((amount) => (
-                            <button
-                              key={amount}
-                              onClick={() => handleDiscountChange(discount + amount)}
-                              className="flex-1 min-h-11 bg-purple-700 hover:bg-purple-600 text-white font-semibold py-2 px-3 rounded-md transition text-sm"
-                              aria-label={t('payment.quickAdd') + ` ${amount}`}
-                            >
-                              {amount}
-                            </button>
-                          ))}
+                          {[10, 20, 50].map((amount) => {
+                            const wouldExceed = addMoney(discount, amount) > totalBeforeTip;
+                            return (
+                              <button
+                                key={amount}
+                                onClick={() => handleDiscountChange(discount + amount)}
+                                disabled={wouldExceed}
+                                aria-disabled={wouldExceed}
+                                title={wouldExceed ? t('payment.maxDiscount', { max: formatCurrency(totalBeforeTip) }) : undefined}
+                                className={`flex-1 min-h-11 font-semibold py-2 px-3 rounded-md transition text-sm ${
+                                  wouldExceed
+                                    ? 'bg-purple-900/40 text-purple-300/50 cursor-not-allowed'
+                                    : 'bg-purple-700 hover:bg-purple-600 text-white'
+                                }`}
+                                aria-label={t('payment.quickAdd') + ` ${amount}`}
+                              >
+                                {amount}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                       <div>
@@ -836,7 +860,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               )}
 
               <div className="mb-4">
-                <label className="block text-slate-300 mb-1">{t('payment.tipAmount')}</label>
+                <label className="sr-only">{t('payment.tipAmount')}</label>
                 {tipStepper}
               </div>
             </div>

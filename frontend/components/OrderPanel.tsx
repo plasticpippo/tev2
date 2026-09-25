@@ -50,6 +50,8 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
   const isAdmin = /^admin$/i.test(user?.role ?? '');
   const showGear = isAdmin || !!companyName;
   const [menuOpen, setMenuOpen] = useState(false);
+  // Two-tap Clear guard: first tap arms the confirm row, second tap clears.
+  const [confirmingClear, setConfirmingClear] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -126,12 +128,34 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
         </button>
       </div>
       {orderItems.length > 0 && (
-        <button
-          onClick={() => { if (window.confirm(t('pos:cart.clearOrderConfirm'))) onClearOrder(); }}
-          className="btn btn-danger w-full min-h-11 py-1 text-sm"
-        >
-          {t('pos:cart.clearOrder')}
-        </button>
+        // Inline two-tap confirm instead of window.confirm: dialog suppression
+        // (kiosk WebViews, CDP automation, some tablets) silently returns false
+        // and the button looks dead. Two-tap is un-suppressible.
+        <div className="flex gap-2 w-full">
+          {confirmingClear ? (
+            <>
+              <button
+                onClick={onClearOrder}
+                className="btn btn-danger flex-1 min-h-11 py-1 text-sm"
+              >
+                {t('pos:cart.clearOrderConfirm')}
+              </button>
+              <button
+                onClick={() => setConfirmingClear(false)}
+                className="btn btn-secondary min-h-11 py-1 text-sm"
+              >
+                {t('common:buttons.cancel')}
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={() => setConfirmingClear(true)}
+              className="btn btn-danger w-full min-h-11 py-1 text-sm"
+            >
+              {t('pos:cart.clearOrder')}
+            </button>
+          )}
+        </div>
       )}
     </>
   );

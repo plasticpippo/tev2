@@ -1,14 +1,21 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { vi, beforeEach, afterEach, describe, it, expect } from 'vitest';
+import { vi, beforeEach, afterEach, describe, it, expect, beforeAll } from 'vitest';
 import { PaymentModal } from '../../components/PaymentModal';
 import type { OrderItem, TaxSettings } from '../../../shared/types';
 import { formatCurrency } from '../../utils/formatting';
 
 // Initialize react-i18next explicitly: nothing else in this file's import
 // graph pulls in the i18n module.
-import '../i18n';
+import i18n from '../i18n';
+
+// The 'pos' namespace loads lazily (dynamic import); await it so the first
+// render already has translations regardless of test ordering/filtering.
+beforeAll(async () => {
+  await i18n.loadNamespaces('pos');
+  await i18n.changeLanguage('en');
+});
 
 vi.mock('../../contexts/SessionContext', () => ({
   useSessionContext: () => ({ currentUser: { id: 1, name: 'Cashier', role: 'Cashier' } }),
@@ -44,7 +51,7 @@ const renderSplit = (
   props: Partial<React.ComponentProps<typeof PaymentModal>> = {},
   onPayOrderItems = vi.fn().mockResolvedValue({ id: 'c1', items: [] })
 ) => {
-  render(
+  const utils = render(
     <PaymentModal
       {...baseProps}
       isOpen
@@ -54,14 +61,14 @@ const renderSplit = (
       {...props}
     />
   );
-  return { onPayOrderItems };
+  return { onPayOrderItems, rerender: utils.rerender };
 };
 
 const renderCartPartial = (
   props: Partial<React.ComponentProps<typeof PaymentModal>> = {},
   onConfirmPartialPayment = vi.fn().mockResolvedValue(true)
 ) => {
-  render(
+  const utils = render(
     <PaymentModal
       {...baseProps}
       isOpen
@@ -70,7 +77,7 @@ const renderCartPartial = (
       {...props}
     />
   );
-  return { onConfirmPartialPayment };
+  return { onConfirmPartialPayment, rerender: utils.rerender };
 };
 
 const switchTo = async (label: string | RegExp) => {
@@ -141,19 +148,44 @@ describe('PaymentModal split-payment (table order)', () => {
     expect(await screen.findByRole('button', { name: /Pay with CASH/ })).toBeDisabled();
   });
 
-  it('after a partial payment the modal stays open on the remaining items', async () => {
+  it('after a partial payment the modal stays open on the refreshed remainder (no double subtraction)', async () => {
     const onPayOrderItems = vi.fn().mockResolvedValue({ id: 'c1', items: [mk('mid', 3)] });
-    renderSplit({}, onPayOrderItems);
+    const { rerender } = render(
+      <PaymentModal
+        {...baseProps}
+        isOpen
+        orderItems={orderItems}
+        tableOrder={tableOrder}
+        onPayOrderItems={onPayOrderItems}
+      />
+    );
 
     fireEvent.click(screen.getByText(/big × 1/));
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
 
     await waitFor(() => {
-      // Remaining lines: mid €3.00 + cheap €2.50 → outstanding €5.50
-      expect(screen.getByText(/mid × 1/)).toBeInTheDocument();
-      expect(screen.getByText(/cheap × 1/)).toBeInTheDocument();
-      expect(screen.getByText(/Outstanding/).parentElement).toHaveTextContent(formatCurrency(5.5));
+      expect(onPayOrderItems).toHaveBeenCalled();
     });
+
+    // Parent refreshes the check (paid lines are gone from the source of truth)
+    const remainder = [mk('mid', 3), mk('cheap', 2.5)];
+    rerender(
+      <PaymentModal
+        {...baseProps}
+        isOpen
+        orderItems={remainder}
+        tableOrder={{ checkId: 'c1', items: remainder }}
+        onPayOrderItems={onPayOrderItems}
+        onConfirmPayment={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      // Outstanding €5.50 — paid 'big' subtracted exactly once (by the parent)
+      expect(screen.getByText('Still to pay').parentElement).toHaveTextContent(formatCurrency(5.5));
+    });
+    expect(screen.getByText(/mid × 1/)).toBeInTheDocument();
+    expect(screen.getByText(/cheap × 1/)).toBeInTheDocument();
     // Modal still open for the next split; pay buttons disabled until the
     // staff taps the next items (selection was cleared by the payment).
     expect(screen.getByRole('button', { name: /Pay with CASH/ })).toBeDisabled();
@@ -162,13 +194,34 @@ describe('PaymentModal split-payment (table order)', () => {
 
   it('shows Done (no pay buttons) once every item is paid', async () => {
     const onPayOrderItems = vi.fn().mockResolvedValue({ id: 'c1', items: [] });
-    renderSplit({}, onPayOrderItems);
+    const { rerender } = render(
+      <PaymentModal
+        {...baseProps}
+        isOpen
+        orderItems={orderItems}
+        tableOrder={tableOrder}
+        onPayOrderItems={onPayOrderItems}
+      />
+    );
 
-    // Select all three lines and pay → fully paid
+    // Select all three lines and pay → parent refreshes to an empty check
     fireEvent.click(screen.getByText(/big × 1/));
     fireEvent.click(screen.getByText(/mid × 1/));
     fireEvent.click(screen.getByText(/cheap × 1/));
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+    await waitFor(() => {
+      expect(onPayOrderItems).toHaveBeenCalled();
+    });
+    rerender(
+      <PaymentModal
+        {...baseProps}
+        isOpen
+        orderItems={[]}
+        tableOrder={{ checkId: 'c1', items: [] }}
+        onPayOrderItems={onPayOrderItems}
+        onConfirmPayment={vi.fn()}
+      />
+    );
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
@@ -192,7 +245,7 @@ describe('PaymentModal split-payment (table order)', () => {
   });
 
   it('equal parts: hint shows per-part amount and parts left; confirm pays one part per unit quantities', async () => {
-    const { onPayOrderItems } = renderSplit();
+    const { onPayOrderItems, rerender } = renderSplit();
     await switchTo('Equal parts');
     fireEvent.click(screen.getByRole('button', { name: '3' }));
 
@@ -213,14 +266,29 @@ describe('PaymentModal split-payment (table order)', () => {
     // Per-unit lines (quantity 1)
     expect(payload.items.every((i: OrderItem) => i.quantity === 1)).toBe(true);
 
-    // Modal stays open: 2 parts left of 3 (remaining big 5.00 + mid 3.00,
-    // target €4.00 → only mid 3.00 fits this payment)
+    // Parent refreshes the check: big 5.00 + mid 3.00 remain (8.00)
+    const remainder = [mk('big', 5), mk('mid', 3)];
+    rerender(
+      <PaymentModal
+        {...baseProps}
+        isOpen
+        orderItems={remainder}
+        tableOrder={{ checkId: 'c1', items: remainder }}
+        onPayOrderItems={onPayOrderItems}
+        onConfirmPayment={vi.fn()}
+      />
+    );
+
+    // Readout shows the CHOSEN parts (3 ppl); 2 units left < 3 parts → capped hint
+    expect(screen.getByText('3 ppl')).toBeInTheDocument();
+    expect(screen.getByText('Only 2 item(s) left — parts capped at 2.')).toBeInTheDocument();
+    // 2 parts left of 3 (target €4.00 → only mid 3.00 fits this payment)
     expect(await screen.findByText(/Each payment: .*3,00.*2 left/)).toBeInTheDocument();
-    expect(screen.getByText(/Outstanding/).parentElement).toHaveTextContent(formatCurrency(8));
+    expect(screen.getByText('Still to pay').parentElement).toHaveTextContent(formatCurrency(8));
   });
 
   it('pay single items: every tap accumulates one unit; right-pane tap removes one; clear empties', async () => {
-    const { onPayOrderItems } = renderSplit({ orderItems: [mk('pizza', 4, 3)] });
+    const { onPayOrderItems, rerender } = renderSplit({ orderItems: [mk('pizza', 4, 3)] });
     await switchTo('Pay single items');
 
     // Left pane shows 3 × pizza with a per-unit chip; tap twice → 2 units
@@ -258,6 +326,19 @@ describe('PaymentModal split-payment (table order)', () => {
     const payload = onPayOrderItems.mock.calls[0][1];
     expect(payload.items).toHaveLength(2);
     expect(payload.items.every((i: OrderItem) => i.id === 'pizza' && i.quantity === 1)).toBe(true);
+
+    // Parent refreshes the check to the remainder (1 × pizza left)
+    const remainder = [mk('pizza', 4, 1)];
+    rerender(
+      <PaymentModal
+        {...baseProps}
+        isOpen
+        orderItems={remainder}
+        tableOrder={{ checkId: 'c1', items: remainder }}
+        onPayOrderItems={onPayOrderItems}
+        onConfirmPayment={vi.fn()}
+      />
+    );
     // After paying 2 of 3 units, one unit remains in the left pane
     expect(await screen.findByText(/1 × pizza/)).toBeInTheDocument();
   });
@@ -272,8 +353,8 @@ describe('PaymentModal split-payment (regular cart flow via onConfirmPartialPaym
     localStorage.clear();
   });
 
-  it('equal parts: confirm calls onConfirmPartialPayment with per-unit items and keeps remainder locally', async () => {
-    const { onConfirmPartialPayment } = renderCartPartial();
+  it('equal parts: confirm calls onConfirmPartialPayment with per-unit items; remainder comes from refreshed props', async () => {
+    const { onConfirmPartialPayment, rerender } = renderCartPartial();
     await switchTo('Equal parts');
 
     // Target €3.50 → part 1 = €2.50 (cheap unit)
@@ -293,17 +374,30 @@ describe('PaymentModal split-payment (regular cart flow via onConfirmPartialPaym
         undefined
       );
     });
-    // Provider accepted → modal stays open on the remainder (outstanding 8.00)
-    expect(await screen.findByText(/Outstanding/)).toBeInTheDocument();
-    expect(screen.getByText(/Outstanding/).parentElement).toHaveTextContent(formatCurrency(8));
+
+    // Provider accepted → parent replaces the cart with the remainder
+    const remainder = [mk('big', 5), mk('mid', 3)];
+    rerender(
+      <PaymentModal
+        {...baseProps}
+        isOpen
+        orderItems={remainder}
+        onConfirmPartialPayment={onConfirmPartialPayment}
+        onConfirmPayment={vi.fn()}
+      />
+    );
+
+    // No double subtraction: outstanding is the remainder (8.00), not less
+    expect(await screen.findByText('Still to pay')).toBeInTheDocument();
+    expect(screen.getByText('Still to pay').parentElement).toHaveTextContent(formatCurrency(8));
     expect(screen.getByRole('button', { name: /Pay with CASH/ })).toBeInTheDocument();
   });
 
-  it('pay single items: accumulates taps, posts paying list, shows allPaid when nothing remains', async () => {
-    const { onConfirmPartialPayment } = renderCartPartial();
+  it('pay single items: accumulates taps, posts paying list, shows allPaid when parent empties the cart', async () => {
+    const { onConfirmPartialPayment, rerender } = renderCartPartial();
     await switchTo('Pay single items');
 
-    // Pay the whole cart line by line → allPaid + Done
+    // Pay the whole cart line by line → parent refreshes to empty → allPaid
     fireEvent.click(screen.getByText(/1 × big/).closest('button')!);
     fireEvent.click(screen.getByText(/1 × mid/).closest('button')!);
     fireEvent.click(screen.getByText(/1 × cheap/).closest('button')!);
@@ -312,6 +406,15 @@ describe('PaymentModal split-payment (regular cart flow via onConfirmPartialPaym
     await waitFor(() => {
       expect(onConfirmPartialPayment).toHaveBeenCalledTimes(1);
     });
+    rerender(
+      <PaymentModal
+        {...baseProps}
+        isOpen
+        orderItems={[]}
+        onConfirmPartialPayment={onConfirmPartialPayment}
+        onConfirmPayment={vi.fn()}
+      />
+    );
     expect(await screen.findByText('All items paid')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Pay with CASH/ })).not.toBeInTheDocument();
@@ -333,6 +436,45 @@ describe('PaymentModal split-payment (regular cart flow via onConfirmPartialPaym
     expect(screen.getByText(/Paying now/)).toBeInTheDocument();
   });
 
+  it('cart partial payment: paid unit is not subtracted twice — unpaid sibling survives the parent refresh', async () => {
+    // 2 × €4.00 pizza; pay ONE unit, parent refreshes the cart to 1 × pizza.
+    const onConfirmPartialPayment = vi.fn().mockResolvedValue(true);
+    const { rerender } = render(
+      <PaymentModal
+        {...baseProps}
+        isOpen
+        orderItems={[mk('pizza', 4, 2)]}
+        onConfirmPartialPayment={onConfirmPartialPayment}
+        onConfirmPayment={vi.fn()}
+      />
+    );
+    await switchTo('Pay single items');
+
+    const pizzaLine = screen.getByText(/2 × pizza/).closest('button')!;
+    fireEvent.click(pizzaLine); // 1 unit on the paying list
+    fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+
+    await waitFor(() => {
+      expect(onConfirmPartialPayment).toHaveBeenCalledTimes(1);
+    });
+
+    // Parent refreshes orderItems to the remainder (1 × pizza)
+    rerender(
+      <PaymentModal
+        {...baseProps}
+        isOpen
+        orderItems={[mk('pizza', 4, 1)]}
+        onConfirmPartialPayment={onConfirmPartialPayment}
+        onConfirmPayment={vi.fn()}
+      />
+    );
+
+    // The sibling unit must still be shown and outstanding must be €4.00
+    // (double subtraction would drop it and show €0.00 / allPaid).
+    expect(await screen.findByText(/1 × pizza/)).toBeInTheDocument();
+    expect(screen.getByText('Still to pay').parentElement).toHaveTextContent(formatCurrency(4));
+  });
+
   it('no onConfirmPartialPayment → plain cart flow, no split switcher', () => {
     render(
       <PaymentModal
@@ -342,13 +484,13 @@ describe('PaymentModal split-payment (regular cart flow via onConfirmPartialPaym
         onConfirmPayment={vi.fn()}
       />
     );
-    expect(screen.queryByText('Split by')).not.toBeInTheDocument();
+    expect(screen.queryByText('Split the bill')).not.toBeInTheDocument();
     expect(screen.getByText('Final Total')).toBeInTheDocument();
   });
 
-  it('cart flow with provider: Split by switcher appears and Cart tab returns to whole payment', async () => {
+  it('cart flow with provider: Split the bill switcher appears and Cart tab returns to whole payment', async () => {
     renderCartPartial();
-    expect(await screen.findByText('Split by')).toBeInTheDocument();
+    expect(await screen.findByText('Split the bill')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cart' }));
     expect(await screen.findByText('Final Total')).toBeInTheDocument();

@@ -129,3 +129,34 @@ describe('subtractQuantities', () => {
     expect(rest[0]).toMatchObject({ id: 'a', price: 3, variantId: 1, name: 'a' });
   });
 });
+
+describe('audit fixes F1/F2', () => {
+  it('F1: zero-price lines cannot dead-end parts mode', () => {
+    // audit repro: 2×10 + 2×0.00 in 3 parts previously stalled (total 0, Confirm disabled forever)
+    const items = [mk('p', 10, 2), mk('z', 0, 2)];
+    let rest = items;
+    const totals: number[] = [];
+    for (let guard = 0; rest.length > 0 && guard < 20; guard++) {
+      const cov = deriveEqualPartsCoverage(rest, 3);
+      totals.push(cov.total);
+      expect(cov.items.length).toBeGreaterThan(0); // flow must never dead-end
+      rest = subtractQuantities(rest, cov.items);
+    }
+    expect(rest).toHaveLength(0);
+    expect(totals.reduce((a, b) => a + b, 0)).toBe(20); // free units add nothing
+  });
+
+  it('F1 guard: cheapest unit above target still pays one unit', () => {
+    // 2×10 in 3 parts: share 6.67 < 10 → guard forces one unit per payment
+    const items = [mk('a', 10, 2)];
+    const cov = deriveEqualPartsCoverage(items, 3);
+    expect(cov.total).toBe(10);
+    expect(cov.items).toHaveLength(1);
+  });
+
+  it('F2: duplicate-id lines subtract sequentially, not per-line full', () => {
+    const items = [mk('A', 5, 2), mk('A', 5, 2)];
+    const rest = subtractQuantities(items, [{ ...items[0], quantity: 1 }]);
+    expect(rest.reduce((n, i) => n + i.quantity, 0)).toBe(3); // was 1 before fix
+  });
+});

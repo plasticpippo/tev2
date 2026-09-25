@@ -1,14 +1,21 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { vi, beforeEach, afterEach, describe, it, expect } from 'vitest';
+import { vi, beforeEach, afterEach, describe, it, expect, beforeAll } from 'vitest';
 import { PaymentModal } from '../../components/PaymentModal';
 import type { OrderItem, TaxSettings } from '../../../shared/types';
 import { formatCurrency } from '../../utils/formatting';
 
 // Initialize react-i18next explicitly: nothing else in this file's import
 // graph pulls in the i18n module.
-import '../i18n';
+import i18n from '../i18n';
+
+// The 'pos' namespace loads lazily (dynamic import); await it so the first
+// render already has translations regardless of test ordering/filtering.
+beforeAll(async () => {
+  await i18n.loadNamespaces('pos');
+  await i18n.changeLanguage('en');
+});
 
 // The modal shows the admin-only discount section; tip is available to all.
 vi.mock('../../contexts/SessionContext', () => ({
@@ -85,5 +92,39 @@ describe('PaymentModal tip/discount reset on reopen (bug 1.1)', () => {
     expect(screen.getAllByText(formatCurrency(0))).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: 'Discount', expanded: false }));
     expect(screen.getByPlaceholderText('Enter reason for discount...')).toHaveValue('');
+  });
+
+  it('discount quick-add buttons that would exceed the max are disabled', () => {
+    renderModal(true);
+
+    // Expand the admin discount section
+    fireEvent.click(screen.getByRole('button', { name: 'Discount', expanded: false }));
+
+    // Cart subtotal €20.00 → €50 exceeds the max: disabled with a hint
+    expect(screen.getByRole('button', { name: 'Quick Add 50' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Quick Add 50' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Quick Add 10' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Quick Add 20' })).toBeEnabled();
+
+    // After adding €10, only €10 of max remains → both 20 and 50 are over-max
+    fireEvent.click(screen.getByRole('button', { name: 'Quick Add 10' }));
+    expect(screen.getByRole('button', { name: 'Quick Add 20' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Quick Add 50' })).toBeDisabled();
+  });
+
+  it('on a small cart every quick-add amount exceeds the max: all disabled but visible', () => {
+    render(
+      <PaymentModal
+        {...props}
+        isOpen
+        orderItems={[{ ...orderItems[0], price: 8, quantity: 1 }]}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Discount', expanded: false }));
+    for (const amount of [10, 20, 50]) {
+      const btn = screen.getByRole('button', { name: `Quick Add ${amount}` });
+      expect(btn).toBeDisabled();
+      expect(btn).toBeInTheDocument(); // kept visible, grayed out
+    }
   });
 });

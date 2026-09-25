@@ -41,17 +41,22 @@ export function deriveItemCoverage(items: OrderItem[], amount: number): { items:
 export function deriveEqualPartsCoverage(items: OrderItem[], parts: number): { items: OrderItem[]; total: number } {
   if (!Number.isInteger(parts) || parts < 1) return { items: [], total: 0 };
   const units: OrderItem[] = [];
+  const freeUnits: OrderItem[] = [];
   for (const item of items) {
     for (let q = 0; q < item.quantity; q++) {
-      units.push({ ...item, quantity: 1 });
+      (item.price > 0 ? units : freeUnits).push({ ...item, quantity: 1 });
     }
   }
-  if (units.length === 0) return { items: [], total: 0 };
+  if (units.length === 0) {
+    // nothing payable here (all free or empty) — free units still pay through
+    // so the flow can't dead-end; total stays 0.
+    return { items: freeUnits, total: 0 };
+  }
   // Sort cheapest-first so part boundaries land on cheap units (smaller
   // rounding residue), then re-merge to lines for the API (backend merges
   // quantities by id on validation and decrement).
   const sorted = units.sort((a, b) => a.price - b.price);
-  const target = divideMoney(sumItemsTotal(items), parts);
+  const target = divideMoney(sumItemsTotal(units), parts);
   const coveredUnits: OrderItem[] = [];
   let total = 0;
   for (const unit of sorted) {
@@ -60,19 +65,35 @@ export function deriveEqualPartsCoverage(items: OrderItem[], parts: number): { i
       total = addMoney(total, unit.price);
     }
   }
+  // Anti-dead-end guard: if the cheapest unit alone exceeds the per-part
+  // target the greedy covers nothing — always pay at least one unit.
+  if (coveredUnits.length === 0) {
+    coveredUnits.push(sorted[0]);
+    total = addMoney(total, sorted[0].price);
+  }
+  // zero-price units cost nothing: attach them all to this payment instead of
+  // letting them poison the target math (audit F1 — they could stall parts
+  // mode with total===0 forever).
   // Last payment takes the rest — merge duplicates back into lines.
-  return { items: coveredUnits, total };
+  return { items: [...coveredUnits, ...freeUnits], total };
 }
 
 // Subtract paid quantities from items (per-unit). Returns the still-unpaid
 // lines; zero-quantity lines are dropped. Used to keep the unpaid rest in the
 // cart after a partial payment.
 export function subtractQuantities(items: OrderItem[], paid: OrderItem[]): OrderItem[] {
+  // Per-id budget decremented sequentially line by line (audit F2: applying
+  // the full per-id total to every duplicate-id line over-subtracted).
   const paidQty = new Map<string, number>();
   for (const p of paid) {
     paidQty.set(p.id, (paidQty.get(p.id) || 0) + p.quantity);
   }
   return items
-    .map(item => ({ ...item, quantity: item.quantity - (paidQty.get(item.id) || 0) }))
+    .map(item => {
+      const due = paidQty.get(item.id) || 0;
+      const take = Math.min(due, item.quantity);
+      if (take > 0) paidQty.set(item.id, due - take);
+      return { ...item, quantity: item.quantity - take };
+    })
     .filter(item => item.quantity > 0);
 }
