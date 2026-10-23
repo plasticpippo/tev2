@@ -7,13 +7,15 @@ interface BusinessInfoSettingsProps {
   /** The business block is optional in Settings — fields default to '' when absent */
   settings?: BusinessSettings;
   onUpdate: (settings: BusinessSettings) => void;
+  /** Optional: reports local-edit dirtiness (settings page unsaved-changes guard) */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 interface ValidationErrors {
   name?: string;
 }
 
-export const BusinessInfoSettings: React.FC<BusinessInfoSettingsProps> = ({ settings, onUpdate }) => {
+export const BusinessInfoSettings: React.FC<BusinessInfoSettingsProps> = ({ settings, onUpdate, onDirtyChange }) => {
   const { t } = useTranslation('admin');
   const [isSaving, setIsSaving] = useState(false);
   const [saveResult, setSaveResult] = useState<{ success: boolean; message: string } | null>(null);
@@ -46,7 +48,8 @@ export const BusinessInfoSettings: React.FC<BusinessInfoSettingsProps> = ({ sett
       legalText: settings?.legalText ?? '',
     });
     setLogoPath(settings?.logoPath ?? null);
-  }, [settings]);
+    onDirtyChange?.(false);
+  }, [settings, onDirtyChange]);
 
   const validate = useCallback((): boolean => {
     const errors: ValidationErrors = {};
@@ -63,7 +66,8 @@ export const BusinessInfoSettings: React.FC<BusinessInfoSettingsProps> = ({ sett
     setLocalValues(prev => ({ ...prev, [field]: value }));
     setValidationErrors({});
     setSaveResult(null);
-  }, []);
+    onDirtyChange?.(true);
+  }, [onDirtyChange]);
 
   const handleSave = useCallback(async () => {
     if (!validate()) return;
@@ -86,6 +90,7 @@ export const BusinessInfoSettings: React.FC<BusinessInfoSettingsProps> = ({ sett
       };
 
       onUpdate(updatedSettings);
+      onDirtyChange?.(false);
 
       setSaveResult({
         success: true,
@@ -99,7 +104,7 @@ export const BusinessInfoSettings: React.FC<BusinessInfoSettingsProps> = ({ sett
     } finally {
       setIsSaving(false);
     }
-  }, [localValues, logoPath, onUpdate, t, validate]);
+  }, [localValues, logoPath, onUpdate, onDirtyChange, t, validate]);
 
   const handleLogoUploadSuccess = useCallback((newLogoPath: string) => {
     setLogoPath(newLogoPath);

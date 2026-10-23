@@ -503,6 +503,14 @@
       "creatingBackup": "Creazione backup in corso...",
       "backupSuccess": "Backup creato e scaricato con successo.",
       "backupFailed": "Creazione backup fallita.",
+      "tenantExport": {
+        "title": "Backup manuale",
+        "description": "Scarica tutti i dati del tuo locale come file JSON.",
+        "download": "Scarica esportazione dati",
+        "downloading": "Preparazione esportazione...",
+        "success": "Esportazione scaricata con successo.",
+        "failed": "Creazione dell'esportazione fallita."
+      },
       "backupType": {
         "database": "Solo Database",
         "full": "Backup Completo (Database + File)",
@@ -724,6 +732,8 @@
     "sections": {
       "general": "Generali"
     },
+    "autoSaveSuccess": "Impostazioni salvate",
+    "unsavedChangesWarning": "Hai modifiche non salvate nelle informazioni aziendali. Uscire da questa sezione e scartarle?",
     "features": {
       "title": "Funzionalità",
       "tabs": "Conto banco (tabs)",

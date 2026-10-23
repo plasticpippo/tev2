@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiUrl, getAuthHeaders } from '../../../services/apiBase';
+import { useToast } from '../../../contexts/ToastContext';
 import type { Settings } from '@shared/types';
 
 const modes = ['PASSWORD', 'PIN', 'USER_LIST', 'USER_LIST_PIN'] as const;
@@ -11,6 +12,12 @@ const LoginSecuritySettings: React.FC<{
   onUpdate: (login: NonNullable<Settings['login']>) => void;
 }> = ({ login, onUpdate }) => {
   const { t } = useTranslation('admin');
+  const { addToast } = useToast();
+
+  const autoApply = (login: NonNullable<Settings['login']>) => {
+    onUpdate(login);
+    addToast(t('settings.autoSaveSuccess'), 'success');
+  };
 
   return (
     <div className="space-y-6">
@@ -20,7 +27,7 @@ const LoginSecuritySettings: React.FC<{
         <select
           id="staff-login-mode"
           value={login.staffLoginMode}
-          onChange={(e) => onUpdate({ ...login, staffLoginMode: e.target.value as 'PASSWORD' | 'PIN' | 'USER_LIST' | 'USER_LIST_PIN' })}
+          onChange={(e) => autoApply({ ...login, staffLoginMode: e.target.value as 'PASSWORD' | 'PIN' | 'USER_LIST' | 'USER_LIST_PIN' })}
           className="w-full max-w-md p-3 bg-slate-800 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none"
         >
           {modes.map(m => (
@@ -43,7 +50,7 @@ const LoginSecuritySettings: React.FC<{
         <select
           id="owner-token-days"
           value={login.ownerTokenDays}
-          onChange={(e) => onUpdate({ ...login, ownerTokenDays: Number(e.target.value) })}
+          onChange={(e) => autoApply({ ...login, ownerTokenDays: Number(e.target.value) })}
           className="w-full max-w-md p-3 bg-slate-800 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none"
         >
           {[1,2,3,4,5,6,7].map(d => (
@@ -61,6 +68,12 @@ const PasswordPolicySettings: React.FC<{
   onUpdate: (policy: NonNullable<Settings['passwordPolicy']>) => void;
 }> = ({ policy, onUpdate }) => {
   const { t } = useTranslation('admin');
+  const { addToast } = useToast();
+
+  const autoApply = (policy: NonNullable<Settings['passwordPolicy']>) => {
+    onUpdate(policy);
+    addToast(t('settings.autoSaveSuccess'), 'success');
+  };
 
   const toggles = [
     { key: 'passwordRequireDigit' as const, label: t('settings.security.passwordRequireDigit') },
@@ -79,7 +92,7 @@ const PasswordPolicySettings: React.FC<{
           min={4}
           max={16}
           value={policy.passwordMinLength}
-          onChange={(e) => onUpdate({ ...policy, passwordMinLength: Number(e.target.value) })}
+          onChange={(e) => autoApply({ ...policy, passwordMinLength: Number(e.target.value) })}
           className="w-24 p-3 bg-slate-800 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none"
         />
       </div>
@@ -88,7 +101,7 @@ const PasswordPolicySettings: React.FC<{
           <input
             type="checkbox"
             checked={policy[key]}
-            onChange={(e) => onUpdate({ ...policy, [key]: e.target.checked })}
+            onChange={(e) => autoApply({ ...policy, [key]: e.target.checked })}
             className="w-5 h-5 accent-amber-600"
           />
           {label}
