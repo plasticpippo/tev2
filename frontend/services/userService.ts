@@ -127,8 +127,28 @@ export const getStaffList = async (): Promise<Array<{ id: number; name: string; 
   return response.json();
 };
 
+const APEX_DOMAIN = 'assopos.cloud';
+
+// True on the bare cloud apex (no tenant subdomain): assopos.cloud itself or
+// its www/app/api aliases. There /api/tenant-info always 404s ("Unknown
+// tenant") and would log a console error on every fresh load — the caller
+// skips the fetch and treats the machine as unbound. Mirrors the backend's
+// apex rule in services/tenantContext.resolveSlugFromHost (labels < 3, no
+// <slug>.localhost exception here since localhost is never the apex).
+// ponytail: hardcodes the default suffix; a backend TENANT_DOMAIN_SUFFIX
+// override won't be mirrored — extend this when one exists.
+export const isApexHost = (hostname: string = window.location.hostname): boolean => {
+  const h = hostname.toLowerCase();
+  if (h === APEX_DOMAIN) return true;
+  const labels = h.split('.');
+  return labels.length === 3 && ['www', 'app', 'api'].includes(labels[0]) && h.endsWith(`.${APEX_DOMAIN}`);
+};
+
 // Pre-auth tenant info: staffLoginMode drives which login form to render.
 export const getTenantInfo = async (): Promise<{ slug?: string; name?: string; staffLoginMode?: string }> => {
+  // Bare apex: no tenant to resolve, the endpoint 404s by design — treat as
+  // unbound without the console noise.
+  if (isApexHost()) return {};
   try {
     const response = await fetch(apiUrl('/api/tenant-info'), {
       headers: tenantSlugHeaders(),

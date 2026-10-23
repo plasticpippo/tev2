@@ -7,6 +7,7 @@ import type {
 } from '../../shared/types';
 import * as api from '../services/apiService';
 import { subscribeToUpdates, isAuthTokenReady } from '../services/apiBase';
+import { loadPersistedState, updatePersistedState } from '../utils/persistState';
 import { useSessionContext } from './SessionContext';
 import { useToast } from './ToastContext';
 
@@ -293,8 +294,23 @@ export const GlobalDataProvider: React.FC<GlobalDataProviderProps> = ({ children
 
   const currentTillName = useMemo(() => {
     if (!assignedTillId) return t('globalDataContext.tillNotConfigured');
-    return appData.tills.find(t => t.id === assignedTillId)?.name || t('globalDataContext.unknownTill');
+    const live = appData.tills.find(t => t.id === assignedTillId)?.name;
+    if (live) return live;
+    // The tills list needs an authenticated fetch: on a fresh launch (login
+    // screen after logout, or before data lands) fall back to the name
+    // persisted in the envelope instead of the unknown-till placeholder.
+    return loadPersistedState().assignedTillName ?? t('globalDataContext.unknownTill');
   }, [assignedTillId, appData.tills, t]);
+
+  // Snapshot the bound till's name into the envelope while the list is known,
+  // so the login screen can render it when the list is no longer fetchable.
+  useEffect(() => {
+    if (!assignedTillId) return;
+    const name = appData.tills.find(tl => tl.id === assignedTillId)?.name;
+    if (name && loadPersistedState().assignedTillName !== name) {
+      updatePersistedState({ assignedTillName: name });
+    }
+  }, [assignedTillId, appData.tills]);
 
   const value: GlobalDataContextType = useMemo(() => ({
     appData,
