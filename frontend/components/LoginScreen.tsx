@@ -179,71 +179,131 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
   // Give it its own look so owners can tell it apart from the staff login.
   const isCompanyLogin = !binding;
 
-  return (
-    <div className={`fixed inset-0 flex items-center justify-center z-50 p-4 ${isCompanyLogin ? 'bg-gradient-to-b from-slate-950 via-slate-900 to-slate-800' : 'bg-slate-900'}`}>
-      <div className={`w-full max-w-sm p-8 rounded-2xl shadow-2xl relative ${isCompanyLogin ? 'bg-slate-800/90 backdrop-blur border border-sky-500/30' : 'bg-slate-800 border border-slate-700'}`}>
-        {/* Language Switcher in top right corner */}
-        <div className="absolute top-4 right-4">
-          <LanguageSwitcher />
-        </div>
-        
-        {isCompanyLogin ? (
-          <>
-            <div className="text-center mb-3 flex justify-center" aria-hidden>
-              <svg className="w-10 h-10 text-sky-400" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
-                {/* Cloud (was an emoji) */}
-                <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15a4.5 4.5 0 0 0 4.5 4.5h9.75a3.75 3.75 0 0 0 1.26-7.287 5.25 5.25 0 0 0-10.233-2.33A4.502 4.502 0 0 0 2.25 15Z" />
-              </svg>
-            </div>
-            <h2 className="text-center text-2xl font-bold text-sky-300 mb-2">AssoPOS Cloud</h2>
-            <p className="text-center text-slate-400 mb-6 text-sm">{t('company.firstLoginHint')}</p>
-          </>
-        ) : (
+  // Shared-form styling: only the class strings branch on the variant, so the
+  // staff login keeps its amber look verbatim while the company login goes sky/indigo.
+  const fieldFocus = isCompanyLogin ? 'focus:ring-sky-500' : 'focus:ring-amber-500';
+  const submitCls = isCompanyLogin
+    ? 'w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 text-lg rounded-md transition disabled:bg-slate-600 disabled:cursor-wait'
+    : 'w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-3 text-lg rounded-md transition disabled:bg-slate-600 disabled:cursor-wait';
+
+  const cloudSvg = (
+    <svg fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24" aria-hidden>
+      {/* Cloud (was an emoji) */}
+      <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15a4.5 4.5 0 0 0 4.5 4.5h9.75a3.75 3.75 0 0 0 1.26-7.287 5.25 5.25 0 0 0-10.233-2.33A4.502 4.502 0 0 0 2.25 15Z" />
+    </svg>
+  );
+
+  const totpForm = (
+    <form onSubmit={handleTotp} className="space-y-4">
+      <p className="text-center text-slate-300 text-sm">{t('totp.prompt')}</p>
+      <div>
+        <label className="block text-slate-400 mb-1">{t('totp.codePlaceholder')}</label>
+        <VKeyboardInput
+          autoFocus
+          k-type="numeric"
+          type="text"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          value={totpCode}
+          onChange={(e) => setTotpCode(e.target.value)}
+          className={`w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 ${fieldFocus} focus:outline-none transition text-center text-2xl tracking-[0.3em]`}
+        />
+      </div>
+      <button
+        type="submit"
+        disabled={isLoading || totpCode.length < 6}
+        className={submitCls}
+      >
+        {isLoading ? t('login.loggingIn') : t('totp.confirm')}
+      </button>
+      {error && <p className="text-red-500 text-center mt-2">{error}</p>}
+      <button
+        type="button"
+        onClick={() => { setPendingToken(null); setTotpCode(''); setError(''); }}
+        className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
+      >
+        ← {t('login.title')}
+      </button>
+    </form>
+  );
+
+  const passwordForm = (
+    <form onSubmit={handleLogin} className="space-y-4">
+      <div>
+        <label className="block text-slate-400 mb-1">{isCompanyLogin ? t('company.emailLabel') : t('login.username')}</label>
+        <VKeyboardInput
+          autoOpenOnMount
+          k-type="full"
+          type={isCompanyLogin ? 'email' : 'text'}
+          autoComplete="username"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          className={`w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 ${fieldFocus} focus:outline-none transition`}
+        />
+      </div>
+      <div>
+        <label className="block text-slate-400 mb-1">{t('login.password')}</label>
+        <VKeyboardInput
+          k-type="full"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          className={`w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 ${fieldFocus} focus:outline-none transition`}
+        />
+      </div>
+      <button
+        type="submit"
+        disabled={isLoading}
+        className={submitCls}
+      >
+        {isLoading ? t('login.loggingIn') : t('login.loginButton')}
+      </button>
+      {error && <p className="text-red-500 text-center mt-2">{error}</p>}
+      {binding && (
+        <button
+          type="button"
+          onClick={switchCompany}
+          className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
+        >
+          {t('company.switch')}
+        </button>
+      )}
+    </form>
+  );
+
+  const staffForms = staffMode === 'USER_LIST' ? (
+    <div className="space-y-4">
+      <p className="text-center text-slate-300 font-medium">{t('staff.userListTitle')}</p>
+      <div className="grid grid-cols-2 gap-3 max-h-72 overflow-y-auto">
+        {staffList.map(u => (
+          <button
+            key={u.id}
+            type="button"
+            disabled={isLoading}
+            onClick={() => handleUserListLogin(u)}
+            className="p-4 bg-slate-900 hover:bg-slate-700 border border-slate-700 rounded-md text-white font-semibold transition disabled:opacity-50"
+          >
+            {u.name}
+          </button>
+        ))}
+      </div>
+      {staffList.length === 0 && <p className="text-center text-slate-400 text-sm">{t('staff.userListEmpty')}</p>}
+      {error && <p className="text-red-500 text-center mt-2">{error}</p>}
+      {binding && (
+        <button
+          type="button"
+          onClick={switchCompany}
+          className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
+        >
+          {t('company.switch')}
+        </button>
+      )}
+    </div>
+  ) : staffMode === 'USER_LIST_PIN' ? (
+    <div className="space-y-4">
+      {!pinTarget ? (
         <>
-        <h2 className="text-center text-3xl font-bold text-amber-400 mb-2">{t('login.title')}</h2>
-          <p className="text-center text-slate-400 mb-1">
-            {t('company.bound')}: <span className="font-bold text-amber-300">{binding.name || binding.slug}</span>
-          </p>
-        <p className="text-center text-slate-400 mb-6">
-            {t('login.till')}: <span className={`font-bold ${assignedTillId ? 'text-white' : 'text-red-400'}`}>{currentTillName}</span>
-        </p>
-        </>
-        )}
-        {pendingToken ? (
-          <form onSubmit={handleTotp} className="space-y-4">
-            <p className="text-center text-slate-300 text-sm">{t('totp.prompt')}</p>
-            <div>
-              <label className="block text-slate-400 mb-1">{t('totp.codePlaceholder')}</label>
-              <VKeyboardInput
-                autoFocus
-                k-type="numeric"
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                value={totpCode}
-                onChange={(e) => setTotpCode(e.target.value)}
-                className="w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none transition text-center text-2xl tracking-[0.3em]"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={isLoading || totpCode.length < 6}
-              className="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-3 text-lg rounded-md transition disabled:bg-slate-600 disabled:cursor-wait"
-            >
-              {isLoading ? t('login.loggingIn') : t('totp.confirm')}
-            </button>
-            {error && <p className="text-red-500 text-center mt-2">{error}</p>}
-            <button
-              type="button"
-              onClick={() => { setPendingToken(null); setTotpCode(''); setError(''); }}
-              className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
-            >
-              ← {t('login.title')}
-            </button>
-          </form>
-        ) : (
-        staffMode === 'USER_LIST' ? (
-        <div className="space-y-4">
           <p className="text-center text-slate-300 font-medium">{t('staff.userListTitle')}</p>
           <div className="grid grid-cols-2 gap-3 max-h-72 overflow-y-auto">
             {staffList.map(u => (
@@ -251,7 +311,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
                 key={u.id}
                 type="button"
                 disabled={isLoading}
-                onClick={() => handleUserListLogin(u)}
+                onClick={() => { setPinTarget({ id: u.id, name: u.name }); setPin(''); setError(''); }}
                 className="p-4 bg-slate-900 hover:bg-slate-700 border border-slate-700 rounded-md text-white font-semibold transition disabled:opacity-50"
               >
                 {u.name}
@@ -259,107 +319,22 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
             ))}
           </div>
           {staffList.length === 0 && <p className="text-center text-slate-400 text-sm">{t('staff.userListEmpty')}</p>}
-          {error && <p className="text-red-500 text-center mt-2">{error}</p>}
-          {binding && (
-            <button
-              type="button"
-              onClick={switchCompany}
-              className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
-            >
-              {t('company.switch')}
-            </button>
-          )}
-        </div>
-        ) : staffMode === 'USER_LIST_PIN' ? (
-        <div className="space-y-4">
-          {!pinTarget ? (
-            <>
-              <p className="text-center text-slate-300 font-medium">{t('staff.userListTitle')}</p>
-              <div className="grid grid-cols-2 gap-3 max-h-72 overflow-y-auto">
-                {staffList.map(u => (
-                  <button
-                    key={u.id}
-                    type="button"
-                    disabled={isLoading}
-                    onClick={() => { setPinTarget({ id: u.id, name: u.name }); setPin(''); setError(''); }}
-                    className="p-4 bg-slate-900 hover:bg-slate-700 border border-slate-700 rounded-md text-white font-semibold transition disabled:opacity-50"
-                  >
-                    {u.name}
-                  </button>
-                ))}
-              </div>
-              {staffList.length === 0 && <p className="text-center text-slate-400 text-sm">{t('staff.userListEmpty')}</p>}
-            </>
-          ) : (
-            <form onSubmit={handleListPinLogin} className="space-y-4">
-              <p className="text-center text-slate-300 font-medium">{t('staff.pinFor', { name: pinTarget.name })}</p>
-              <VKeyboardInput
-                autoFocus
-                k-type="numeric"
-                type="password"
-                inputMode="numeric"
-                maxLength={6}
-                autoComplete="off"
-                value={pin}
-                onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-                placeholder={t('staff.pinPlaceholder')}
-                className="w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none transition text-center text-2xl tracking-[0.3em]"
-              />
-              <button
-                type="submit"
-                disabled={isLoading || pin.length < 4}
-                className="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-3 text-lg rounded-md transition disabled:bg-slate-600 disabled:cursor-wait"
-              >
-                {isLoading ? t('login.loggingIn') : t('login.loginButton')}
-              </button>
-              <button
-                type="button"
-                onClick={() => { setPinTarget(null); setPin(''); setError(''); }}
-                className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
-              >
-                ← {t('login.title')}
-              </button>
-            </form>
-          )}
-          {error && <p className="text-red-500 text-center mt-2">{error}</p>}
-          {binding && (
-            <button
-              type="button"
-              onClick={switchCompany}
-              className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
-            >
-              {t('company.switch')}
-            </button>
-          )}
-        </div>
-        ) : staffMode === 'PIN' ? (
-        <form onSubmit={handlePinLogin} className="space-y-4">
-          <div>
-            <label className="block text-slate-400 mb-1">{t('login.username')}</label>
-            <VKeyboardInput
-              autoOpenOnMount
-              k-type="full"
-              type="text"
-              autoComplete="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              className="w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none transition"
-            />
-          </div>
-          <div>
-            <label className="block text-slate-400 mb-1">{t('staff.pin')}</label>
-            <VKeyboardInput
-              k-type="numeric"
-              type="password"
-              inputMode="numeric"
-              maxLength={6}
-              autoComplete="off"
-              value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-              placeholder={t('staff.pinPlaceholder')}
-              className="w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none transition text-center text-2xl tracking-[0.3em]"
-            />
-          </div>
+        </>
+      ) : (
+        <form onSubmit={handleListPinLogin} className="space-y-4">
+          <p className="text-center text-slate-300 font-medium">{t('staff.pinFor', { name: pinTarget.name })}</p>
+          <VKeyboardInput
+            autoFocus
+            k-type="numeric"
+            type="password"
+            inputMode="numeric"
+            maxLength={6}
+            autoComplete="off"
+            value={pin}
+            onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+            placeholder={t('staff.pinPlaceholder')}
+            className="w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none transition text-center text-2xl tracking-[0.3em]"
+          />
           <button
             type="submit"
             disabled={isLoading || pin.length < 4}
@@ -367,62 +342,123 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
           >
             {isLoading ? t('login.loggingIn') : t('login.loginButton')}
           </button>
-          {error && <p className="text-red-500 text-center mt-2">{error}</p>}
-          {binding && (
-            <button
-              type="button"
-              onClick={switchCompany}
-              className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
-            >
-              {t('company.switch')}
-            </button>
-          )}
-        </form>
-        ) : (
-        <form onSubmit={handleLogin} className="space-y-4">
-          <div>
-            <label className="block text-slate-400 mb-1">{isCompanyLogin ? t('company.emailLabel') : t('login.username')}</label>
-            <VKeyboardInput
-              autoOpenOnMount
-              k-type="full"
-              type={isCompanyLogin ? 'email' : 'text'}
-              autoComplete="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              className="w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none transition"
-            />
-          </div>
-          <div>
-            <label className="block text-slate-400 mb-1">{t('login.password')}</label>
-            <VKeyboardInput
-              k-type="full"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none transition"
-            />
-          </div>
           <button
-            type="submit"
-            disabled={isLoading}
-            className="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-3 text-lg rounded-md transition disabled:bg-slate-600 disabled:cursor-wait"
+            type="button"
+            onClick={() => { setPinTarget(null); setPin(''); setError(''); }}
+            className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
           >
-            {isLoading ? t('login.loggingIn') : t('login.loginButton')}
+            ← {t('login.title')}
           </button>
-          {error && <p className="text-red-500 text-center mt-2">{error}</p>}
-          {binding && (
-            <button
-              type="button"
-              onClick={switchCompany}
-              className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
-            >
-              {t('company.switch')}
-            </button>
-          )}
         </form>
-        ))}
+      )}
+      {error && <p className="text-red-500 text-center mt-2">{error}</p>}
+      {binding && (
+        <button
+          type="button"
+          onClick={switchCompany}
+          className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
+        >
+          {t('company.switch')}
+        </button>
+      )}
+    </div>
+  ) : staffMode === 'PIN' ? (
+    <form onSubmit={handlePinLogin} className="space-y-4">
+      <div>
+        <label className="block text-slate-400 mb-1">{t('login.username')}</label>
+        <VKeyboardInput
+          autoOpenOnMount
+          k-type="full"
+          type="text"
+          autoComplete="username"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          className="w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none transition"
+        />
+      </div>
+      <div>
+        <label className="block text-slate-400 mb-1">{t('staff.pin')}</label>
+        <VKeyboardInput
+          k-type="numeric"
+          type="password"
+          inputMode="numeric"
+          maxLength={6}
+          autoComplete="off"
+          value={pin}
+          onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+          placeholder={t('staff.pinPlaceholder')}
+          className="w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none transition text-center text-2xl tracking-[0.3em]"
+        />
+      </div>
+      <button
+        type="submit"
+        disabled={isLoading || pin.length < 4}
+        className="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-3 text-lg rounded-md transition disabled:bg-slate-600 disabled:cursor-wait"
+      >
+        {isLoading ? t('login.loggingIn') : t('login.loginButton')}
+      </button>
+      {error && <p className="text-red-500 text-center mt-2">{error}</p>}
+      {binding && (
+        <button
+          type="button"
+          onClick={switchCompany}
+          className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
+        >
+          {t('company.switch')}
+        </button>
+      )}
+    </form>
+  ) : passwordForm;
+
+  const loginBody = (
+    <>
+      {pendingToken ? totpForm : staffForms}
+    </>
+  );
+
+  const companyLayout = (
+    <div className="fixed inset-0 flex z-50 bg-gradient-to-br from-indigo-950 via-slate-900 to-indigo-900">
+      {/* Left branding panel */}
+      <div className="hidden md:flex flex-col justify-center items-center flex-1 p-10">
+        {React.cloneElement(cloudSvg, { className: 'w-24 h-24 text-sky-400' })}
+        <h1 className="text-5xl font-bold text-white mt-6">AssoPOS <span className="text-indigo-300">Cloud</span></h1>
+        <p className="text-indigo-200/70 text-lg text-center max-w-md mt-4">{t('company.heroTagline')}</p>
+      </div>
+      {/* Right form panel */}
+      <div className="relative w-full md:w-[440px] flex flex-col justify-center items-center p-6 md:p-10 bg-slate-950/60 md:bg-slate-950/40">
+        <div className="absolute top-4 right-4">
+          <LanguageSwitcher />
+        </div>
+        <div className="w-full max-w-sm">
+          <div className="flex justify-center mb-2">
+            {React.cloneElement(cloudSvg, { className: 'w-8 h-8 text-sky-400' })}
+          </div>
+          <h2 className="text-center text-2xl font-bold text-white mb-1">AssoPOS Cloud</h2>
+          <p className="text-center text-slate-400 text-sm mb-6">{t('company.firstLoginHint')}</p>
+          {loginBody}
+        </div>
       </div>
     </div>
   );
+
+  const staffLayout = (
+    <div className="fixed inset-0 flex items-center justify-center z-50 p-4 bg-slate-900">
+      <div className="w-full max-w-sm p-8 rounded-2xl shadow-2xl relative bg-slate-800 border border-slate-700">
+        {/* Language Switcher in top right corner */}
+        <div className="absolute top-4 right-4">
+          <LanguageSwitcher />
+        </div>
+        <h2 className="text-center text-3xl font-bold text-amber-400 mb-2">{t('login.title')}</h2>
+        <p className="text-center text-slate-400 mb-1">
+          {t('company.bound')}: <span className="font-bold text-amber-300">{binding?.name || binding?.slug}</span>
+        </p>
+        <p className="text-center text-slate-400 mb-6">
+          {t('login.till')}: <span className={`font-bold ${assignedTillId ? 'text-white' : 'text-red-400'}`}>{currentTillName}</span>
+        </p>
+        {loginBody}
+      </div>
+    </div>
+  );
+
+  return isCompanyLogin ? companyLayout : staffLayout;
 };
