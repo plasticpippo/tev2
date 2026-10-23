@@ -25,6 +25,10 @@ export interface PersistedState {
   currentUser: StoredUser | null;
   authToken: string | null;
   assignedTillId: number | null;
+  // Name of the bound till, snapshotted when the tills list is known. The
+  // tills list needs an authenticated fetch, so on a fresh launch (login
+  // screen after logout) the name must come from the envelope.
+  assignedTillName: string | null;
   fullscreenPreference: boolean;
   recentCustomerIds: number[];
   // Machine binding (apex-domain cloud): which company this device belongs to.
@@ -40,6 +44,7 @@ function freshState(): PersistedState {
     currentUser: null,
     authToken: null,
     assignedTillId: null,
+    assignedTillName: null,
     fullscreenPreference: false,
     recentCustomerIds: [],
     tenantSlug: null,
@@ -75,6 +80,7 @@ function validate(raw: unknown): PersistedState | null {
     currentUser,
     authToken: typeof o.authToken === 'string' ? o.authToken : null,
     assignedTillId: typeof o.assignedTillId === 'number' ? o.assignedTillId : null,
+    assignedTillName: typeof o.assignedTillName === 'string' ? o.assignedTillName : null,
     fullscreenPreference: o.fullscreenPreference === true,
     recentCustomerIds,
     tenantSlug: typeof o.tenantSlug === 'string' ? o.tenantSlug : null,

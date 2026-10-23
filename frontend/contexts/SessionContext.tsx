@@ -75,12 +75,9 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({ children }) =>
   const handleTillSelect = (tillId: number) => {
     updatePersistedState({ assignedTillId: tillId });
     setAssignedTillId(tillId);
-    // If the user is an admin, the data is already loaded, so we don't need to show loading.
-    if (currentUser?.role === 'Admin') {
-      setIsAdminPanelOpen(true);
-    } else {
-      // This case is for future use; currently, only admins can select a till.
-    }
+    // Fresh logins land in the POS, not the Admin Panel — the panel stays one
+    // click away via the header gear dropdown. Persisted admin-route restore
+    // ("#/..." boot) is handled separately in the isAdminPanelOpen initializer.
   };
 
   const handleAssignDevice = (tillId: number) => {
