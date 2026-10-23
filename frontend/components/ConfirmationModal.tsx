@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 interface ConfirmationModalProps {
   show: boolean;
-  title: string;
+  /** Optional: when omitted only the message renders */
+  title?: string;
   message: string;
   onConfirm: () => void;
   onCancel: () => void;
@@ -25,6 +26,21 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   disabled = false
 }) => {
   const { t } = useTranslation();
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
+  // Esc and backdrop both count as cancel. Real document-level handlers: the
+  // kiosk context had fail-silent window.confirm issues, so this modal must
+  // not rely on native dialog semantics.
+  useEffect(() => {
+    if (!show) return;
+    cancelRef.current?.focus();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCancel();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [show, onCancel]);
+
   if (!show) return null;
 
   const getConfirmButtonClass = () => {
@@ -44,12 +60,17 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   const cancelLabel = cancelText ?? t('buttons.cancel');
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-bg-primary rounded-lg p-spacing-xl w-full max-w-sm sm:max-w-md">
-        <h3 className="text-xl font-bold mb-4 text-accent-primary">{title}</h3>
+    <div
+      className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
+      onClick={onCancel}
+      data-testid="confirmation-backdrop"
+    >
+      <div className="bg-bg-primary rounded-lg p-spacing-xl w-full max-w-sm sm:max-w-md" onClick={(e) => e.stopPropagation()}>
+        {title && <h3 className="text-xl font-bold mb-4 text-accent-primary">{title}</h3>}
         <p className="mb-4">{message}</p>
         <div className="flex justify-end gap-2">
 <button
+ref={cancelRef}
 onClick={onCancel}
 className="bg-slate-60 hover:bg-slate-700 text-white py-2 px-4 min-h-11 rounded"
 >

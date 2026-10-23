@@ -453,6 +453,14 @@
       "creatingBackup": "Creating backup...",
       "backupSuccess": "Backup created and downloaded successfully.",
       "backupFailed": "Failed to create backup.",
+      "tenantExport": {
+        "title": "Manual backup",
+        "description": "Download all of your venue's data as a JSON file.",
+        "download": "Download data export",
+        "downloading": "Preparing export...",
+        "success": "Export downloaded successfully.",
+        "failed": "Failed to create the export."
+      },
       "backupType": {
         "database": "Database Only",
         "full": "Full Backup (Database + Files)",
@@ -674,6 +682,8 @@
     "sections": {
       "general": "General"
     },
+    "autoSaveSuccess": "Settings saved",
+    "unsavedChangesWarning": "You have unsaved changes to the business information. Leave this section and discard them?",
     "features": {
       "title": "Features",
       "tabs": "Bar tabs",

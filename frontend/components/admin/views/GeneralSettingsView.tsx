@@ -1,8 +1,11 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { useOutletContext } from 'react-router-dom';
 import type { BusinessSettings, Settings } from '@shared/types';
 import { LanguageSettings } from '../../LanguageSettings';
 import { BusinessInfoSettings } from '../../BusinessInfoSettings';
+import { useToast } from '../../../contexts/ToastContext';
+import type { SettingsOutletContext } from './SettingsView';
 
 interface GeneralSettingsViewProps {
   business?: BusinessSettings;
@@ -19,6 +22,7 @@ const FeatureToggles: React.FC<{
   onUpdate: (features: NonNullable<Settings['features']>) => void;
 }> = ({ features, onUpdate }) => {
   const { t } = useTranslation('admin');
+  const { addToast } = useToast();
 
   const toggles = [
     { key: 'tabs' as const, label: t('settings.features.tabs') },
@@ -37,7 +41,10 @@ const FeatureToggles: React.FC<{
             type="button"
             role="switch"
             aria-checked={features[key]}
-            onClick={() => onUpdate({ ...features, [key]: !features[key] })}
+            onClick={() => {
+              onUpdate({ ...features, [key]: !features[key] });
+              addToast(t('settings.autoSaveSuccess'), 'success');
+            }}
             className={`relative inline-flex h-7 w-14 items-center rounded-full transition min-h-11 md:min-h-0 ${
               features[key] ? 'bg-green-600' : 'bg-slate-600'
             }`}
@@ -56,6 +63,7 @@ const FeatureToggles: React.FC<{
 
 export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({ business, onBusinessInfoUpdate, features, onFeaturesUpdate }) => {
   const { t } = useTranslation('admin');
+  const { setBusinessDirty } = useOutletContext<SettingsOutletContext>();
 
   return (
     <div className="space-y-10">
@@ -64,7 +72,7 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({ busine
       </section>
       <section>
         <h3 className="text-xl font-bold text-slate-300 border-t border-slate-700 pt-8">{t('settings.tabs.businessInfo')}</h3>
-        <BusinessInfoSettings settings={business} onUpdate={onBusinessInfoUpdate} />
+        <BusinessInfoSettings settings={business} onUpdate={onBusinessInfoUpdate} onDirtyChange={setBusinessDirty} />
       </section>
       <section>
         <h3 className="text-xl font-bold text-slate-300 border-t border-slate-700 pt-8">{t('settings.features.title')}</h3>

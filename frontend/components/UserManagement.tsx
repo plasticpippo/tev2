@@ -7,6 +7,7 @@ import { VKeyboardInput } from './VKeyboardInput';
 import ConfirmationModal from './ConfirmationModal';
 import { UserPerformanceReportModal } from './UserPerformanceReportModal';
 import ErrorMessage from './ErrorMessage';
+import { loadPersistedState } from '../utils/persistState';
 import { FormModal } from './ui/FormModal';
 import { FormField } from './ui/FormField';
 import { PageHeader } from './ui/PageHeader';
@@ -171,6 +172,9 @@ interface UserManagementProps {
 export const UserManagement: React.FC<UserManagementProps> = ({ users, transactions, orderActivityLogs, settings, onDataUpdate }) => {
   const { t } = useTranslation('admin');
   const [searchParams, setSearchParams] = useSearchParams();
+  // Logged-in user (persisted at login): used to hide self-delete (the backend
+  // rejects it separately; here we just don't offer the button).
+  const currentUserId = loadPersistedState().currentUser?.id;
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | undefined>(undefined);
   const [deletingUser, setDeletingUser] = useState<User | null>(null);
@@ -245,12 +249,14 @@ export const UserManagement: React.FC<UserManagementProps> = ({ users, transacti
           >
             {t('buttons.edit', { ns: 'common' })}
           </button>
-          <button
-            onClick={() => setDeletingUser(user)}
-            className="btn btn-danger btn-sm"
-          >
-            {t('buttons.delete', { ns: 'common' })}
-          </button>
+          {user.id !== currentUserId && (
+            <button
+              onClick={() => setDeletingUser(user)}
+              className="btn btn-danger btn-sm"
+            >
+              {t('buttons.delete', { ns: 'common' })}
+            </button>
+          )}
         </div>
       ),
     },
@@ -301,7 +307,6 @@ export const UserManagement: React.FC<UserManagementProps> = ({ users, transacti
       )}
       <ConfirmationModal
         show={!!deletingUser}
-        title={t('confirmation.confirmDelete', { ns: 'common' })}
         message={t('users.confirmDelete', { name: deletingUser?.name })}
         onConfirm={confirmDelete}
         onCancel={() => { setDeletingUser(null); setDeleteError(null); }}
