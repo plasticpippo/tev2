@@ -92,6 +92,9 @@
     "invoiceCustomerNoDetails": "Nessun dettaglio aggiuntivo",
     "invoiceCustomerRequired": "Seleziona un cliente per emettere una fattura",
     "changeCustomer": "Cambia cliente",
+    "paymentReceived": "Pagamento ricevuto · {{amount}}",
+    "tenderedShort": "Ricevuto meno di {{due}} — incassa il resto prima di addebitare.",
+    "cashBack": "Torna ai metodi di pagamento",
     "split": {
       "title": "Pagamento Diviso",
       "outstanding": "Residuo da pagare",

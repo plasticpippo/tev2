@@ -92,6 +92,9 @@
     "invoiceCustomerNoDetails": "No additional details",
     "invoiceCustomerRequired": "Select a customer to issue an invoice",
     "changeCustomer": "Change customer",
+    "paymentReceived": "Payment received · {{amount}}",
+    "tenderedShort": "Received less than {{due}} — collect the rest before charging.",
+    "cashBack": "Back to payment methods",
     "split": {
       "title": "Split Payment",
       "outstanding": "Still to pay",

@@ -8,6 +8,7 @@ import { computeOrderTotals } from '../utils/orderTotals';
 import { lineTotal, sumItemsTotal, deriveItemCoverage, deriveEqualPartsCoverage } from '../utils/splitPayment';
 import { generateIdempotencyKey } from '../utils/idempotency';
 import { getCustomers, searchCustomers } from '../services/receiptService';
+import { useToast } from '../contexts/ToastContext';
 
 // Passed when the modal is paying a TABLE ORDER (split payments enabled).
 // items are the order's remaining (unpaid) lines; onPayOrderItems posts one
@@ -72,6 +73,16 @@ interface TableCheckLike {
 // Touch POS: use most of the screen on wide displays, sane on mobile.
 const MODAL_SHELL = 'bg-slate-800 rounded-lg shadow-xl border border-slate-700 flex flex-col w-full sm:w-[92vw] md:max-w-2xl lg:max-w-4xl max-h-[92vh] p-4 sm:p-6';
 
+// Quick cash amounts: the first euro notes that cover the total
+// (contract example: €5 → 5/10/20/50). Above the largest note there is no
+// covering note — round up to the next €50 instead of showing nothing.
+export function quickCashAmounts(total: number): number[] {
+  const notes = [5, 10, 20, 50, 100, 200, 500];
+  const covering = notes.filter((n) => n >= total - 0.001);
+  if (covering.length > 0) return covering.slice(0, 4);
+  return [Math.ceil((total - 0.001) / 50) * 50];
+}
+
 export const PaymentModal: React.FC<PaymentModalProps> = ({
   isOpen, onClose, orderItems, taxSettings, settings, onConfirmPayment,
   tableOrder, onPayOrderItems, onConfirmPartialPayment,
@@ -102,6 +113,33 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [customerSearchLoading, setCustomerSearchLoading] = useState(false);
   const isProcessingRef = useRef(false);
+  const { addToast } = useToast();
+  // P2 success toast, whole-cart flow: onConfirmPayment resolves void
+  // regardless of outcome and the parent closes the modal ONLY when the
+  // payment truly succeeded — so the isOpen flip is the success signal.
+  // Split paths toast inline off their real boolean results instead.
+  const paymentInFlightRef = useRef(false);
+  const paidAmountRef = useRef(0);
+
+  useEffect(() => {
+    if (isOpen) {
+      paymentInFlightRef.current = false;
+      return;
+    }
+    if (paymentInFlightRef.current) {
+      paymentInFlightRef.current = false;
+      addToast(t('payment.paymentReceived', { amount: formatCurrency(paidAmountRef.current) }), 'success');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
+  // Manual close (X): an in-flight whole-cart payment that did NOT close the
+  // modal was a failure — clear the flag so the close never toasts success.
+  const handleClose = () => {
+    paymentInFlightRef.current = false;
+    onClose();
+  };
+
   // Brief hard lockout after a successful split payment: a double-tap lands
   // while isProcessingRef has already been released and would fire a second
   // part back-to-back.
@@ -118,6 +156,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const [parts, setParts] = useState(2);
   const [paidParts, setPaidParts] = useState(0);
   const [splitTab, setSplitTab] = useState<SplitTab>(isTableSplit ? 'items' : 'cart');
+  // P1 cash tendered step (whole-cart flow): open instead of charging the
+  // exact total instantly; tendered/change are UI-only — the charge stays due.
+  const [cashStepOpen, setCashStepOpen] = useState(false);
+  const [tenderedInput, setTenderedInput] = useState('');
 
   const allowReceiptFromPaymentModal = settings?.receiptFromPaymentModal?.allowReceiptFromPaymentModal ?? true;
   const receiptIssueDefaultSelected = settings?.receiptFromPaymentModal?.receiptIssueDefaultSelected ?? false;
@@ -153,6 +195,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       setParts(2);
       setPaidParts(0);
       setSplitTab(isTableSplit ? 'items' : 'cart');
+      setCashStepOpen(false);
+      setTenderedInput('');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, tableOrder?.checkId]);
@@ -247,6 +291,22 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
   const isComplimentary = finalTotal === 0 && discount > 0;
 
+  // P1 cash tendered math — cents-exact through utils/money, never float.
+  const cashDue = finalTotal;
+  const parsedTendered = tenderedInput.trim() === ''
+    ? null
+    : roundMoney(Math.max(0, Number(tenderedInput.replace(',', '.')) || 0));
+  const changeDue = parsedTendered !== null && parsedTendered >= cashDue
+    ? subtractMoney(parsedTendered, cashDue)
+    : null;
+  // Blocked (tendered < total) until enough is received; a €0 total (e.g.
+  // complimentary) needs no tendered amount.
+  const canConfirmCash = cashDue === 0 || (parsedTendered !== null && parsedTendered >= cashDue);
+  const openCashStep = () => {
+    setTenderedInput('');
+    setCashStepOpen(true);
+  };
+
   const toggleItem = (id: string) => {
     setSelectedIds(prev => {
       const next = new Set(prev);
@@ -323,6 +383,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         setTip(0);
         if (splitTab === 'parts') setPaidParts(p => p + 1);
         lockoutAfterPayment();
+        addToast(t('payment.paymentReceived', { amount: formatCurrency(amount) }), 'success');
         return;
       }
 
@@ -343,10 +404,15 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         setSelectedIds(new Set());
         setAmountInput('');
         setTip(0);
+        addToast(t('payment.paymentReceived', { amount: formatCurrency(paymentAmount) }), 'success');
         return;
       }
 
       const idempotencyKey = generateIdempotencyKey(orderItems);
+      // Success signal: the parent closes the modal only when executePayment
+      // succeeded; a failure leaves it open (no toast — see the isOpen effect).
+      paidAmountRef.current = finalTotal;
+      paymentInFlightRef.current = true;
       await onConfirmPayment(
         paymentMethod,
         tip,
@@ -524,7 +590,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         <div className={`${MODAL_SHELL} max-h-[92vh]`}>
           <div className="flex justify-between items-center mb-3 flex-shrink-0">
             <h2 className="text-2xl font-bold text-amber-400">{t('payment.split.title')}</h2>
-            <button onClick={onClose} className="text-slate-400 hover:text-white text-3xl w-11 h-11 min-h-11 min-w-11 flex items-center justify-center rounded-full hover:bg-slate-700 transition" aria-label={t('payment.close')}>&times;</button>
+            <button onClick={handleClose} className="text-slate-400 hover:text-white text-3xl w-11 h-11 min-h-11 min-w-11 flex items-center justify-center rounded-full hover:bg-slate-700 transition" aria-label={t('payment.close')}>&times;</button>
           </div>
 
           {!fullyPaid && renderSwitcher()}
@@ -761,7 +827,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       <div className={`${MODAL_SHELL} max-h-[92vh]`}>
         <div className="flex justify-between items-center mb-4 flex-shrink-0">
           <h2 className="text-2xl font-bold text-amber-400">{t('payment.title')}</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-white text-3xl w-11 h-11 min-h-11 min-w-11 flex items-center justify-center rounded-full hover:bg-slate-700 transition" aria-label={t('payment.close')}>&times;</button>
+          <button onClick={handleClose} className="text-slate-400 hover:text-white text-3xl w-11 h-11 min-h-11 min-w-11 flex items-center justify-center rounded-full hover:bg-slate-700 transition" aria-label={t('payment.close')}>&times;</button>
         </div>
 
         {cartPartialAvailable && renderSwitcher()}
@@ -887,9 +953,76 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
         <div className="pt-4 border-t border-slate-700 flex-shrink-0">
           {documentControls}
+          {cashStepOpen ? (
+            <div>
+              <label className="block text-slate-400 text-sm mb-1" htmlFor="cash-tendered-input">
+                {t('payment.amountReceived')}
+              </label>
+              <input
+                id="cash-tendered-input"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.01"
+                autoFocus
+                value={tenderedInput}
+                onChange={(e) => setTenderedInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && canConfirmCash && !isProcessing) handlePayment('Cash');
+                }}
+                className="w-full bg-slate-900 p-3 rounded-md border border-slate-700 text-white text-lg mb-2"
+                aria-label={t('payment.amountReceived')}
+              />
+              <div className="flex gap-2 mb-2">
+                {quickCashAmounts(cashDue).map((a) => (
+                  <button
+                    key={a}
+                    type="button"
+                    onClick={() => setTenderedInput(String(a))}
+                    className="flex-1 min-h-11 font-semibold py-2 px-2 rounded-md bg-slate-700 hover:bg-slate-600 text-white text-sm transition"
+                    aria-label={`${t('payment.amountReceived')} ${a}`}
+                  >
+                    {a}
+                  </button>
+                ))}
+              </div>
+              {changeDue !== null ? (
+                <div className="flex justify-between mb-2">
+                  <span className={changeDue > 0 ? 'text-amber-300' : 'text-slate-400'}>
+                    {changeDue > 0 ? t('payment.changeDue') : t('payment.noChange')}
+                  </span>
+                  {changeDue > 0 && (
+                    <span className="font-bold text-amber-300">{formatCurrency(changeDue)}</span>
+                  )}
+                </div>
+              ) : parsedTendered !== null ? (
+                <p className="text-amber-400 text-xs mb-2" role="alert">
+                  {t('payment.tenderedShort', { due: formatCurrency(cashDue) })}
+                </p>
+              ) : null}
+              <div className="flex gap-3">
+                <button
+                  onClick={() => handlePayment('Cash')}
+                  disabled={!canConfirmCash || isProcessing}
+                  aria-label={t('payment.payWithCash')}
+                  className={`flex-1 ${!canConfirmCash || isProcessing ? 'bg-gray-500 cursor-not-allowed' : 'bg-green-600 hover:bg-green-500'} text-white font-bold py-4 text-lg rounded-md transition min-h-11`}
+                >
+                  {isProcessing ? t('payment.processingShort') : t('payment.payWithCash')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCashStepOpen(false)}
+                  aria-label={t('payment.cashBack')}
+                  className="px-4 bg-slate-700 hover:bg-slate-600 text-white font-bold text-lg rounded-md transition min-h-11"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          ) : (
           <div className="flex gap-3">
             <button
-              onClick={() => handlePayment('Cash')}
+              onClick={openCashStep}
               disabled={isProcessing || invoiceCustomerRequired}
               className={`flex-1 ${isProcessing || invoiceCustomerRequired ? 'bg-gray-500 cursor-not-allowed' : 'bg-green-600 hover:bg-green-500'} text-white font-bold py-4 text-lg rounded-md transition flex items-center justify-center gap-2 min-h-11`}
             >
@@ -915,6 +1048,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               {isProcessing ? (documentChoice !== 'none' ? t('payment.processingWithDocument') : t('payment.processingShort')) : t('payment.payWithCard')}
             </button>
           </div>
+          )}
         </div>
       </div>
     </div>
