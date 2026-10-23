@@ -3,6 +3,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { vi, beforeEach, afterEach, describe, it, expect, beforeAll } from 'vitest';
 import { PaymentModal } from '../../components/PaymentModal';
+import { ToastProvider } from '../../contexts/ToastContext';
+import ToastContainer from '../../components/ToastContainer';
 import type { OrderItem, TaxSettings } from '../../../shared/types';
 import { formatCurrency } from '../../utils/formatting';
 
@@ -52,14 +54,17 @@ const renderSplit = (
   onPayOrderItems = vi.fn().mockResolvedValue({ id: 'c1', items: [] })
 ) => {
   const utils = render(
-    <PaymentModal
-      {...baseProps}
-      isOpen
-      orderItems={orderItems}
-      tableOrder={tableOrder}
-      onPayOrderItems={onPayOrderItems}
-      {...props}
-    />
+    <ToastProvider>
+      <PaymentModal
+        {...baseProps}
+        isOpen
+        orderItems={orderItems}
+        tableOrder={tableOrder}
+        onPayOrderItems={onPayOrderItems}
+        {...props}
+      />
+      <ToastContainer />
+    </ToastProvider>
   );
   return { onPayOrderItems, rerender: utils.rerender };
 };
@@ -69,13 +74,16 @@ const renderCartPartial = (
   onConfirmPartialPayment = vi.fn().mockResolvedValue(true)
 ) => {
   const utils = render(
-    <PaymentModal
-      {...baseProps}
-      isOpen
-      orderItems={orderItems}
-      onConfirmPartialPayment={onConfirmPartialPayment}
-      {...props}
-    />
+    <ToastProvider>
+      <PaymentModal
+        {...baseProps}
+        isOpen
+        orderItems={orderItems}
+        onConfirmPartialPayment={onConfirmPartialPayment}
+        {...props}
+      />
+      <ToastContainer />
+    </ToastProvider>
   );
   return { onConfirmPartialPayment, rerender: utils.rerender };
 };
@@ -151,13 +159,16 @@ describe('PaymentModal split-payment (table order)', () => {
   it('after a partial payment the modal stays open on the refreshed remainder (no double subtraction)', async () => {
     const onPayOrderItems = vi.fn().mockResolvedValue({ id: 'c1', items: [mk('mid', 3)] });
     const { rerender } = render(
-      <PaymentModal
+    <ToastProvider>
+        <PaymentModal
         {...baseProps}
         isOpen
         orderItems={orderItems}
         tableOrder={tableOrder}
         onPayOrderItems={onPayOrderItems}
-      />
+        />
+      <ToastContainer />
+    </ToastProvider>
     );
 
     fireEvent.click(screen.getByText(/big × 1/));
@@ -170,14 +181,17 @@ describe('PaymentModal split-payment (table order)', () => {
     // Parent refreshes the check (paid lines are gone from the source of truth)
     const remainder = [mk('mid', 3), mk('cheap', 2.5)];
     rerender(
-      <PaymentModal
+    <ToastProvider>
+        <PaymentModal
         {...baseProps}
         isOpen
         orderItems={remainder}
         tableOrder={{ checkId: 'c1', items: remainder }}
         onPayOrderItems={onPayOrderItems}
         onConfirmPayment={vi.fn()}
-      />
+        />
+      <ToastContainer />
+    </ToastProvider>
     );
 
     await waitFor(() => {
@@ -195,13 +209,16 @@ describe('PaymentModal split-payment (table order)', () => {
   it('shows Done (no pay buttons) once every item is paid', async () => {
     const onPayOrderItems = vi.fn().mockResolvedValue({ id: 'c1', items: [] });
     const { rerender } = render(
-      <PaymentModal
+    <ToastProvider>
+        <PaymentModal
         {...baseProps}
         isOpen
         orderItems={orderItems}
         tableOrder={tableOrder}
         onPayOrderItems={onPayOrderItems}
-      />
+        />
+      <ToastContainer />
+    </ToastProvider>
     );
 
     // Select all three lines and pay → parent refreshes to an empty check
@@ -213,14 +230,17 @@ describe('PaymentModal split-payment (table order)', () => {
       expect(onPayOrderItems).toHaveBeenCalled();
     });
     rerender(
-      <PaymentModal
+    <ToastProvider>
+        <PaymentModal
         {...baseProps}
         isOpen
         orderItems={[]}
         tableOrder={{ checkId: 'c1', items: [] }}
         onPayOrderItems={onPayOrderItems}
         onConfirmPayment={vi.fn()}
-      />
+        />
+      <ToastContainer />
+    </ToastProvider>
     );
 
     await waitFor(() => {
@@ -269,14 +289,17 @@ describe('PaymentModal split-payment (table order)', () => {
     // Parent refreshes the check: big 5.00 + mid 3.00 remain (8.00)
     const remainder = [mk('big', 5), mk('mid', 3)];
     rerender(
-      <PaymentModal
+    <ToastProvider>
+        <PaymentModal
         {...baseProps}
         isOpen
         orderItems={remainder}
         tableOrder={{ checkId: 'c1', items: remainder }}
         onPayOrderItems={onPayOrderItems}
         onConfirmPayment={vi.fn()}
-      />
+        />
+      <ToastContainer />
+    </ToastProvider>
     );
 
     // Readout shows the CHOSEN parts (3 ppl); 2 units left < 3 parts → capped hint
@@ -330,14 +353,17 @@ describe('PaymentModal split-payment (table order)', () => {
     // Parent refreshes the check to the remainder (1 × pizza left)
     const remainder = [mk('pizza', 4, 1)];
     rerender(
-      <PaymentModal
+    <ToastProvider>
+        <PaymentModal
         {...baseProps}
         isOpen
         orderItems={remainder}
         tableOrder={{ checkId: 'c1', items: remainder }}
         onPayOrderItems={onPayOrderItems}
         onConfirmPayment={vi.fn()}
-      />
+        />
+      <ToastContainer />
+    </ToastProvider>
     );
     // After paying 2 of 3 units, one unit remains in the left pane
     expect(await screen.findByText(/1 × pizza/)).toBeInTheDocument();
@@ -378,13 +404,16 @@ describe('PaymentModal split-payment (regular cart flow via onConfirmPartialPaym
     // Provider accepted → parent replaces the cart with the remainder
     const remainder = [mk('big', 5), mk('mid', 3)];
     rerender(
-      <PaymentModal
+    <ToastProvider>
+        <PaymentModal
         {...baseProps}
         isOpen
         orderItems={remainder}
         onConfirmPartialPayment={onConfirmPartialPayment}
         onConfirmPayment={vi.fn()}
-      />
+        />
+      <ToastContainer />
+    </ToastProvider>
     );
 
     // No double subtraction: outstanding is the remainder (8.00), not less
@@ -407,13 +436,16 @@ describe('PaymentModal split-payment (regular cart flow via onConfirmPartialPaym
       expect(onConfirmPartialPayment).toHaveBeenCalledTimes(1);
     });
     rerender(
-      <PaymentModal
+    <ToastProvider>
+        <PaymentModal
         {...baseProps}
         isOpen
         orderItems={[]}
         onConfirmPartialPayment={onConfirmPartialPayment}
         onConfirmPayment={vi.fn()}
-      />
+        />
+      <ToastContainer />
+    </ToastProvider>
     );
     expect(await screen.findByText('All items paid')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
@@ -440,13 +472,16 @@ describe('PaymentModal split-payment (regular cart flow via onConfirmPartialPaym
     // 2 × €4.00 pizza; pay ONE unit, parent refreshes the cart to 1 × pizza.
     const onConfirmPartialPayment = vi.fn().mockResolvedValue(true);
     const { rerender } = render(
-      <PaymentModal
+    <ToastProvider>
+        <PaymentModal
         {...baseProps}
         isOpen
         orderItems={[mk('pizza', 4, 2)]}
         onConfirmPartialPayment={onConfirmPartialPayment}
         onConfirmPayment={vi.fn()}
-      />
+        />
+      <ToastContainer />
+    </ToastProvider>
     );
     await switchTo('Pay single items');
 
@@ -460,13 +495,16 @@ describe('PaymentModal split-payment (regular cart flow via onConfirmPartialPaym
 
     // Parent refreshes orderItems to the remainder (1 × pizza)
     rerender(
-      <PaymentModal
+    <ToastProvider>
+        <PaymentModal
         {...baseProps}
         isOpen
         orderItems={[mk('pizza', 4, 1)]}
         onConfirmPartialPayment={onConfirmPartialPayment}
         onConfirmPayment={vi.fn()}
-      />
+        />
+      <ToastContainer />
+    </ToastProvider>
     );
 
     // The sibling unit must still be shown and outstanding must be €4.00
@@ -477,12 +515,15 @@ describe('PaymentModal split-payment (regular cart flow via onConfirmPartialPaym
 
   it('no onConfirmPartialPayment → plain cart flow, no split switcher', () => {
     render(
-      <PaymentModal
+    <ToastProvider>
+        <PaymentModal
         {...baseProps}
         isOpen
         orderItems={orderItems}
         onConfirmPayment={vi.fn()}
-      />
+        />
+      <ToastContainer />
+    </ToastProvider>
     );
     expect(screen.queryByText('Split the bill')).not.toBeInTheDocument();
     expect(screen.getByText('Final Total')).toBeInTheDocument();
@@ -496,5 +537,43 @@ describe('PaymentModal split-payment (regular cart flow via onConfirmPartialPaym
     expect(await screen.findByText('Final Total')).toBeInTheDocument();
     // Going back to the whole-cart view keeps the pay buttons working normally
     expect(screen.getByRole('button', { name: /Pay with CASH/ })).toBeEnabled();
+  });
+});
+
+// ------------------- P2: success toast on the split/partial paths -------------------
+
+describe('PaymentModal split success toast (P2)', () => {
+  beforeEach(() => {
+    localStorage.setItem('i18nextLng', 'en');
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it('partial cash success: toasts with the paid amount', async () => {
+    renderCartPartial();
+    fireEvent.click(await screen.findByRole('button', { name: 'Equal parts' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+
+    expect(await screen.findByText(/Payment received · /)).toBeInTheDocument();
+  });
+
+  it('partial cash failure (false): NO toast — inner fall-through must not report success', async () => {
+    renderCartPartial(undefined, vi.fn().mockResolvedValue(false));
+    fireEvent.click(await screen.findByRole('button', { name: 'Equal parts' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /Pay with CASH/ })).toBeEnabled());
+    expect(screen.queryByText(/Payment received/)).not.toBeInTheDocument();
+  });
+
+  it('table items-mode failure (null result): NO toast', async () => {
+    renderSplit(undefined, vi.fn().mockResolvedValue(null));
+    fireEvent.click(await screen.findByText(/big × 1/));
+    fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /Pay with CASH/ })).toBeEnabled());
+    expect(screen.queryByText(/Payment received/)).not.toBeInTheDocument();
   });
 });

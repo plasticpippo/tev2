@@ -1,8 +1,10 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { vi, beforeEach, afterEach, describe, it, expect, beforeAll } from 'vitest';
-import { PaymentModal } from '../../components/PaymentModal';
+import { PaymentModal, quickCashAmounts } from '../../components/PaymentModal';
+import { ToastProvider } from '../../contexts/ToastContext';
+import ToastContainer from '../../components/ToastContainer';
 import type { OrderItem, TaxSettings } from '../../../shared/types';
 import { formatCurrency } from '../../utils/formatting';
 
@@ -60,7 +62,12 @@ describe('PaymentModal tip/discount reset on reopen (bug 1.1)', () => {
   });
 
   const renderModal = (isOpen: boolean) =>
-    render(<PaymentModal {...props} isOpen={isOpen} />);
+    render(
+      <ToastProvider>
+        <PaymentModal {...props} isOpen={isOpen} />
+        <ToastContainer />
+      </ToastProvider>
+    );
 
   it('resets tip, discount and discount reason when reopened', async () => {
     const { rerender } = renderModal(true);
@@ -81,10 +88,10 @@ describe('PaymentModal tip/discount reset on reopen (bug 1.1)', () => {
     expect(screen.getAllByText(formatCurrency(1))).toHaveLength(1);
 
     // Modal closes (stays mounted, renders null) and reopens for the next order
-    rerender(<PaymentModal {...props} isOpen={false} />);
+    rerender(<ToastProvider><PaymentModal {...props} isOpen={false} /></ToastProvider>);
     expect(screen.queryByRole('button', { name: 'Increase tip' })).not.toBeInTheDocument();
 
-    rerender(<PaymentModal {...props} isOpen />);
+    rerender(<ToastProvider><PaymentModal {...props} isOpen /></ToastProvider>);
     expect(screen.queryByText(formatCurrency(2))).not.toBeInTheDocument();
     expect(screen.queryByText(formatCurrency(1))).not.toBeInTheDocument();
     // Tip (stepper + totals row) is back to zero; the discount stepper (third
@@ -114,11 +121,13 @@ describe('PaymentModal tip/discount reset on reopen (bug 1.1)', () => {
 
   it('on a small cart every quick-add amount exceeds the max: all disabled but visible', () => {
     render(
-      <PaymentModal
-        {...props}
-        isOpen
-        orderItems={[{ ...orderItems[0], price: 8, quantity: 1 }]}
-      />
+      <ToastProvider>
+        <PaymentModal
+          {...props}
+          isOpen
+          orderItems={[{ ...orderItems[0], price: 8, quantity: 1 }]}
+        />
+      </ToastProvider>
     );
     fireEvent.click(screen.getByRole('button', { name: 'Discount', expanded: false }));
     for (const amount of [10, 20, 50]) {
@@ -126,5 +135,183 @@ describe('PaymentModal tip/discount reset on reopen (bug 1.1)', () => {
       expect(btn).toBeDisabled();
       expect(btn).toBeInTheDocument(); // kept visible, grayed out
     }
+  });
+});
+
+// ------------------- P1: cash tendered step / change due -------------------
+
+describe('quickCashAmounts', () => {
+  it('returns the first covering note denominations, total first (contract example)', () => {
+    expect(quickCashAmounts(5)).toEqual([5, 10, 20, 50]);
+  });
+
+  it('skips notes below the total and caps at four suggestions', () => {
+    expect(quickCashAmounts(7.35)).toEqual([10, 20, 50, 100]);
+    expect(quickCashAmounts(20)).toEqual([20, 50, 100, 200]);
+  });
+
+  it('above the largest note: rounds up to the next multiple of 50', () => {
+    expect(quickCashAmounts(620)).toEqual([650]);
+  });
+});
+
+describe('PaymentModal cash tendered step (P1)', () => {
+  beforeEach(() => {
+    localStorage.setItem('i18nextLng', 'en');
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  // 2 × €10, inclusive tax → total €20.00
+  const renderCash = (overrides: Partial<React.ComponentProps<typeof PaymentModal>> = {}) => {
+    const onConfirmPayment = vi.fn().mockResolvedValue(undefined);
+    const utils = render(
+      <ToastProvider>
+        <PaymentModal {...props} isOpen onConfirmPayment={onConfirmPayment} {...overrides} />
+        <ToastContainer />
+      </ToastProvider>
+    );
+    return { onConfirmPayment, rerender: utils.rerender };
+  };
+
+  const openCashStep = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Pay with CASH' }));
+    return await screen.findByLabelText('Amount Received');
+  };
+
+  it('exact tendered: no change due, confirm enabled, Enter confirms', async () => {
+    const { onConfirmPayment } = renderCash();
+    const input = await openCashStep();
+
+    fireEvent.change(input, { target: { value: '20' } });
+    expect(screen.getByText('No change due')).toBeInTheDocument();
+    const confirm = screen.getByRole('button', { name: 'Pay with CASH' });
+    expect(confirm).toBeEnabled();
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(onConfirmPayment).toHaveBeenCalled());
+    expect(onConfirmPayment.mock.calls[0][0]).toBe('Cash');
+  });
+
+  it('over tendered: shows the exact change due (cent-exact)', async () => {
+    renderCash();
+    await openCashStep();
+
+    // €19.99 tendered against €20.00 → hint, then €50 note → €30.00 change
+    const input = screen.getByLabelText('Amount Received');
+    fireEvent.change(input, { target: { value: '19.99' } });
+    expect(screen.getByText(/Received less than/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pay with CASH' })).toBeDisabled();
+
+    fireEvent.change(input, { target: { value: '50' } });
+    expect(screen.getByText('Change due')).toBeInTheDocument();
+    expect(screen.getByText(formatCurrency(30))).toBeInTheDocument();
+    expect(screen.queryByText(/Received less than/)).not.toBeInTheDocument();
+  });
+
+  it('insufficient tendered: confirm disabled with a visible why-hint', async () => {
+    renderCash();
+    const input = await openCashStep();
+
+    fireEvent.change(input, { target: { value: '10.50' } });
+    const confirm = screen.getByRole('button', { name: 'Pay with CASH' });
+    expect(confirm).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/Received less than €20.00/);
+
+    // Empty input is blocked too (nothing received yet)
+    fireEvent.change(input, { target: { value: '' } });
+    expect(screen.getByRole('button', { name: 'Pay with CASH' })).toBeDisabled();
+  });
+
+  it('quick-amount buttons fill the tendered input (total €20 → 20/50/100/200)', async () => {
+    renderCash();
+    await openCashStep();
+
+    for (const a of [20, 50, 100, 200]) {
+      expect(screen.getByRole('button', { name: `Amount Received ${a}` })).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Amount Received 50' }));
+    expect(screen.getByLabelText('Amount Received')).toHaveValue(50);
+    expect(screen.getByText('Change due')).toBeInTheDocument();
+  });
+
+  it('CARD still charges instantly — no tendered step', async () => {
+    const { onConfirmPayment } = renderCash();
+    fireEvent.click(await screen.findByRole('button', { name: 'Pay with CARD' }));
+    await waitFor(() => expect(onConfirmPayment).toHaveBeenCalled());
+    expect(onConfirmPayment.mock.calls[0][0]).toBe('Card');
+    expect(screen.queryByLabelText('Amount Received')).not.toBeInTheDocument();
+  });
+});
+
+// ------------------- P2: payment success toast -------------------
+
+describe('PaymentModal success toast (P2)', () => {
+  beforeEach(() => {
+    localStorage.setItem('i18nextLng', 'en');
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  const renderToastModal = (onConfirmPayment = vi.fn().mockResolvedValue(undefined)) => {
+    const utils = render(
+      <ToastProvider>
+        <PaymentModal {...props} isOpen onConfirmPayment={onConfirmPayment} />
+        <ToastContainer />
+      </ToastProvider>
+    );
+    return { onConfirmPayment, rerender: utils.rerender };
+  };
+
+  it('full cash: toasts with the amount when the parent closes the modal on success', async () => {
+    const { onConfirmPayment, rerender } = renderToastModal();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Pay with CASH' }));
+    const input = await screen.findByLabelText('Amount Received');
+    fireEvent.change(input, { target: { value: '20' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Pay with CASH' }));
+    await waitFor(() => expect(onConfirmPayment).toHaveBeenCalled());
+
+    // Parent closes the modal only when the payment truly succeeded.
+    rerender(
+      <ToastProvider>
+        <PaymentModal {...props} isOpen={false} />
+        <ToastContainer />
+      </ToastProvider>
+    );
+    expect(await screen.findByText(/Payment received · €20.00/)).toBeInTheDocument();
+  });
+
+  it('full card: same success toast', async () => {
+    const { onConfirmPayment, rerender } = renderToastModal();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Pay with CARD' }));
+    await waitFor(() => expect(onConfirmPayment).toHaveBeenCalled());
+
+    rerender(
+      <ToastProvider>
+        <PaymentModal {...props} isOpen={false} />
+        <ToastContainer />
+      </ToastProvider>
+    );
+    expect(await screen.findByText(/Payment received/)).toBeInTheDocument();
+  });
+
+  it('failed payment + manual close: NO success toast (inner fall-through rule)', async () => {
+    const { onConfirmPayment } = renderToastModal();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Pay with CASH' }));
+    const input = await screen.findByLabelText('Amount Received');
+    fireEvent.change(input, { target: { value: '20' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Pay with CASH' }));
+    await waitFor(() => expect(onConfirmPayment).toHaveBeenCalled());
+
+    // Failure: parent keeps the modal open; cashier dismisses it manually.
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByText(/Payment received/)).not.toBeInTheDocument();
   });
 });
