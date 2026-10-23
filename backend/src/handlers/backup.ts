@@ -20,11 +20,72 @@ export const backupRouter = Router();
 // CLOUD_MODE=1 gates the entire backup surface: cloud mode tenants get their
 // backups from ops (nightly mysqldump on the host), not from app endpoints.
 // Applies to every route on this router, including /cloud/*.
-if (process.env.CLOUD_MODE === '1') {
-  backupRouter.use((_req, res, _next) => {
-    res.status(501).json({ error: 'backup endpoints disabled in cloud mode' });
+//
+// Read PER REQUEST (not captured at import) so tests can toggle CLOUD_MODE and
+// so the tenant-scoped manual export below can be exempted: /local and
+// /local/full dump the whole shared DB and would leak every tenant — those
+// stay 501 in cloud mode. /local/tenant-export streams only the calling
+// tenant's own rows and is the cloud-mode manual backup.
+backupRouter.use((req, res, next) => {
+  if (process.env.CLOUD_MODE === '1' && req.path !== '/local/tenant-export') {
+    return res.status(501).json({ error: 'backup endpoints disabled in cloud mode' });
+  }
+  next();
+});
+
+// Every Prisma model with a tenantId column (walked from schema.prisma, minus
+// Tenant itself). Client property = model name with a lowercased first letter.
+// Reads go through the request-scoped `db` proxy, so each findMany() is
+// automatically scoped to the calling tenant — never raw prisma/$queryRaw here.
+const TENANT_OWNED_MODELS = [
+  'user', 'revokedToken', 'product', 'productVariant', 'stockConsumption',
+  'stockConsumptionVersion', 'stockConsumptionLedger', 'category',
+  'transaction', 'transactionItem', 'room', 'table', 'tableCheck', 'tab',
+  'till', 'stockItem', 'stockAdjustment', 'orderActivityLog', 'settings',
+  'taxRate', 'dailyClosing', 'orderSession', 'variantLayout', 'sharedLayout',
+  'sharedLayoutPosition', 'customer', 'receipt', 'emailQueue',
+  'receiptAuditLog', 'receiptGenerationQueue', 'invoice',
+  'invoiceGenerationQueue', 'costHistory', 'inventoryCount',
+  'inventoryCountItem', 'varianceReport', 'varianceReportItem',
+  'transactionAuditLog', 'backupJob',
+];
+
+// GET /api/backup/local/tenant-export — manual backup for cloud tenants:
+// one JSON document of the calling tenant's own data. Allowed in CLOUD_MODE
+// (exempted from the 501 gate above).
+backupRouter.get('/local/tenant-export', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
+  const tenantId = getTenantContext() ?? 1;
+  const data: Record<string, unknown> = {};
+  const skipped: string[] = [];
+
+  // Promise.all per chunk so every model is queried but the fan-out stays
+  // bounded within one request. A failing model is skipped, not fatal.
+  const CHUNK = 8;
+  for (let i = 0; i < TENANT_OWNED_MODELS.length; i += CHUNK) {
+    await Promise.all(TENANT_OWNED_MODELS.slice(i, i + CHUNK).map(async (model) => {
+      try {
+        data[model] = await (db as any)[model].findMany();
+      } catch {
+        skipped.push(model);
+      }
+    }));
+  }
+  if (skipped.length) data._skipped = skipped;
+
+  logInfo('Tenant-scoped backup export created', {
+    correlationId: (req as any).correlationId,
+    tenantId,
+    models: TENANT_OWNED_MODELS.length - skipped.length,
+    skipped: skipped.length,
   });
-}
+
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const now = new Date();
+  const filename = `assopos-${tenantId}-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.json`;
+  res.setHeader('Content-Type', 'application/json');
+  res.setHeader('Content-Disposition', `attachment; filename=${filename}`);
+  res.json(data);
+});
 
 const SCRIPTS_DIR = path.join(process.cwd(), 'scripts');
 const RESTORE_SCRIPT = path.join(SCRIPTS_DIR, 'restore-cloud.sh');

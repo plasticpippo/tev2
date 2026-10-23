@@ -71,5 +71,8 @@
     "pdfDownloadFailed": "Impossibile scaricare il PDF della fattura",
     "pdfRegenerateFailed": "Impossibile rigenerare il PDF della fattura",
     "cannotViewVoidedPdf": "Impossibile visualizzare il PDF delle fatture annullate"
+  },
+  "users": {
+    "cannotDeleteSelf": "Non puoi eliminare il tuo account."
   }
 }

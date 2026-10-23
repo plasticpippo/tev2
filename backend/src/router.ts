@@ -85,7 +85,7 @@ router.get('/tenant-info', async (req, res) => {
       correlationId: (req as any).correlationId,
     });
   }
-  res.json({ slug: req.tenant.slug, name: req.tenant.name, staffLoginMode });
+  res.json({ slug: req.tenant.slug, name: req.tenant.name, staffLoginMode, cloudMode: process.env.CLOUD_MODE === '1' });
 });
 
 router.get('/health/pdfs', authenticateToken, requireAdmin, async (req, res) => {

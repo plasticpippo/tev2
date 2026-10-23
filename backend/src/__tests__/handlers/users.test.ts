@@ -149,6 +149,31 @@ describe('PUT /api/users/:id — password policy (item 16)', () => {
   });
 });
 
+describe('DELETE /api/users/:id — self-delete guard', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    currentCallerRole = 'ADMIN';
+  });
+
+  it('rejects an admin deleting their own account (400, no deletion)', async () => {
+    const res = await request(app).delete('/api/users/1');
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('users.cannotDeleteSelf');
+    expect(mockedPrisma.user.delete).not.toHaveBeenCalled();
+  });
+
+  it('still allows deleting another user (204)', async () => {
+    mockedPrisma.user.findUnique.mockResolvedValue({ id: 2, username: 'bob' } as any);
+    mockedPrisma.user.delete.mockResolvedValue({ id: 2 } as any);
+
+    const res = await request(app).delete('/api/users/2');
+
+    expect(res.status).toBe(204);
+    expect(mockedPrisma.user.delete).toHaveBeenCalledWith({ where: { id: 2 } });
+  });
+});
+
 describe('makePasswordSchema — per-tenant policy', () => {
   const { makePasswordSchema } = require('../../handlers/users');
 

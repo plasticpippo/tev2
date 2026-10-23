@@ -71,5 +71,8 @@
     "pdfDownloadFailed": "Failed to download invoice PDF",
     "pdfRegenerateFailed": "Failed to regenerate invoice PDF",
     "cannotViewVoidedPdf": "Cannot view PDF for voided invoices"
+  },
+  "users": {
+    "cannotDeleteSelf": "You cannot delete your own account."
   }
 }

@@ -368,7 +368,13 @@ usersRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request,
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
-    
+
+    // An admin deleting their own account can leave the tenant without any
+    // admin (last-admin lockout) — refuse at this choke point.
+    if (Number(id) === req.user?.id) {
+      return res.status(400).json({ error: t('users.cannotDeleteSelf') });
+    }
+
     // Get user info before deletion for logging
     const user = await db.user.findUnique({
       where: { id: Number(id) }
