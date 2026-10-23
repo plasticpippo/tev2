@@ -162,7 +162,8 @@ export const ProductGridLayout: React.FC<ProductGridLayoutProps> = ({
     currentCategoryId,
     getCurrentCategoryLayout,
     updateButtonPosition,
-    isEditMode
+    isEditMode,
+    ensureCategoryLayouts
   } = useLayout();
 
   const [dragOverCell, setDragOverCell] = useState<{ col: number; row: number } | null>(null);
@@ -183,6 +184,28 @@ export const ProductGridLayout: React.FC<ProductGridLayoutProps> = ({
     
     return products.filter(p => visibleCategoryIds.includes(p.categoryId));
   }, [products, categories, assignedTillId]);
+
+  // Visible category ids (same filter as visibleProducts), used to batch-fetch
+  // every category's layout when the All tab is selected (K2).
+  const visibleCategoryIds = useMemo(() =>
+    categories
+      .filter(c =>
+        !assignedTillId ||
+        !c.visibleTillIds ||
+        c.visibleTillIds.length === 0 ||
+        c.visibleTillIds.includes(assignedTillId)
+      )
+      .map(c => c.id),
+  [categories, assignedTillId]);
+
+  // All tab = union of every category's placed tiles → make sure each
+  // category's layout is fetched. ensureCategoryLayouts skips already-present
+  // categories, so re-runs (deps churn) never re-fetch.
+  useEffect(() => {
+    if (currentCategoryId === 'all') {
+      void ensureCategoryLayouts(visibleCategoryIds);
+    }
+  }, [currentCategoryId, visibleCategoryIds, ensureCategoryLayouts]);
 
   // Get items to render based on current category filter
   const itemsToRender = useMemo(() => {
