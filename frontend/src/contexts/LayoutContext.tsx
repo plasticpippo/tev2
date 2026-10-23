@@ -49,6 +49,7 @@ interface LayoutContextValue {
   resetLayout: () => Promise<void>;
   discardChanges: () => void;
   loadLayoutForCategory: (categoryId: number) => Promise<void>;
+  ensureCategoryLayouts: (categoryIds: number[]) => Promise<void>;
 
   // Shared layouts
   sharedLayouts: SharedLayout[];
@@ -104,14 +105,6 @@ export const LayoutProvider: React.FC<LayoutProviderProps> = ({
     dirtyStateManagerRef.current = new DirtyStateManager<TillLayout>(createDefaultLayout(tillId || 0));
   }, []);
 
-  // Update DirtyStateManager and isDirty state when currentTillLayout changes
-  const updateDirtyState = useCallback((newLayout: TillLayout) => {
-    if (dirtyStateManagerRef.current) {
-      dirtyStateManagerRef.current.update(newLayout);
-      setIsDirty(dirtyStateManagerRef.current.isDirty());
-    }
-  }, []);
-
   // Refs for cleanup and request cancellation
   const abortControllerRef = useRef<AbortController | null>(null);
   const isMountedRef = useRef(true);
@@ -133,6 +126,8 @@ export const LayoutProvider: React.FC<LayoutProviderProps> = ({
   // Update tillId when it changes
   useEffect(() => {
     if (tillId) {
+      // Server-driven change, not a user edit — keep the dirty flag clean.
+      suppressDirtySyncCountRef.current++;
       setCurrentTillLayout(prev => ({ ...prev, tillId }));
     }
   }, [tillId]);
@@ -141,9 +136,38 @@ export const LayoutProvider: React.FC<LayoutProviderProps> = ({
   // (after commit) instead of inside the setState updater functions keeps
   // those updaters pure — React may invoke or discard an updater at any time,
   // so side effects must not live inside them.
+  //
+  // Commits pushed by server loads (initial fetch, tillId change, All-tab
+  // batch) are counted in suppressDirtySyncCountRef and re-baseline the dirty
+  // manager instead of latching isDirty. Without this, the FIRST fetched
+  // layout (different from the empty default baseline) booted the POS already
+  // "dirty", so the first category-tab switch always fired the discard
+  // confirm (K1).
+  const suppressDirtySyncCountRef = useRef(0);
+
   useEffect(() => {
-    updateDirtyState(currentTillLayout);
-  }, [currentTillLayout, updateDirtyState]);
+    const manager = dirtyStateManagerRef.current;
+    if (!manager) return;
+    if (suppressDirtySyncCountRef.current > 0) {
+      // Reset (not decrement): several batched server loads may land in one
+      // commit. User edits and server loads never share a commit (different
+      // tasks), so draining is safe.
+      suppressDirtySyncCountRef.current = 0;
+      manager.update(currentTillLayout);
+      setIsDirty(false);
+      // Re-baseline: server data is the new "saved" state. markSaved resolves
+      // one macrotask later; a real user edit cannot land inside that window
+      // (edits are drag/tap interactions), so the snapshot is safe.
+      void manager.markSaved().then(() => {
+        if (isMountedRef.current) {
+          setIsDirty(manager.isDirty());
+        }
+      });
+      return;
+    }
+    manager.update(currentTillLayout);
+    setIsDirty(manager.isDirty());
+  }, [currentTillLayout]);
 
   // Load layout for a specific category from API - defined before useEffect to avoid hoisting issues
   const loadLayoutForCategory = useCallback(async (categoryId: number | 'favourites') => {
@@ -191,6 +215,9 @@ export const LayoutProvider: React.FC<LayoutProviderProps> = ({
         const newLayout = { ...prev, layouts: newLayouts };
         return newLayout;
       });
+      // This commit is a server load, not a user edit — the dirty-sync effect
+      // re-baselines instead of latching isDirty (K1: spurious boot dirty).
+      suppressDirtySyncCountRef.current++;
     } catch (error) {
       // Don't log or update state if request was aborted
       if (error instanceof Error && error.name === 'AbortError') {
@@ -258,17 +285,54 @@ export const LayoutProvider: React.FC<LayoutProviderProps> = ({
 
   // Get current category layout
   const getCurrentCategoryLayout = useCallback((): CategoryLayout | undefined => {
+    // 'all' is the union of every real category's placed tiles, in fetch
+    // order. The grid renderer keys buttons by variantId and positions via a
+    // Map<variantId, style>, so duplicate variant placements cannot render —
+    // first-wins per variantId AND per grid cell (a cell loser falls back to
+    // the grid's temp-position flow). ponytail: first-wins union; a
+    // conflict-aware merge only matters if tenants start mirroring variants
+    // across categories with clashing cells.
+    if (currentCategoryId === 'all') {
+      const positions: ButtonPosition[] = [];
+      const seenVariants = new Set<number>();
+      const seenCells = new Set<string>();
+      for (const layout of currentTillLayout.layouts) {
+        if (layout.categoryId <= 0) continue; // skip the favourites sentinel
+        for (const p of layout.positions) {
+          const cell = `${p.gridColumn},${p.gridRow}`;
+          if (seenVariants.has(p.variantId) || seenCells.has(cell)) continue;
+          seenVariants.add(p.variantId);
+          seenCells.add(cell);
+          positions.push(p);
+        }
+      }
+      return { categoryId: -2, positions };
+    }
+
     // Convert 'favourites' to special ID
     const categoryIdToUse = currentCategoryId === 'favourites'
       ? FAVOURITES_CATEGORY_ID
-      : typeof currentCategoryId === 'number'
-        ? currentCategoryId
-        : undefined;
-
-    if (categoryIdToUse === undefined) return undefined;
+      : currentCategoryId;
 
     return currentTillLayout.layouts.find(l => l.categoryId === categoryIdToUse);
   }, [currentTillLayout, currentCategoryId]);
+
+  // Batch-fetch missing category layouts (K2: the All tab needs every
+  // category's placed tiles). Reads the latest layouts from a ref so the
+  // identity is stable and callers can put it in effect deps without loops;
+  // already-present categories are skipped, so re-runs never re-fetch.
+  const tillLayoutRef = useRef(currentTillLayout);
+  useEffect(() => {
+    tillLayoutRef.current = currentTillLayout;
+  }, [currentTillLayout]);
+
+  const ensureCategoryLayouts = useCallback(async (categoryIds: number[]) => {
+    if (!tillId) return;
+    for (const id of categoryIds) {
+      if (tillLayoutRef.current.layouts.some(l => l.categoryId === id)) continue;
+      await loadLayoutForCategory(id);
+    }
+  }, [tillId, loadLayoutForCategory]);
 
   // Get button position for a specific variant
   const getButtonPosition = useCallback((variantId: number): ButtonPosition | undefined => {
@@ -640,6 +704,7 @@ export const LayoutProvider: React.FC<LayoutProviderProps> = ({
     resetLayout,
     discardChanges,
     loadLayoutForCategory,
+    ensureCategoryLayouts,
     sharedLayouts,
     refreshSharedLayouts,
     saveAsSharedLayout,
