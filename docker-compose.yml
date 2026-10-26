@@ -176,6 +176,7 @@ services:
       - BACKEND_PORT=3001
       - FRONTEND_UPSTREAM=frontend
       - BACKEND_UPSTREAM=backend
+      - ADMIN_URL=${ADMIN_URL:-admin.assopos.cloud}
     depends_on:
       - backend
       - frontend
