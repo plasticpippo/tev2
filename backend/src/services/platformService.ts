@@ -138,7 +138,10 @@ export const createTenant = async (input: CreateTenantInput) => {
       const defaults = await prisma.settings.findFirst({ where: { id: 1 } });
       const { id: _omit, tenantId: _omitTenant, ...settingsData } = defaults ?? {};
       void _omit; void _omitTenant;
-      await prisma.settings.create({ data: { ...settingsData } as any });
+      // tenantId explicitly (copied row's value stripped): the prisma tenant
+      // extension does not stamp Settings, and an unchecked create without it
+      // fails with 'Argument tenant is missing'.
+      await prisma.settings.create({ data: { ...settingsData, tenantId: tenant.id } as any });
 
       const hashed = await hashPassword(adminPassword);
       await prisma.user.create({
