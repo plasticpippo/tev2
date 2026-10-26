@@ -81,6 +81,10 @@ services:
       # Multi-tenant cloud mode: tenant resolution from Host header (middleware)
       - CLOUD_MODE=${CLOUD_MODE:-}
       - TENANT_DOMAIN_SUFFIX=${TENANT_DOMAIN_SUFFIX:-}
+      # Platform admin console (operator login + token lifetime)
+      - PLATFORM_ADMIN_EMAIL=${PLATFORM_ADMIN_EMAIL:-}
+      - PLATFORM_ADMIN_PASSWORD_HASH=${PLATFORM_ADMIN_PASSWORD_HASH:-}
+      - PLATFORM_TOKEN_HOURS=${PLATFORM_TOKEN_HOURS:-12}
     volumes:
       - uploads_data:/app/uploads
       - storage_data:/app/storage
