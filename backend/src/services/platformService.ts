@@ -131,10 +131,12 @@ export const createTenant = async (input: CreateTenantInput) => {
   });
 
   await runAsTenant(tenant.id, async () => {
-    // Copy tenant 1's settings row as defaults, overriding ids.
+    // Copy tenant 1's settings row as defaults, overriding ids (tenantId too —
+    // the tenant extension stamps the new tenant's id; an explicit value hits
+    // settings_tenantId_key).
     const defaults = await prisma.settings.findFirst({ where: { id: 1 } });
-    const { id: _omit, ...settingsData } = defaults ?? {};
-    void _omit;
+    const { id: _omit, tenantId: _omitTenant, ...settingsData } = defaults ?? {};
+    void _omit; void _omitTenant;
     await prisma.settings.create({ data: { ...settingsData } as any });
 
     const hashed = await hashPassword(adminPassword);
