@@ -130,20 +130,28 @@ export const createTenant = async (input: CreateTenantInput) => {
     data: { slug, name, timezone, status: 'ACTIVE', accessUntil },
   });
 
-  await runAsTenant(tenant.id, async () => {
-    // Copy tenant 1's settings row as defaults, overriding ids (tenantId too —
-    // the tenant extension stamps the new tenant's id; an explicit value hits
-    // settings_tenantId_key).
-    const defaults = await prisma.settings.findFirst({ where: { id: 1 } });
-    const { id: _omit, tenantId: _omitTenant, ...settingsData } = defaults ?? {};
-    void _omit; void _omitTenant;
-    await prisma.settings.create({ data: { ...settingsData } as any });
+  try {
+    await runAsTenant(tenant.id, async () => {
+      // Copy tenant 1's settings row as defaults, overriding ids (tenantId too —
+      // the tenant extension stamps the new tenant's id; an explicit value hits
+      // settings_tenantId_key).
+      const defaults = await prisma.settings.findFirst({ where: { id: 1 } });
+      const { id: _omit, tenantId: _omitTenant, ...settingsData } = defaults ?? {};
+      void _omit; void _omitTenant;
+      await prisma.settings.create({ data: { ...settingsData } as any });
 
-    const hashed = await hashPassword(adminPassword);
-    await prisma.user.create({
-      data: { tenantId: tenant.id, name: `Admin ${name}`, username: adminUsername, password: hashed, role: 'Admin', email: adminEmail },
+      const hashed = await hashPassword(adminPassword);
+      await prisma.user.create({
+        data: { tenantId: tenant.id, name: `Admin ${name}`, username: adminUsername, password: hashed, role: 'Admin', email: adminEmail },
+      });
     });
-  });
+  } catch (err) {
+    // Compensating delete: settings/admin creation is not transactional with
+    // the Tenant row — never leave a half-onboarded slug behind.
+    await (model as any).delete({ where: { id: tenant.id } }).catch(() => undefined);
+    clearTenantCache();
+    throw err;
+  }
 
   clearTenantCache();
   return tenant;
