@@ -43,6 +43,7 @@ services:
       - BACKEND_PORT=3001
       - FRONTEND_UPSTREAM=frontend
       - BACKEND_UPSTREAM=${BACKEND_UPSTREAM:?backend VM IP}
+      - ADMIN_URL=${ADMIN_URL:-admin.assopos.cloud}
     depends_on:
       - frontend
     restart: unless-stopped

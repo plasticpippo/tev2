@@ -1,0 +1,78 @@
+{
+  "title": "Clients",
+  "empty": "No clients yet. Create your first one with the button above.",
+  "login": {
+    "title": "AssoPOS Admin",
+    "email": "Email",
+    "password": "Password",
+    "submit": "Sign in",
+    "error": "Wrong email or password. Please try again."
+  },
+  "columns": {
+    "name": "Name",
+    "status": "Status",
+    "staff": "Staff",
+    "lastUsed": "Last used",
+    "accessUntil": "Access until",
+    "actions": "Actions"
+  },
+  "status": {
+    "active": "Active",
+    "suspended": "Suspended",
+    "expired": "Expired"
+  },
+  "actions": {
+    "suspend": "Suspend",
+    "reenable": "Re-enable",
+    "setAccess": "Set access",
+    "resetPassword": "Reset password"
+  },
+  "confirm": {
+    "suspendTitle": "Suspend client",
+    "suspendMsg": "Suspend \"{{name}}\"? Its users will not be able to log in until you re-enable it.",
+    "enableTitle": "Re-enable client",
+    "enableMsg": "Re-enable \"{{name}}\"? Its users will be able to log in again."
+  },
+  "access": {
+    "title": "Access for {{name}}",
+    "days": "Days from today",
+    "daysHint": "How many days the client keeps access, starting today.",
+    "remove": "Remove expiry",
+    "save": "Save",
+    "invalidDays": "Please enter a number of days of 1 or more."
+  },
+  "reset": {
+    "title": "Reset password for {{name}}",
+    "admin": "Administrator",
+    "newPassword": "New password",
+    "noAdmins": "No administrators found",
+    "required": "Pick an administrator and type a new password."
+  },
+  "newClient": {
+    "button": "New client",
+    "title": "New client",
+    "name": "Name",
+    "slug": "Identifier (slug)",
+    "slugHint": "Lowercase letters, numbers and hyphens only, e.g. rosa-cafe",
+    "slugInvalid": "Use only lowercase letters, numbers and hyphens.",
+    "timezone": "Time zone",
+    "adminUsername": "Administrator username",
+    "adminPassword": "Administrator password",
+    "adminEmail": "Administrator email (optional)",
+    "accessDays": "Access days (optional)",
+    "accessDaysHint": "Leave empty for access without an expiry date.",
+    "required": "This field is required."
+  },
+  "toasts": {
+    "clientCreated": "Client created.",
+    "suspended": "Client suspended.",
+    "reenabled": "Client re-enabled.",
+    "accessSet": "Access expiry updated.",
+    "accessRemoved": "Access expiry removed.",
+    "passwordReset": "Password reset."
+  },
+  "errors": {
+    "load": "Could not load the client list.",
+    "generic": "Something went wrong. Please try again."
+  }
+}

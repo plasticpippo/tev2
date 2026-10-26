@@ -38,6 +38,15 @@ export default defineConfig(({ mode }) => {
       ]
     })
   ],
+  build: {
+    rollupOptions: {
+      input: {
+        // index must stay first: it is the default POS entry.
+        index: resolve(__dirname, 'index.html'),
+        admin: resolve(__dirname, 'admin.html'),
+      },
+    },
+  },
   resolve: {
     alias: {
       '@shared': resolve(__dirname, '../shared'),

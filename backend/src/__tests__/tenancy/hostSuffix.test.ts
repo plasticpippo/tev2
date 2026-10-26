@@ -1,4 +1,4 @@
-import { resolveSlugFromHost } from '../../services/tenantContext';
+import { resolveSlugFromHost, isAdminHost } from '../../services/tenantContext';
 
 // Unit tests must run in cloud-mode semantics: TENANT_SLUG unset so the Host
 // header path is exercised.
@@ -43,9 +43,35 @@ describe('resolveSlugFromHost — host-suffix allowlist', () => {
     expect(resolveSlugFromHost('www.assopos.cloud')).toBeNull();
     expect(resolveSlugFromHost('app.assopos.cloud')).toBeNull();
     expect(resolveSlugFromHost('api.assopos.cloud')).toBeNull();
+    expect(resolveSlugFromHost('admin.assopos.cloud')).toBeNull();
+    expect(resolveSlugFromHost('admin.localhost')).toBeNull();
     expect(resolveSlugFromHost('assopos.cloud')).toBeNull();
     expect(resolveSlugFromHost('192.168.1.83')).toBeNull();
     expect(resolveSlugFromHost(undefined)).toBeNull();
+  });
+
+  describe('isAdminHost — platform control-plane host', () => {
+    it('matches the default-suffix admin host and admin.localhost', () => {
+      delete process.env.TENANT_DOMAIN_SUFFIX;
+      expect(isAdminHost('admin.assopos.cloud')).toBe(true);
+      expect(isAdminHost('admin.assopos.cloud:8443')).toBe(true);
+      expect(isAdminHost('Admin.Assopos.Cloud')).toBe(true);
+      expect(isAdminHost('admin.localhost')).toBe(true);
+    });
+
+    it('matches a custom TENANT_DOMAIN_SUFFIX', () => {
+      process.env.TENANT_DOMAIN_SUFFIX = '.staging.assopos.cloud';
+      expect(isAdminHost('admin.staging.assopos.cloud')).toBe(true);
+      expect(isAdminHost('admin.assopos.cloud')).toBe(false);
+    });
+
+    it('rejects tenant hosts, lookalikes and empty input', () => {
+      delete process.env.TENANT_DOMAIN_SUFFIX;
+      expect(isAdminHost('alpha.assopos.cloud')).toBe(false);
+      expect(isAdminHost('admin.evil.com')).toBe(false);
+      expect(isAdminHost('xadmin.assopos.cloud')).toBe(false);
+      expect(isAdminHost(undefined)).toBe(false);
+    });
   });
 
   it('TENANT_SLUG env still wins (single-tenant mode)', () => {

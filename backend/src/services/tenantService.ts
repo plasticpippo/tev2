@@ -7,18 +7,8 @@ import { prisma } from '../prisma';
  * tsc green pre-merge with zero @ts-ignore.
  */
 interface TenantModel {
-  findUnique(args: { where: { slug: string } }): Promise<{
-    id: number;
-    slug: string;
-    name: string;
-    status: string;
-  } | null>;
-  findFirst(args: { where: { slug: string } }): Promise<{
-    id: number;
-    slug: string;
-    name: string;
-    status: string;
-  } | null>;
+  findUnique(args: { where: { slug: string } }): Promise<TenantRow | null>;
+  findFirst(args: { where: { slug: string } }): Promise<TenantRow | null>;
 }
 
 const tenantModel = (): TenantModel | null =>
@@ -31,7 +21,24 @@ export interface TenantRow {
   slug: string;
   name: string;
   status: string;
+  /** Access window: when in the past the tenant is locked out. Null = no expiry. */
+  accessUntil: Date | null;
 }
+
+/**
+ * Pure access decision: DISABLED tenants and tenants whose accessUntil has
+ * passed are indistinguishable from unknown tenants (same 404 'Unknown
+ * tenant' response — no tenant-exists oracle). Exported for unit testing.
+ */
+export const isTenantBlocked = (
+  tenant: Pick<TenantRow, 'status' | 'accessUntil'> | null,
+  now: Date = new Date()
+): boolean => {
+  if (!tenant) return true;
+  if (tenant.status === TENANT_STATUS.DISABLED) return true;
+  // undefined (field absent, e.g. test mocks / pre-migration rows) = no expiry, same as null
+  return tenant.accessUntil != null && tenant.accessUntil.getTime() <= now.getTime();
+};
 
 export const getTenantBySlug = async (slug: string): Promise<TenantRow | null> => {
   const model = tenantModel();

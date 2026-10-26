@@ -1,0 +1,101 @@
+import { apiUrl } from '../../services/apiBase';
+
+// Platform admin token lives under its own key — NEVER inside the
+// 'assopos:state' envelope used by the tenant POS app.
+const TOKEN_KEY = 'assopos:platform';
+
+export const getToken = (): string | null => localStorage.getItem(TOKEN_KEY);
+export const setToken = (token: string): void => localStorage.setItem(TOKEN_KEY, token);
+export const clearToken = (): void => localStorage.removeItem(TOKEN_KEY);
+
+// Set by App so an expired token mid-session flips back to the login gate.
+let onUnauthorized: (() => void) | null = null;
+export const setUnauthorizedHandler = (fn: (() => void) | null): void => {
+  onUnauthorized = fn;
+};
+
+// Thin fetch wrapper: adds the Bearer token, deliberately does NOT reuse
+// makeApiRequest (it would merge x-tenant-slug + CSRF headers meant for the POS app).
+export const platformFetch = async (path: string, options: RequestInit = {}): Promise<any> => {
+  const token = getToken();
+  const response = await fetch(apiUrl(path), {
+    ...options,
+    headers: {
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
+  });
+
+  if (response.status === 401) {
+    clearToken();
+    onUnauthorized?.();
+    throw new Error('unauthorized');
+  }
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error || `HTTP ${response.status}`);
+  }
+  if (response.status === 204) return null;
+  return response.json();
+};
+
+// --- Types (API contract) ---
+export interface PlatformAdmin {
+  id: string | number;
+  username: string;
+  name: string;
+  email: string;
+}
+
+export interface Tenant {
+  id: string;
+  slug: string;
+  name: string;
+  timezone: string;
+  status: 'ACTIVE' | 'DISABLED';
+  createdAt: string;
+  accessUntil: string | null;
+  staffCount: number;
+  lastUsedAt: string | null;
+  admins: PlatformAdmin[];
+}
+
+export interface NewTenantInput {
+  name: string;
+  slug: string;
+  timezone?: string;
+  adminUsername: string;
+  adminPassword: string;
+  adminEmail?: string;
+  accessDays?: number;
+}
+
+// --- API functions ---
+export const platformLogin = async (email: string, password: string): Promise<string> => {
+  const data = await platformFetch('/api/platform/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+  return data.token;
+};
+
+export const listTenants = async (): Promise<Tenant[]> => {
+  const data = await platformFetch('/api/platform/tenants');
+  return data.tenants;
+};
+
+export const createTenant = (input: NewTenantInput): Promise<any> =>
+  platformFetch('/api/platform/tenants', { method: 'POST', body: JSON.stringify(input) });
+
+export const setTenantStatus = (id: string, status: 'ACTIVE' | 'DISABLED'): Promise<any> =>
+  platformFetch(`/api/platform/tenants/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+
+export const setAccessUntil = (id: string, accessUntil: string | null): Promise<any> =>
+  platformFetch(`/api/platform/tenants/${id}`, { method: 'PATCH', body: JSON.stringify({ accessUntil }) });
+
+export const resetAdminPassword = (tenantId: string, userId: string | number, newPassword: string): Promise<any> =>
+  platformFetch(`/api/platform/tenants/${tenantId}/admins/${userId}/reset-password`, {
+    method: 'POST',
+    body: JSON.stringify({ newPassword }),
+  });

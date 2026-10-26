@@ -31,6 +31,7 @@ import { receiptsRouter } from './handlers/receiptHandler';
 import { invoicesRouter } from './handlers/invoiceHandler';
 import { costManagementRouter } from './handlers/costManagement';
 import { backupRouter } from './handlers/backup';
+import { platformRouter } from './handlers/platform';
 
 export const router = express.Router();
 
@@ -58,6 +59,8 @@ router.use('/receipts', receiptsRouter);
 router.use('/invoices', invoicesRouter);
 router.use('/cost-management', costManagementRouter);
 router.use('/backup', backupRouter);
+// Platform console: tenant middleware only lets the admin host through here.
+router.use('/platform', platformRouter);
 
 router.get('/health', (req, res) => {
   res.status(200).json({ status: 'API is running', timestamp: new Date().toISOString() });

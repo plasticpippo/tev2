@@ -1,0 +1,174 @@
+/**
+ * Platform console API — mounted at /api/platform, reachable ONLY from the
+ * admin host (tenant middleware 404s it elsewhere). Auth is a standalone JWT
+ * minted here (role PLATFORM_ADMIN, no user/tenant claims) — tenant user
+ * tokens are rejected by platformAuth.
+ */
+import { Router, Request, Response, NextFunction } from 'express';
+import { z } from 'zod';
+import { SignJWT, jwtVerify } from 'jose';
+import { validateJwtSecret } from '../utils/jwtSecretValidation';
+import { comparePassword, hashPassword } from '../utils/password';
+import { ownerAuthRateLimiter } from '../middleware/rateLimiter';
+import {
+  listTenants,
+  createTenant,
+  updateTenant,
+  resetTenantAdminPassword,
+} from '../services/platformService';
+
+validateJwtSecret();
+const JWT_SECRET = process.env.JWT_SECRET!;
+const secretKey = new TextEncoder().encode(JWT_SECRET);
+
+// Timing equalization for the unconfigured-credentials case (mirrors the
+// DUMMY_PASSWORD_HASH pattern in users.ts) so 401s don't leak config state.
+const DUMMY_HASH: Promise<string> = hashPassword('platform-admin-timing-dummy-value');
+
+/**
+ * Bearer auth for the platform console: requires a PLATFORM_ADMIN role token
+ * carrying NO user/tenant claims — a tenant JWT (id/username/tenantId) is
+ * rejected even if signed with the same secret (defensive against claim
+ * confusion between the two auth planes).
+ */
+export const platformAuth = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader?.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+    const { payload } = await jwtVerify(authHeader.substring(7), secretKey);
+    if (
+      payload.role !== 'PLATFORM_ADMIN' ||
+      payload.id !== undefined ||
+      payload.username !== undefined ||
+      payload.tenantId !== undefined
+    ) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+    next();
+  } catch {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+};
+
+const loginSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(1),
+});
+
+const SLUG_REGEX = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
+const PASSWORD_MIN = 12;
+
+const createTenantSchema = z.object({
+  name: z.string().min(1).max(200),
+  slug: z.string().regex(SLUG_REGEX).min(2).max(40),
+  timezone: z.string().min(1).max(64).optional(),
+  adminUsername: z.string().min(1).max(100),
+  adminPassword: z.string().min(PASSWORD_MIN),
+  adminEmail: z.string().email().optional(),
+  accessDays: z.number().int().positive().optional(),
+});
+
+const updateTenantSchema = z
+  .object({
+    status: z.enum(['ACTIVE', 'DISABLED']).optional(),
+    accessUntil: z.string().datetime().nullable().optional(),
+  })
+  .refine((d) => d.status !== undefined || d.accessUntil !== undefined, {
+    message: 'Nothing to update: provide status and/or accessUntil',
+  });
+
+const resetPasswordSchema = z.object({
+  newPassword: z.string().min(PASSWORD_MIN),
+});
+
+const parseOr400 = (schema: z.ZodTypeAny, req: Request, res: Response): unknown | undefined => {
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten().fieldErrors });
+    return undefined;
+  }
+  return parsed.data;
+};
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const fail = (res: Response, error: any) => {
+  const status = typeof error?.status === 'number' ? error.status : 500;
+  res.status(status).json({ error: error?.message || 'Internal error' });
+};
+
+export const platformRouter = Router();
+
+platformRouter.post('/login', ownerAuthRateLimiter, async (req: Request, res: Response) => {
+  const body = parseOr400(loginSchema, req, res);
+  if (body === undefined) return;
+  const { email, password } = body as { email: string; password: string };
+
+  const configuredHash = process.env.PLATFORM_ADMIN_PASSWORD_HASH;
+  const configuredEmail = process.env.PLATFORM_ADMIN_EMAIL;
+  // Always run exactly one bcrypt compare (timing equalization), then decide.
+  const passwordOk = await comparePassword(password, configuredHash ?? (await DUMMY_HASH));
+  if (!configuredHash || !configuredEmail || configuredEmail !== email || !passwordOk) {
+    return res.status(401).json({ error: 'Invalid credentials' });
+  }
+
+  const hours = Number.parseInt(process.env.PLATFORM_TOKEN_HOURS || '12', 10) || 12;
+  const token = await new SignJWT({ role: 'PLATFORM_ADMIN' })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime(`${hours}h`)
+    .sign(secretKey);
+  return res.json({ token });
+});
+
+platformRouter.get('/tenants', platformAuth, async (_req: Request, res: Response) => {
+  try {
+    res.json({ tenants: await listTenants() });
+  } catch (error) {
+    fail(res, error);
+  }
+});
+
+platformRouter.post('/tenants', platformAuth, async (req: Request, res: Response) => {
+  const body = parseOr400(createTenantSchema, req, res);
+  if (body === undefined) return;
+  try {
+    const tenant = await createTenant(body as never);
+    res.status(201).json(tenant);
+  } catch (error) {
+    fail(res, error);
+  }
+});
+
+platformRouter.patch('/tenants/:id', platformAuth, async (req: Request, res: Response) => {
+  const body = parseOr400(updateTenantSchema, req, res);
+  if (body === undefined) return;
+  const id = Number.parseInt(req.params.id, 10);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid tenant id' });
+  try {
+    res.json(await updateTenant(id, body as { status?: 'ACTIVE' | 'DISABLED'; accessUntil?: string | null }));
+  } catch (error) {
+    fail(res, error);
+  }
+});
+
+platformRouter.post(
+  '/tenants/:id/admins/:userId/reset-password',
+  platformAuth,
+  async (req: Request, res: Response) => {
+    const body = parseOr400(resetPasswordSchema, req, res);
+    if (body === undefined) return;
+    const id = Number.parseInt(req.params.id, 10);
+    const userId = Number.parseInt(req.params.userId, 10);
+    if (!Number.isInteger(id) || !Number.isInteger(userId)) {
+      return res.status(400).json({ error: 'Invalid id' });
+    }
+    try {
+      await resetTenantAdminPassword(id, userId, (body as { newPassword: string }).newPassword);
+      res.status(204).end();
+    } catch (error) {
+      fail(res, error);
+    }
+  }
+);

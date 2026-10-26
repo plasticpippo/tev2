@@ -49,8 +49,9 @@ rules:
     message: >
       Direct import of the base Prisma client bypasses tenant isolation. Import
       the tenant-scoped proxy `db` from db.ts (inside runAsTenant/getTenantContext
-      context) instead. Only prisma.ts, db.ts, tenantService.ts, tenantList.ts and
-      the health-check/lifecycle imports are sanctioned.
+      context) instead. Only prisma.ts, db.ts, tenantService.ts, tenantList.ts,
+      platformService.ts (platform console cross-tenant access) and the
+      health-check/lifecycle imports are sanctioned.
     severity: ERROR
     languages: [typescript]
     paths:
@@ -62,6 +63,8 @@ rules:
         - src/db.ts            # builds the tenant-scoped proxy from it
         - src/services/tenantService.ts
         - src/services/tenantList.ts
+        # platform console: cross-tenant reads/writes ARE the platform feature
+        - src/services/platformService.ts
         - src/scripts/**
         - src/__tests__/**
     patterns:

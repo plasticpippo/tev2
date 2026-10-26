@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-import { resolveSlugFromHost, isCloudMode, runWithTenantContext } from '../services/tenantContext';
-import { getTenantBySlug, TENANT_STATUS } from '../services/tenantService';
+import { resolveSlugFromHost, isAdminHost, isCloudMode, runWithTenantContext } from '../services/tenantContext';
+import { getTenantBySlug, isTenantBlocked } from '../services/tenantService';
 import '../types';
 
 // Paths that bypass tenant resolution (health probes only). /api/tenant-info
@@ -15,7 +15,7 @@ const BYPASS_PATHS = new Set(['/api/health', '/api/health/pdfs', '/api/version']
 const PASS_NULL_PATHS = new Set(['/api/users/login', '/api/users/login/totp']);
 
 interface CacheEntry {
-  tenant: { id: number; slug: string; name: string; status: string } | null;
+  tenant: { id: number; slug: string; name: string; status: string; accessUntil: Date | null } | null;
   expiresAt: number;
 }
 
@@ -61,6 +61,19 @@ export const tenantMiddleware = async (req: Request, res: Response, next: NextFu
     return runWithTenantContext(1, next);
   }
 
+  // Platform-admin control plane (cloud mode only). /api/platform/* lives
+  // exclusively on the admin host and runs OUTSIDE any tenant context; every
+  // other path on the admin host is unknown. Fail-closed on all mismatches.
+  const adminHost = isAdminHost(req.headers.host);
+  const platformPath = req.path.startsWith('/api/platform');
+  if (adminHost && platformPath) return runWithTenantContext(null, next);
+  if (adminHost && !platformPath && !BYPASS_PATHS.has(req.path)) {
+    return res.status(404).json({ error: 'Unknown tenant' });
+  }
+  if (!adminHost && platformPath) {
+    return res.status(404).json({ error: 'Unknown tenant' });
+  }
+
   // Machine binding (apex-domain cloud): the x-tenant-slug header, set by the
   // frontend after the owner's login and stored in localStorage, takes
   // precedence. Host-based subdomain resolution remains as the fallback.
@@ -80,7 +93,7 @@ export const tenantMiddleware = async (req: Request, res: Response, next: NextFu
       if (PASS_NULL_PATHS.has(req.path)) return runWithTenantContext(null, next);
       return res.status(404).json({ error: 'Unknown tenant' });
     }
-    if (tenant.status === TENANT_STATUS.DISABLED) return res.status(404).json({ error: 'Unknown tenant' });
+    if (isTenantBlocked(tenant)) return res.status(404).json({ error: 'Unknown tenant' });
     req.tenant = tenant;
     req.tenantId = tenant.id;
     return runWithTenantContext(tenant.id, next);

@@ -5,10 +5,14 @@ import { tenantMiddleware, clearTenantCache } from '../../middleware/tenant';
 import { getTenantBySlug } from '../../services/tenantService';
 import { getTenantContext } from '../../services/tenantContext';
 
-jest.mock('../../services/tenantService', () => ({
-  getTenantBySlug: jest.fn(),
-  TENANT_STATUS: { ACTIVE: 'ACTIVE', DISABLED: 'DISABLED' },
-}));
+jest.mock('../../services/tenantService', () => {
+  const actual = jest.requireActual('../../services/tenantService');
+  return {
+    getTenantBySlug: jest.fn(),
+    TENANT_STATUS: actual.TENANT_STATUS,
+    isTenantBlocked: actual.isTenantBlocked,
+  };
+});
 
 const fakeRes = () => {
   const r: any = { statusCode: 0, body: null };

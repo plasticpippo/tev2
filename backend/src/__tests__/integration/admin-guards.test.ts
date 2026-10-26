@@ -173,4 +173,28 @@ describe('Integration Tests: Admin guards on rooms/tables/customers writes', () 
       await expectWaiterForbidden(`/api/invoices/${dummyId}/regenerate-pdf`, {});
     });
   });
+
+  // Platform console (/api/platform) — mounted on the app router; its guard
+  // (platformAuth) runs BEFORE any DB access, so these are DB-free.
+  describe('Platform API guards', () => {
+    it('GET /api/platform/tenants without token → 401', async () => {
+      const response = await request(app).get('/api/platform/tenants');
+      expect(response.status).toBe(401);
+    });
+
+    it('GET /api/platform/tenants with a tenant (user) JWT → 401', async () => {
+      const response = await request(app)
+        .get('/api/platform/tenants')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(response.status).toBe(401);
+    });
+
+    it('POST /api/platform/login with wrong credentials → 401', async () => {
+      const response = await request(app)
+        .post('/api/platform/login')
+        .set('Content-Type', 'application/json')
+        .send({ email: 'nobody@example.com', password: 'definitely-not-the-password' });
+      expect(response.status).toBe(401);
+    });
+  });
 });

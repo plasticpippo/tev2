@@ -1,0 +1,188 @@
+/**
+ * Platform console service — the ONLY sanctioned cross-tenant Prisma access
+ * (semgrep base-client-use allowlist). Everything here is control-plane:
+ * tenant CRUD, expiry windows, admin password resets. Every mutation clears
+ * the tenant middleware cache so blocked/unblocked states apply immediately.
+ */
+import { prisma } from '../prisma';
+import { hashPassword } from '../utils/password';
+import { runAsTenant } from './tenantContext';
+import { clearTenantCache } from '../middleware/tenant';
+
+/** Slugs that collide with control-plane hosts — never tenant-assignable. */
+export const RESERVED_SLUGS = ['admin', 'www', 'app', 'api'];
+export const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
+
+class PlatformError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const requireTenantModel = () => {
+  const model = (prisma as unknown as Record<string, unknown>).tenant as
+    | Record<string, Function>
+    | undefined;
+  if (!model) {
+    throw new PlatformError(503, 'Tenant model unavailable — run the tenancy migration first');
+  }
+  return model;
+};
+
+export interface TenantListItem {
+  id: number;
+  slug: string;
+  name: string;
+  timezone: string;
+  status: string;
+  accessUntil: Date | null;
+  createdAt: Date;
+  staffCount: number;
+  admins: { id: number; username: string; name: string; email: string | null }[];
+  /** Most recent activity across Transaction.createdAt / OrderSession.updatedAt. */
+  lastUsedAt: Date | null;
+}
+
+export const listTenants = async (): Promise<TenantListItem[]> => {
+  const model = requireTenantModel();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const tenants: any[] = await (model as any).findMany({
+    orderBy: { id: 'asc' },
+  });
+
+  const [staffCounts, admins, txMax, sessionMax] = await Promise.all([
+    prisma.user.groupBy({ by: ['tenantId'], _count: { _all: true } }),
+    prisma.user.findMany({
+      where: { role: 'Admin' },
+      select: { id: true, username: true, name: true, email: true, tenantId: true },
+    }),
+    prisma.transaction.groupBy({ by: ['tenantId'], _max: { createdAt: true } }),
+    prisma.orderSession.groupBy({ by: ['tenantId'], _max: { updatedAt: true } }),
+  ]);
+
+  const staffByTenant = new Map(staffCounts.map((g) => [g.tenantId, g._count._all]));
+  const adminsByTenant = new Map<number, typeof admins>();
+  for (const a of admins) {
+    const list = adminsByTenant.get(a.tenantId) ?? [];
+    list.push(a);
+    adminsByTenant.set(a.tenantId, list);
+  }
+  // Merge the two activity groupBys: lastUsedAt = max(tx.createdAt, session.updatedAt).
+  const lastUsedByTenant = new Map<number, Date>();
+  for (const g of txMax) {
+    if (g._max.createdAt) lastUsedByTenant.set(g.tenantId, g._max.createdAt);
+  }
+  for (const g of sessionMax) {
+    if (!g._max.updatedAt) continue;
+    const prev = lastUsedByTenant.get(g.tenantId);
+    if (!prev || g._max.updatedAt > prev) lastUsedByTenant.set(g.tenantId, g._max.updatedAt);
+  }
+
+  return tenants.map((t) => ({
+    id: t.id,
+    slug: t.slug,
+    name: t.name,
+    timezone: t.timezone,
+    status: t.status,
+    accessUntil: t.accessUntil,
+    createdAt: t.createdAt,
+    staffCount: staffByTenant.get(t.id) ?? 0,
+    admins: (adminsByTenant.get(t.id) ?? []).map(({ id, username, name, email }) => ({ id, username, name, email })),
+    lastUsedAt: lastUsedByTenant.get(t.id) ?? null,
+  }));
+};
+
+export interface CreateTenantInput {
+  name: string;
+  slug: string;
+  timezone?: string;
+  adminUsername: string;
+  adminPassword: string;
+  adminEmail?: string | null;
+  /** Optional access window in days from now. */
+  accessDays?: number;
+}
+
+export const createTenant = async (input: CreateTenantInput) => {
+  const { name, slug, timezone = 'Europe/Rome', adminUsername, adminPassword, adminEmail = null, accessDays } = input;
+
+  // Validate BEFORE touching the DB so slug violations fail without a query.
+  if (!SLUG_PATTERN.test(slug) || slug.length < 2 || slug.length > 40) {
+    throw new PlatformError(400, 'Invalid slug: lowercase letters, digits and hyphens only, 2-40 characters');
+  }
+  if (RESERVED_SLUGS.includes(slug)) {
+    throw new PlatformError(400, `Slug '${slug}' is reserved`);
+  }
+  if (adminPassword.length < 12) {
+    throw new PlatformError(400, 'Admin password must be at least 12 characters');
+  }
+  const accessUntil = accessDays ? new Date(Date.now() + accessDays * 86_400_000) : null;
+
+  const model = requireTenantModel();
+  const existing = await (model as any).findUnique({ where: { slug } });
+  if (existing) {
+    throw new PlatformError(409, `Tenant with slug '${slug}' already exists (id ${existing.id})`);
+  }
+
+  const tenant = await (model as any).create({
+    data: { slug, name, timezone, status: 'ACTIVE', accessUntil },
+  });
+
+  await runAsTenant(tenant.id, async () => {
+    // Copy tenant 1's settings row as defaults, overriding ids.
+    const defaults = await prisma.settings.findFirst({ where: { id: 1 } });
+    const { id: _omit, ...settingsData } = defaults ?? {};
+    void _omit;
+    await prisma.settings.create({ data: { ...settingsData } as any });
+
+    const hashed = await hashPassword(adminPassword);
+    await prisma.user.create({
+      data: { tenantId: tenant.id, name: `Admin ${name}`, username: adminUsername, password: hashed, role: 'Admin', email: adminEmail },
+    });
+  });
+
+  clearTenantCache();
+  return tenant;
+};
+
+export const updateTenant = async (
+  id: number,
+  data: { status?: 'ACTIVE' | 'DISABLED'; accessUntil?: string | null }
+) => {
+  const model = requireTenantModel();
+  const update: Record<string, unknown> = {};
+  if (data.status !== undefined) update['status'] = data.status;
+  if (data.accessUntil !== undefined) {
+    update['accessUntil'] = data.accessUntil === null ? null : new Date(data.accessUntil);
+  }
+  const tenant = await (model as any).update({ where: { id }, data: update });
+  clearTenantCache();
+  return tenant;
+};
+
+/**
+ * Platform-admin password reset for a tenant Admin: rehash, set
+ * tokensRevokedAt (tokenBlacklistService pattern — isTokenRevoked rejects any
+ * token issued before this timestamp), so all their sessions die.
+ */
+export const resetTenantAdminPassword = async (tenantId: number, userId: number, newPassword: string) => {
+  if (newPassword.length < 12) {
+    throw new PlatformError(400, 'Password must be at least 12 characters');
+  }
+  const user = await prisma.user.findFirst({
+    where: { id: userId, tenantId, role: 'Admin' },
+    select: { id: true },
+  });
+  if (!user) {
+    throw new PlatformError(404, 'Admin user not found for this tenant');
+  }
+  await runAsTenant(tenantId, async () => {
+    await prisma.user.update({
+      where: { id: userId },
+      data: { password: await hashPassword(newPassword), tokensRevokedAt: new Date() },
+    });
+  });
+  clearTenantCache();
+};

@@ -1,0 +1,78 @@
+{
+  "title": "Clienti",
+  "empty": "Ancora nessun cliente. Crea il primo con il pulsante qui sopra.",
+  "login": {
+    "title": "Amministrazione AssoPOS",
+    "email": "Email",
+    "password": "Password",
+    "submit": "Accedi",
+    "error": "Email o password non corretti. Riprova."
+  },
+  "columns": {
+    "name": "Nome",
+    "status": "Stato",
+    "staff": "Personale",
+    "lastUsed": "Ultimo utilizzo",
+    "accessUntil": "Accesso fino al",
+    "actions": "Azioni"
+  },
+  "status": {
+    "active": "Attivo",
+    "suspended": "Sospeso",
+    "expired": "Scaduto"
+  },
+  "actions": {
+    "suspend": "Sospendi",
+    "reenable": "Riattiva",
+    "setAccess": "Imposta accesso",
+    "resetPassword": "Reimposta password"
+  },
+  "confirm": {
+    "suspendTitle": "Sospendi cliente",
+    "suspendMsg": "Sospendere \"{{name}}\"? I suoi utenti non potranno accedere finché non lo riattivi.",
+    "enableTitle": "Riattiva cliente",
+    "enableMsg": "Riattivare \"{{name}}\"? I suoi utenti potranno di nuovo accedere."
+  },
+  "access": {
+    "title": "Accesso per {{name}}",
+    "days": "Giorni da oggi",
+    "daysHint": "Per quanti giorni il cliente resta attivo, a partire da oggi.",
+    "remove": "Rimuovi scadenza",
+    "save": "Salva",
+    "invalidDays": "Inserisci un numero di giorni di almeno 1."
+  },
+  "reset": {
+    "title": "Reimposta password per {{name}}",
+    "admin": "Amministratore",
+    "newPassword": "Nuova password",
+    "noAdmins": "Nessun amministratore trovato",
+    "required": "Scegli un amministratore e digita una nuova password."
+  },
+  "newClient": {
+    "button": "Nuovo cliente",
+    "title": "Nuovo cliente",
+    "name": "Nome",
+    "slug": "Identificatore (slug)",
+    "slugHint": "Solo lettere minuscole, numeri e trattini, es. rosa-cafe",
+    "slugInvalid": "Usa solo lettere minuscole, numeri e trattini.",
+    "timezone": "Fuso orario",
+    "adminUsername": "Nome utente dell'amministratore",
+    "adminPassword": "Password dell'amministratore",
+    "adminEmail": "Email dell'amministratore (facoltativa)",
+    "accessDays": "Giorni di accesso (facoltativo)",
+    "accessDaysHint": "Lascia vuoto per un accesso senza scadenza.",
+    "required": "Questo campo è obbligatorio."
+  },
+  "toasts": {
+    "clientCreated": "Cliente creato.",
+    "suspended": "Cliente sospeso.",
+    "reenabled": "Cliente riattivato.",
+    "accessSet": "Scadenza dell'accesso aggiornata.",
+    "accessRemoved": "Scadenza dell'accesso rimossa.",
+    "passwordReset": "Password reimpostata."
+  },
+  "errors": {
+    "load": "Impossibile caricare l'elenco dei clienti.",
+    "generic": "Si è verificato un errore. Riprova."
+  }
+}

@@ -19,6 +19,9 @@ model Tenant {
   timezone String @default("Europe/Rome")
   status TenantStatus @default(ACTIVE)
   createdAt DateTime @default(now())
+  /// When set and in the past, the tenant is locked out (served 404) — used for
+  /// trial periods / prepaid access windows. Null = no expiry.
+  accessUntil DateTime? @map("access_until")
 
   users User[]
   revokedTokens RevokedToken[]

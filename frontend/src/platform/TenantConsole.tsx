@@ -1,0 +1,435 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { DataTable, type Column } from '../../components/ui/DataTable';
+import { FormModal } from '../../components/ui/FormModal';
+import { FormField } from '../../components/ui/FormField';
+import ConfirmationModal from '../../components/ConfirmationModal';
+import { useToast } from '../../contexts/ToastContext';
+import {
+  listTenants,
+  createTenant,
+  setTenantStatus,
+  setAccessUntil,
+  resetAdminPassword,
+  type Tenant,
+  type NewTenantInput,
+} from './platformService';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SLUG_PATTERN = /^[a-z0-9-]+$/;
+
+type TenantStatus = 'active' | 'suspended' | 'expired';
+
+const statusOf = (tenant: Tenant, now: Date): TenantStatus => {
+  if (tenant.status === 'DISABLED') return 'suspended';
+  if (tenant.accessUntil && new Date(tenant.accessUntil) < now) return 'expired';
+  return 'active';
+};
+
+const STATUS_BADGE: Record<TenantStatus, string> = {
+  active: 'bg-green-900/50 text-green-300',
+  suspended: 'bg-red-900/50 text-red-300',
+  expired: 'bg-orange-900/50 text-orange-300',
+};
+
+export default function TenantConsole() {
+  const { t, i18n } = useTranslation('platform');
+  const { addToast } = useToast();
+
+  const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Modals: which one is open and for which tenant
+  const [confirmTenant, setConfirmTenant] = useState<Tenant | null>(null);
+  const [accessTenant, setAccessTenant] = useState<Tenant | null>(null);
+  const [resetTenant, setResetTenant] = useState<Tenant | null>(null);
+  const [showNewClient, setShowNewClient] = useState(false);
+
+  // Access modal state
+  const [accessDays, setAccessDays] = useState('');
+  // Reset modal state
+  const [resetAdminId, setResetAdminId] = useState<string>('');
+  const [newPassword, setNewPassword] = useState('');
+  // New client form state
+  const emptyForm: NewTenantInput = { name: '', slug: '', timezone: 'Europe/Rome', adminUsername: '', adminPassword: '', adminEmail: '', accessDays: undefined };
+  const [newForm, setNewForm] = useState<NewTenantInput>(emptyForm);
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setTenants(await listTenants());
+    } catch (_err) {
+      setError(t('errors.load'));
+    } finally {
+      setLoading(false);
+    }
+  }, [t]);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
+  const run = async (action: () => Promise<any>, successMsg: string) => {
+    setBusy(true);
+    try {
+      await action();
+      addToast(successMsg, 'success');
+      await reload();
+      return true;
+    } catch (_err) {
+      addToast(t('errors.generic'), 'error');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const fmtDate = (value: string | null) =>
+    value ? new Date(value).toLocaleDateString(i18n.language || undefined) : '—';
+
+  const now = new Date();
+
+  const columns: Column<Tenant>[] = [
+    {
+      key: 'name',
+      header: t('columns.name'),
+      mobileLabel: t('columns.name'),
+      render: (tenant) => (
+        <div>
+          <div className="font-medium text-slate-100">{tenant.name}</div>
+          <div className="text-xs text-slate-500">{tenant.slug}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'status',
+      header: t('columns.status'),
+      mobileLabel: t('columns.status'),
+      render: (tenant) => {
+        const status = statusOf(tenant, now);
+        return (
+          <span className={`px-2 py-1 rounded text-xs font-medium ${STATUS_BADGE[status]}`}>
+            {t(`status.${status}`)}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'staff',
+      header: t('columns.staff'),
+      mobileLabel: t('columns.staff'),
+      hideOnMobile: true,
+      render: (tenant) => tenant.staffCount,
+    },
+    {
+      key: 'lastUsed',
+      header: t('columns.lastUsed'),
+      mobileLabel: t('columns.lastUsed'),
+      hideOnMobile: true,
+      render: (tenant) => fmtDate(tenant.lastUsedAt),
+    },
+    {
+      key: 'accessUntil',
+      header: t('columns.accessUntil'),
+      mobileLabel: t('columns.accessUntil'),
+      hideOnMobile: true,
+      render: (tenant) => {
+        if (!tenant.accessUntil) return '—';
+        const daysLeft = (new Date(tenant.accessUntil).getTime() - now.getTime()) / DAY_MS;
+        return (
+          <span className={daysLeft < 7 ? 'text-red-400 font-medium' : undefined}>
+            {fmtDate(tenant.accessUntil)}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'actions',
+      header: t('columns.actions'),
+      render: (tenant) => {
+        const suspended = tenant.status === 'DISABLED';
+        return (
+          <div className="flex flex-wrap gap-2">
+            <button
+              className="text-xs px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-100"
+              disabled={busy}
+              onClick={() => setConfirmTenant(tenant)}
+            >
+              {suspended ? t('actions.reenable') : t('actions.suspend')}
+            </button>
+            <button
+              className="text-xs px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-100"
+              disabled={busy}
+              onClick={() => {
+                setAccessDays('');
+                setAccessTenant(tenant);
+              }}
+            >
+              {t('actions.setAccess')}
+            </button>
+            <button
+              className="text-xs px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-100"
+              disabled={busy}
+              onClick={() => {
+                setResetAdminId(tenant.admins[0]?.id != null ? String(tenant.admins[0].id) : '');
+                setNewPassword('');
+                setResetTenant(tenant);
+              }}
+            >
+              {t('actions.resetPassword')}
+            </button>
+          </div>
+        );
+      },
+    },
+  ];
+
+  const validateNewClient = (): boolean => {
+    const errors: Record<string, string> = {};
+    if (!newForm.name.trim()) errors.name = t('newClient.required');
+    if (!SLUG_PATTERN.test(newForm.slug)) errors.slug = t('newClient.slugInvalid');
+    if (!newForm.adminUsername.trim()) errors.adminUsername = t('newClient.required');
+    if (!newForm.adminPassword) errors.adminPassword = t('newClient.required');
+    setFormErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-900 p-4 md:p-6">
+      <PageHeader
+        title={t('title')}
+        actions={
+          <button className="btn btn-primary" onClick={() => {
+            setNewForm(emptyForm);
+            setFormErrors({});
+            setShowNewClient(true);
+          }}>
+            {t('newClient.button')}
+          </button>
+        }
+      />
+
+      <DataTable
+        columns={columns}
+        rows={tenants}
+        rowKey={(tenant) => tenant.id}
+        loading={loading}
+        error={error}
+        onRetry={reload}
+        emptyMessage={t('empty')}
+      />
+
+      {/* Suspend / re-enable confirmation */}
+      <ConfirmationModal
+        show={!!confirmTenant}
+        title={confirmTenant?.status === 'DISABLED' ? t('confirm.enableTitle') : t('confirm.suspendTitle')}
+        message={
+          confirmTenant
+            ? t(confirmTenant.status === 'DISABLED' ? 'confirm.enableMsg' : 'confirm.suspendMsg', { name: confirmTenant.name })
+            : ''
+        }
+        confirmButtonType={confirmTenant?.status === 'DISABLED' ? 'primary' : 'danger'}
+        disabled={busy}
+        onCancel={() => setConfirmTenant(null)}
+        onConfirm={async () => {
+          if (!confirmTenant) return;
+          const target = confirmTenant;
+          const enabling = target.status === 'DISABLED';
+          setConfirmTenant(null);
+          await run(
+            () => setTenantStatus(target.id, enabling ? 'ACTIVE' : 'DISABLED'),
+            t(enabling ? 'toasts.reenabled' : 'toasts.suspended'),
+          );
+        }}
+      />
+
+      {/* Set access expiry */}
+      {accessTenant && (
+        <FormModal
+          title={t('access.title', { name: accessTenant.name })}
+          onClose={() => setAccessTenant(null)}
+          submitting={busy}
+          submitLabel={t('access.save')}
+          footer={
+            accessTenant.accessUntil ? (
+              <button
+                type="button"
+                className="btn btn-secondary w-full"
+                disabled={busy}
+                onClick={async () => {
+                  setAccessTenant(null);
+                  await run(
+                    () => setAccessUntil(accessTenant.id, null),
+                    t('toasts.accessRemoved'),
+                  );
+                }}
+              >
+                {t('access.remove')}
+              </button>
+            ) : null
+          }
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const days = parseInt(accessDays, 10);
+            if (!Number.isFinite(days) || days < 1) {
+              addToast(t('access.invalidDays'), 'error');
+              return;
+            }
+            const until = new Date(Date.now() + days * DAY_MS).toISOString();
+            setAccessTenant(null);
+            await run(() => setAccessUntil(accessTenant.id, until), t('toasts.accessSet'));
+          }}
+        >
+          <FormField label={t('access.days')} htmlFor="access-days">
+            <input
+              id="access-days"
+              type="number"
+              min={1}
+              value={accessDays}
+              onChange={(e) => setAccessDays(e.target.value)}
+              className="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-slate-100"
+            />
+            <p className="text-xs text-slate-500 mt-1">{t('access.daysHint')}</p>
+          </FormField>
+        </FormModal>
+      )}
+
+      {/* Reset an admin password */}
+      {resetTenant && (
+        <FormModal
+          title={t('reset.title', { name: resetTenant.name })}
+          onClose={() => setResetTenant(null)}
+          submitting={busy}
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!resetAdminId || !newPassword) {
+              addToast(t('reset.required'), 'error');
+              return;
+            }
+            setResetTenant(null);
+            await run(
+              () => resetAdminPassword(resetTenant.id, resetAdminId, newPassword),
+              t('toasts.passwordReset'),
+            );
+          }}
+        >
+          <FormField label={t('reset.admin')} htmlFor="reset-admin">
+            <select
+              id="reset-admin"
+              value={resetAdminId}
+              onChange={(e) => setResetAdminId(e.target.value)}
+              className="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-slate-100"
+            >
+              {resetTenant.admins.length === 0 && <option value="">{t('reset.noAdmins')}</option>}
+              {resetTenant.admins.map((admin) => (
+                <option key={admin.id} value={String(admin.id)}>
+                  {admin.name || admin.username} ({admin.email})
+                </option>
+              ))}
+            </select>
+          </FormField>
+          <FormField label={t('reset.newPassword')} htmlFor="reset-password">
+            <input
+              id="reset-password"
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-slate-100"
+              autoComplete="new-password"
+            />
+          </FormField>
+        </FormModal>
+      )}
+
+      {/* New client */}
+      {showNewClient && (
+        <FormModal
+          title={t('newClient.title')}
+          onClose={() => setShowNewClient(false)}
+          submitting={busy}
+          maxWidth="lg"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!validateNewClient()) return;
+            const payload: NewTenantInput = {
+              ...newForm,
+              accessDays: newForm.accessDays && newForm.accessDays > 0 ? newForm.accessDays : undefined,
+            };
+            setShowNewClient(false);
+            const ok = await run(() => createTenant(payload), t('toasts.clientCreated'));
+            if (!ok) setShowNewClient(true);
+          }}
+        >
+          <FormField label={t('newClient.name')} htmlFor="nc-name" error={formErrors.name}>
+            <input
+              id="nc-name"
+              value={newForm.name}
+              onChange={(e) => setNewForm({ ...newForm, name: e.target.value })}
+              className="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-slate-100"
+            />
+          </FormField>
+          <FormField label={t('newClient.slug')} htmlFor="nc-slug" error={formErrors.slug}>
+            <input
+              id="nc-slug"
+              value={newForm.slug}
+              onChange={(e) => setNewForm({ ...newForm, slug: e.target.value })}
+              className="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-slate-100"
+            />
+            <p className="text-xs text-slate-500 mt-1">{t('newClient.slugHint')}</p>
+          </FormField>
+          <FormField label={t('newClient.timezone')} htmlFor="nc-timezone">
+            <input
+              id="nc-timezone"
+              value={newForm.timezone}
+              onChange={(e) => setNewForm({ ...newForm, timezone: e.target.value })}
+              className="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-slate-100"
+            />
+          </FormField>
+          <FormField label={t('newClient.adminUsername')} htmlFor="nc-admin-username" error={formErrors.adminUsername}>
+            <input
+              id="nc-admin-username"
+              value={newForm.adminUsername}
+              onChange={(e) => setNewForm({ ...newForm, adminUsername: e.target.value })}
+              className="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-slate-100"
+            />
+          </FormField>
+          <FormField label={t('newClient.adminPassword')} htmlFor="nc-admin-password" error={formErrors.adminPassword}>
+            <input
+              id="nc-admin-password"
+              type="password"
+              value={newForm.adminPassword}
+              onChange={(e) => setNewForm({ ...newForm, adminPassword: e.target.value })}
+              className="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-slate-100"
+              autoComplete="new-password"
+            />
+          </FormField>
+          <FormField label={t('newClient.adminEmail')} htmlFor="nc-admin-email">
+            <input
+              id="nc-admin-email"
+              type="email"
+              value={newForm.adminEmail}
+              onChange={(e) => setNewForm({ ...newForm, adminEmail: e.target.value })}
+              className="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-slate-100"
+            />
+          </FormField>
+          <FormField label={t('newClient.accessDays')} htmlFor="nc-access-days">
+            <input
+              id="nc-access-days"
+              type="number"
+              min={1}
+              value={newForm.accessDays ?? ''}
+              onChange={(e) => setNewForm({ ...newForm, accessDays: e.target.value ? parseInt(e.target.value, 10) : undefined })}
+              className="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-slate-100"
+            />
+            <p className="text-xs text-slate-500 mt-1">{t('newClient.accessDaysHint')}</p>
+          </FormField>
+        </FormModal>
+      )}
+    </div>
+  );
+}
