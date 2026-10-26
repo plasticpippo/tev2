@@ -12,6 +12,7 @@
  */
 
 import { Request, Response, NextFunction } from 'express';
+import multer from 'multer';
 import { logError, logSecurityAlert } from '../utils/logger';
 import i18n from '../i18n';
 
@@ -284,6 +285,10 @@ function isOperationalError(error: Error): boolean {
   if (error instanceof ApplicationError) {
     return error.isOperational;
   }
+  // Client-caused upload errors (multer) are operational, not programming bugs
+  if (error instanceof multer.MulterError) {
+    return true;
+  }
   return false;
 }
 
@@ -294,7 +299,12 @@ function getStatusCode(error: Error): number {
   if (error instanceof ApplicationError) {
     return error.statusCode;
   }
-  
+
+  // Multer upload errors: payload too large -> 413, other limits -> 400
+  if (error instanceof multer.MulterError) {
+    return error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+  }
+
   // Handle common Node.js/Express errors
   if ((error as any).statusCode) {
     return (error as any).statusCode;
@@ -315,7 +325,11 @@ function getErrorCategory(error: Error): ErrorCategory {
   // Infer category from error name or message
   const errorMessage = error.message.toLowerCase();
   const errorName = error.name.toLowerCase();
-  
+
+  // Multer upload-limit errors are client validation errors
+  if (error instanceof multer.MulterError) {
+    return ErrorCategory.VALIDATION;
+  }
   if (errorName.includes('validation') || errorMessage.includes('validation')) {
     return ErrorCategory.VALIDATION;
   }
@@ -384,6 +398,8 @@ function getUserMessage(error: Error, statusCode: number, req?: Request): string
         return t ? t('errors:errorHandler.notFoundDetailed') : 'The requested resource was not found.';
       case 409:
         return t ? t('errors:errorHandler.conflictDetailed') : 'The request could not be completed due to a conflict.';
+      case 413:
+        return t ? t('errors:errorHandler.payloadTooLargeDetailed') : 'The uploaded file is too large. Please choose a smaller file.';
       case 429:
         return t ? t('errors:errorHandler.tooManyRequestsDetailed') : 'Too many requests. Please wait and try again later.';
       case 500:

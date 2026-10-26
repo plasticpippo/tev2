@@ -399,6 +399,7 @@
     "forbiddenDetailed": "Access denied. You do not have permission to perform this action.",
     "notFoundDetailed": "The requested resource was not found.",
     "conflictDetailed": "The request could not be completed due to a conflict.",
+    "payloadTooLargeDetailed": "The uploaded file is too large. Please choose a smaller file.",
     "tooManyRequestsDetailed": "Too many requests. Please wait and try again later.",
     "internalErrorDetailed": "An unexpected error occurred. Please try again later.",
     "errorOccurred": "An error occurred. Please try again.",
