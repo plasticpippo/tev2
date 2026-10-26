@@ -77,8 +77,6 @@ services:
       # Version tracking
       - APP_VERSION=${APP_VERSION:-dev}
       - BUILD_DATE=${BUILD_DATE:-unknown}
-      - MEGA_SIDECAR_API_KEY=${MEGA_SIDECAR_API_KEY:-}
-      # Multi-tenant cloud mode: tenant resolution from Host header (middleware)
       - CLOUD_MODE=${CLOUD_MODE:-}
       - TENANT_DOMAIN_SUFFIX=${TENANT_DOMAIN_SUFFIX:-}
       # Platform admin console (operator login + token lifetime)
@@ -224,39 +222,6 @@ services:
       timeout: 5s
       retries: 3
 
-  mega-sidecar:
-    build:
-      context: ./mega-sidecar
-      dockerfile: Dockerfile
-    container_name: assopos_mega_sidecar
-    labels:
-      app.name: "assopos-mega-sidecar"
-      app.version: ${APP_VERSION:-dev}
-      app.build_date: ${BUILD_DATE:-unknown}
-    environment:
-      - SIDECAR_API_KEY=${MEGA_SIDECAR_API_KEY:-}
-    volumes:
-      - mega_config:/root/.megaCmd
-      - cloud_backup_data:/backups
-    restart: unless-stopped
-    dns:
-      - 8.8.8.8
-      - 8.8.4.4
-    networks:
-      - internal-network
-      - external-network
-    deploy:
-      resources:
-        limits:
-          memory: 256M
-        reservations:
-          memory: 64M
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3002/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-
 networks:
   internal-network:
     internal: true
@@ -268,5 +233,4 @@ volumes:
   mysql_data:
   uploads_data:
   storage_data:
-  mega_config:
   cloud_backup_data:

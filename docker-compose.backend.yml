@@ -1,4 +1,4 @@
-# Backend VM only — API + generation worker + mega-sidecar (needs storage volume).
+# Backend VM only — API + generation worker (needs storage volume).
 # Point BACKEND_HOST_DB at the DB VM's IP. 1GB/1vCPU profile: heap 320MB,
 # Chromium launches per job (never resident), memory limit 768M.
 services:
@@ -29,7 +29,6 @@ services:
       - NODE_OPTIONS=--max-old-space-size=320
       - APP_VERSION=${APP_VERSION:-dev}
       - BUILD_DATE=${BUILD_DATE:-unknown}
-      - MEGA_SIDECAR_API_KEY=${MEGA_SIDECAR_API_KEY:-}
     volumes:
       - uploads_data:/app/uploads
       - storage_data:/app/storage
@@ -47,24 +46,7 @@ services:
       timeout: 5s
       retries: 5
 
-  mega-sidecar:
-    build:
-      context: ./mega-sidecar
-      dockerfile: Dockerfile
-    container_name: assopos_mega_sidecar
-    restart: unless-stopped
-    environment:
-      - MEGA_SIDECAR_API_KEY=${MEGA_SIDECAR_API_KEY:-}
-    volumes:
-      - mega_config:/root/.megaCmd
-      - cloud_backup_data:/backups
-    deploy:
-      resources:
-        limits:
-          memory: 256M
-
 volumes:
   uploads_data:
   storage_data:
   cloud_backup_data:
-  mega_config:

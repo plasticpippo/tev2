@@ -34,7 +34,6 @@ export default tseslint.config(
       'i18n-audit.mjs',
       'i18n-cleanup.mjs',
       'manual/**',
-      'mega-sidecar/**',
       'install.sh',
     ],
   },

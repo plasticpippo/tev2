@@ -28,7 +28,6 @@ services:
       - PDF_CACHE_ENABLED=${PDF_CACHE_ENABLED:-true}
       - PDF_CACHE_TTL=${PDF_CACHE_TTL:-3600}
       - NODE_OPTIONS=--max-old-space-size=640
-      - MEGA_SIDECAR_API_KEY=${MEGA_SIDECAR_API_KEY:-}
       - CLOUD_MODE=${CLOUD_MODE:-1}
       - TENANT_DOMAIN_SUFFIX=${TENANT_DOMAIN_SUFFIX:-.assopos.cloud}
     volumes:

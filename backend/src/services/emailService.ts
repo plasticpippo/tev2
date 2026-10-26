@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { type SendMailOptions, type Transporter } from 'nodemailer';
 import { db } from '../db';
 import { logError, logInfo, logDebug } from '../utils/logger';
 import i18n from '../i18n';
@@ -47,7 +47,7 @@ export type SmtpTestResult = {
   error?: string;
 };
 
-let cachedTransporter: nodemailer.Transporter | null = null;
+let cachedTransporter: Transporter | null = null;
 let lastConfigChecksum: string | null = null;
 
 function getConfigChecksum(config: EmailConfig): string {
@@ -118,7 +118,7 @@ function validateSmtpConfig(config: EmailConfig): { valid: boolean; error?: stri
   return { valid: true };
 }
 
-function createTransporter(config: EmailConfig): nodemailer.Transporter {
+function createTransporter(config: EmailConfig): Transporter {
   if (!config.rejectUnauthorized) {
     logError('SMTP certificate verification is disabled - this is a security risk and should only be used for development with self-signed certificates');
   }
@@ -141,7 +141,7 @@ function createTransporter(config: EmailConfig): nodemailer.Transporter {
   } as any);
 }
 
-async function getTransporter(config: EmailConfig): Promise<nodemailer.Transporter> {
+async function getTransporter(config: EmailConfig): Promise<Transporter> {
   const checksum = getConfigChecksum(config);
 
   if (cachedTransporter && lastConfigChecksum === checksum) {
@@ -203,7 +203,7 @@ export async function sendEmail(options: SendEmailOptions): Promise<EmailResult>
       ? `"${config.fromName}" <${config.fromAddress}>`
       : config.fromAddress!;
 
-    const mailOptions: nodemailer.SendMailOptions = {
+    const mailOptions: SendMailOptions = {
       from: fromAddress,
       to: options.to,
       subject: options.subject,
