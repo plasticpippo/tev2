@@ -398,7 +398,7 @@ receiptsRouter.post('/', authenticateToken, requireRole(['ADMIN', 'CASHIER']), a
 
     const validation = createReceiptSchema.safeParse(req.body);
     if (!validation.success) {
-      return res.status(400).json({ error: validation.error.errors[0].message });
+      return res.status(400).json({ error: validation.error.issues[0].message });
     }
 
     const { transactionId, customerId, notes, internalNotes } = validation.data;
@@ -560,7 +560,7 @@ receiptsRouter.put('/:id', authenticateToken, requireRole(['ADMIN', 'CASHIER']),
 
     const validation = updateReceiptSchema.safeParse(req.body);
     if (!validation.success) {
-      return res.status(400).json({ error: validation.error.errors[0].message });
+      return res.status(400).json({ error: validation.error.issues[0].message });
     }
 
     const { customerId, notes, internalNotes } = validation.data;

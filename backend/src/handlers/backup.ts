@@ -88,25 +88,7 @@ backupRouter.get('/local/tenant-export', authenticateToken, requireAdmin, async 
 });
 
 const SCRIPTS_DIR = path.join(process.cwd(), 'scripts');
-const RESTORE_SCRIPT = path.join(SCRIPTS_DIR, 'restore-cloud.sh');
 const BACKUPS_DIR = path.join(process.cwd(), 'backups');
-
-const SIDECAR_URL = process.env.MEGA_SIDECAR_URL || 'http://mega-sidecar:3002';
-
-const sidecarFetch = async (pathInput: string, options?: RequestInit) => {
-  const url = `${SIDECAR_URL}${pathInput}`;
-  const apiKey = process.env.MEGA_SIDECAR_API_KEY;
-  const headers: Record<string, string> = {
-    ...(options?.headers as Record<string, string> || {}),
-  };
-  if (apiKey) {
-    headers['Authorization'] = `Bearer ${apiKey}`;
-  }
-  if (options?.body && !headers['Content-Type']) {
-    headers['Content-Type'] = 'application/json';
-  }
-  return fetch(url, { ...options, headers });
-};
 
 type JobStatus = 'pending' | 'running' | 'success' | 'failed';
 
@@ -191,51 +173,6 @@ export function stopBackupJobReaper(): void {
   if (jobReaper) clearInterval(jobReaper);
 }
 
-const runScript = async (
-  script: string,
-  args: string[],
-  jobId: string
-): Promise<{ success: boolean; output: string; error?: string }> => {
-  return new Promise((resolve) => {
-    updateJobStatus(jobId, 'running');
-
-    const child = spawn(script, args, {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env }
-    });
-
-    let stdout = '';
-    let stderr = '';
-
-    child.stdout.on('data', (data) => {
-      const text = data.toString();
-      stdout += text;
-      updateJobStatus(jobId, 'running', text);
-    });
-
-    child.stderr.on('data', (data) => {
-      const text = data.toString();
-      stderr += text;
-      updateJobStatus(jobId, 'running', text);
-    });
-
-    child.on('close', (code) => {
-      const success = code === 0;
-      if (success) {
-        updateJobStatus(jobId, 'success', 'Process completed successfully');
-      } else {
-        updateJobStatus(jobId, 'failed', undefined, `Process exited with code ${code}`);
-      }
-      resolve({ success, output: stdout, error: stderr || `Exit code: ${code}` });
-    });
-
-    child.on('error', (err) => {
-      updateJobStatus(jobId, 'failed', undefined, err.message);
-      resolve({ success: false, output: '', error: err.message });
-    });
-  });
-};
-
 const getScheduleData = async () => {
   try {
     const { stdout } = await execFileAsync('crontab', ['-l']);
@@ -279,93 +216,6 @@ const updateSchedule = async (enabled: boolean, hour: number, compress: boolean)
   await execFileAsync('crontab', [tmpFile]);
   await fs.unlink(tmpFile);
 };
-
-backupRouter.get('/cloud/status', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  try {
-    const response = await sidecarFetch('/status');
-    if (!response.ok) {
-      throw new Error(`Sidecar returned ${response.status}`);
-    }
-    const data = await response.json();
-    return res.json(data);
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    logError('Failed to check cloud backup status', {
-      correlationId: (req as any).correlationId,
-      error: errorMessage,
-    });
-    res.json({ installed: false, loggedIn: false, email: null });
-  }
-});
-
-backupRouter.post('/cloud/install', authenticateToken, requireAdmin, async (_req: Request, res: Response) => {
-  const job = createJob('backup');
-  updateJobStatus(job.id, 'success', 'MEGA CMD is pre-installed in the sidecar container');
-  res.json({ jobId: job.id });
-});
-
-backupRouter.post('/cloud/login', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
-  const { email, password } = req.body;
-  if (!email || !password) {
-    return res.status(400).json({ error: t('errors.backup.emailAndPasswordRequired') });
-  }
-  try {
-    const response = await sidecarFetch('/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    });
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.error || t('errors.backup.loginFailed'));
-    }
-    const data = await response.json();
-
-    const loginJob = createJob('backup');
-    updateJobStatus(loginJob.id, 'running');
-    const jobId = loginJob.id;
-
-    const pollSidecarJob = async (sidecarJobId: string, retries = 0) => {
-      if (retries >= 30) {
-        updateJobStatus(jobId, 'failed', undefined, 'Login timed out');
-        return;
-      }
-      try {
-        const statusRes = await sidecarFetch(`/jobs/${sidecarJobId}`);
-        if (statusRes.ok) {
-          const sidecarJob = await statusRes.json();
-          if (sidecarJob.status === 'success') {
-            updateJobStatus(jobId, 'success', 'Login successful');
-            return;
-          } else if (sidecarJob.status === 'failed') {
-            updateJobStatus(jobId, 'failed', undefined, sidecarJob.error || 'Login failed');
-            return;
-          }
-        }
-      } catch { /* retry */ }
-      setTimeout(() => pollSidecarJob(sidecarJobId, retries + 1), 2000);
-    };
-
-    pollSidecarJob(data.jobId);
-    res.json({ jobId });
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    logError('MEGA login failed', {
-      correlationId: (req as any).correlationId,
-      error: errorMessage,
-    });
-    res.status(500).json({ error: t('errors.backup.loginFailed') });
-  }
-});
-
-backupRouter.post('/cloud/logout', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  try {
-    await sidecarFetch('/logout', { method: 'POST' });
-    res.json({ success: true });
-  } catch {
-    res.json({ success: true });
-  }
-});
 
 backupRouter.post('/local', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
@@ -576,18 +426,6 @@ const getRetention = async (): Promise<number> => {
   }
 };
 
-const parseBackupDate = (filename: string): number | null => {
-  // filename format: assopos_full_YYYYMMDD_HHMMSS.tar.gz
-  const match = filename.match(/^assopos_full_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})\.tar\.gz$/);
-  if (!match) return null;
-  const [, year, month, day, hour, min, sec] = match;
-  const date = new Date(
-    parseInt(year), parseInt(month) - 1, parseInt(day),
-    parseInt(hour), parseInt(min), parseInt(sec)
-  );
-  return date.getTime();
-};
-
 const parseDatabaseUrl = (databaseUrl: string): { user: string; password: string; host: string; port: string; database: string } | null => {
   const urlMatch = databaseUrl.match(/mysql:\/\/([^:]+):([^@]+)@([^:]+):(\d+)\/([^?]+)/);
   if (!urlMatch) return null;
@@ -613,186 +451,6 @@ const parseDatabaseUrl = (databaseUrl: string): { user: string; password: string
   return { user: safeUser, password, host: safeHost, port: safePort, database: safeDatabase };
 };
 
-const enforceRetentionPolicy = async () => {
-  try {
-    const retention = await getRetention();
-    const cutoff = Date.now() - retention * 86400000;
-    const listRes = await sidecarFetch('/list?path=${process.env.MEGA_REMOTE_FOLDER ?? "/AssoPOS/backups"}');
-    if (!listRes.ok) return;
-    const data = await listRes.json();
-    const backups = (data.files || [])
-      .filter((f: any) => f.name && f.name.startsWith('assopos_full_') && f.name.endsWith('.tar.gz'));
-
-    const toDelete = backups.filter((b: any) => {
-      const ts = parseBackupDate(b.name);
-      return ts !== null && ts < cutoff;
-    });
-    for (const backup of toDelete) {
-      try {
-        await sidecarFetch('/rm', {
-          method: 'POST',
-          body: JSON.stringify({ path: `/AssoPOS/backups/${backup.name}` }),
-        });
-      } catch { /* ignore individual deletion failures */ }
-    }
-  } catch { /* ignore retention enforcement failures */ }
-};
-
-backupRouter.post('/cloud', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
-  const { compress: _compress = true } = req.body;
-
-  try {
-    const databaseUrl = process.env.DATABASE_URL;
-    if (!databaseUrl) {
-      return res.status(500).json({ error: t('errors.settings.databaseConfigNotFound') });
-    }
-
-    const urlMatch = databaseUrl.match(/mysql:\/\/([^:]+):([^@]+)@([^:]+):(\d+)\/([^?]+)/);
-    if (!urlMatch) {
-      return res.status(500).json({ error: t('errors.settings.invalidDatabaseConfig') });
-    }
-
-    const [, user, password, host, port, database] = urlMatch;
-    const job = createJob('backup');
-
-    (async () => {
-      try {
-        const now = new Date();
-        const pad = (n: number) => String(n).padStart(2, '0');
-        const timestamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}_${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}`;
-        const archiveName = `assopos_full_${timestamp}.tar.gz`;
-        const backupDir = BACKUPS_DIR;
-        await fs.mkdir(backupDir, { recursive: true });
-
-        const dumpPath = path.join(backupDir, `db_backup_${timestamp}.sql`);
-
-        updateJobStatus(job.id, 'running', 'Creating database dump...');
-
-        const env = { ...process.env, MYSQL_PWD: password };
-        const dumpArgs = [
-          '-h', host, '-p', port, '-u', user,
-          '--single-transaction', '--no-tablespaces',
-          database,
-        ];
-
-        const dumpResult = await new Promise<{ exitCode: number; stderr: string }>((resolve, reject) => {
-          const dump = spawn('mysqldump', dumpArgs, { env });
-          const dumpStream = require('fs').createWriteStream(dumpPath);
-          let stderr = '';
-          dump.stdout.pipe(dumpStream);
-          dump.stderr.on('data', (data: Buffer) => { stderr += data.toString(); });
-          dump.on('close', (code: number | null) => resolve({ exitCode: code ?? 1, stderr }));
-          dump.on('error', reject);
-        });
-
-        if (dumpResult.exitCode !== 0) {
-          updateJobStatus(job.id, 'failed', undefined, `mysqldump failed: ${dumpResult.stderr}`);
-          return;
-        }
-
-        updateJobStatus(job.id, 'running', 'Creating archive...');
-
-        const stagingDir = path.join(backupDir, '_cloud_staging');
-        await fs.rm(stagingDir, { recursive: true, force: true });
-        await fs.mkdir(path.join(stagingDir, 'database'), { recursive: true });
-        await fs.mkdir(path.join(stagingDir, 'volumes'), { recursive: true });
-        await fs.mkdir(path.join(stagingDir, 'config'), { recursive: true });
-
-        await fs.copyFile(dumpPath, path.join(stagingDir, 'database', path.basename(dumpPath)));
-        await fs.unlink(dumpPath);
-
-        try { await execFileAsync('tar', ['czf', path.join(stagingDir, 'volumes', 'storage_data.tar.gz'), '-C', '/app/storage', '.']); } catch { /* empty volume */ }
-        try { await execFileAsync('tar', ['czf', path.join(stagingDir, 'volumes', 'uploads_data.tar.gz'), '-C', '/app/uploads', '.']); } catch { /* empty volume */ }
-
-        try { await fs.copyFile('/app/.env', path.join(stagingDir, 'config', '.env')); } catch { /* no .env */ }
-        try { await fs.copyFile('/app/VERSION', path.join(stagingDir, 'config', 'VERSION')); } catch { /* no VERSION */ }
-
-        const manifest = [
-          'AssoPOS Cloud Backup Archive',
-          `Created: ${new Date().toISOString()}`,
-          `Database: ${database}`,
-          `DB Backup: ${path.basename(dumpPath)}`,
-          'Contents:',
-          '  database/   - PostgreSQL dump file',
-          '  volumes/    - Docker volume exports (storage_data, uploads_data)',
-          '  config/     - .env and VERSION files',
-        ].join('\n');
-        await fs.writeFile(path.join(stagingDir, 'MANIFEST.txt'), manifest);
-
-        const archivePath = path.join(backupDir, archiveName);
-        await execFileAsync('tar', ['czf', archivePath, '-C', stagingDir, '.']);
-        await fs.rm(stagingDir, { recursive: true, force: true });
-
-        const sidecarLocalPath = `/backups/${archiveName}`;
-        const remotePath = '/AssoPOS/backups';
-
-        updateJobStatus(job.id, 'running', 'Ensuring MEGA folder exists...');
-        await sidecarFetch('/mkdir', {
-          method: 'POST',
-          body: JSON.stringify({ path: '/AssoPOS' }),
-        });
-        await sidecarFetch('/mkdir', {
-          method: 'POST',
-          body: JSON.stringify({ path: remotePath }),
-        });
-
-        updateJobStatus(job.id, 'running', 'Uploading to MEGA...');
-
-        const uploadRes = await sidecarFetch('/upload', {
-          method: 'POST',
-          body: JSON.stringify({ localPath: sidecarLocalPath, remotePath }),
-        });
-
-        if (!uploadRes.ok) {
-          const errData = await uploadRes.json();
-          throw new Error(errData.error || 'Upload request failed');
-        }
-
-        const uploadData = await uploadRes.json();
-
-        const pollUpload = async (retries = 0) => {
-          if (retries >= 60) {
-            updateJobStatus(job.id, 'failed', undefined, 'Upload timed out');
-            return;
-          }
-          try {
-            const statusRes = await sidecarFetch(`/jobs/${uploadData.jobId}`);
-            if (statusRes.ok) {
-              const uploadJob = await statusRes.json();
-              updateJobStatus(job.id, 'running', `Upload: ${uploadJob.status}`);
-              if (uploadJob.status === 'success') {
-                try { await fs.unlink(archivePath); } catch { /* ignore */ }
-                updateJobStatus(job.id, 'success', 'Cloud backup completed successfully');
-                enforceRetentionPolicy();
-                return;
-              } else if (uploadJob.status === 'failed') {
-                updateJobStatus(job.id, 'failed', undefined, uploadJob.error || 'Upload failed');
-                return;
-              }
-            }
-          } catch { /* retry */ }
-          setTimeout(() => pollUpload(retries + 1), 3000);
-        };
-
-        pollUpload();
-      } catch (error) {
-        const errMsg = error instanceof Error ? error.message : 'Unknown error';
-        updateJobStatus(job.id, 'failed', undefined, errMsg);
-      }
-    })();
-
-    res.json({ jobId: job.id });
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    logError('Cloud backup failed to start', {
-      correlationId: (req as any).correlationId,
-      error: errorMessage,
-    });
-    res.status(500).json({ error: t('errors.backup.cloudBackupStartFailed') });
-  }
-});
-
 backupRouter.get('/cloud/jobs/:id', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const { id } = req.params;
   const job = await db.backupJob.findUnique({ where: { id } });
@@ -810,109 +468,6 @@ backupRouter.get('/cloud/jobs/:id', authenticateToken, requireAdmin, async (req:
     completedAt: job.completedAt,
     error: job.error,
   });
-});
-
-backupRouter.get('/cloud/list', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
-  try {
-    const response = await sidecarFetch('/list?path=${process.env.MEGA_REMOTE_FOLDER ?? "/AssoPOS/backups"}');
-    if (!response.ok) {
-      throw new Error(`Sidecar returned ${response.status}`);
-    }
-    const data = await response.json();
-
-    const backups = (data.files || [])
-      .filter((f: any) => f.name && f.name.startsWith('assopos_full_'))
-      .map((f: any) => ({
-        filename: f.name,
-        size: f.size || 'unknown',
-        date: f.date || 'unknown',
-      }));
-
-    res.json({ backups });
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    logError('Failed to list cloud backups', {
-      correlationId: (req as any).correlationId,
-      error: errorMessage,
-    });
-    res.status(500).json({ error: t('errors.backup.listBackupsFailed') });
-  }
-});
-
-backupRouter.post('/cloud/restore', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const t = req.t.bind(req);
-  const { filename, dbOnly = false } = req.body;
-  if (!filename) {
-    return res.status(400).json({ error: t('errors.backup.filenameRequired') });
-  }
-  const SAFE_FILENAME = /^assopos_full_\d{8}_\d{6}\.tar\.gz$/;
-  if (!SAFE_FILENAME.test(filename)) {
-    return res.status(400).json({ error: 'Invalid backup filename format' });
-  }
-  try {
-    const job = createJob('restore');
-
-    const remotePath = `/AssoPOS/backups/${filename}`;
-    const localPath = `/backups/${filename}`;
-
-    updateJobStatus(job.id, 'running', 'Downloading from MEGA...');
-
-    sidecarFetch('/download', {
-      method: 'POST',
-      body: JSON.stringify({ remotePath, localPath }),
-    }).then(async (downloadRes) => {
-      if (!downloadRes.ok) {
-        throw new Error('Download request failed');
-      }
-      const downloadData = await downloadRes.json();
-
-      const pollDownload = async (retries = 0): Promise<void> => {
-        if (retries >= 60) {
-          updateJobStatus(job.id, 'failed', undefined, 'Download timed out');
-          return;
-        }
-        try {
-          const statusRes = await sidecarFetch(`/jobs/${downloadData.jobId}`);
-          if (statusRes.ok) {
-            const dlJob = await statusRes.json();
-            if (dlJob.status === 'success') {
-              updateJobStatus(job.id, 'running', 'Download complete. Running restore...');
-
-              const args = ['--file', filename, '--force'];
-              if (dbOnly) {
-                args.push('--db-only');
-              }
-
-              const result = await runScript(RESTORE_SCRIPT, args, job.id);
-              if (!result.success) {
-                updateJobStatus(job.id, 'failed', undefined, result.error);
-              }
-              return;
-            } else if (dlJob.status === 'failed') {
-              updateJobStatus(job.id, 'failed', undefined, dlJob.error || 'Download failed');
-              return;
-            }
-          }
-        } catch { /* retry */ }
-        setTimeout(() => pollDownload(retries + 1), 3000);
-      };
-
-      await pollDownload();
-    }).catch((error) => {
-      const errMsg = error instanceof Error ? error.message : 'Download failed';
-      updateJobStatus(job.id, 'failed', undefined, errMsg);
-    });
-
-    res.json({ jobId: job.id });
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    logError('Cloud restore failed to start', {
-      correlationId: (req as any).correlationId,
-      error: errorMessage,
-    });
-    res.status(500).json({ error: t('errors.backup.restoreStartFailed') });
-  }
 });
 
 backupRouter.post('/restore/upload', authenticateToken, requireAdmin, backupUpload.single('backup'), async (req: Request, res: Response) => {
@@ -1424,30 +979,18 @@ backupRouter.put('/schedule', authenticateToken, requireAdmin, async (req: Reque
 backupRouter.get('/settings', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const [cloudResponse, scheduleStatus, retention] = await Promise.all([
-      sidecarFetch('/status').catch(() => null),
+    const [scheduleStatus, retention] = await Promise.all([
       getScheduleData(),
       getRetention(),
     ]);
 
-    let cloudStatus = { installed: false, loggedIn: false, email: null };
-    if (cloudResponse && cloudResponse.ok) {
-      cloudStatus = await cloudResponse.json();
-    }
-
     res.json({
-      cloud: {
-        provider: 'mega',
-        enabled: cloudStatus.installed && cloudStatus.loggedIn,
-        megaEmail: cloudStatus.email,
-        megaLoggedIn: cloudStatus.loggedIn,
-        retention,
-      },
       schedule: {
         enabled: scheduleStatus.enabled,
         hour: scheduleStatus.hour,
         compress: scheduleStatus.compress,
       },
+      retention,
     });
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
