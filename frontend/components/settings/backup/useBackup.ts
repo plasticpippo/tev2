@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { backupService } from '../../../services/backupService';
 
-export interface CloudStatus {
-    installed: boolean;
-    loggedIn: boolean;
-    email: string | null;
-}
-
 export interface BackupJob {
     id: string;
     type: 'backup' | 'restore';
@@ -17,24 +11,16 @@ export interface BackupJob {
     error?: string;
 }
 
-export interface CloudBackup {
-    filename: string;
-    size: string;
-    date: string;
-}
-
 export interface ScheduleSettings {
     enabled: boolean;
     hour: number;
     compress: boolean;
 }
 
-// Cross-section shared state for the backup page: MEGA cloud status and the
-// schedule/retention settings (the compress flag feeds the cloud backup run).
-// Owned once by the page composition so every section sees the same values.
+// Cross-section shared state for the backup page: the schedule/retention
+// settings. Owned once by the page composition so every section sees the
+// same values.
 export function useBackup() {
-    const [cloudStatus, setCloudStatus] = useState<CloudStatus | null>(null);
-    const [cloudStatusLoading, setCloudStatusLoading] = useState(true);
     const [scheduleSettings, setScheduleSettings] = useState<ScheduleSettings>({
         enabled: false,
         hour: 4,
@@ -42,21 +28,7 @@ export function useBackup() {
     });
     const [retention, setRetention] = useState(30);
 
-    const fetchCloudStatus = useCallback(async () => {
-        setCloudStatusLoading(true);
-        try {
-            const data = await backupService.getCloudStatus();
-            setCloudStatus(data);
-        } catch (error) {
-            console.error('Failed to fetch cloud status:', error);
-        } finally {
-            setCloudStatusLoading(false);
-        }
-    }, []);
-
     useEffect(() => {
-        fetchCloudStatus();
-
         backupService
             .getScheduleSettings()
             .then((data) => setScheduleSettings(data))
@@ -65,17 +37,17 @@ export function useBackup() {
         backupService
             .getBackupSettings()
             .then((data) => {
-                if (data?.cloud?.retention) {
-                    setRetention(data.cloud.retention);
+                if (data?.schedule) {
+                    setScheduleSettings(data.schedule);
+                }
+                if (typeof data?.retention === 'number') {
+                    setRetention(data.retention);
                 }
             })
             .catch(() => { /* ignore */ });
-    }, [fetchCloudStatus]);
+    }, []);
 
     return {
-        cloudStatus,
-        cloudStatusLoading,
-        refreshCloudStatus: fetchCloudStatus,
         scheduleSettings,
         setScheduleSettings,
         retention,

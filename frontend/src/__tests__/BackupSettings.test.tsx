@@ -16,10 +16,8 @@ vi.mock('../../services/userService', () => ({
 
 vi.mock('../../services/backupService', () => ({
   backupService: {
-    getCloudStatus: vi.fn().mockResolvedValue({ installed: true, loggedIn: false, email: null }),
     getScheduleSettings: vi.fn().mockResolvedValue({ enabled: false, hour: 4, compress: false }),
     getBackupSettings: vi.fn().mockResolvedValue({}),
-    listCloudBackups: vi.fn().mockResolvedValue({ backups: [] }),
   },
 }));
 

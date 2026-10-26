@@ -1,8 +1,6 @@
 import { apiUrl, getAuthHeaders, makeApiRequest } from './apiBase';
 import type {
   BackupJob,
-  CloudBackup,
-  CloudStatus,
   ScheduleSettings,
 } from '../components/settings/backup/useBackup';
 
@@ -21,55 +19,15 @@ export interface LocalBackupDownload {
 }
 
 export const backupService = {
-  getCloudStatus(): Promise<CloudStatus> {
-    return makeApiRequest(apiUrl('/api/backup/cloud/status'));
-  },
-
-  installMega(): Promise<{ jobId: string }> {
-    return makeApiRequest(apiUrl('/api/backup/cloud/install'), { method: 'POST' });
-  },
-
-  megaLogin(email: string, password: string): Promise<{ jobId: string }> {
-    return makeApiRequest(apiUrl('/api/backup/cloud/login'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
-  },
-
-  megaLogout(): Promise<void> {
-    return makeApiRequest(apiUrl('/api/backup/cloud/logout'), { method: 'POST' });
-  },
-
-  startCloudBackup(compress: boolean): Promise<{ jobId: string }> {
-    return makeApiRequest(apiUrl('/api/backup/cloud'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ compress }),
-    });
-  },
-
   getJobStatus(jobId: string): Promise<BackupJob> {
     return makeApiRequest(apiUrl(`/api/backup/cloud/jobs/${jobId}`));
-  },
-
-  listCloudBackups(): Promise<{ backups: CloudBackup[] }> {
-    return makeApiRequest(apiUrl('/api/backup/cloud/list'));
-  },
-
-  startCloudRestore(filename: string, dbOnly: boolean): Promise<{ jobId: string }> {
-    return makeApiRequest(apiUrl('/api/backup/cloud/restore'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ filename, dbOnly }),
-    });
   },
 
   getScheduleSettings(): Promise<ScheduleSettings> {
     return makeApiRequest(apiUrl('/api/backup/schedule'));
   },
 
-  getBackupSettings(): Promise<{ cloud?: { retention?: number } }> {
+  getBackupSettings(): Promise<{ schedule: ScheduleSettings; retention: number }> {
     return makeApiRequest(apiUrl('/api/backup/settings'));
   },
 
