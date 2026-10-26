@@ -66,13 +66,13 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
       data-testid="confirmation-backdrop"
     >
       <div className="bg-bg-primary rounded-lg p-spacing-xl w-full max-w-sm sm:max-w-md" onClick={(e) => e.stopPropagation()}>
-        {title && <h3 className="text-xl font-bold mb-4 text-accent-primary">{title}</h3>}
-        <p className="mb-4">{message}</p>
+        {title && <h3 className="text-xl font-bold mb-4 text-amber-400">{title}</h3>}
+        <p className="mb-4 text-slate-200">{message}</p>
         <div className="flex justify-end gap-2">
 <button
 ref={cancelRef}
 onClick={onCancel}
-className="bg-slate-60 hover:bg-slate-700 text-white py-2 px-4 min-h-11 rounded"
+className="bg-slate-600 hover:bg-slate-700 text-white py-2 px-4 min-h-11 rounded"
 >
 {cancelLabel}
 </button>
