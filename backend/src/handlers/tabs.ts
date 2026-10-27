@@ -149,7 +149,7 @@ tabsRouter.post('/', authenticateToken, async (req: Request, res: Response) => {
       // Create the tab
       const newTab = await tx.tab.create({
         data: {
-          tenantId: getTenantContext() ?? 1,
+          tenantId: getTenantContext(),
           name: finalName,
           items: JSON.stringify(items || []),
           tillId,
@@ -260,7 +260,7 @@ tabsRouter.put('/transfer', (req: Request, res: Response, next) => {
         // Create new destination tab
         destinationTab = await tx.tab.create({
           data: {
-            tenantId: getTenantContext() ?? 1,
+            tenantId: getTenantContext(),
             name: destination.name.trim(),
             items: JSON.stringify([]),
             tillId: destination.tillId,
