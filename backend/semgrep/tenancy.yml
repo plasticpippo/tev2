@@ -16,85 +16,76 @@ rules:
       Raw Prisma query bypasses tenant scoping. Use tenantScopedRaw (tenant-schema
       merge) for fiscal raw SQL, or the tenant-scoped `db` proxy + runAsTenant.
       If this file is a sanctioned fiscal service with an explicit
-      `tenantId = ${...}` predicate, add it to the paths.allowlist below WITH a
+      `tenantId = ${...}` predicate, add it to the paths.exclude below WITH a
       justification comment and reviewer sign-off.
     severity: ERROR
     languages: [typescript]
     paths:
       include:
-        - src/**/*.ts
-        - src/**/*.tsx
+        - "**/src/**/*.ts"
+        - "**/src/**/*.tsx"
       exclude:
         # sanctioned fiscal services: raw SQL carries explicit tenantId predicate
-        - src/services/receiptNumberService.ts
-        - src/services/invoiceNumberService.ts
-        - src/services/documentLock.ts
+        - "**/src/services/receiptNumberService.ts"
+        - "**/src/services/invoiceNumberService.ts"
+        - "**/src/services/documentLock.ts"
         # base client's own SELECT 1 health/liveness probe — no tenant tables
-        - src/prisma.ts
+        - "**/src/prisma.ts"
         # scripts run wrapped in runAsTenant
-        - src/scripts/**
-        - src/__tests__/**
+        - "**/src/scripts/**"
+        - "**/src/__tests__/**"
     patterns:
       - pattern-either:
           - pattern: $X.$queryRaw
           - pattern: $X.$executeRaw
           - pattern: $X.$queryRawUnsafe(...)
           - pattern: $X.$executeRawUnsafe(...)
-          - pattern: $X.$queryRaw`...`
-          - pattern: $X.$executeRaw`...`
-          - pattern: $X.$queryRawUnsafe(`...`)
-          - pattern: $X.$executeRawUnsafe(`...`)
 
   - id: base-client-use
     message: >
       Direct import of the base Prisma client bypasses tenant isolation. Import
-      the tenant-scoped proxy `db` from db.ts (inside runAsTenant/getTenantContext
-      context) instead. Only prisma.ts, db.ts, tenantService.ts, tenantList.ts,
-      platformService.ts (platform console cross-tenant access) and the
-      health-check/lifecycle imports are sanctioned.
+      the tenant-scoped proxy `db` from db.ts (it injects the tenantId from the
+      ALS context and fails closed) instead. Allowlist = exactly the files that
+      legitimately import raw prisma today (grep-derived): prisma.ts/db.ts build
+      or ship the client; scripts run under runAsTenant; router.ts health probes
+      on bypassed (null-context) paths; users.ts global owner-email lookup for
+      pre-binding logins; tenantService/tenantList/platformService are the
+      control plane (cross-tenant IS the feature).
     severity: ERROR
-    languages: [typescript]
+    languages: [generic]
     paths:
       include:
-        - src/**/*.ts
-        - src/**/*.tsx
+        - "**/src/**/*.ts"
+        - "**/src/**/*.tsx"
       exclude:
-        - src/prisma.ts        # the base client itself
-        - src/db.ts            # builds the tenant-scoped proxy from it
-        - src/services/tenantService.ts
-        - src/services/tenantList.ts
-        # platform console: cross-tenant reads/writes ARE the platform feature
-        - src/services/platformService.ts
-        - src/scripts/**
-        - src/__tests__/**
-    patterns:
-      - pattern-either:
-          - pattern: import { ..., prisma, ... } from $P
-          - pattern: import prisma from $P
-      - metavariable-regex:
-          metavariable: $P
-          regex: ^['"].*/prisma['"]$
+        - "**/src/prisma.ts"              # the base client itself
+        - "**/src/db.ts"                  # builds the tenant-scoped proxy from it
+        - "**/src/scripts/**"             # run wrapped in runAsTenant
+        - "**/src/__tests__/**"
+        - "**/src/router.ts"              # /health probes on null-context (bypass) paths
+        - "**/src/handlers/users.ts"      # global owner-email lookup (pre-binding login)
+        - "**/src/services/tenantService.ts"
+        - "**/src/services/tenantList.ts"
+        - "**/src/services/platformService.ts"  # platform console: cross-tenant by design
+    # Generic pattern-regex: the typed pattern `import { ..., prisma, ... } from $P`
+    # matches nothing on semgrep 1.176 (braced ellipsis is not supported), so the
+    # old rule silently matched zero imports. Regex catches every import form.
+    pattern-regex: import\s*\{[^}]*\bprisma\b[^}]*\}\s*from\s*['"][^'"]*prisma['"]
 
   - id: missing-context
     message: >
-      db.* call inside a timer callback without runAsTenant() — AsyncLocalStorage
-      tenant context does not survive into setInterval/setTimeout callbacks, so
-      the fail-closed proxy will throw (or worse, pre-tenancy: run unscoped).
-      Wrap the body: for (const t of await listActiveTenants()) runAsTenant(t.id, () => { ... }).
+      db.* call inside a setInterval callback without runAsTenant() —
+      AsyncLocalStorage tenant context does not survive into timer callbacks, so
+      the fail-closed proxy will throw. Wrap the body: for (const t of await
+      listActiveTenants()) runAsTenant(t.id, () => { ... }).
     severity: WARNING
     languages: [typescript]
     paths:
       include:
-        - src/handlers/**/*.ts
-        - src/services/**/*.ts
+        - "**/src/handlers/**/*.ts"
+        - "**/src/services/**/*.ts"
       exclude:
-        - src/__tests__/**
+        - "**/src/__tests__/**"
     patterns:
-      - pattern-inside: |
-          setInterval(($...) => {
-            ...
-          }, ...)
+      - pattern-inside: setInterval(...)
       - pattern: db.$METHOD(...)
-      - pattern-not-inside: |
-          runAsTenant(...)
-

@@ -103,7 +103,7 @@ categoriesRouter.post('/', authenticateToken, requireAdmin, async (req: Request,
     
     const category = await db.category.create({
       data: {
-        tenantId: getTenantContext() ?? 1,
+        tenantId: getTenantContext(),
         name,
         visibleTillIds: visibleTillIds || [],
         sortOrder: newSortOrder

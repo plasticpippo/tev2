@@ -59,7 +59,7 @@ tillsRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res:
     
     const till = await db.till.create({
       data: {
-        tenantId: getTenantContext() ?? 1,
+        tenantId: getTenantContext(),
         name
       }
     });

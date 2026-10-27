@@ -166,7 +166,7 @@ export const createTaxRate = async (req: Request, res: Response) => {
 
       return tx.taxRate.create({
         data: {
-          tenantId: getTenantContext() ?? 1,
+          tenantId: getTenantContext(),
           name: name.trim(),
           rate: rateNumber,
           description: description?.trim() || null,

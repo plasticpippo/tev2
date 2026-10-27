@@ -22,7 +22,7 @@ export async function revokeToken(token: string, userId: string, expiresAt: Date
   
   await db.revokedToken.create({
     data: {
-      tenantId: getTenantContext() ?? 1,
+      tenantId: getTenantContext(),
       tokenDigest,
       userId: parseInt(userId, 10),
       expiresAt,

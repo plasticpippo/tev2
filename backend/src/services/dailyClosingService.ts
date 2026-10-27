@@ -144,7 +144,7 @@ export const createDailyClosing = async (
   // Create the daily closing record
   const dailyClosing = await prismaClient.dailyClosing.create({
     data: {
-      tenantId: getTenantContext() ?? 1,
+      tenantId: getTenantContext(),
       closedAt,
       summary: summary as any,
       userId

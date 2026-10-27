@@ -45,7 +45,7 @@ export async function addToQueue(receiptId: number): Promise<ReceiptGenerationQu
 
   const queueEntry = await db.receiptGenerationQueue.create({
     data: {
-      tenantId: getTenantContext() ?? 1,
+      tenantId: getTenantContext(),
       receiptId,
       status: 'pending',
       nextAttemptAt: new Date(),

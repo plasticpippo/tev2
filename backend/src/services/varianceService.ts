@@ -333,7 +333,7 @@ export async function generateVarianceReport(
     const report = await db.$transaction(async (tx) => {
       const created = await tx.varianceReport.create({
         data: {
-          tenantId: getTenantContext() ?? 1,
+          tenantId: getTenantContext(),
           periodStart,
           periodEnd,
           status: 'draft',
@@ -355,7 +355,7 @@ export async function generateVarianceReport(
       if (varianceItems.length > 0) {
         await tx.varianceReportItem.createMany({
           data: varianceItems.map((item) => ({
-            tenantId: getTenantContext() ?? 1,
+            tenantId: getTenantContext(),
             varianceReportId: created.id,
             stockItemId: item.stockItemId,
             theoreticalQty: new Decimal(item.theoreticalQty),

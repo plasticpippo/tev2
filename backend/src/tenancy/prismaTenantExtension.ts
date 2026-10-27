@@ -48,10 +48,18 @@ type AnyArgs = { data?: Record<string, unknown>; where?: { AND?: unknown[] } & R
 export const scopeArgs = (model: string, operation: string, args: AnyArgs): void => {
   if (!isCloudMode()) return; // single-tenant pass-through
 
-  const tenantId = getTenantContext();
+  // getTenantContext is fail-closed (throws TenantContextMissingError when
+  // unbound); rethrow as our typed error so callers can match on it.
+  const requireTenantId = (): number => {
+    try {
+      return getTenantContext();
+    } catch {
+      throw new TenantContextRequiredError(model, operation);
+    }
+  };
 
   if (operation === 'create' || operation === 'createMany') {
-    if (tenantId === null) throw new TenantContextRequiredError(model, operation);
+    const tenantId = requireTenantId();
     const callerTenant = args.data?.tenantId;
     if (callerTenant !== undefined && Number(callerTenant) !== tenantId) {
       throw new Error(`tenant mismatch: caller set tenantId=${callerTenant}, context=${tenantId}`);
@@ -60,7 +68,7 @@ export const scopeArgs = (model: string, operation: string, args: AnyArgs): void
     return;
   }
 
-  if (tenantId === null) throw new TenantContextRequiredError(model, operation);
+  const tenantId = requireTenantId();
 
   if (operation === 'findUnique' || operation === 'findUniqueOrThrow') {
     // unique where clauses can't carry tenantId -> rewrite to findFirst with

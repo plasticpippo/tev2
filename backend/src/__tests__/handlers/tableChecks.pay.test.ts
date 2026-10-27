@@ -5,6 +5,7 @@ import express, { Request, Response, NextFunction } from 'express';
 import { mockDeep, DeepMockProxy } from 'jest-mock-extended';
 import { PrismaClient } from '@prisma/client';
 import tableChecksRouter from '../../handlers/tableChecks';
+import { runWithTenantContext } from '../../services/tenantContext';
 import { prisma } from '../../prisma';
 
 // Split-pay endpoint tests on a bare express app: db is a deep Prisma mock,
@@ -29,6 +30,11 @@ const mockedPrisma = prisma as unknown as DeepMockProxy<PrismaClient>;
 
 const app = express();
 app.use(express.json());
+// F-07: cloud mode requires an ALS tenant context (getTenantContext throws
+// without one). tenantMiddleware provides it in production — mirror that here.
+app.use((req: Request, _res: Response, next: NextFunction) => {
+  runWithTenantContext(1, next);
+});
 app.use((req: Request, _res: Response, next: NextFunction) => {
   (req as any).t = (key: string) => key;
   (req as any).correlationId = 'test-correlation';

@@ -61,7 +61,7 @@ export async function createCustomer(
 ): Promise<CustomerResponseDTO> {
   const customer = await db.customer.create({
     data: {
-      tenantId: getTenantContext() ?? 1,
+      tenantId: getTenantContext(),
       name: data.name,
       email: data.email ?? null,
       phone: data.phone ?? null,

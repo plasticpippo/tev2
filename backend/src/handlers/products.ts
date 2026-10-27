@@ -240,12 +240,12 @@ productsRouter.post('/', authenticateToken, requireAdmin, async (req: Request, r
     
     const product = await db.product.create({
       data: {
-        tenantId: getTenantContext() ?? 1,
+        tenantId: getTenantContext(),
         name,
         categoryId,
         variants: {
           create: variants.map(v => ({
-            tenantId: getTenantContext() ?? 1,
+            tenantId: getTenantContext(),
             name: v.name,
             price: v.price,
             isFavourite: v.isFavourite || false,
@@ -253,7 +253,7 @@ productsRouter.post('/', authenticateToken, requireAdmin, async (req: Request, r
             taxRateId: (v as any).taxRateId || null,
             stockConsumption: {
               create: (v.stockConsumption || []).map((sc: { stockItemId: string; quantity: number }) => ({
-                tenantId: getTenantContext() ?? 1,
+                tenantId: getTenantContext(),
                 stockItemId: sc.stockItemId,
                 quantity: sc.quantity
               }))
@@ -436,7 +436,7 @@ productsRouter.put('/:id', authenticateToken, requireAdmin, async (req: Request,
           const versionGroupId = randomUUID();
           await tx.stockConsumptionVersion.createMany({
             data: existingConsumptions.map((sc) => ({
-              tenantId: getTenantContext() ?? 1,
+              tenantId: getTenantContext(),
               versionGroupId,
               variantId: sc.variantId,
               variantName: sc.variant.name,
@@ -471,7 +471,7 @@ productsRouter.put('/:id', authenticateToken, requireAdmin, async (req: Request,
           data: {
             variants: {
       create: variants.map(v => ({
-        tenantId: getTenantContext() ?? 1,
+        tenantId: getTenantContext(),
               name: v.name,
               price: v.price,
               isFavourite: v.isFavourite || false,
@@ -479,7 +479,7 @@ productsRouter.put('/:id', authenticateToken, requireAdmin, async (req: Request,
               taxRateId: (v as any).taxRateId || null,
               stockConsumption: {
                 create: (v.stockConsumption || []).map((sc) => ({
-                  tenantId: getTenantContext() ?? 1,
+                  tenantId: getTenantContext(),
                   stockItemId: sc.stockItemId,
                   quantity: sc.quantity
                 }))
@@ -564,7 +564,7 @@ productsRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Reque
 
       if (allConsumptions.length > 0) {
         const versionGroupId = randomUUID();
-        await tx.stockConsumptionVersion.createMany({ data: allConsumptions.map(c => ({ ...c, versionGroupId, tenantId: getTenantContext() ?? 1 })) });
+        await tx.stockConsumptionVersion.createMany({ data: allConsumptions.map(c => ({ ...c, versionGroupId, tenantId: getTenantContext() })) });
       }
 
       // Delete in correct order: StockConsumption → ProductVariant → Product

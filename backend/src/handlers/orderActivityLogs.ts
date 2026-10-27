@@ -112,7 +112,7 @@ orderActivityLogsRouter.post('/', authenticateToken, async (req: Request, res: R
     
     const orderActivityLog = await db.orderActivityLog.create({
       data: {
-        tenantId: getTenantContext() ?? 1,
+        tenantId: getTenantContext(),
         action,
         // Store details as JSON string if it's an object/array, otherwise store as string
         details: details as any, // Json column: pass through; JSON.stringify double-encodes
