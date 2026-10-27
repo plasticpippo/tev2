@@ -27,13 +27,23 @@ export const platformFetch = async (path: string, options: RequestInit = {}): Pr
     },
   });
 
-  if (response.status === 401) {
-    clearToken();
-    onUnauthorized?.();
-    throw new Error('unauthorized');
-  }
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
+    // 401 — token rejected. A 404 carrying the app-wide generic not-found body
+    // means an unauthenticated request to a registered platform route (the
+    // backend masks these as 404 so route discovery is impossible): same
+    // session-expired handling. Genuine business 404s use other error keys
+    // and keep the normal error path.
+    const isStaleSession =
+      response.status === 401 ||
+      (response.status === 404 &&
+        data.error === 'The requested resource was not found.' &&
+        data.statusCode === 404);
+    if (isStaleSession) {
+      clearToken();
+      onUnauthorized?.();
+      throw new Error('unauthorized');
+    }
     throw new Error(data.error || `HTTP ${response.status}`);
   }
   if (response.status === 204) return null;

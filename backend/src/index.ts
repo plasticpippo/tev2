@@ -8,6 +8,7 @@ import { initPrisma, checkDatabaseHealth, closePrisma } from './prisma';
 import { validateJwtSecret } from './utils/jwtSecretValidation';
 import { correlationIdMiddleware, requestLoggerMiddleware, logInfo, logError } from './utils/logger';
 import { tenantMiddleware } from './middleware/tenant';
+import { isCloudMode } from './services/tenantContext';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import i18n, { initI18n } from './i18n';
 import { initializeScheduler, stopScheduler } from './services/businessDayScheduler';
@@ -180,8 +181,17 @@ app.use(tenantMiddleware);
 // to ensure CORS headers are present even on rate-limited responses
 app.use(cors(corsOptions));
 
-// Security middleware
-app.use(helmet());
+// Security middleware. nginx emits CSP/XFO/nosniff/referrer/HSTS exactly once
+// at the edge; helmet copies duplicated them behind the proxy (pentest F-02).
+// Disable only the duplicated headers — every other helmet default
+// (COOP/CORP/crossOriginResourcePolicy/etc.) stays active.
+app.use(helmet({
+  contentSecurityPolicy: false,
+  xFrameOptions: false,
+  xContentTypeOptions: false,
+  referrerPolicy: false,
+  hsts: false,
+}));
 
 // Apply general rate limiting
 app.use(generalRateLimit);
@@ -260,6 +270,13 @@ app.get('/health', async (req: Request, res: Response) => {
   
   // Determine overall status
   const isHealthy = dbHealth.status === 'OK';
+  
+  // Cloud mode: minimal body — the checks/memory/db-detail object discloses
+  // infrastructure internals to anyone who can reach the host (pentest F-04).
+  // Status codes stay 200/503 so probes keep working.
+  if (isCloudMode()) {
+    return res.status(isHealthy ? 200 : 503).json({ status: isHealthy ? 'ok' : 'degraded' });
+  }
   
   res.status(isHealthy ? 200 : 503).json({
     status: isHealthy ? 'OK' : 'UNHEALTHY',

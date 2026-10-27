@@ -10,6 +10,8 @@ import { SignJWT, jwtVerify } from 'jose';
 import { validateJwtSecret } from '../utils/jwtSecretValidation';
 import { comparePassword, hashPassword } from '../utils/password';
 import { ownerAuthRateLimiter } from '../middleware/rateLimiter';
+import { notFoundHandler } from '../middleware/errorHandler';
+import { clearTenantCache } from '../middleware/tenant';
 import {
   listTenants,
   createTenant,
@@ -32,10 +34,13 @@ const DUMMY_HASH: Promise<string> = hashPassword('platform-admin-timing-dummy-va
  * confusion between the two auth planes).
  */
 export const platformAuth = async (req: Request, res: Response, next: NextFunction) => {
+  // Auth failures respond with the app-wide 404 not-found shape (via the real
+  // notFoundHandler) so a registered-but-protected route is indistinguishable
+  // from an unregistered one — no oracle for route discovery (pentest F-06).
   try {
     const authHeader = req.headers.authorization;
     if (!authHeader?.startsWith('Bearer ')) {
-      return res.status(401).json({ error: 'Unauthorized' });
+      return notFoundHandler(req, res);
     }
     const { payload } = await jwtVerify(authHeader.substring(7), secretKey);
     if (
@@ -44,11 +49,11 @@ export const platformAuth = async (req: Request, res: Response, next: NextFuncti
       payload.username !== undefined ||
       payload.tenantId !== undefined
     ) {
-      return res.status(401).json({ error: 'Unauthorized' });
+      return notFoundHandler(req, res);
     }
     next();
   } catch {
-    return res.status(401).json({ error: 'Unauthorized' });
+    return notFoundHandler(req, res);
   }
 };
 
@@ -147,7 +152,11 @@ platformRouter.patch('/tenants/:id', platformAuth, async (req: Request, res: Res
   const id = Number.parseInt(req.params.id, 10);
   if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid tenant id' });
   try {
-    res.json(await updateTenant(id, body as { status?: 'ACTIVE' | 'DISABLED'; accessUntil?: string | null }));
+    const tenant = await updateTenant(id, body as { status?: 'ACTIVE' | 'DISABLED'; accessUntil?: string | null });
+    // Status/accessUntil changes must be live on the next request, not after
+    // the host-resolution cache TTL (pentest F-10).
+    clearTenantCache();
+    res.json(tenant);
   } catch (error) {
     fail(res, error);
   }
