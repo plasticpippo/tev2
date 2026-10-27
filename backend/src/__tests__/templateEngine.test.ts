@@ -566,7 +566,7 @@ describe('templateEngine', () => {
           },
           customer: null,
           items: [
-            { name: 'Espresso', quantity: 2, price: 1.5, taxRateName: 'Standard', taxRatePercent: 22 },
+            { name: 'Espresso', quantity: 2, price: 1.5, total: 3, taxRateName: 'Standard', taxRatePercent: 22 },
           ],
           subtotal: 3,
           tax: 0.66,

@@ -1,8 +1,23 @@
+// Set before the app module is required: index.ts's import chain validates
+// JWT_SECRET at module load, before its own dotenv.config() runs.
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'jest-only-secret-0123456789abcdef0123456789abcdef-not-a-real-credential';
+
 import request from 'supertest';
+import { mockDeep, DeepMockProxy } from 'jest-mock-extended';
+import { PrismaClient } from '@prisma/client';
+import { db } from '../../db';
 import { app } from '../../index';
-import { prisma } from '../../prisma';
 import { SignJWT } from 'jose';
 import { initI18n } from '../../i18n';
+
+// ROLE-guard suite: every assertion fires in middleware before a handler
+// touches the data layer, so no database is needed. The fail-closed blacklist
+// check (isTokenRevoked) and the handlers are DB-backed — both prisma clients
+// are mocked; the blacklist stub reports every fixture token as live.
+jest.mock('../../db', () => ({ db: mockDeep<PrismaClient>() }));
+jest.mock('../../prisma', () => ({ prisma: mockDeep<PrismaClient>() }));
+
+const mockedDb = db as unknown as DeepMockProxy<PrismaClient>;
 
 // Test utilities
 const JWT_SECRET = process.env.JWT_SECRET || 'test-secret-key-for-development-only';
@@ -40,13 +55,16 @@ describe('Integration Tests: Admin guards on rooms/tables/customers writes', () 
 
   beforeAll(async () => {
     await initI18n();
+    // isTokenRevoked: no blacklist hit, user row alive → tokens accepted.
+    mockedDb.revokedToken.findFirst.mockResolvedValue(null);
+    mockedDb.user.findUnique.mockResolvedValue({ tokensRevokedAt: null } as any);
     adminToken = await generateTestToken(adminUser);
     cashierToken = await generateTestToken(cashierUser);
     waiterToken = await generateTestToken(waiterUser);
   });
 
   afterAll(async () => {
-    await prisma.$disconnect();
+    await mockedDb.$disconnect();
   });
 
   const expectCashierForbidden = async (
