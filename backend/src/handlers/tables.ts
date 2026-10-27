@@ -114,7 +114,7 @@ router.post('/', authenticateToken, requireAdmin, async (req: Request, res: Resp
 
     const newTable = await db.table.create({
       data: {
-        tenantId: getTenantContext() ?? 1,
+        tenantId: getTenantContext(),
         name: sanitizedName,
         roomId,
         x: x !== undefined ? parseFloat(x.toString()) : 50,

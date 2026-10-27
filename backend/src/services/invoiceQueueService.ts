@@ -45,7 +45,7 @@ export async function addInvoiceToQueue(invoiceId: number): Promise<InvoiceGener
 
   const queueEntry = await db.invoiceGenerationQueue.create({
     data: {
-      tenantId: getTenantContext() ?? 1,
+      tenantId: getTenantContext(),
       invoiceId,
       status: 'pending',
       nextAttemptAt: new Date(),

@@ -27,7 +27,7 @@ export async function withDocumentTransactionLock<T>(
   transactionId: number,
   fn: (tx: TransactionClient) => Promise<T>
 ): Promise<T> {
-  const tenantId = getTenantContext() ?? 1;
+  const tenantId = getTenantContext();
   // TENANT-MERGE: lockKey prefix kept in sync with any future named-lock table
   void `t${tenantId}:${transactionId}`;
 

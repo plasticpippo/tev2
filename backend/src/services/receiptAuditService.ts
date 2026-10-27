@@ -56,7 +56,7 @@ export async function logReceiptAudit(
     // Create the audit log entry in the database
     await db.receiptAuditLog.create({
       data: {
-        tenantId: getTenantContext() ?? 1,
+        tenantId: getTenantContext(),
         receiptId,
         action,
         oldValues: data?.oldValues ?? undefined,

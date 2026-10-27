@@ -192,7 +192,7 @@ orderSessionsRouter.post('/current', authenticateToken, async (req: Request, res
           // Create a new order session
           orderSession = await tx.orderSession.create({
             data: {
-              tenantId: getTenantContext() ?? 1,
+              tenantId: getTenantContext(),
               userId,
               items: JSON.stringify(items),
               status: 'active',

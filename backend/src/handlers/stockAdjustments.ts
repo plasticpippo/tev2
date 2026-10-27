@@ -104,7 +104,7 @@ stockAdjustmentsRouter.post('/', authenticateToken, requireAdmin, async (req: Re
       // Create the stock adjustment record
       return tx.stockAdjustment.create({
         data: {
-          tenantId: getTenantContext() ?? 1,
+          tenantId: getTenantContext(),
           stockItemId,
           itemName,
           quantity,

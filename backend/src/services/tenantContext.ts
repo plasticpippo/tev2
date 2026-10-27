@@ -13,8 +13,34 @@ export const runWithTenantContext = <T>(tenantId: number | null, fn: () => T): T
 /** Alias for scripts/workers: explicit "I am acting on behalf of tenant X". */
 export const runAsTenant = <T>(tenantId: number, fn: () => T): T => als.run(tenantId, fn);
 
-/** Current tenant id, or null when outside any tenant context. */
-export const getTenantContext = (): number | null => als.getStore() ?? null;
+/**
+ * Thrown when code touches tenant-scoped data without an ALS tenant context.
+ * Fail-closed contract (mirrors the Prisma extension's TenantContextRequiredError):
+ * a missing context must never silently fall back to tenant 1 (pentest F-07).
+ */
+export class TenantContextMissingError extends Error {
+  constructor() {
+    super('tenant context required — wrap in runAsTenant/runWithTenantContext');
+    this.name = 'TenantContextMissingError';
+  }
+}
+
+/**
+ * Current tenant id. Fail-closed (pentest F-07): in cloud mode a missing/null
+ * context THROWS — silent fallback to tenant 1 would scope cross-tenant writes.
+ * Mirrors the Prisma extension's contract exactly (scopeArgs is fail-closed in
+ * cloud mode, pass-through in single-tenant mode): non-cloud has exactly one
+ * tenant and tenantMiddleware always sets context 1, so a missing store there
+ * resolves to the same 1 (reachable only from module-init/test code).
+ * Legitimately null-context cloud work (health probes, pre-binding login,
+ * workers) must wrap in runAsTenant(<explicit id>).
+ */
+export const getTenantContext = (): number => {
+  const tenantId = als.getStore();
+  if (tenantId !== null && tenantId !== undefined) return tenantId;
+  if (isCloudMode()) throw new TenantContextMissingError();
+  return 1;
+};
 
 /** Cloud multi-tenant mode flag. */
 export const isCloudMode = (): boolean => process.env.CLOUD_MODE === '1';

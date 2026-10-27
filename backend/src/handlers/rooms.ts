@@ -119,7 +119,7 @@ router.post('/', authenticateToken, requireAdmin, async (req: Request, res: Resp
 
     const newRoom = await db.room.create({
       data: {
-        tenantId: getTenantContext() ?? 1,
+        tenantId: getTenantContext(),
         name: sanitizedName,
         description: sanitizedDescription,
       },

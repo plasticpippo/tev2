@@ -48,7 +48,7 @@ export const makePasswordSchema = (s: PasswordPolicySettings | null | undefined)
 // password change, owner password change): validates against the tenant's
 // policy, returns the first failed rule as the error message, or null if ok.
 export const validatePassword = async (password: string): Promise<string | null> => {
-  const tenantId = getTenantContext() ?? 1;
+  const tenantId = getTenantContext();
   const settings = await prisma.settings.findUnique({
     where: { tenantId },
     select: { passwordMinLength: true, passwordRequireDigit: true, passwordRequireUppercase: true, passwordRequireSymbol: true },
@@ -189,7 +189,7 @@ usersRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res:
     
     const user = await db.user.create({
       data: {
-        tenantId: getTenantContext() ?? 1,
+        tenantId: getTenantContext(),
         name,
         username,
         password: hashedPassword,

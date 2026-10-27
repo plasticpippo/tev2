@@ -150,7 +150,7 @@ tableChecksRouter.post('/', authenticateToken, async (req: Request, res: Respons
 
       const created = await tx.tableCheck.create({
         data: {
-          tenantId: getTenantContext() ?? 1,
+          tenantId: getTenantContext(),
           name: finalName,
           items: JSON.stringify(Array.isArray(items) ? items : []),
           status: CHECK_STATUS.OPEN,
@@ -252,7 +252,7 @@ tableChecksRouter.put('/transfer', authenticateToken, async (req: Request, res: 
         }
         const created = await tx.tab.create({
           data: {
-            tenantId: getTenantContext() ?? 1,
+            tenantId: getTenantContext(),
             name: rawName || await generateNextTabName(tx),
             items: JSON.stringify([]),
             tillId: destination.tillId,

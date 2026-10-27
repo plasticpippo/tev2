@@ -314,7 +314,7 @@ export async function createTransactionCore(params: {
     // 3. Create the transaction with idempotency key and cost data
     const transaction = await tx.transaction.create({
       data: {
-        tenantId: getTenantContext() ?? 1,
+        tenantId: getTenantContext(),
         items: items as any,
         subtotal: calculatedSubtotal,
         tax: validatedTax,
@@ -344,7 +344,7 @@ export async function createTransactionCore(params: {
         data: ledgerRows.map(row => ({
           ...row,
           transactionId: transaction.id,
-          tenantId: getTenantContext() ?? 1
+          tenantId: getTenantContext()
         }))
       });
     }
@@ -355,7 +355,7 @@ export async function createTransactionCore(params: {
         const itemCost = itemCostMap.get(item.variantId);
         const names = productVariantNames.get(item.variantId);
         return {
-          tenantId: getTenantContext() ?? 1,
+          tenantId: getTenantContext(),
           transactionId: transaction.id,
           productId: item.productId,
           variantId: item.variantId,
@@ -373,7 +373,7 @@ export async function createTransactionCore(params: {
     // 3c. Create audit log for transaction creation
     await tx.transactionAuditLog.create({
       data: {
-        tenantId: getTenantContext() ?? 1,
+        tenantId: getTenantContext(),
         transactionId: transaction.id,
         action: 'create',
         newValues: {
@@ -1354,7 +1354,7 @@ transactionsRouter.post(
             // Create linked stock adjustment for audit trail
             await tx.stockAdjustment.create({
               data: {
-                tenantId: getTenantContext() ?? 1,
+                tenantId: getTenantContext(),
                 stockItemId,
                 itemName: stockItem.name,
                 quantity: restoration.quantity,
@@ -1384,7 +1384,7 @@ transactionsRouter.post(
         // 6. Create audit log for transaction void
         await tx.transactionAuditLog.create({
           data: {
-            tenantId: getTenantContext() ?? 1,
+            tenantId: getTenantContext(),
             transactionId: Number(id),
             action: 'void',
             oldValues: {

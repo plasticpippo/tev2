@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { prisma } from '../prisma';
+import { db } from '../db';
 import { VariantLayout, SharedLayout } from '@prisma/client';
 import '../types';
 
@@ -46,8 +46,11 @@ export const verifyLayoutOwnership = async (req: Request, res: Response, next: N
       return res.status(401).json({ error: t('errors.authorization.userNotAuthenticated') });
     }
 
-    // Try VariantLayout first
-    let variantLayout = await prisma.variantLayout.findUnique({
+    // Tenant-scoped proxy (db): the tenantId filter is injected from the ALS
+    // context, so a cross-tenant layout id is simply not found -> 404 below
+    // (pentest F-07b). findFirst (not findUnique) — the scoped proxy rewrites
+    // unique lookups to AND-filtered findFirst anyway.
+    const variantLayout = await db.variantLayout.findFirst({
       where: { id: layoutIdNum }
     }) as VariantLayout & { ownerId: number | null } | null;
 
@@ -66,8 +69,8 @@ export const verifyLayoutOwnership = async (req: Request, res: Response, next: N
       return next();
     }
 
-    // Try SharedLayout if not found in VariantLayout
-    const sharedLayout = await prisma.sharedLayout.findUnique({
+    // Try SharedLayout if not found in VariantLayout (same tenant scoping)
+    const sharedLayout = await db.sharedLayout.findFirst({
       where: { id: layoutIdNum }
     }) as SharedLayout & { ownerId: number | null } | null;
     

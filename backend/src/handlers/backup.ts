@@ -54,7 +54,7 @@ const TENANT_OWNED_MODELS = [
 // one JSON document of the calling tenant's own data. Allowed in CLOUD_MODE
 // (exempted from the 501 gate above).
 backupRouter.get('/local/tenant-export', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
-  const tenantId = getTenantContext() ?? 1;
+  const tenantId = getTenantContext();
   const data: Record<string, unknown> = {};
   const skipped: string[] = [];
 
@@ -120,7 +120,7 @@ const generateJobId = (): string => {
 };
 
 const createJob = (type: 'backup' | 'restore'): { id: string } => {
-  const job = { id: generateJobId(), tenantId: getTenantContext() ?? 1 };
+  const job = { id: generateJobId(), tenantId: getTenantContext() };
   enqueueJobWrite(job.id, () =>
     db.backupJob.create({ data: { tenantId: job.tenantId, id: job.id, type, status: 'pending' } })
   );

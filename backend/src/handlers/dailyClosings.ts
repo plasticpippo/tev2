@@ -193,7 +193,7 @@ dailyClosingsRouter.post('/', authenticateToken, requireAdmin, async (req: Reque
     const dailyClosing = await db.$transaction(async (tx) => {
       const created = await tx.dailyClosing.create({
         data: {
-          tenantId: getTenantContext() ?? 1,
+          tenantId: getTenantContext(),
           closedAt: new Date(closedAt),
           summary: summary as any, // Type assertion to handle JSON serialization
           userId: userId

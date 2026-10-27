@@ -47,7 +47,7 @@ export async function updateIngredientCost(
 
         const costHistory = await tx.costHistory.create({
             data: {
-                tenantId: getTenantContext() ?? 1,
+                tenantId: getTenantContext(),
                 stockItemId,
                 previousCost: new Decimal(roundCost(previousCost)),
                 newCost: new Decimal(roundCost(newCost)),

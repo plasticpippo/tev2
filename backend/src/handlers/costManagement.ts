@@ -424,7 +424,7 @@ costManagementRouter.post('/inventory-counts', authenticateToken, requireAdmin, 
 
     const inventoryCount = await db.inventoryCount.create({
       data: {
-        tenantId: getTenantContext() ?? 1,
+        tenantId: getTenantContext(),
         countDate: new Date(countDate),
         countType,
         notes: notes || null,
@@ -435,7 +435,7 @@ costManagementRouter.post('/inventory-counts', authenticateToken, requireAdmin, 
             const unitCost = decimalToNumber(stockItem.standardCost);
             const extendedValue = multiplyCost(item.quantity, unitCost);
             return {
-              tenantId: getTenantContext() ?? 1,
+              tenantId: getTenantContext(),
               stockItemId: item.stockItemId,
               quantity: item.quantity,
               unitCost: unitCost,
@@ -582,7 +582,7 @@ costManagementRouter.post('/inventory-counts/:id/approve', authenticateToken, re
           
           await tx.stockAdjustment.create({
             data: {
-              tenantId: getTenantContext() ?? 1,
+              tenantId: getTenantContext(),
               stockItemId: item.stockItemId,
               itemName: item.stockItem.name,
               quantity: delta,

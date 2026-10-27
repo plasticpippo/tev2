@@ -64,7 +64,15 @@ describe('tenantMiddleware — machine binding header (apex cloud)', () => {
     await tenantMiddleware(
       { path: '/api/users/login', headers: { host: 'assopos.cloud' } } as any,
       resLogin,
-      () => { ctx = getTenantContext(); }
+      // F-07: the context is still null on PASS_NULL_PATHS, but the getter now
+      // fails closed — a null context surfaces as TenantContextMissingError.
+      () => {
+        try {
+          ctx = getTenantContext();
+        } catch {
+          ctx = null;
+        }
+      }
     );
     expect(resLogin.statusCode).toBe(0);
     expect(ctx).toBeNull();

@@ -129,7 +129,7 @@ layoutsRouter.post('/till/:tillId/category/:categoryId', authenticateToken, writ
         positions.map(pos =>
           tx.variantLayout.create({
             data: {
-              tenantId: getTenantContext() ?? 1,
+              tenantId: getTenantContext(),
               tillId: Number(tillId),
               categoryId: parsedCategoryId,
               variantId: pos.variantId,
@@ -358,13 +358,13 @@ layoutsRouter.post('/shared', authenticateToken, writeLimiter, async (req: Reque
     // Create shared layout with positions
     const sharedLayout = await db.sharedLayout.create({
       data: {
-        tenantId: getTenantContext() ?? 1,
+        tenantId: getTenantContext(),
         name: sanitizedName,
         categoryId,
         ownerId: req.user?.id, // Set ownerId from authenticated user
         positions: {
           create: positions.map(pos => ({
-            tenantId: getTenantContext() ?? 1,
+            tenantId: getTenantContext(),
             variantId: pos.variantId,
             gridColumn: pos.gridColumn,
             gridRow: pos.gridRow
@@ -480,7 +480,7 @@ layoutsRouter.put('/shared/:id', authenticateToken, verifyLayoutOwnership, write
         // Create new positions
         await tx.sharedLayoutPosition.createMany({
           data: positions.map(pos => ({
-            tenantId: getTenantContext() ?? 1,
+            tenantId: getTenantContext(),
             sharedLayoutId: Number(id),
             variantId: pos.variantId,
             gridColumn: pos.gridColumn,
@@ -583,7 +583,7 @@ layoutsRouter.post('/shared/:id/load-to-till/:tillId', authenticateToken, async 
         sharedLayout.positions.map((pos: { variantId: number; gridColumn: number; gridRow: number }) =>
           tx.variantLayout.create({
             data: {
-              tenantId: getTenantContext() ?? 1,
+              tenantId: getTenantContext(),
               tillId: Number(tillId),
               categoryId: sharedLayout.categoryId,
               variantId: pos.variantId,
