@@ -413,8 +413,15 @@ tabsRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =>
         }
       });
 
-      // Check if the update succeeded (version matched)
+      // Check if the update succeeded (version matched). A count of 0 means
+      // version mismatch OR the row isn't visible in this tenant: check for
+      // existence so cross-tenant/missing ids 404 like a missing tab instead
+      // of a 409 that confirms the id exists elsewhere (pentest F-08).
       if (updateResult.count === 0) {
+        const existingTab = await tx.tab.findFirst({ where: { id: Number(id) } });
+        if (!existingTab) {
+          throw new Error(t('tabs.notFound'));
+        }
         throw new Error(t('tabs.conflict'));
       }
 

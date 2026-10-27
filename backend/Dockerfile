@@ -5,6 +5,11 @@ FROM node:20-alpine
 ARG APP_VERSION=dev
 ARG BUILD_DATE=unknown
 
+# Stamp them into the runtime env so /api/version reports the built image
+# (the app runs from compiled dist and can't read build args otherwise)
+ENV APP_VERSION=${APP_VERSION} \
+    BUILD_DATE=${BUILD_DATE}
+
 # Set labels for version tracking
 LABEL app.name="assopos-backend" \
       app.version="${APP_VERSION}" \

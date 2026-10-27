@@ -3,6 +3,7 @@ import { STORAGE_PATH } from './config/storage';
 import fs from 'fs/promises';
 import path from 'path';
 import { prisma } from './prisma';
+import { isAdminHost } from './services/tenantContext';
 import { logError, logInfo } from './utils/logger';
 import { productsRouter } from './handlers/products';
 import { usersRouter } from './handlers/users';
@@ -205,6 +206,11 @@ router.get('/health/pdfs', authenticateToken, requireAdmin, async (req, res) => 
 // In production, environment/nodeVersion are stripped: they fingerprint the
 // runtime (useful to an attacker) with no operational value to clients.
 router.get('/version', (req, res) => {
+  // Version/build info is admin-console-only: from a tenant host it is pure
+  // reconnaissance, so it 404s there like an unregistered route (F-04/F-10).
+  if (!isAdminHost(req.headers.host)) {
+    return res.status(404).json({ error: 'The requested resource was not found.' });
+  }
   const isProduction = process.env.NODE_ENV === 'production';
   res.json({
     name: 'assopos-backend',

@@ -176,20 +176,25 @@ describe('Integration Tests: Admin guards on rooms/tables/customers writes', () 
 
   // Platform console (/api/platform) — mounted on the app router; its guard
   // (platformAuth) runs BEFORE any DB access, so these are DB-free.
+  // Auth failures are masked as app-wide 404 not-founds (pentest F-06) so a
+  // registered route can't be distinguished from an unregistered one.
   describe('Platform API guards', () => {
-    it('GET /api/platform/tenants without token → 401', async () => {
+    it('GET /api/platform/tenants without token → 404 (masked, not-found shape)', async () => {
       const response = await request(app).get('/api/platform/tenants');
-      expect(response.status).toBe(401);
+      expect(response.status).toBe(404);
+      expect(response.body.statusCode).toBe(404);
+      expect(response.body.correlationId).toBeDefined();
     });
 
-    it('GET /api/platform/tenants with a tenant (user) JWT → 401', async () => {
+    it('GET /api/platform/tenants with a tenant (user) JWT → 404 (masked, not-found shape)', async () => {
       const response = await request(app)
         .get('/api/platform/tenants')
         .set('Authorization', `Bearer ${adminToken}`);
-      expect(response.status).toBe(401);
+      expect(response.status).toBe(404);
+      expect(response.body.statusCode).toBe(404);
     });
 
-    it('POST /api/platform/login with wrong credentials → 401', async () => {
+    it('POST /api/platform/login with wrong credentials → 401 (login stays findable by design)', async () => {
       const response = await request(app)
         .post('/api/platform/login')
         .set('Content-Type', 'application/json')
