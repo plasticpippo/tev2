@@ -1,3 +1,7 @@
+// Set before the app module is required: index.ts's import chain validates
+// JWT_SECRET at module load, before its own dotenv.config() runs.
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'jest-only-secret-0123456789abcdef0123456789abcdef-not-a-real-credential';
+
 import request from 'supertest';
 import { app } from '../../index';
 import { prisma } from '../../prisma';
@@ -107,9 +111,17 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
     adminToken = await generateTestToken(adminUser);
     cashierToken = await generateTestToken(cashierUser);
 
+    // Multi-tenant schema: every row below hangs off tenant 1 (single-tenant
+    // mode resolves context to tenant 1, matching getTenantContext()).
+    await prisma.tenant.upsert({
+      where: { id: 1 },
+      update: {},
+      create: { id: 1, slug: 't1', name: 'Tenant 1' },
+    });
+
     // Ensure settings exist with receipt feature enabled
     await prisma.settings.upsert({
-      where: { id: 1 },
+      where: { tenantId: 1 },
       update: {
         allowReceiptFromPaymentModal: true,
         receiptIssueMode: 'immediate',
@@ -118,7 +130,7 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
         autoStartTime: '06:00',
       },
       create: {
-        id: 1,
+        tenantId: 1,
         allowReceiptFromPaymentModal: true,
         receiptIssueMode: 'immediate',
         businessName: 'Test Cafe',
@@ -131,7 +143,7 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
     await prisma.till.upsert({
       where: { id: 1 },
       update: { name: 'Test Till' },
-      create: { id: 1, name: 'Test Till' },
+      create: { id: 1, name: 'Test Till', tenantId: 1 },
     });
 
     // The JWT test tokens reference users 1/2; Transaction.userId has an FK to
@@ -145,6 +157,7 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
         password: 'test-password',
         role: 'ADMIN',
         name: 'Admin Test',
+        tenantId: 1,
       },
     });
     await prisma.user.upsert({
@@ -156,6 +169,7 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
         password: 'test-password',
         role: 'CASHIER',
         name: 'Cashier Test',
+        tenantId: 1,
       },
     });
   }, 15000);
@@ -260,7 +274,7 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
       if (!dbAvailable) return;
       // Set receipt issue mode to immediate
       await prisma.settings.update({
-        where: { id: 1 },
+        where: { tenantId: 1 },
         data: { receiptIssueMode: 'immediate' },
       });
     });
@@ -290,7 +304,7 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
       if (!dbAvailable) return;
       // Set receipt issue mode to draft
       await prisma.settings.update({
-        where: { id: 1 },
+        where: { tenantId: 1 },
         data: { receiptIssueMode: 'draft' },
       });
     });
@@ -315,7 +329,7 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
       if (!dbAvailable) return;
       // Reset to immediate mode for other tests
       await prisma.settings.update({
-        where: { id: 1 },
+        where: { tenantId: 1 },
         data: { receiptIssueMode: 'immediate' },
       });
     });
@@ -393,13 +407,14 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
     it('should allow retry on a failed receipt', async () => {
       // Create a test user for the receipt
       const testUser = await prisma.user.upsert({
-        where: { username: 'testreceiptuser' },
+        where: { tenantId_username: { tenantId: 1, username: 'testreceiptuser' } },
         update: {},
         create: {
           username: 'testreceiptuser',
           password: 'hashedpassword',
           role: 'CASHIER',
           name: 'Test Receipt User',
+          tenantId: 1,
         },
       });
 
@@ -417,6 +432,7 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
           tillId: 1,
           tillName: 'Test Till',
           status: 'completed',
+          tenantId: 1,
         } as any,
       });
 
@@ -425,6 +441,7 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
         data: {
           receiptNumber: 'TEST-FAILED-RECEIPT',
           transactionId: testTransaction.id,
+          tenantId: 1,
           status: 'draft',
           businessSnapshot: {} as any,
           customerSnapshot: {},
@@ -444,6 +461,7 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
       await prisma.receiptGenerationQueue.create({
         data: {
           receiptId: testReceipt.id,
+          tenantId: 1,
           status: 'failed',
           attempts: 5,
           maxAttempts: 5,
@@ -473,13 +491,14 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
     it('should return 400 when retrying a non-failed receipt', async () => {
       // Create a test user and transaction
       const testUser = await prisma.user.upsert({
-        where: { username: 'testissueduser' },
+        where: { tenantId_username: { tenantId: 1, username: 'testissueduser' } },
         update: {},
         create: {
           username: 'testissueduser',
           password: 'hashedpassword',
           role: 'CASHIER',
           name: 'Test Issued User',
+          tenantId: 1,
         },
       });
 
@@ -496,6 +515,7 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
           tillId: 1,
           tillName: 'Test Till',
           status: 'completed',
+          tenantId: 1,
         } as any,
       });
 
@@ -504,6 +524,7 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
         data: {
           receiptNumber: 'TEST-ISSUED-RECEIPT',
           transactionId: testTransaction.id,
+          tenantId: 1,
           status: 'issued',
           businessSnapshot: {} as any,
           customerSnapshot: {},
@@ -535,13 +556,14 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
     it('should return 403 when non-owner tries to retry', async () => {
       // Create a receipt owned by a different user
       const otherUser = await prisma.user.upsert({
-        where: { username: 'otherreceiptuser' },
+        where: { tenantId_username: { tenantId: 1, username: 'otherreceiptuser' } },
         update: {},
         create: {
           username: 'otherreceiptuser',
           password: 'hashedpassword',
           role: 'CASHIER',
           name: 'Other Receipt User',
+          tenantId: 1,
         },
       });
 
@@ -558,6 +580,7 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
           tillId: 1,
           tillName: 'Test Till',
           status: 'completed',
+          tenantId: 1,
         } as any,
       });
 
@@ -565,6 +588,7 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
         data: {
           receiptNumber: 'TEST-OTHER-RECEIPT',
           transactionId: testTransaction.id,
+          tenantId: 1,
           status: 'draft',
           businessSnapshot: {} as any,
           customerSnapshot: {},
@@ -583,6 +607,7 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
       await prisma.receiptGenerationQueue.create({
         data: {
           receiptId: testReceipt.id,
+          tenantId: 1,
           status: 'failed',
           attempts: 3,
           maxAttempts: 5,
@@ -639,7 +664,7 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
   describe('Receipt from payment modal disabled by settings', () => {
     beforeAll(async () => {
       await prisma.settings.update({
-        where: { id: 1 },
+        where: { tenantId: 1 },
         data: { allowReceiptFromPaymentModal: false },
       });
     });
@@ -647,7 +672,7 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
     afterAll(async () => {
       // Restore the suite-wide default (flag enabled) for other describes
       await prisma.settings.update({
-        where: { id: 1 },
+        where: { tenantId: 1 },
         data: { allowReceiptFromPaymentModal: true },
       });
     });
