@@ -12,18 +12,17 @@ describe('resolveSlugFromHost — host-suffix allowlist', () => {
     process.env.TENANT_DOMAIN_SUFFIX = SUFFIX;
   });
 
-  it('resolves <slug>.assopos.cloud (default suffix)', () => {
-    delete process.env.TENANT_DOMAIN_SUFFIX;
-    expect(resolveSlugFromHost('alpha.assopos.cloud')).toBe('alpha');
-    expect(resolveSlugFromHost('alpha.assopos.cloud:8080')).toBe('alpha');
-    expect(resolveSlugFromHost('Alpha.Assopos.Cloud')).toBe('alpha');
-  });
-
   it('resolves under a custom TENANT_DOMAIN_SUFFIX (staging)', () => {
     process.env.TENANT_DOMAIN_SUFFIX = '.staging.assopos.cloud';
     expect(resolveSlugFromHost('alpha.staging.assopos.cloud')).toBe('alpha');
     // sibling path under the apex is NOT a tenant host when a custom suffix is set
     expect(resolveSlugFromHost('alpha.assopos.cloud')).toBeNull();
+  });
+
+  it('unset suffix = single-domain mode: no host-based resolution', () => {
+    delete process.env.TENANT_DOMAIN_SUFFIX;
+    expect(resolveSlugFromHost('alpha.assopos.cloud')).toBeNull();
+    expect(resolveSlugFromHost('alpha.staging.assopos.cloud')).toBeNull();
   });
 
   it('rejects attacker-controlled domains', () => {
@@ -51,12 +50,21 @@ describe('resolveSlugFromHost — host-suffix allowlist', () => {
   });
 
   describe('isAdminHost — platform control-plane host', () => {
-    it('matches the default-suffix admin host and admin.localhost', () => {
+    it('matches admin.localhost; default suffix host is false when suffix unset', () => {
       delete process.env.TENANT_DOMAIN_SUFFIX;
-      expect(isAdminHost('admin.assopos.cloud')).toBe(true);
-      expect(isAdminHost('admin.assopos.cloud:8443')).toBe(true);
-      expect(isAdminHost('Admin.Assopos.Cloud')).toBe(true);
+      expect(isAdminHost('admin.assopos.cloud')).toBe(false);
       expect(isAdminHost('admin.localhost')).toBe(true);
+      expect(isAdminHost('admin.localhost:8443')).toBe(true);
+      expect(isAdminHost('Admin.Localhost')).toBe(true);
+    });
+
+    it('matches ADMIN_URL env', () => {
+      delete process.env.TENANT_DOMAIN_SUFFIX;
+      process.env.ADMIN_URL = 'admin.assopos.pipposan.site';
+      expect(isAdminHost('admin.assopos.pipposan.site')).toBe(true);
+      expect(isAdminHost('admin.assopos.pipposan.site:8443')).toBe(true);
+      expect(isAdminHost('admin.evil.com')).toBe(false);
+      delete process.env.ADMIN_URL;
     });
 
     it('matches a custom TENANT_DOMAIN_SUFFIX', () => {

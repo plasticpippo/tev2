@@ -53,10 +53,12 @@ export const RESERVED_HOST_LABELS = ['www', 'app', 'api', 'admin'];
  *
  * - Port stripped, lowercased.
  * - TENANT_SLUG env (single-tenant mode) always wins.
- * - Cloud mode: subdomain is the slug, but ONLY under an allowlisted domain
- *   suffix (TENANT_DOMAIN_SUFFIX, default .assopos.cloud) or <slug>.localhost
+ * - Cloud mode: with a non-empty TENANT_DOMAIN_SUFFIX, the subdomain is the
+ *   slug, but ONLY when the host is exactly <slug><suffix> or <slug>.localhost
  *   for dev. Accepting any TLD meant `Host: alpha.evil.com` resolved to tenant
  *   alpha — attacker-controlled hosts got a valid tenant context.
+ *   An EMPTY TENANT_DOMAIN_SUFFIX (single-domain mode) disables host-based
+ *   resolution entirely: x-tenant-slug header binding is the only cloud path.
  *   Hosts whose first label is a reserved "control plane" name (www/app/api/admin,
  *   or the bare apex assopos.cloud / *.staging hosts) resolve to null, meaning
  *   "no tenant" — the middleware decides whether that's a 404 or a bypass.
@@ -84,19 +86,25 @@ export const resolveSlugFromHost = (hostHeader: string | undefined): string | nu
 
   if (RESERVED_HOST_LABELS.includes(first)) return null;
 
-  const suffix = (process.env.TENANT_DOMAIN_SUFFIX || '.assopos.cloud').toLowerCase();
+  // Empty suffix = single-domain mode: no non-localhost host ever resolves;
+  // x-tenant-slug header binding is the only cloud path.
+  const suffix = (process.env.TENANT_DOMAIN_SUFFIX || '').toLowerCase();
+  if (!suffix) return null;
   return host === `${first}${suffix}` ? first : null;
 };
 
 /**
- * True when the Host header is the platform-admin control-plane host
- * (admin<TENANT_DOMAIN_SUFFIX>, default admin.assopos.cloud, or
- * admin.localhost for dev). Port-stripped/lowercased like slug resolution.
+ * True when the Host header is the platform-admin control-plane host:
+ * ADMIN_URL (when set), admin.localhost for dev, or admin<TENANT_DOMAIN_SUFFIX>
+ * when the suffix is non-empty. Port-stripped/lowercased like slug resolution.
  */
 export const isAdminHost = (hostHeader: string | undefined): boolean => {
   if (!hostHeader) return false;
   const host = hostHeader.split(':')[0].trim().toLowerCase();
   if (!host) return false;
-  const suffix = (process.env.TENANT_DOMAIN_SUFFIX || '.assopos.cloud').toLowerCase();
-  return host === `admin${suffix}` || host === 'admin.localhost';
+  const adminUrl = (process.env.ADMIN_URL || '').toLowerCase();
+  if (adminUrl && host === adminUrl) return true;
+  if (host === 'admin.localhost') return true;
+  const suffix = (process.env.TENANT_DOMAIN_SUFFIX || '').toLowerCase();
+  return !!suffix && host === `admin${suffix}`;
 };
