@@ -1,6 +1,6 @@
 # Backend VM only — API + generation worker (needs storage volume).
-# Point BACKEND_HOST_DB at the DB VM's IP. 1GB/1vCPU profile: heap 320MB,
-# Chromium launches per job (never resident), memory limit 768M.
+# Point MYSQL_HOST at the MySQL endpoint (DB VM IP or managed MySQL). 1GB/1vCPU
+# profile: heap 320MB, Chromium launches per job (never resident), memory limit 768M.
 services:
   backend:
     build:
@@ -11,7 +11,7 @@ services:
         - BUILD_DATE=${BUILD_DATE:-unknown}
     container_name: assopos_backend
     environment:
-      - DATABASE_URL=mysql://${MYSQL_USER:-assopos}:${MYSQL_PASSWORD:?set in .env}@${BACKEND_HOST_DB:?DB VM IP}:3306/${MYSQL_DB:-bar_pos}?connection_limit=5&pool_timeout=10
+      - DATABASE_URL=mysql://${MYSQL_USER:-assopos}:${MYSQL_PASSWORD:?set in .env}@${MYSQL_HOST:?set in .env}:${MYSQL_PORT:-3306}/${MYSQL_DB:-bar_pos}${MYSQL_URL_PARAMS:-?connection_limit=5&pool_timeout=10}
       - PORT=3001
       - HOST=0.0.0.0
       - NODE_ENV=${NODE_ENV:-production}
@@ -19,6 +19,12 @@ services:
       - CORS_ORIGIN=${URL},${URL}:${NGINX_PORT}
       - JWT_SECRET=${JWT_SECRET:?set in .env}
       - URL=${URL}
+      - CLOUD_MODE=${CLOUD_MODE:-}
+      - TENANT_DOMAIN_SUFFIX=${TENANT_DOMAIN_SUFFIX:-}
+      # Platform admin console (operator login + token lifetime)
+      - PLATFORM_ADMIN_EMAIL=${PLATFORM_ADMIN_EMAIL:-}
+      - PLATFORM_ADMIN_PASSWORD_HASH=${PLATFORM_ADMIN_PASSWORD_HASH:-}
+      - PLATFORM_TOKEN_HOURS=${PLATFORM_TOKEN_HOURS:-12}
       - PDF_STORAGE_PATH=./storage/receipts
       - PDF_INVOICE_STORAGE_PATH=./storage/invoices
       - PDF_TEMPLATE_PATH=./templates/receipts

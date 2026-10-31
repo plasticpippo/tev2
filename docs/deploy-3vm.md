@@ -18,9 +18,20 @@ Code lives on all three VMs (git clone), each runs only its compose file.
     MYSQL_PASSWORD=<random>
     MYSQL_DB=bar_pos
     # backend VM only:
-    BACKEND_HOST_DB=<DB_VM_IP>
+    MYSQL_HOST=<DB_VM_IP>
     # frontend VM only:
     BACKEND_UPSTREAM=<BACKEND_VM_IP>
+
+MYSQL_PORT (default 3306) and MYSQL_URL_PARAMS (whole query string incl. leading
+`?`, default `?connection_limit=5&pool_timeout=10`) only need setting for
+non-default endpoints — see Managed MySQL below.
+
+### Managed MySQL (Oracle HeatWave / OCI)
+
+Skip step 1 (DB VM). On the backend VM's .env set `MYSQL_HOST=<endpoint>` plus,
+as required by the service: `MYSQL_PORT` and `MYSQL_URL_PARAMS` (e.g.
+`?sslmode=REQUIRED&connection_limit=5&pool_timeout=10`). Backend/frontend steps
+below are unchanged.
 
 ## 1. DB VM
 
