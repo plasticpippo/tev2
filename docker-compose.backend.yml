@@ -21,6 +21,7 @@ services:
       - URL=${URL}
       - CLOUD_MODE=${CLOUD_MODE:-}
       - TENANT_DOMAIN_SUFFIX=${TENANT_DOMAIN_SUFFIX:-}
+      - ADMIN_URL=${ADMIN_URL:-}
       # Platform admin console (operator login + token lifetime)
       - PLATFORM_ADMIN_EMAIL=${PLATFORM_ADMIN_EMAIL:-}
       - PLATFORM_ADMIN_PASSWORD_HASH=${PLATFORM_ADMIN_PASSWORD_HASH:-}

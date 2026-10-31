@@ -79,6 +79,7 @@ services:
       - BUILD_DATE=${BUILD_DATE:-unknown}
       - CLOUD_MODE=${CLOUD_MODE:-}
       - TENANT_DOMAIN_SUFFIX=${TENANT_DOMAIN_SUFFIX:-}
+      - ADMIN_URL=${ADMIN_URL:-}
       # Platform admin console (operator login + token lifetime)
       - PLATFORM_ADMIN_EMAIL=${PLATFORM_ADMIN_EMAIL:-}
       - PLATFORM_ADMIN_PASSWORD_HASH=${PLATFORM_ADMIN_PASSWORD_HASH:-}
@@ -174,7 +175,7 @@ services:
       - BACKEND_PORT=3001
       - FRONTEND_UPSTREAM=frontend
       - BACKEND_UPSTREAM=backend
-      - ADMIN_URL=${ADMIN_URL:-admin.assopos.cloud}
+      - ADMIN_URL=${ADMIN_URL:-}
     depends_on:
       - backend
       - frontend
