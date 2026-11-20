@@ -71,6 +71,25 @@
     "accessRemoved": "Access expiry removed.",
     "passwordReset": "Password reset."
   },
+  "search": {
+    "placeholder": "Search by name or identifier…",
+    "expiring": "Expiring ≤ 7 days",
+    "expiringCount": "Expiring ≤ 7 days ({{count}})"
+  },
+  "audit": {
+    "sectionTitle": "Recent activity",
+    "empty": "No activity recorded yet.",
+    "error": "Could not load the activity log.",
+    "actions": {
+      "TENANT_CREATED": "Client created",
+      "TENANT_SUSPENDED": "Client suspended",
+      "TENANT_REENABLED": "Client re-enabled",
+      "ACCESS_SET": "Access expiry set",
+      "ACCESS_REMOVED": "Access expiry removed",
+      "ADMIN_PASSWORD_RESET": "Admin password reset",
+      "OPERATOR_LOGIN": "Operator sign-in"
+    }
+  },
   "errors": {
     "load": "Could not load the client list.",
     "generic": "Something went wrong. Please try again."

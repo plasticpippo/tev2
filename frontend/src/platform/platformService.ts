@@ -95,6 +95,18 @@ export const listTenants = async (): Promise<Tenant[]> => {
   return data.tenants;
 };
 
+export interface AuditEntry {
+  id: number;
+  action: string;
+  tenantId: number | null;
+  tenantName: string | null;
+  detail: string | null;
+  createdAt: string;
+}
+
+export const listAudit = async (limit = 50): Promise<AuditEntry[]> =>
+  (await platformFetch(`/api/platform/audit?limit=${limit}`)).entries;
+
 export const createTenant = (input: NewTenantInput): Promise<any> =>
   platformFetch('/api/platform/tenants', { method: 'POST', body: JSON.stringify(input) });
 
