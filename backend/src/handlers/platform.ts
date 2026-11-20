@@ -17,6 +17,8 @@ import {
   createTenant,
   updateTenant,
   resetTenantAdminPassword,
+  recordAudit,
+  listAudit,
 } from '../services/platformService';
 
 validateJwtSecret();
@@ -124,12 +126,28 @@ platformRouter.post('/login', ownerAuthRateLimiter, async (req: Request, res: Re
     .setIssuedAt()
     .setExpirationTime(`${hours}h`)
     .sign(secretKey);
+  // Success only — failed logins are NEVER audited (an attacker hammering
+  // this endpoint must not be able to grow the table).
+  await recordAudit({ action: 'OPERATOR_LOGIN', detail: req.ip ?? null });
   return res.json({ token });
 });
 
 platformRouter.get('/tenants', platformAuth, async (_req: Request, res: Response) => {
   try {
     res.json({ tenants: await listTenants() });
+  } catch (error) {
+    fail(res, error);
+  }
+});
+
+platformRouter.get('/audit', platformAuth, async (req: Request, res: Response) => {
+  // limit: optional integer 1..200, default 50 — out-of-range or garbage
+  // clamps, never a 400 (contract).
+  const raw = Number.parseInt(String(req.query.limit ?? ''), 10);
+  const clampedLimit = Number.isInteger(raw) ? Math.min(Math.max(raw, 1), 200) : 50;
+  try {
+    // ponytail: limit-only, add cursor when the table passes ~10k rows
+    res.json({ entries: await listAudit(clampedLimit) });
   } catch (error) {
     fail(res, error);
   }

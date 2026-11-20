@@ -94,6 +94,40 @@ export const listTenants = async (): Promise<TenantListItem[]> => {
   }));
 };
 
+/**
+ * Append one platform audit row. Fire-and-forget by contract: an audit INSERT
+ * failure must never fail the API response. ponytail: no retry/queue — rows
+ * can be lost if the DB write fails right then.
+ */
+export const recordAudit = async (e: {
+  action: string;
+  tenantId?: number | null;
+  tenantName?: string | null;
+  detail?: string | null;
+}): Promise<void> => {
+  try {
+    await prisma.platformAuditLog.create({
+      data: {
+        action: e.action,
+        tenantId: e.tenantId ?? null,
+        tenantName: e.tenantName ?? null,
+        detail: e.detail ?? null,
+      },
+    });
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.warn('[platformAudit] audit write failed:', err instanceof Error ? err.message : err);
+  }
+};
+
+/** Newest-first audit entries for the console (ORDER BY createdAt DESC, id DESC). */
+export const listAudit = async (limit: number) => {
+  return prisma.platformAuditLog.findMany({
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: limit,
+  });
+};
+
 export interface CreateTenantInput {
   name: string;
   slug: string;
@@ -157,6 +191,12 @@ export const createTenant = async (input: CreateTenantInput) => {
   }
 
   clearTenantCache();
+  await recordAudit({
+    action: 'TENANT_CREATED',
+    tenantId: tenant.id,
+    tenantName: tenant.name,
+    detail: `slug=${slug}; admin=${adminUsername}`,
+  });
   return tenant;
 };
 
@@ -172,6 +212,23 @@ export const updateTenant = async (
   }
   const tenant = await (model as any).update({ where: { id }, data: update });
   clearTenantCache();
+  // One audit row per completed mutation: a PATCH carrying both status and
+  // accessUntil writes two rows (tenantName is the snapshot from the updated row).
+  if (data.status !== undefined) {
+    await recordAudit({
+      action: data.status === 'DISABLED' ? 'TENANT_SUSPENDED' : 'TENANT_REENABLED',
+      tenantId: tenant.id,
+      tenantName: tenant.name,
+    });
+  }
+  if (data.accessUntil !== undefined) {
+    await recordAudit({
+      action: data.accessUntil === null ? 'ACCESS_REMOVED' : 'ACCESS_SET',
+      tenantId: tenant.id,
+      tenantName: tenant.name,
+      detail: data.accessUntil === null ? null : new Date(data.accessUntil).toISOString(),
+    });
+  }
   return tenant;
 };
 
@@ -186,7 +243,7 @@ export const resetTenantAdminPassword = async (tenantId: number, userId: number,
   }
   const user = await prisma.user.findFirst({
     where: { id: userId, tenantId, role: 'Admin' },
-    select: { id: true },
+    select: { id: true, username: true },
   });
   if (!user) {
     throw new PlatformError(404, 'Admin user not found for this tenant');
@@ -198,4 +255,6 @@ export const resetTenantAdminPassword = async (tenantId: number, userId: number,
     });
   });
   clearTenantCache();
+  // detail is the username only — never the password.
+  await recordAudit({ action: 'ADMIN_PASSWORD_RESET', tenantId, detail: `username=${user.username}` });
 };

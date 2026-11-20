@@ -1173,3 +1173,14 @@ model BackupJob {
   @@index([status, startedAt])
   @@map("backup_jobs")
 }
+
+/// Control-plane audit trail for platform-operator actions. No FK on
+/// purpose: tenantName is a snapshot at action time.
+model PlatformAuditLog {
+  id         Int      @id @default(autoincrement())
+  action     String
+  tenantId   Int?
+  tenantName String?
+  detail     String?
+  createdAt  DateTime @default(now())
+}
