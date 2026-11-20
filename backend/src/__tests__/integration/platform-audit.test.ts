@@ -28,6 +28,18 @@ if (!dbIntegrationEnabled) {
 }
 
 const ADMIN_HOST = 'admin.localhost';
+
+// OPERATOR_LOGIN audit is fire-and-forget: the login response can beat the
+// INSERT. Poll briefly before asserting so the check is deterministic.
+const waitForAuditRow = async (where: Record<string, unknown>, timeoutMs = 3000) => {
+  const deadline = Date.now() + timeoutMs;
+  let row = await prisma.platformAuditLog.findFirst({ where, orderBy: { id: 'desc' } });
+  while (!row && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 100));
+    row = await prisma.platformAuditLog.findFirst({ where, orderBy: { id: 'desc' } });
+  }
+  return row;
+};
 // Platform operator token: role PLATFORM_ADMIN and NO other claims (what
 // platformAuth requires) — same pattern as platform-masking.test.ts.
 const operatorToken = async (): Promise<string> => {
@@ -160,8 +172,24 @@ describeDb('Platform audit log — DB-backed', () => {
       .set('Content-Type', 'application/json')
       .send({ email: 'platform-op@test.local', password: 'operator-password-long-enough' });
     expect(login.status).toBe(200);
-    row = await prisma.platformAuditLog.findFirst({ where: { action: 'OPERATOR_LOGIN' }, orderBy: { id: 'desc' } });
+    // Fire-and-forget insert may land just after the response — poll.
+    row = await waitForAuditRow({ action: 'OPERATOR_LOGIN' });
     expect(row?.detail).toBeTruthy();
+  });
+
+  it('updateTenant PATCH to the current status writes NO new audit row', async () => {
+    const slug = `audit-c-${Date.now()}`;
+    const tenant = await createTenant({
+      name: 'Audit C',
+      slug,
+      adminUsername: 'audit-admin-c',
+      adminPassword: 'long-enough-password-12',
+    });
+    // Tenant is created ACTIVE — a PATCH setting ACTIVE again is a no-op.
+    expect(tenant.status).toBe('ACTIVE');
+    const before = await prisma.platformAuditLog.count();
+    await updateTenant(tenant.id, { status: 'ACTIVE' });
+    expect(await prisma.platformAuditLog.count()).toBe(before);
   });
 
   it('GET /audit returns 200 + newest-first entries with an operator token', async () => {

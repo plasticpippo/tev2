@@ -128,7 +128,7 @@ platformRouter.post('/login', ownerAuthRateLimiter, async (req: Request, res: Re
     .sign(secretKey);
   // Success only — failed logins are NEVER audited (an attacker hammering
   // this endpoint must not be able to grow the table).
-  await recordAudit({ action: 'OPERATOR_LOGIN', detail: req.ip ?? null });
+  void recordAudit({ action: 'OPERATOR_LOGIN', detail: req.ip ?? null });
   return res.json({ token });
 });
 

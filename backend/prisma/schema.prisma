@@ -1183,4 +1183,6 @@ model PlatformAuditLog {
   tenantName String?
   detail     String?
   createdAt  DateTime @default(now())
+
+  @@map("platform_audit_logs")
 }

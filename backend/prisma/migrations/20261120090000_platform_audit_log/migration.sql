@@ -1,7 +1,7 @@
 -- Control-plane audit trail for platform-operator actions. No FK on purpose:
 -- tenantName is a snapshot at action time.
 
-CREATE TABLE `PlatformAuditLog` (
+CREATE TABLE `platform_audit_logs` (
     `id` INTEGER NOT NULL AUTO_INCREMENT,
     `action` VARCHAR(191) NOT NULL,
     `tenantId` INTEGER NULL,

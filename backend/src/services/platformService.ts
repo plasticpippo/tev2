@@ -8,6 +8,7 @@ import { prisma } from '../prisma';
 import { hashPassword } from '../utils/password';
 import { runAsTenant } from './tenantContext';
 import { clearTenantCache } from '../middleware/tenant';
+import { logWarn } from '../utils/logger';
 
 /** Slugs that collide with control-plane hosts — never tenant-assignable. */
 export const RESERVED_SLUGS = ['admin', 'www', 'app', 'api'];
@@ -115,8 +116,7 @@ export const recordAudit = async (e: {
       },
     });
   } catch (err) {
-    // eslint-disable-next-line no-console
-    console.warn('[platformAudit] audit write failed:', err instanceof Error ? err.message : err);
+    logWarn(`[platformAudit] audit write failed: ${err instanceof Error ? err.message : err}`);
   }
 };
 
@@ -210,11 +210,14 @@ export const updateTenant = async (
   if (data.accessUntil !== undefined) {
     update['accessUntil'] = data.accessUntil === null ? null : new Date(data.accessUntil);
   }
+  // A PATCH setting a field to its CURRENT value must not audit an action
+  // that didn't happen — snapshot the old values first.
+  const before = await (model as any).findUnique({ where: { id }, select: { status: true, accessUntil: true } });
   const tenant = await (model as any).update({ where: { id }, data: update });
   clearTenantCache();
   // One audit row per completed mutation: a PATCH carrying both status and
   // accessUntil writes two rows (tenantName is the snapshot from the updated row).
-  if (data.status !== undefined) {
+  if (data.status !== undefined && before?.status !== data.status) {
     await recordAudit({
       action: data.status === 'DISABLED' ? 'TENANT_SUSPENDED' : 'TENANT_REENABLED',
       tenantId: tenant.id,
@@ -222,12 +225,18 @@ export const updateTenant = async (
     });
   }
   if (data.accessUntil !== undefined) {
-    await recordAudit({
-      action: data.accessUntil === null ? 'ACCESS_REMOVED' : 'ACCESS_SET',
-      tenantId: tenant.id,
-      tenantName: tenant.name,
-      detail: data.accessUntil === null ? null : new Date(data.accessUntil).toISOString(),
-    });
+    // before.accessUntil comes back as Date|null, data.accessUntil is an ISO
+    // string|null — compare normalized instants.
+    const oldAccess = before?.accessUntil instanceof Date ? before.accessUntil.toISOString() : null;
+    const newAccess = data.accessUntil === null ? null : new Date(data.accessUntil).toISOString();
+    if (oldAccess !== newAccess) {
+      await recordAudit({
+        action: data.accessUntil === null ? 'ACCESS_REMOVED' : 'ACCESS_SET',
+        tenantId: tenant.id,
+        tenantName: tenant.name,
+        detail: newAccess,
+      });
+    }
   }
   return tenant;
 };
