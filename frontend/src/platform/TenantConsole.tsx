@@ -326,24 +326,6 @@ export default function TenantConsole() {
           onClose={() => setAccessTenant(null)}
           submitting={busy}
           submitLabel={t('access.save')}
-          footer={
-            accessTenant.accessUntil ? (
-              <button
-                type="button"
-                className="btn btn-secondary w-full"
-                disabled={busy}
-                onClick={async () => {
-                  setAccessTenant(null);
-                  await run(
-                    () => setAccessUntil(accessTenant.id, null),
-                    t('toasts.accessRemoved'),
-                  );
-                }}
-              >
-                {t('access.remove')}
-              </button>
-            ) : null
-          }
           onSubmit={async (e) => {
             e.preventDefault();
             const days = parseInt(accessDays, 10);
@@ -367,6 +349,22 @@ export default function TenantConsole() {
             />
             <p className="text-xs text-slate-500 mt-1">{t('access.daysHint')}</p>
           </FormField>
+          {accessTenant.accessUntil && (
+            <button
+              type="button"
+              className="btn btn-secondary w-full mt-4"
+              disabled={busy}
+              onClick={async () => {
+                setAccessTenant(null);
+                await run(
+                  () => setAccessUntil(accessTenant.id, null),
+                  t('toasts.accessRemoved'),
+                );
+              }}
+            >
+              {t('access.remove')}
+            </button>
+          )}
         </FormModal>
       )}
 
