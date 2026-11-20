@@ -582,23 +582,13 @@ export function notFoundHandler(req: Request, res: Response): void {
     isOperational: true,
   });
   
-  // Build error response
-  const isProd = isProduction();
-  const notFoundMessage = t
-    ? (isProd ? t('errors:errorHandler.notFoundDetailed') : t('errors:errorHandler.routeNotFound', { method: req.method, path: req.path }))
-    : (isProd ? 'The requested resource was not found.' : `Route not found: ${req.method} ${req.path}`);
+  // Build error response — generic message in every environment; detail stays in logs only
   const response: Record<string, any> = {
-    error: notFoundMessage,
+    error: t ? t('errors:errorHandler.notFoundDetailed') : 'The requested resource was not found.',
     correlationId,
     statusCode: 404,
   };
-  
-  // In development, include additional information
-  if (!isProd) {
-    response.path = req.path;
-    response.method = req.method;
-  }
-  
+
   res.status(404).json(response);
 }
 

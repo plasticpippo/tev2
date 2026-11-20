@@ -402,8 +402,7 @@
     "payloadTooLargeDetailed": "Il file caricato è troppo grande. Scegli un file più piccolo.",
     "tooManyRequestsDetailed": "Troppe richieste. Attendi e riprova più tardi.",
     "internalErrorDetailed": "Si è verificato un errore imprevisto. Riprova più tardi.",
-    "errorOccurred": "Si è verificato un errore. Riprova.",
-    "routeNotFound": "Route {{method}} {{path}} non trovata"
+    "errorOccurred": "Si è verificato un errore. Riprova."
   },
   "rateLimiter": {
     "writeLimitExceeded": "Troppe operazioni di scrittura, riprova più tardi.",

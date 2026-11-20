@@ -402,8 +402,7 @@
     "payloadTooLargeDetailed": "The uploaded file is too large. Please choose a smaller file.",
     "tooManyRequestsDetailed": "Too many requests. Please wait and try again later.",
     "internalErrorDetailed": "An unexpected error occurred. Please try again later.",
-    "errorOccurred": "An error occurred. Please try again.",
-    "routeNotFound": "Route {{method}} {{path}} not found"
+    "errorOccurred": "An error occurred. Please try again."
   },
   "rateLimiter": {
     "writeLimitExceeded": "Too many write operations, please try again later.",

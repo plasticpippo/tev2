@@ -395,8 +395,10 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
       // Should return 200 for idempotent replay
       expect(response2.status).toBe(200);
       expect(response2.headers['x-idempotent-replay']).toBe('true');
-      // Receipt should not be created again for duplicate
-      expect(response2.body.receipt).toBeUndefined();
+      // Idempotent replay returns the SAME receipt (not re-created)
+      expect(response2.body.receipt).toBeDefined();
+      expect(response2.body.receipt.id).toBe(response1.body.receipt.id);
+      expect(response2.body.receipt.number).toBe(response1.body.receipt.number);
     });
   });
 
