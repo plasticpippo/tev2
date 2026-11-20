@@ -150,7 +150,7 @@ describeDb('Platform audit log — DB-backed', () => {
     const admin = await prisma.user.findFirst({ where: { tenantId: tenant.id, role: 'Admin' } });
     await resetTenantAdminPassword(tenant.id, admin!.id, 'another-long-password');
     row = await prisma.platformAuditLog.findFirst({ where: { action: 'ADMIN_PASSWORD_RESET', tenantId: tenant.id } });
-    expect(row).toMatchObject({ detail: 'username=audit-admin' });
+    expect(row).toMatchObject({ detail: 'username=audit-admin', tenantName: tenant.name });
     expect(row?.detail).not.toContain('another-long-password');
 
     // OPERATOR_LOGIN: success writes a row with the request ip as detail.

@@ -248,6 +248,8 @@ export const resetTenantAdminPassword = async (tenantId: number, userId: number,
   if (!user) {
     throw new PlatformError(404, 'Admin user not found for this tenant');
   }
+  const tenantModel = requireTenantModel();
+  const tenant = await (tenantModel as any).findUnique({ where: { id: tenantId }, select: { name: true } });
   await runAsTenant(tenantId, async () => {
     await prisma.user.update({
       where: { id: userId },
@@ -256,5 +258,5 @@ export const resetTenantAdminPassword = async (tenantId: number, userId: number,
   });
   clearTenantCache();
   // detail is the username only — never the password.
-  await recordAudit({ action: 'ADMIN_PASSWORD_RESET', tenantId, detail: `username=${user.username}` });
+  await recordAudit({ action: 'ADMIN_PASSWORD_RESET', tenantId, tenantName: tenant?.name ?? null, detail: `username=${user.username}` });
 };
