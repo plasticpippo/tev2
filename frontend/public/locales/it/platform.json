@@ -71,6 +71,25 @@
     "accessRemoved": "Scadenza dell'accesso rimossa.",
     "passwordReset": "Password reimpostata."
   },
+  "search": {
+    "placeholder": "Cerca per nome o identificatore…",
+    "expiring": "In scadenza ≤ 7 giorni",
+    "expiringCount": "In scadenza ≤ 7 giorni ({{count}})"
+  },
+  "audit": {
+    "sectionTitle": "Attività recente",
+    "empty": "Nessuna attività registrata.",
+    "error": "Impossibile caricare il registro delle attività.",
+    "actions": {
+      "TENANT_CREATED": "Cliente creato",
+      "TENANT_SUSPENDED": "Cliente sospeso",
+      "TENANT_REENABLED": "Cliente riattivato",
+      "ACCESS_SET": "Scadenza dell'accesso impostata",
+      "ACCESS_REMOVED": "Scadenza dell'accesso rimossa",
+      "ADMIN_PASSWORD_RESET": "Password amministratore reimpostata",
+      "OPERATOR_LOGIN": "Accesso operatore"
+    }
+  },
   "errors": {
     "load": "Impossibile caricare l'elenco dei clienti.",
     "generic": "Si è verificato un errore. Riprova."

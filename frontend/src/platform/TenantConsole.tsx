@@ -8,11 +8,13 @@ import ConfirmationModal from '../../components/ConfirmationModal';
 import { useToast } from '../../contexts/ToastContext';
 import {
   listTenants,
+  listAudit,
   createTenant,
   setTenantStatus,
   setAccessUntil,
   resetAdminPassword,
   type Tenant,
+  type AuditEntry,
   type NewTenantInput,
 } from './platformService';
 
@@ -41,6 +43,10 @@ export default function TenantConsole() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [audit, setAudit] = useState<AuditEntry[]>([]);
+  const [auditError, setAuditError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [expiringOnly, setExpiringOnly] = useState(false);
 
   // Modals: which one is open and for which tenant
   const [confirmTenant, setConfirmTenant] = useState<Tenant | null>(null);
@@ -68,6 +74,13 @@ export default function TenantConsole() {
     } finally {
       setLoading(false);
     }
+    // Audit is secondary: a failed fetch must not break the tenant list.
+    try {
+      setAudit(await listAudit());
+      setAuditError(null);
+    } catch (_err) {
+      setAuditError(t('audit.error'));
+    }
   }, [t]);
 
   useEffect(() => {
@@ -93,6 +106,23 @@ export default function TenantConsole() {
     value ? new Date(value).toLocaleDateString(i18n.language || undefined) : '—';
 
   const now = new Date();
+
+  const query = search.trim().toLowerCase();
+  const expiringDays = 7 * DAY_MS;
+  const isExpiring = (tenant: Tenant) =>
+    tenant.accessUntil !== null &&
+    new Date(tenant.accessUntil).getTime() - now.getTime() <= expiringDays;
+  const expiringCount = tenants.filter(isExpiring).length;
+  const filtered = tenants.filter(
+    (tenant) =>
+      (!expiringOnly || isExpiring(tenant)) &&
+      (!query ||
+        tenant.name.toLowerCase().includes(query) ||
+        tenant.slug.toLowerCase().includes(query)),
+  );
+
+  const fmtDateTime = (value: string) =>
+    new Date(value).toLocaleString(i18n.language || undefined);
 
   const columns: Column<Tenant>[] = [
     {
@@ -214,15 +244,56 @@ export default function TenantConsole() {
         }
       />
 
+      <div className="flex flex-wrap items-center gap-2 mb-4">
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder={t('search.placeholder')}
+          className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-slate-100"
+        />
+        <button
+          type="button"
+          onClick={() => setExpiringOnly(!expiringOnly)}
+          className={`px-3 py-2 rounded text-sm font-medium ${
+            expiringOnly ? 'bg-orange-900/50 text-orange-300' : 'bg-slate-800 border border-slate-600 text-slate-300'
+          }`}
+        >
+          {expiringOnly
+            ? t('search.expiringCount', { count: expiringCount })
+            : t('search.expiring')}
+        </button>
+      </div>
+
       <DataTable
         columns={columns}
-        rows={tenants}
+        rows={filtered}
         rowKey={(tenant) => tenant.id}
         loading={loading}
         error={error}
         onRetry={reload}
         emptyMessage={t('empty')}
       />
+
+      <h2 className="text-lg font-semibold mt-8 mb-3 text-slate-100">{t('audit.sectionTitle')}</h2>
+      {auditError ? (
+        <p className="text-sm text-red-400">{auditError}</p>
+      ) : audit.length === 0 ? (
+        <p className="text-sm text-slate-500">{t('audit.empty')}</p>
+      ) : (
+        <ul className="space-y-1">
+          {audit.map((entry) => (
+            <li key={entry.id} className="text-sm text-slate-300">
+              {fmtDateTime(entry.createdAt)} ·{' '}
+              <span className="font-medium text-slate-100">
+                {t(`audit.actions.${entry.action}`, entry.action)}
+              </span>
+              {entry.tenantName ? ` · ${entry.tenantName}` : ''}
+              {entry.detail ? ` · ${entry.detail}` : ''}
+            </li>
+          ))}
+        </ul>
+      )}
 
       {/* Suspend / re-enable confirmation */}
       <ConfirmationModal
