@@ -1,7 +1,7 @@
 import { generateInvoicePDF } from './pdfService';
 import { InvoiceTemplateData, INVOICE_PDF_OPTIONS } from '../types/pdf';
 import type { InvoiceResponseDTO } from '../types/invoice';
-import { multiplyMoney, roundMoney } from '../utils/money';
+import { multiplyMoney, roundMoney, allocateLineTotals } from '../utils/money';
 
 type TemplateStatus = InvoiceTemplateData['invoice']['status'];
 
@@ -42,7 +42,10 @@ export function prepareInvoiceTemplateData(
 
   const customer = invoice.customerSnapshot;
 
-  const items = invoice.itemsSnapshot.map((item) => {
+  // Issue 12: allocate the rounding residual onto the largest line so the
+  // printed line totals sum exactly to the stored (paid) subtotal
+  const storedSubtotal = Number(invoice.subtotal);
+  const rawTotals = invoice.itemsSnapshot.map((item) => {
     // Same guard as receiptService.calculateTaxBreakdown: items carry the
     // server-computed paid-split factor, so line totals reflect the amount
     // actually paid (the stored subtotal). Unit price stays undiscounted.
@@ -51,11 +54,16 @@ export function prepareInvoiceTemplateData(
         ? item.discountFactor
         : 1;
     const lineTotal = multiplyMoney(Number(item.price), item.quantity);
+    return discountFactor === 1 ? lineTotal : roundMoney(multiplyMoney(lineTotal, discountFactor));
+  });
+  const allocatedTotals = storedSubtotal > 0 ? allocateLineTotals(rawTotals, storedSubtotal) : rawTotals;
+
+  const items = invoice.itemsSnapshot.map((item, idx) => {
     return {
       name: item.name,
       quantity: item.quantity,
       price: Number(item.price),
-      total: discountFactor === 1 ? lineTotal : roundMoney(multiplyMoney(lineTotal, discountFactor)),
+      total: allocatedTotals[idx],
       taxRateName: item.taxRateName,
       taxRatePercent: item.taxRatePercent,
     };

@@ -115,6 +115,27 @@ export function divideMoney(value: number, divisor: number): number {
 }
 
 /**
+ * Largest-takes-remainder allocation: rounds each share to cents, then pushes
+ * the residual (target − Σ rounded) onto the largest share, so printed lines
+ * sum EXACTLY to the stored total. Mirrors the COGS reconciliation in
+ * analyticsService. OUTPUT-ONLY: callers use this for document printing, the
+ * stored transaction/receipt values are never written back.
+ */
+export function allocateLineTotals(shares: number[], target: number): number[] {
+  if (shares.length === 0) {
+    return shares;
+  }
+  const rounded = shares.map(roundMoney);
+  const residual = roundMoney(subtractMoney(target, rounded.reduce((sum, v) => addMoney(sum, v), 0)));
+  if (residual !== 0) {
+    let largest = 0;
+    rounded.forEach((v, i) => { if (v > rounded[largest]) largest = i; });
+    rounded[largest] = roundMoney(addMoney(rounded[largest], residual));
+  }
+  return rounded;
+}
+
+/**
  * Formats a monetary value as a currency string
  * @param value - The monetary value to format
  * @param locale - Optional locale string (defaults to 'en-US')

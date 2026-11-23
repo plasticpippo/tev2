@@ -1,4 +1,4 @@
-import { multiplyMoney, roundMoney } from '../utils/money';
+import { multiplyMoney, roundMoney, allocateLineTotals } from '../utils/money';
 
 export interface ReceiptTemplateBusiness {
   name: string;
@@ -132,7 +132,10 @@ export function prepareReceiptTemplateData(receipt: {
   paymentMethod: string;
   notes: string | null;
 }, locale: string = 'en', currency: string = 'EUR'): ReceiptTemplateData {
-  const items: ReceiptTemplateItem[] = receipt.itemsSnapshot.map(item => {
+  // Issue 12: allocate the rounding residual onto the largest line so the
+  // printed line totals sum exactly to the stored (paid) subtotal
+  const storedSubtotal = Number(receipt.subtotal);
+  const rawTotals = receipt.itemsSnapshot.map(item => {
     // Same guard as receiptService.calculateTaxBreakdown: items carry the
     // server-computed paid-split factor, so line totals reflect the amount
     // actually paid (the stored subtotal). Unit price stays undiscounted.
@@ -141,11 +144,16 @@ export function prepareReceiptTemplateData(receipt: {
         ? item.discountFactor
         : 1;
     const lineTotal = multiplyMoney(Number(item.price), item.quantity);
+    return discountFactor === 1 ? lineTotal : roundMoney(multiplyMoney(lineTotal, discountFactor));
+  });
+  const allocatedTotals = storedSubtotal > 0 ? allocateLineTotals(rawTotals, storedSubtotal) : rawTotals;
+
+  const items: ReceiptTemplateItem[] = receipt.itemsSnapshot.map((item, idx) => {
     return {
       name: item.name,
       quantity: item.quantity,
       price: Number(item.price),
-      total: discountFactor === 1 ? lineTotal : roundMoney(multiplyMoney(lineTotal, discountFactor)),
+      total: allocatedTotals[idx],
       taxRateId: item.taxRateId,
       taxRateName: item.taxRateName,
       taxRatePercent: item.taxRatePercent,

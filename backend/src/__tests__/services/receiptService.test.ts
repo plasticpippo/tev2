@@ -114,6 +114,24 @@ describe('receiptService', () => {
         expect.objectContaining({ ratePercent: 22, taxAmount: 0.22 }),
       ]);
     });
+
+    it('should reconcile per-line rounding to the stored subtotal and tax (largest line takes the remainder)', () => {
+      // Issue 12: 3×€10.00 at 22% VAT-inclusive with a €1.00 total discount
+      // (factor 29/30). Naive per-line rounding prints 9.67×3 = 29.01 and
+      // VAT 5.22 while the stored transaction is 29.00 / 5.23 — the largest
+      // line must absorb the residual so the printed breakdown matches.
+      const items = [
+        { name: 'A', price: 10, quantity: 1, discountFactor: 29 / 30 },
+        { name: 'B', price: 10, quantity: 1, discountFactor: 29 / 30 },
+        { name: 'C', price: 10, quantity: 1, discountFactor: 29 / 30 },
+      ];
+      const breakdown = calculateTaxBreakdown(items, 'inclusive', 29, 5.23);
+
+      expect(breakdown).toHaveLength(1);
+      expect(breakdown![0].taxAmount).toBe(5.23); // not 5.22
+      // taxable + tax must equal the stored 29.00 (not 29.01)
+      expect(breakdown![0].taxableAmount + breakdown![0].taxAmount).toBe(29);
+    });
   });
 
   // ============================================================================

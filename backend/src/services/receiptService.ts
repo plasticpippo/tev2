@@ -25,7 +25,7 @@ import { savePDFToStorage, deletePDFFromStorage } from './pdfService';
 import { getLogoUrl } from './logoUploadService';
 import { renderEmailHtml, renderEmailText } from './emailTemplateService';
 import { addToQueue } from './receiptQueueService';
-import { addMoney, roundMoney, multiplyMoney, subtractMoney, divideMoney } from '../utils/money';
+import { addMoney, roundMoney, multiplyMoney, subtractMoney, divideMoney, allocateLineTotals } from '../utils/money';
 
 // Local twin of invoiceService's helper — a shared import here would be
 // circular (invoiceService already imports from this module)
@@ -119,9 +119,17 @@ export function splitLineTax(
   return { taxableAmount: lineTotal, taxAmount: 0 };
 }
 
-export function calculateTaxBreakdown(items: any, taxMode: 'inclusive' | 'exclusive' | 'none' = 'exclusive'): TaxBreakdownItem[] | null {
+export function calculateTaxBreakdown(
+  items: any,
+  taxMode: 'inclusive' | 'exclusive' | 'none' = 'exclusive',
+  storedSubtotal?: number,
+  storedTax?: number
+): TaxBreakdownItem[] | null {
   const parsedItems = typeof items === 'string' ? JSON.parse(items) : items;
-  const breakdown: Map<string, TaxBreakdownItem> = new Map();
+
+  // Per-line amounts are collected first so the rounding remainder can be
+  // reconciled (Issue 12) before aggregation — see the allocation below.
+  const lines: { key: string; rateName: string; ratePercent: number; total: number; tax: number }[] = [];
 
   for (const item of parsedItems) {
     const taxRateName = item.taxRateName || 'Standard';
@@ -145,18 +153,40 @@ export function calculateTaxBreakdown(items: any, taxMode: 'inclusive' | 'exclus
       discountFactor === 1 ? lineTotal : roundMoney(multiplyMoney(lineTotal, discountFactor));
 
     // Canonical per-line computation — must match the payment path exactly
-    const { taxableAmount, taxAmount } = splitLineTax(discountedLineTotal, effectiveTaxRate, taxMode);
+    const { taxAmount } = splitLineTax(discountedLineTotal, effectiveTaxRate, taxMode);
+    lines.push({ key, rateName: taxRateName, ratePercent: taxRatePercent, total: discountedLineTotal, tax: taxAmount });
+  }
 
-    if (breakdown.has(key)) {
-      const existing = breakdown.get(key)!;
+  // Issue 12: rounding each line independently can drift a cent or two from
+  // the STORED transaction.subtotal/tax (e.g. 3×€10.00 @22% inclusive with a
+  // €1.00 discount → lines sum 29.01 / VAT 5.22 vs stored 29.00 / 5.23).
+  // Largest line takes the remainder (same reconciliation as the COGS path in
+  // analyticsService) so the printed breakdown sums exactly to the stored
+  // values. OUTPUT-ONLY: nothing stored is modified. Taxable amounts are
+  // derived from the reconciled totals, keeping total−tax consistent per line.
+  if (typeof storedSubtotal === 'number' && storedSubtotal > 0 && lines.length > 0) {
+    const totals = allocateLineTotals(lines.map((l) => l.total), storedSubtotal);
+    lines.forEach((l, i) => { l.total = totals[i]; });
+  }
+  if (typeof storedTax === 'number' && storedTax >= 0 && lines.length > 0) {
+    const taxes = allocateLineTotals(lines.map((l) => l.tax), storedTax);
+    lines.forEach((l, i) => { l.tax = taxes[i]; });
+  }
+
+  const breakdown: Map<string, TaxBreakdownItem> = new Map();
+  for (const line of lines) {
+    const taxableAmount = taxMode === 'inclusive' ? roundMoney(subtractMoney(line.total, line.tax)) : line.total;
+
+    if (breakdown.has(line.key)) {
+      const existing = breakdown.get(line.key)!;
       existing.taxableAmount = roundMoney(addMoney(existing.taxableAmount, taxableAmount));
-      existing.taxAmount = roundMoney(addMoney(existing.taxAmount, taxAmount));
+      existing.taxAmount = roundMoney(addMoney(existing.taxAmount, line.tax));
     } else {
-      breakdown.set(key, {
-        rateName: taxRateName,
-        ratePercent: taxRatePercent,
+      breakdown.set(line.key, {
+        rateName: line.rateName,
+        ratePercent: line.ratePercent,
         taxableAmount,
-        taxAmount,
+        taxAmount: line.tax,
       });
     }
   }
@@ -229,7 +259,14 @@ export async function createReceiptFromTransaction(
   const businessSnapshot = await getBusinessSnapshot();
   const customerSnapshot = input.customerId ? await getCustomerSnapshot(input.customerId) : null;
   const itemsSnapshot = transformItemsSnapshot(transaction.items);
-  const taxBreakdown = calculateTaxBreakdown(transaction.items, taxMode);
+  // Issue 12: pass the stored authoritative totals so the printed VAT
+  // breakdown reconciles to transaction.subtotal/tax exactly
+  const taxBreakdown = calculateTaxBreakdown(
+    transaction.items,
+    taxMode,
+    Number(transaction.subtotal),
+    Number(transaction.tax)
+  );
 
   const receipt = await withDocumentTransactionLock(transactionId, async (tx) => {
     const existingReceipt = await tx.receipt.findFirst({
@@ -809,15 +846,22 @@ export async function sendReceiptEmail(
       discountReason: receipt.discountReason,
       tip: formatAmount(receipt.tip),
       hasTip: toNumber(receipt.tip) > 0,
-      items: itemsSnapshot.map((item) => {
+      items: (() => {
         // Same paid-split scaling as the PDF: items carry the server-computed
-        // discountFactor, line totals must match the stored (discounted) subtotal
-        const discountFactor =
-          typeof item.discountFactor === 'number' && item.discountFactor >= 0 && item.discountFactor <= 1
-            ? item.discountFactor
-            : 1;
-        const lineTotal = multiplyMoney(Number(item.price ?? (item as any).unitPrice ?? 0), item.quantity);
-        return {
+        // discountFactor, line totals must match the stored (discounted) subtotal.
+        // Issue 12: allocate rounding residual onto the largest line so the
+        // printed lines sum exactly to the stored subtotal.
+        const subtotal = toNumber(receipt.subtotal);
+        const rawTotals = itemsSnapshot.map((item) => {
+          const discountFactor =
+            typeof item.discountFactor === 'number' && item.discountFactor >= 0 && item.discountFactor <= 1
+              ? item.discountFactor
+              : 1;
+          const lineTotal = multiplyMoney(Number(item.price ?? (item as any).unitPrice ?? 0), item.quantity);
+          return discountFactor === 1 ? lineTotal : roundMoney(multiplyMoney(lineTotal, discountFactor));
+        });
+        const allocatedTotals = subtotal > 0 ? allocateLineTotals(rawTotals, subtotal) : rawTotals;
+        return itemsSnapshot.map((item, idx) => ({
           name: item.name,
           quantity: item.quantity,
           // `??` not `||`: a legitimate €0.00 (complimentary line) must not
@@ -826,9 +870,9 @@ export async function sendReceiptEmail(
           // Line total via the shared money util (rounds half-up to cents) —
           // plain `price * quantity` float math drifted from the PDF/canonical
           // values on fractional prices
-          total: formatAmount(discountFactor === 1 ? lineTotal : roundMoney(multiplyMoney(lineTotal, discountFactor))),
-        };
-      }),
+          total: formatAmount(allocatedTotals[idx]),
+        }));
+      })(),
     },
     customMessage: input.message,
     locale: 'en',
