@@ -54,6 +54,16 @@ jest.mock('../../services/costCalculationService', () => ({
 
 const mockedDb = db as unknown as DeepMockProxy<PrismaClient>;
 
+// Resolvable product for the core's fail-closed price/quantity checks;
+// variant price must match the item's client price (10 in these tests).
+const makeProduct = () => ({
+  id: 1,
+  name: 'Vodka',
+  categoryId: 1,
+  category: { id: 1, name: 'Bar' },
+  variants: [{ id: 1, name: 'Shot', price: 10, stockConsumption: [] }],
+});
+
 const app = express();
 app.use(express.json());
 app.use((req: Request, _res: Response, next: NextFunction) => {
@@ -172,7 +182,7 @@ describe('POST /api/transactions/process-payment — margin on paid subtotal', (
     } as any);
     mockedDb.transaction.findFirst.mockResolvedValue(null); // idempotency pre-check
     mockedDb.till.findUnique.mockResolvedValue({ id: 1, name: 'Main' } as any);
-    mockedDb.product.findUnique.mockResolvedValue(null); // no product match -> no stock logic
+    mockedDb.product.findUnique.mockResolvedValue(makeProduct()); // price/qty checks pass, no recipes
     (splitLineTax as jest.Mock).mockReturnValue({ taxableAmount: 5, taxAmount: 0 });
     (calculateTransactionCost as jest.Mock).mockResolvedValue({
       totalCost: 4,
@@ -224,7 +234,7 @@ describe('POST /api/transactions/process-payment — margin on paid subtotal', (
     } as any);
     mockedDb.transaction.findFirst.mockResolvedValue(null);
     mockedDb.till.findUnique.mockResolvedValue({ id: 1, name: 'Main' } as any);
-    mockedDb.product.findUnique.mockResolvedValue(null);
+    mockedDb.product.findUnique.mockResolvedValue(makeProduct());
     (splitLineTax as jest.Mock).mockReturnValue({ taxableAmount: 0, taxAmount: 0 });
     (calculateTransactionCost as jest.Mock).mockResolvedValue({
       totalCost: 4,
@@ -292,7 +302,7 @@ describe('POST /api/transactions/process-payment — stored total derives from p
     } as any);
     mockedDb.transaction.findFirst.mockResolvedValue(null); // idempotency pre-check
     mockedDb.till.findUnique.mockResolvedValue({ id: 1, name: 'Main' } as any);
-    mockedDb.product.findUnique.mockResolvedValue(null); // no product match -> no stock logic
+    mockedDb.product.findUnique.mockResolvedValue(makeProduct()); // price/qty checks pass, no recipes
     (calculateTransactionCost as jest.Mock).mockResolvedValue({
       totalCost: null, hasAllCosts: false, items: [],
     });

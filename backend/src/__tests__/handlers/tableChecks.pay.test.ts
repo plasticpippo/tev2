@@ -64,6 +64,17 @@ const makeItem = (overrides: Partial<{ id: string; variantId: number; productId:
   ...overrides,
 });
 
+const makeProduct = (price = 5) => ({
+  // Resolvable product for the core's fail-closed price/quantity checks;
+  // variant price must match the item's client price. Empty stockConsumption
+  // keeps the stock-decrement path off.
+  id: 100,
+  name: 'Beer',
+  categoryId: 1,
+  category: { id: 1, name: 'Drinks' },
+  variants: [{ id: 10, name: 'Pint', price, stockConsumption: [] }],
+});
+
 const makeCheck = (overrides: Partial<Record<string, unknown>> = {}) => ({
   id: CHECK_ID,
   name: 'Check 1',
@@ -122,7 +133,7 @@ describe('POST /api/table-checks/:id/pay', () => {
       .mockResolvedValueOnce(check as any)   // load inside $transaction
       .mockResolvedValueOnce({ ...check, items: JSON.stringify([makeItem({ quantity: 1 })]), version: 1 } as any); // re-read after update
     mockedPrisma.settings.findFirst.mockResolvedValue({ taxMode: 'none' } as any);
-    mockedPrisma.product.findUnique.mockResolvedValue(null); // no product match -> no stock logic
+    mockedPrisma.product.findUnique.mockResolvedValue(makeProduct()); // price/qty checks pass, no recipes
     mockedPrisma.orderSession.findFirst.mockResolvedValue(null);
     mockedPrisma.transaction.create.mockResolvedValue(createdTx as any);
     mockedPrisma.tableCheck.update.mockResolvedValue({} as any);
@@ -154,7 +165,7 @@ describe('POST /api/table-checks/:id/pay', () => {
       .mockResolvedValueOnce(check as any)
       .mockResolvedValueOnce({ ...check, items: JSON.stringify([makeItem({ quantity: 1 })]), version: 1 } as any);
     mockedPrisma.settings.findFirst.mockResolvedValue({ taxMode: 'none' } as any);
-    mockedPrisma.product.findUnique.mockResolvedValue(null); // no product match -> no stock logic
+    mockedPrisma.product.findUnique.mockResolvedValue(makeProduct()); // price/qty checks pass, no recipes
     mockedPrisma.orderSession.findFirst.mockResolvedValue(null);
     mockedPrisma.transaction.create.mockResolvedValue(createdTx as any);
     mockedPrisma.tableCheck.update.mockResolvedValue({} as any);
@@ -192,6 +203,23 @@ describe('POST /api/table-checks/:id/pay', () => {
     expect(mockedPrisma.tableCheck.update).not.toHaveBeenCalled();
   });
 
+  it('fail closed: unresolvable productId returns 400 PRICE_MISMATCH and creates nothing', async () => {
+    // The scoped client returns null for a non-existent or cross-tenant
+    // product; the sale must be rejected instead of stored at client price.
+    const check = makeCheck();
+    mockedPrisma.tableCheck.findUnique.mockResolvedValueOnce(check as any);
+    mockedPrisma.settings.findFirst.mockResolvedValue({ taxMode: 'none' } as any);
+    mockedPrisma.product.findUnique.mockResolvedValue(undefined); // does not resolve
+    mockedPrisma.transaction.create.mockResolvedValue(createdTx as any);
+
+    const res = await pay(validBody());
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('PRICE_MISMATCH');
+    expect(mockedPrisma.transaction.create).not.toHaveBeenCalled();
+    expect(mockedPrisma.tableCheck.update).not.toHaveBeenCalled();
+  });
+
   it('items missing effectiveTaxRate pay with 0 VAT (client-normalized contract), not 22%', async () => {
     // OrderContext normalizes absent rates to Number(...) || 0 and the pay
     // handler declares tax: 0 — an item without effectiveTaxRate must
@@ -203,7 +231,7 @@ describe('POST /api/table-checks/:id/pay', () => {
       .mockResolvedValueOnce(check as any)
       .mockResolvedValueOnce({ ...check, items: JSON.stringify([makeItem({ quantity: 1 })]), version: 1 } as any);
     mockedPrisma.settings.findFirst.mockResolvedValue({ taxMode: 'exclusive' } as any);
-    mockedPrisma.product.findUnique.mockResolvedValue(null);
+    mockedPrisma.product.findUnique.mockResolvedValue(makeProduct());
     mockedPrisma.orderSession.findFirst.mockResolvedValue(null);
     mockedPrisma.transaction.create.mockResolvedValue(createdTx as any);
     mockedPrisma.tableCheck.update.mockResolvedValue({} as any);
@@ -230,7 +258,7 @@ describe('POST /api/table-checks/:id/pay', () => {
       .mockResolvedValueOnce(check as any)
       .mockResolvedValueOnce({ ...check, items: JSON.stringify([]), status: 'paid', version: 1 } as any);
     mockedPrisma.settings.findFirst.mockResolvedValue({ taxMode: 'exclusive' } as any);
-    mockedPrisma.product.findUnique.mockResolvedValue(null);
+    mockedPrisma.product.findUnique.mockResolvedValue(makeProduct(100)); // item priced 100
     mockedPrisma.orderSession.findFirst.mockResolvedValue(null);
     mockedPrisma.transaction.create.mockResolvedValue(createdTx as any);
     mockedPrisma.tableCheck.update.mockResolvedValue({} as any);
@@ -258,7 +286,7 @@ describe('POST /api/table-checks/:id/pay', () => {
       .mockResolvedValueOnce(check as any)
       .mockResolvedValueOnce({ ...check, items: JSON.stringify([makeItem({ quantity: 1 })]), version: 1 } as any);
     mockedPrisma.settings.findFirst.mockResolvedValue({ taxMode: 'none' } as any);
-    mockedPrisma.product.findUnique.mockResolvedValue(null);
+    mockedPrisma.product.findUnique.mockResolvedValue(makeProduct());
     mockedPrisma.orderSession.findFirst.mockResolvedValue(null);
     mockedPrisma.transaction.create.mockResolvedValue(createdTx as any);
     mockedPrisma.tableCheck.update.mockResolvedValue({} as any);
@@ -288,7 +316,7 @@ describe('POST /api/table-checks/:id/pay', () => {
       .mockResolvedValueOnce(check as any)
       .mockResolvedValueOnce({ ...check, items: JSON.stringify([]), status: 'paid', version: 1 } as any);
     mockedPrisma.settings.findFirst.mockResolvedValue({ taxMode: 'none' } as any);
-    mockedPrisma.product.findUnique.mockResolvedValue(null);
+    mockedPrisma.product.findUnique.mockResolvedValue(makeProduct());
     mockedPrisma.orderSession.findFirst.mockResolvedValue(null);
     mockedPrisma.transaction.create.mockResolvedValue(createdTx as any);
     mockedPrisma.tableCheck.update.mockResolvedValue({} as any);
@@ -315,7 +343,7 @@ describe('POST /api/table-checks/:id/pay', () => {
       .mockResolvedValueOnce(check as any)
       .mockResolvedValueOnce({ ...check, items: JSON.stringify([makeItem({ quantity: 1 })]), version: 1 } as any);
     mockedPrisma.settings.findFirst.mockResolvedValue({ taxMode: 'none' } as any);
-    mockedPrisma.product.findUnique.mockResolvedValue(null);
+    mockedPrisma.product.findUnique.mockResolvedValue(makeProduct());
     mockedPrisma.orderSession.findFirst.mockResolvedValue(null);
     mockedPrisma.transaction.create.mockResolvedValue(createdTx as any);
     mockedPrisma.tableCheck.update.mockResolvedValue({} as any);
@@ -343,7 +371,7 @@ describe('POST /api/table-checks/:id/pay', () => {
     mockedPrisma.tableCheck.findUnique
       .mockResolvedValueOnce(check as any)
       .mockResolvedValueOnce({ ...check, items: JSON.stringify([makeItem({ quantity: 1 })]), version: 1 } as any);
-    mockedPrisma.product.findUnique.mockResolvedValue(null);
+    mockedPrisma.product.findUnique.mockResolvedValue(makeProduct());
     mockedPrisma.orderSession.findFirst.mockResolvedValue(null);
     mockedPrisma.transaction.findFirst.mockResolvedValueOnce(null);
 
@@ -379,7 +407,7 @@ describe('POST /api/table-checks/:id/pay', () => {
       .mockResolvedValueOnce(check as any)
       .mockResolvedValueOnce({ ...check, items: JSON.stringify([]), status: 'paid', version: 1 } as any);
     mockedPrisma.settings.findFirst.mockResolvedValue({ taxMode: 'none' } as any);
-    mockedPrisma.product.findUnique.mockResolvedValue(null);
+    mockedPrisma.product.findUnique.mockResolvedValue(makeProduct());
     mockedPrisma.orderSession.findFirst.mockResolvedValue(null);
     mockedPrisma.transaction.create.mockResolvedValue(createdTx as any);
     mockedPrisma.tableCheck.update.mockResolvedValue({} as any);
@@ -450,7 +478,7 @@ describe('POST /api/table-checks/:id/pay', () => {
     // the aborted transaction instead of 500-ing forever.
     const check = makeCheck();
     mockedPrisma.settings.findFirst.mockResolvedValue({ taxMode: 'none' } as any);
-    mockedPrisma.product.findUnique.mockResolvedValue(null);
+    mockedPrisma.product.findUnique.mockResolvedValue(makeProduct());
     mockedPrisma.orderSession.findFirst.mockResolvedValue(null);
     (calculateTransactionCost as jest.Mock).mockResolvedValue({
       items: [], totalCost: 0, hasAllCosts: true,

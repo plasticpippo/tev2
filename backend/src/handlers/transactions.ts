@@ -484,6 +484,15 @@ export async function createTransactionCore(params: {
         }
       });
 
+      // Fail closed: an unresolvable product/variant (non-existent or
+      // another tenant's id) must never store the client-sent price.
+      if (!product || !product.variants[0]) {
+        throw new TransactionError(
+          `Product not found or inaccessible for item "${item.name}" (productId ${item.productId}, variantId ${item.variantId}). Refresh products and retry.`,
+          'PRICE_MISMATCH'
+        );
+      }
+
       // Server-side price/quantity validation: client values were previously
       // trusted for the whole computation (arbitrary-total sale possible)
       if (product && product.variants[0]) {
