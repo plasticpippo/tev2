@@ -1,6 +1,8 @@
 /**
- * Platform console API — mounted at /api/platform, reachable ONLY from the
- * admin host (tenant middleware 404s it elsewhere). Auth is a standalone JWT
+ * Platform console API — mounted at /api/platform. /login host-gates itself
+ * (isAdminHost, cloud mode) and every other route is masked by platformAuth's
+ * generic 404, so tenant hosts can't discover the control plane. Auth is a
+ * standalone JWT
  * minted here (role PLATFORM_ADMIN, no user/tenant claims) — tenant user
  * tokens are rejected by platformAuth.
  */
@@ -11,6 +13,7 @@ import { validateJwtSecret } from '../utils/jwtSecretValidation';
 import { comparePassword, hashPassword } from '../utils/password';
 import { ownerAuthRateLimiter } from '../middleware/rateLimiter';
 import { notFoundHandler } from '../middleware/errorHandler';
+import { isAdminHost, isCloudMode } from '../services/tenantContext';
 import { clearTenantCache } from '../middleware/tenant';
 import {
   listTenants,
@@ -106,6 +109,16 @@ const fail = (res: Response, error: any) => {
 };
 
 export const platformRouter = Router();
+
+// Tenant hosts must not reach the control plane (the tenant middleware no
+// longer short-circuits /api/platform): every platform route, registered or
+// not, answers with the app-wide not-found shape — no route oracle, and an
+// operator token presented from a tenant host is refused too. Cloud mode only:
+// single-tenant deployments have no tenant hosts.
+platformRouter.use((req: Request, res: Response, next: NextFunction) => {
+  if (isCloudMode() && !isAdminHost(req.headers.host)) return notFoundHandler(req, res);
+  next();
+});
 
 platformRouter.post('/login', ownerAuthRateLimiter, async (req: Request, res: Response) => {
   const body = parseOr400(loginSchema, req, res);

@@ -70,9 +70,6 @@ export const tenantMiddleware = async (req: Request, res: Response, next: NextFu
   if (adminHost && !platformPath && !BYPASS_PATHS.has(req.path)) {
     return res.status(404).json({ error: 'Unknown tenant' });
   }
-  if (!adminHost && platformPath) {
-    return res.status(404).json({ error: 'Unknown tenant' });
-  }
 
   // Machine binding (apex-domain cloud): the x-tenant-slug header, set by the
   // frontend after the owner's login and stored in localStorage, takes
