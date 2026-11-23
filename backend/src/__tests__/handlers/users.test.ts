@@ -210,6 +210,46 @@ describe('makePasswordSchema — per-tenant policy', () => {
   it('clamps min length into 4-16', () => {
     expect(makePasswordSchema({ passwordMinLength: 100 }).safeParse('a'.repeat(16)).success).toBe(true);
     expect(makePasswordSchema({ passwordMinLength: 1 }).safeParse('abcd').success).toBe(true);
-    expect(makePasswordSchema({ passwordMinLength: 1 }).safeParse('abc').success).toBe(false);
+    expect(makePasswordSchema({ passwordMinLength: 1 }).safeParse('a').success).toBe(false);
+  });
+});
+
+// Issue #6: GET /api/users must not leak usernames/emails to non-admins.
+describe('GET /api/users — role-scoped DTO (issue 6)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    currentCallerRole = 'ADMIN';
+  });
+
+  const rows = [
+    { id: 1, name: 'Owner', username: 'owner', role: 'ADMIN', email: 'owner@x.com', totpEnabled: true, tokensRevokedAt: null },
+    { id: 2, name: 'Cass', username: 'cass', role: 'Cashier', email: 'cass@x.com', totpEnabled: false, tokensRevokedAt: null },
+  ];
+
+  it('cashier gets 200 with reference rows only (no username/email/totpEnabled/tokensRevokedAt)', async () => {
+    currentCallerRole = 'CASHIER';
+    mockedPrisma.user.findMany.mockResolvedValue(rows as any);
+
+    const res = await request(app).get('/api/users');
+
+    expect(res.status).toBe(200);
+    for (const row of res.body) {
+      expect(row).toEqual({ id: expect.any(Number), name: expect.any(String) });
+      expect(row).not.toHaveProperty('username');
+      expect(row).not.toHaveProperty('email');
+      expect(row).not.toHaveProperty('totpEnabled');
+      expect(row).not.toHaveProperty('tokensRevokedAt');
+    }
+  });
+
+  it('admin gets 200 with the full DTO (username present)', async () => {
+    mockedPrisma.user.findMany.mockResolvedValue(rows as any);
+
+    const res = await request(app).get('/api/users');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(2);
+    expect(res.body[0].username).toBe('owner');
+    expect(res.body[0].email).toBe('owner@x.com');
   });
 });

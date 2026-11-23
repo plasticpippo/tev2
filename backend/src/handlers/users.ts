@@ -13,7 +13,7 @@ import { revokeToken, revokeAllUserTokens } from '../services/tokenBlacklistServ
 import { z } from 'zod';
 import { validateJwtSecret } from '../utils/jwtSecretValidation';
 import { logError, logAuthEvent, logDataAccess, logAuditEvent, logSecurityAlert } from '../utils/logger';
-import { toUserDTO, toUserDTOArray } from '../types/dto';
+import { toUserDTO, toUserDTOArray, toUserReferenceDTO, toUserReferenceDTOArray } from '../types/dto';
 import { getTenantById, isTenantBlocked } from '../services/tenantService';
 import { generateTotpSecret, totpKeyUri, verifyTotp } from '../services/totpService';
 import { isPinLocked, recordPinFailure, resetPinFailures } from '../services/pinLockout';
@@ -84,8 +84,11 @@ usersRouter.get('/', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const users = await db.user.findMany();
-    // Transform users to DTOs to exclude sensitive fields
-    const userDTOs = toUserDTOArray(users);
+    // Non-admins get the reference shape only (id + name): usernames/emails
+    // are credential material. Admins keep the full DTO.
+    const userDTOs = isAdminRole(req.user?.role)
+      ? toUserDTOArray(users)
+      : toUserReferenceDTOArray(users);
     res.json(userDTOs);
   } catch (error) {
     logError(error instanceof Error ? error : 'Error fetching users', {
@@ -136,8 +139,8 @@ usersRouter.get('/:id', authenticateToken, async (req: Request, res: Response) =
       return res.status(404).json({ error: t('users.notFound') });
     }
     
-    // Transform user to DTO to exclude sensitive fields
-    const userDTO = toUserDTO(user);
+    // Non-admins get the reference shape only (id + name); admins the full DTO
+    const userDTO = isAdminRole(req.user?.role) ? toUserDTO(user) : toUserReferenceDTO(user);
     res.json(userDTO);
   } catch (error) {
     logError(error instanceof Error ? error : 'Error fetching user', {

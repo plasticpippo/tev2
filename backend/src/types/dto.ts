@@ -43,3 +43,8 @@ export function toUserReferenceDTO(user: any): UserReferenceDTO {
     name: user.name,
   };
 }
+
+// Transform an array of users to an array of reference DTOs
+export function toUserReferenceDTOArray(users: any[]): UserReferenceDTO[] {
+  return users.map(toUserReferenceDTO);
+}
