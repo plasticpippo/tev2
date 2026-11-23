@@ -16,6 +16,7 @@ import { logError, logAuthEvent, logDataAccess, logAuditEvent, logSecurityAlert 
 import { toUserDTO, toUserDTOArray } from '../types/dto';
 import { getTenantById, isTenantBlocked } from '../services/tenantService';
 import { generateTotpSecret, totpKeyUri, verifyTotp } from '../services/totpService';
+import { isPinLocked, recordPinFailure, resetPinFailures } from '../services/pinLockout';
 import { createHash } from 'crypto';
 import QRCode from 'qrcode';
 
@@ -539,14 +540,27 @@ usersRouter.post('/login', loginRateLimiter, async (req: Request, res: Response)
           });
           return res.status(401).json({ error: t('auth.invalidCredentials') });
         }
+        // Shared by both PIN paths (username+PIN and USER_LIST_PIN): lock the
+        // ACCOUNT before comparing — same generic 401 as a wrong PIN, no hint.
+        if (isPinLocked(user.id, user.tenantId ?? 1)) {
+          // Timing: burn a bcrypt compare like the wrong-PIN path.
+          await comparePassword(String(pin), await DUMMY_PASSWORD_HASH);
+          logAuthEvent('FAILED_LOGIN', user.id, username, false, {
+            correlationId: (req as any).correlationId,
+            reason: 'PIN lockout active'
+          });
+          return res.status(401).json({ error: t('auth.invalidCredentials') });
+        }
         const pinValid = await comparePassword(String(pin), user.pin);
         if (!pinValid) {
+          recordPinFailure(user.id, user.tenantId ?? 1);
           logAuthEvent('FAILED_LOGIN', user.id, username, false, {
             correlationId: (req as any).correlationId,
             reason: 'Invalid PIN'
           });
           return res.status(401).json({ error: t('auth.invalidCredentials') });
         }
+        resetPinFailures(user.id, user.tenantId ?? 1);
         return finishStaffSessionLogin(req, res, user, t);
       }
 

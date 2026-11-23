@@ -109,6 +109,7 @@ jest.mock('qrcode', () => ({ toDataURL: jest.fn().mockResolvedValue('data:') }))
 
 import { usersRouter } from '../../handlers/users';
 import { comparePassword } from '../../utils/password';
+import { recordPinFailure } from '../../services/pinLockout';
 import { hashPassword } from '../../utils/password';
 import { getTenantById } from '../../services/tenantService';
 
@@ -270,6 +271,26 @@ describe('staff login modes', () => {
     const r = await request(app).post('/api/users/login')
       .send({ username: 'maria', pin: '1234', mode: 'PIN' });
     expect(r.status).toBe(401);
+  });
+
+  test('PIN lockout: locked account → 401 before the PIN compare, no token', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'PIN', ownerTokenDays: 1 });
+    userFindFirst.mockResolvedValue(staffUser({ id: 77, pin: 'pin-hash' }));
+    (comparePassword as jest.Mock).mockImplementation(
+      async (plain: string) => plain === '1234');
+    // Distinct userId so the shared in-memory store doesn't leak into neighbours.
+    for (let i = 0; i < 5; i++) recordPinFailure(77, 2);
+
+    const r = await request(app).post('/api/users/login')
+      .send({ username: 'maria', pin: '1234', mode: 'PIN' });
+    // Indistinguishable from a wrong-PIN rejection (no lock hint).
+    expect(r.status).toBe(401);
+    expect(r.body).toEqual({ error: 'auth.invalidCredentials' });
+    // Real pin hash never compared — only the timing-equalization dummy.
+    const compares = (comparePassword as jest.Mock).mock.calls;
+    expect(compares).toHaveLength(1);
+    expect(compares[0][1]).not.toBe('pin-hash');
+    expect(expirationTimes).toHaveLength(0);
   });
 
   // --------------------------------------------------------------- USER_LIST
