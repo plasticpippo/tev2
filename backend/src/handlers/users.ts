@@ -337,6 +337,10 @@ usersRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =
     
     // Log password change event if password was updated
     if (password) {
+      // New password = new session lifecycle: bump tokensRevokedAt so every
+      // JWT issued before this moment is rejected by authenticateToken (a
+      // stolen staff token must not survive a password reset).
+      await revokeAllUserTokens(String(targetUserId));
       logAuthEvent('PASSWORD_CHANGE', user.id, user.username, true, {
         correlationId: (req as any).correlationId
       });

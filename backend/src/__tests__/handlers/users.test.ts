@@ -5,6 +5,7 @@ import { PrismaClient } from '@prisma/client';
 import { usersRouter } from '../../handlers/users';
 import { prisma } from '../../prisma';
 import * as passwordUtils from '../../utils/password';
+import * as tokenBlacklistService from '../../services/tokenBlacklistService';
 
 jest.mock('../../prisma', () => ({
   prisma: mockDeep<PrismaClient>(),
@@ -146,6 +147,21 @@ describe('PUT /api/users/:id — password policy (item 16)', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/currentPassword/);
+  });
+
+  it('revokes all existing tokens when an admin resets a password', async () => {
+    currentCallerRole = 'ADMIN';
+    const revokeSpy = jest.spyOn(tokenBlacklistService, 'revokeAllUserTokens').mockResolvedValue();
+    mockedPrisma.user.findUnique.mockResolvedValue({ id: 2, role: 'CASHIER' } as any);
+    mockedPrisma.user.update.mockResolvedValue({ id: 2, username: 'bob', role: 'CASHIER' } as any);
+
+    const res = await request(app)
+      .put('/api/users/2')
+      .send({ password: 'a-valid-long-password' });
+
+    expect(res.status).toBe(200);
+    expect(revokeSpy).toHaveBeenCalledWith('2');
+    revokeSpy.mockRestore();
   });
 });
 
