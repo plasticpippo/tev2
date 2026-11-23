@@ -60,6 +60,7 @@ const makeProduct = () => ({
   id: 1,
   name: 'Vodka',
   categoryId: 1,
+  tenantId: 1,
   category: { id: 1, name: 'Bar' },
   variants: [{ id: 1, name: 'Shot', price: 10, stockConsumption: [] }],
 });

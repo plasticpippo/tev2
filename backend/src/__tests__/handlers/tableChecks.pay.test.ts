@@ -71,6 +71,7 @@ const makeProduct = (price = 5) => ({
   id: 100,
   name: 'Beer',
   categoryId: 1,
+  tenantId: 1,
   category: { id: 1, name: 'Drinks' },
   variants: [{ id: 10, name: 'Pint', price, stockConsumption: [] }],
 });
@@ -209,7 +210,7 @@ describe('POST /api/table-checks/:id/pay', () => {
     const check = makeCheck();
     mockedPrisma.tableCheck.findUnique.mockResolvedValueOnce(check as any);
     mockedPrisma.settings.findFirst.mockResolvedValue({ taxMode: 'none' } as any);
-    mockedPrisma.product.findUnique.mockResolvedValue(undefined); // does not resolve
+    mockedPrisma.product.findUnique.mockResolvedValue(null); // does not resolve (scoped client: null for unknown/cross-tenant ids)
     mockedPrisma.transaction.create.mockResolvedValue(createdTx as any);
 
     const res = await pay(validBody());
