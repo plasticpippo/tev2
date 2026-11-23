@@ -33,6 +33,7 @@ jest.mock('../../services/tenantContext', () => ({
 
 jest.mock('../../services/tenantService', () => ({
   getTenantById: jest.fn().mockResolvedValue({ id: 2, slug: 'alpha', name: 'Alpha', status: 'ACTIVE' }),
+  isTenantBlocked: () => false,
 }));
 
 jest.mock('jose', () => ({

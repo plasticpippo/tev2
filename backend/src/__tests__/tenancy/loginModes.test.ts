@@ -58,6 +58,10 @@ jest.mock('../../services/tenantContext', () => ({
 
 jest.mock('../../services/tenantService', () => ({
   getTenantById: jest.fn().mockResolvedValue({ id: 2, slug: 'alpha', name: 'Alpha', status: 'ACTIVE' }),
+  // Mirror of the real predicate (tenantService.ts): null/missing tenant and
+  // DISABLED and expired accessUntil are all "blocked".
+  isTenantBlocked: (t: any) =>
+    !t || t.status === 'DISABLED' || (t.accessUntil != null && t.accessUntil.getTime() <= Date.now()),
 }));
 
 // Real SignJWT would mint real tokens; we only care about the DURATION passed
@@ -106,6 +110,7 @@ jest.mock('qrcode', () => ({ toDataURL: jest.fn().mockResolvedValue('data:') }))
 import { usersRouter } from '../../handlers/users';
 import { comparePassword } from '../../utils/password';
 import { hashPassword } from '../../utils/password';
+import { getTenantById } from '../../services/tenantService';
 
 jest.mock('../../utils/password', () => ({
   hashPassword: jest.fn().mockResolvedValue('hashed'),
@@ -198,6 +203,29 @@ describe('staff login modes', () => {
       .send({ username: 'maria', password: 'a-long-password' });
     expect(r.status).toBe(200);
     expect(expirationTimes[expirationTimes.length - 1]).toBe('24h');
+  });
+
+  test('blocked tenant owner: DISABLED tenant email login → generic 401, password never compared, no token', async () => {
+    userFindFirst.mockResolvedValue(adminUser());
+    (getTenantById as jest.Mock).mockResolvedValueOnce({
+      id: 2, slug: 'alpha', name: 'Alpha', status: 'DISABLED', accessUntil: null,
+    });
+    (comparePassword as jest.Mock).mockResolvedValue(false);
+
+    const r = await request(app).post('/api/users/login')
+      .send({ username: 'owner@alpha.test', password: 'a-long-password' });
+
+    // Indistinguishable from a wrong-password rejection (no tenant-status hint).
+    expect(r.status).toBe(401);
+    expect(r.body).toEqual({ error: 'auth.invalidCredentials' });
+    // Only the timing-equalization dummy hash was touched — the owner's real
+    // hash ('hash') was never compared, so validity never confirmed.
+    const compares = (comparePassword as jest.Mock).mock.calls;
+    expect(compares).toHaveLength(1);
+    expect(compares[0][1]).not.toBe('hash');
+    // No session (or pending-2FA) token minted.
+    expect(expirationTimes).toHaveLength(0);
+    expect(r.body.token).toBeUndefined();
   });
 
   // --------------------------------------------------------------- PIN mode

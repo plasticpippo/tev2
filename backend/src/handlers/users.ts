@@ -14,7 +14,7 @@ import { z } from 'zod';
 import { validateJwtSecret } from '../utils/jwtSecretValidation';
 import { logError, logAuthEvent, logDataAccess, logAuditEvent, logSecurityAlert } from '../utils/logger';
 import { toUserDTO, toUserDTOArray } from '../types/dto';
-import { getTenantById } from '../services/tenantService';
+import { getTenantById, isTenantBlocked } from '../services/tenantService';
 import { generateTotpSecret, totpKeyUri, verifyTotp } from '../services/totpService';
 import { createHash } from 'crypto';
 import QRCode from 'qrcode';
@@ -441,6 +441,20 @@ usersRouter.post('/login', loginRateLimiter, async (req: Request, res: Response)
         where: { email: String(username).toLowerCase() }
       });
       if (user && isCloudMode()) {
+        // A suspended/expired tenant's owner must not learn their password is
+        // still valid (credential-validity oracle, token dormant until
+        // re-enable). Same generic 401 as a wrong password, checked BEFORE the
+        // compare so no hint leaks. Timing: burn a dummy compare like the
+        // unknown-user path.
+        const ownerTenant = await getTenantById(user.tenantId ?? 1);
+        if (isTenantBlocked(ownerTenant)) {
+          await comparePassword(String(password), await DUMMY_PASSWORD_HASH);
+          logAuthEvent('FAILED_LOGIN', user.id, username, false, {
+            correlationId: (req as any).correlationId,
+            reason: 'Tenant blocked'
+          });
+          return void res.status(401).json({ error: t('auth.invalidCredentials') });
+        }
         // Re-scope the rest of the request (rehash below, audit lookups) to
         // the email's tenant. Owner token lifetime comes from the tenant's
         // ownerTokenDays setting (1-7 days; default 1 when no settings row).
@@ -796,6 +810,14 @@ usersRouter.post('/login/totp', totpRateLimiter, async (req: Request, res: Respo
       return res.status(401).json({ error: t('auth.invalidCredentials') });
     }
 
+    // Same tenant-status gate as the owner email path: a pending 2FA token
+    // minted while the tenant was active must not complete once it's disabled
+    // or expired. Checked before the exchange; no hint it's the tenant.
+    const tenant = await getTenantById(user.tenantId ?? 1);
+    if (isTenantBlocked(tenant)) {
+      return res.status(401).json({ error: t('auth.invalidCredentials') });
+    }
+
     // One-time pendingToken: hash it into the RevokedToken table on exchange,
     // reject re-use (TOTP replay via the same pendingToken, e.g. an intercept
     // being replayed within the 5m TTL). Fail-closed: write errors reject.
@@ -844,7 +866,6 @@ usersRouter.post('/login/totp', totpRateLimiter, async (req: Request, res: Respo
     logAuthEvent('LOGIN', user.id, user.username, true, {
       correlationId: (req as any).correlationId
     });
-    const tenant = await getTenantById(user.tenantId ?? 1);
     res.json({ ...toUserDTO(user), token, tenantSlug: tenant?.slug, tenantName: tenant?.name });
   } catch (error: any) {
     if (error?.status === 401) {
