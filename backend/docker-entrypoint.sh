@@ -107,9 +107,12 @@ fi
 # Run migrations
 run_migrations
 
-# Run database seeding
-log "Running database seed..."
-if ! node dist/prisma/seed.js 2>&1; then
+# Run database seeding. The seed is a single-tenant demo catalogue hard-wired to
+# tenant 1: never run it in cloud mode (it populated prod's "Legacy" tenant on
+# the 2026-11-23 deploy because the entrypoint ran it on every start).
+if [ "${CLOUD_MODE:-}" = "1" ]; then
+    log "CLOUD_MODE=1: skipping demo seed"
+elif ! node dist/prisma/seed.js 2>&1; then
     log_warn "Seed failed (this is OK if data already exists)"
 else
     log "Seed completed successfully"
