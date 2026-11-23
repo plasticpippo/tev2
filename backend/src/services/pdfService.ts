@@ -32,7 +32,7 @@ function tenantStorageRoot(tenantId: number): string {
   return path.join(path.dirname(STORAGE_PATH), String(tenantId));
 }
 
-function storagePathFor(kind: PDFStorageKind = 'receipt'): string {
+export function storagePathFor(kind: PDFStorageKind = 'receipt'): string {
   // Absent tenant context → default 1 → legacy paths used verbatim (existing
   // volumes stay valid; PDF_STORAGE_PATH keeps its old exact-dir meaning).
   const tenantId = getTenantContext();

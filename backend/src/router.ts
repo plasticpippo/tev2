@@ -1,5 +1,5 @@
 import express from 'express';
-import { STORAGE_PATH } from './config/storage';
+import { storagePathFor } from './services/pdfService';
 import fs from 'fs/promises';
 import path from 'path';
 import { prisma } from './prisma';
@@ -100,11 +100,8 @@ router.get('/health/pdfs', authenticateToken, requireAdmin, async (req, res) => 
       10
     );
 
-    // Invoice PDFs live in a sibling directory of the receipts storage
-    // (mirrors pdfService's path resolution)
-    const invoiceStoragePath =
-      process.env.PDF_INVOICE_STORAGE_PATH || path.join(path.dirname(STORAGE_PATH), 'invoices');
-
+    // Receipt/invoice PDFs live under the CALLER tenant's storage dir,
+    // resolved exactly as pdfService's generators do (tenant-scoped).
     const checkStorage = async (
       model: 'receipt' | 'invoice',
       storagePath: string
@@ -165,8 +162,8 @@ router.get('/health/pdfs', authenticateToken, requireAdmin, async (req, res) => 
       return { withPDF: count, pdfFileCount, missingCount };
     };
 
-    const receiptsCheck = await checkStorage('receipt', STORAGE_PATH);
-    const invoicesCheck = await checkStorage('invoice', invoiceStoragePath);
+    const receiptsCheck = await checkStorage('receipt', storagePathFor('receipt'));
+    const invoicesCheck = await checkStorage('invoice', storagePathFor('invoice'));
 
     const { receiptsWithPDF, pdfFileCount, missingPDFCount } = {
       receiptsWithPDF: receiptsCheck.withPDF,
