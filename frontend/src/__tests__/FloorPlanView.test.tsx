@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import '@testing-library/jest-dom';
 import { vi, beforeEach, afterEach, describe, it, expect } from 'vitest';
 import { FloorPlanView } from '../../components/floorplan/FloorPlanView';
+import { formatCurrency } from '../../utils/formatting';
 import { UIStateProvider } from '../../contexts/UIStateContext';
 import type { Room, Table, TableCheck, Tab, OrderItem } from '../../../shared/types';
 
@@ -196,7 +197,7 @@ describe('FloorPlanView', () => {
     });
     fireEvent.click(screen.getByTitle(/Table 2/));
 
-    const payButton = await screen.findByRole('button', { name: /Pay €8\.00/ });
+    const payButton = await screen.findByRole('button', { name: new RegExp(`Pay ${formatCurrency(8)}`) });
     fireEvent.click(payButton);
     expect(h.onPayCheck).toHaveBeenCalledWith('c1');
   });
@@ -247,9 +248,9 @@ describe('FloorPlanView', () => {
 
     // Sort by amount: Marco (€3) drops below Giulia (€5).
     fireEvent.change(screen.getByLabelText('Sort tabs'), { target: { value: 'amount' } });
-    const cards = screen.getAllByText(/^€\d\.\d{2}$/);
-    expect(cards[0]).toHaveTextContent('€5.00');
-    expect(cards[1]).toHaveTextContent('€3.00');
+    const cards = screen.getAllByText(/^€\d,\d{2}$/); // formatCurrency uses comma decimals
+    expect(cards[0]).toHaveTextContent(formatCurrency(5));
+    expect(cards[1]).toHaveTextContent(formatCurrency(3));
   });
 
   it('opens the shared edit-items modal from a check card and saves the rename', async () => {
@@ -266,7 +267,7 @@ describe('FloorPlanView', () => {
 
     const nameInput = await screen.findByLabelText('Name');
     fireEvent.change(nameInput, { target: { value: 'Terrace' } });
-    fireEvent.click(screen.getByRole('button', { name: /Save · €8\.00/ }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`Save · ${formatCurrency(8)}`) }));
 
     await waitFor(() => {
       expect(h.onUpdateCheck).toHaveBeenCalledWith('c1', {

@@ -22,18 +22,6 @@
         {{/gt}}
       {{/if}}
 
-      {{#gt receipt.discount 0}}
-      <tr class="discount-row">
-        <td class="label">
-          {{t 'receipt.discount'}}
-          {{#if receipt.discountReason}}
-          <span class="discount-reason">({{receipt.discountReason}})</span>
-          {{/if}}
-        </td>
-        <td class="value discount-value">-{{formatCurrency receipt.discount}}</td>
-      </tr>
-      {{/gt}}
-
       {{#gt receipt.tip 0}}
       <tr class="tip-row">
         <td class="label">{{t 'receipt.tip'}}</td>
@@ -46,6 +34,20 @@
         <td class="label"><strong>{{t 'receipt.grandTotal'}}</strong></td>
         <td class="value"><strong>{{formatCurrency receipt.total}}</strong></td>
       </tr>
+      {{!-- Informational only: stored subtotal is the ALREADY-discounted paid
+      split, so Subtotal/VAT/Tip sum to Total — the discount must not re-enter
+      the arithmetic as a subtracted row. --}}
+      {{#gt receipt.discount 0}}
+      <tr class="discount-row">
+        <td class="label">
+          {{t 'receipt.discount'}}
+          {{#if receipt.discountReason}}
+          <span class="discount-reason">({{receipt.discountReason}})</span>
+          {{/if}}
+        </td>
+        <td class="value discount-value">{{formatCurrency receipt.discount}}</td>
+      </tr>
+      {{/gt}}
     </tfoot>
   </table>
 </div>

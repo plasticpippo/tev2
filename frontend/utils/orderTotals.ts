@@ -32,12 +32,13 @@ export function computeOrderTotals(orderItems: OrderItem[], taxSettings: TaxSett
 
     const itemTotal = multiplyMoney(item.price, item.quantity);
     if (taxSettings.mode === 'inclusive') {
-      // In inclusive mode, extract pre-tax price from unit price first
-      // then multiply by quantity - this matches backend calculation
-      // IMPORTANT: Round the pre-tax unit price to 2 decimal places before
-      // multiplying by quantity to follow Italian VAT rounding rules (IVA)
-      const preTaxUnitPrice = roundMoney(divideMoney(item.price, addMoney(1, taxRate)));
-      const itemSubtotal = multiplyMoney(preTaxUnitPrice, item.quantity);
+      // Per-LINE, matching backend computeLineTax (money.ts): round the line
+      // total first (done by multiplyMoney), then extract the pre-tax base
+      // from that LINE total. Per-unit rounding drifts by cents at higher
+      // quantities and gets rejected by process-payment.
+      // Divisor must be the raw 1 + taxRate (addMoney would round 5.5% to 1.06),
+      // exactly like backend computeLineTax.
+      const itemSubtotal = roundMoney(divideMoney(itemTotal, 1 + taxRate));
       subtotal = addMoney(subtotal, itemSubtotal);
       tax = addMoney(tax, subtractMoney(itemTotal, itemSubtotal));
     } else if (taxSettings.mode === 'exclusive') {
@@ -51,4 +52,31 @@ export function computeOrderTotals(orderItems: OrderItem[], taxSettings: TaxSett
   });
 
   return { subtotal, tax };
+}
+
+// The PAYABLE amount before tip when an order-level discount applies, computed
+// the way the backend stores it (Issue 5): each line is scaled by the discount
+// factor, then VAT is recomputed on the DISCOUNTED base. Using
+// subtotal + tax - discount instead would overstate the charge by
+// discount × taxRate in exclusive mode — the modal must show what
+// process-payment actually stores (subtotal + tax + tip === total).
+export function computePaidTotals(orderItems: OrderItem[], taxSettings: TaxSettings, discount: number): number {
+  const validItems = orderItems.filter(item =>
+    item.price >= 0 && item.quantity > 0 && isMoneyValid(item.price) && isMoneyValid(item.quantity)
+  );
+  const linesTotal = validItems.reduce((sum, item) => addMoney(sum, multiplyMoney(item.price, item.quantity)), 0);
+  // Same factor the backend computes: discount ≥ lines total → nothing owed.
+  const factor = discount > 0 && linesTotal > 0 ? Math.max(0, 1 - discount / linesTotal) : 1;
+
+  let paid = 0;
+  validItems.forEach(item => {
+    const taxRate = isMoneyValid(item.effectiveTaxRate) && item.effectiveTaxRate >= 0 ? item.effectiveTaxRate : 0;
+    const paidLine = roundMoney(multiplyMoney(multiplyMoney(item.price, item.quantity), factor));
+    // exclusive: tax sits ON TOP of the (scaled) line; inclusive/none: tax is
+    // already inside the line total — matches receiptService.splitLineTax.
+    paid = addMoney(paid, taxSettings.mode === 'exclusive' && taxRate > 0
+      ? addMoney(paidLine, roundMoney(multiplyMoney(paidLine, taxRate)))
+      : paidLine);
+  });
+  return paid;
 }

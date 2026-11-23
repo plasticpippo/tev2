@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeOrderTotals } from '../../utils/orderTotals';
+import { computeOrderTotals, computePaidTotals } from '../../utils/orderTotals';
 import type { OrderItem, TaxSettings } from '../../../shared/types';
 
 const mkItem = (overrides: Partial<OrderItem> = {}): OrderItem => ({
@@ -27,9 +27,30 @@ const none: TaxSettings = { mode: 'none' };
 describe('computeOrderTotals', () => {
   it('splits the gross price into subtotal and tax in inclusive mode', () => {
     const { subtotal, tax } = computeOrderTotals([mkItem({ price: 10, quantity: 1 })], inclusive);
-    // Pre-tax unit price rounded to 2 decimals: 10 / 1.22 = 8.20, tax 1.80
+    // Pre-tax base extracted from the LINE total: 10 / 1.22 = 8.20, tax 1.80
     expect(subtotal).toBe(8.2);
     expect(tax).toBe(1.8);
+  });
+
+  it('inclusive per-line: €4.50 × 5 @ 5.5% → 21.33 subtotal (backend computeLineTax parity)', () => {
+    const { subtotal, tax } = computeOrderTotals(
+      [mkItem({ price: 4.5, quantity: 5, effectiveTaxRate: 0.055 })],
+      inclusive
+    );
+    // Backend: round(22.50 / 1.055) = 21.33 — per-unit rounding gives 21.35
+    // and process-payment rejects the charge (SUBTOTAL_MISMATCH).
+    expect(subtotal).toBe(21.33);
+    expect(tax).toBe(1.17);
+  });
+
+  it('inclusive per-line: €50 × 8 @ 22% → 327.87 subtotal (drift grows with quantity)', () => {
+    const { subtotal, tax } = computeOrderTotals(
+      [mkItem({ price: 50, quantity: 8, effectiveTaxRate: 0.22 })],
+      inclusive
+    );
+    // Backend: round(400 / 1.22) = 327.87 — per-unit rounding gives 327.90.
+    expect(subtotal).toBe(327.87);
+    expect(tax).toBe(72.13);
   });
 
   it('computes tax on top of the subtotal in exclusive mode', () => {
@@ -71,5 +92,36 @@ describe('computeOrderTotals', () => {
     );
     expect(subtotal).toBe(8.2);
     expect(tax).toBe(1.8);
+  });
+});
+
+// computePaidTotals must mirror the backend's stored total exactly:
+// paidSubtotal + paidTax (discount scales each line BEFORE tax), so the modal
+// total equals what process-payment stores for every tax mode.
+describe('computePaidTotals', () => {
+  it('exclusive: 3×10 @22% with €1 discount → 35.40 (29.01 + 6.39), not 35.60', () => {
+    const items = [mkItem({ id: 'a' }), mkItem({ id: 'b' }), mkItem({ id: 'c' })];
+    expect(computePaidTotals(items, exclusive, 1)).toBe(35.4);
+  });
+
+  it('inclusive: same scenario → 29.01, matching paidSubtotal + paidTax', () => {
+    const items = [mkItem({ id: 'a' }), mkItem({ id: 'b' }), mkItem({ id: 'c' })];
+    expect(computePaidTotals(items, inclusive, 1)).toBe(29.01);
+  });
+
+  it('exclusive, no discount: 3×10 @22% → 36.60 (line sum + tax), not the pre-tax 30', () => {
+    const items = [mkItem({ id: 'a', quantity: 3 })];
+    expect(computePaidTotals(items, exclusive, 0)).toBe(36.6);
+  });
+
+  it('inclusive/none, no discount: returns the undiscounted line sum', () => {
+    const items = [mkItem({ id: 'a', quantity: 3 })];
+    expect(computePaidTotals(items, inclusive, 0)).toBe(30);
+    expect(computePaidTotals(items, none, 0)).toBe(30);
+  });
+
+  it('a discount covering the lines pays nothing (tip added on top by the modal)', () => {
+    const items = [mkItem({ id: 'a' })];
+    expect(computePaidTotals(items, exclusive, 10)).toBe(0);
   });
 });

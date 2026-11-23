@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { StockAdjustment } from '@shared/types';
+import type { StockAdjustment, StockItem } from '@shared/types';
 import { formatDate } from '../utils/formatting';
 import { VKeyboardInput } from './VKeyboardInput';
 
-export const StockAdjustmentHistory: React.FC<{ adjustments: StockAdjustment[] }> = ({ adjustments }) => {
+export const StockAdjustmentHistory: React.FC<{ adjustments: StockAdjustment[]; stockItems: StockItem[] }> = ({ adjustments, stockItems }) => {
   const { t } = useTranslation('admin');
   const [searchQuery, setSearchQuery] = useState('');
   const [filteredAdjustments, setFilteredAdjustments] = useState<StockAdjustment[]>([]);
@@ -87,7 +87,9 @@ export const StockAdjustmentHistory: React.FC<{ adjustments: StockAdjustment[] }
       </div>
       
       <div className="space-y-2 max-h-[65vh] overflow-y-auto pr-2">
-        {[...filteredAdjustments].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).map(adj => (
+        {[...filteredAdjustments].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).map(adj => {
+          const baseUnit = stockItems.find(si => si.id === adj.stockItemId)?.baseUnit;
+          return (
           <div key={adj.id} className="bg-slate-800 p-4 rounded-md flex justify-between items-center">
             <div>
               <p className="font-semibold">{adj.itemName}</p>
@@ -96,11 +98,12 @@ export const StockAdjustmentHistory: React.FC<{ adjustments: StockAdjustment[] }
             </div>
             <div>
               <p className={`font-bold text-lg ${adj.quantity > 0 ? 'text-green-400' : 'text-red-400'}`}>
-                {adj.quantity > 0 ? '+' : ''}{adj.quantity}
+                {adj.quantity > 0 ? '+' : ''}{adj.quantity}{baseUnit ? ` ${baseUnit}` : ''}
               </p>
             </div>
           </div>
-        ))}
+          );
+        })}
         {searchQuery.trim() && filteredAdjustments.length === 0 && (
           <div className="text-center py-8 text-slate-400">
             {t('inventory.noSearchResults')}

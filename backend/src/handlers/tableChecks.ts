@@ -1,10 +1,10 @@
 import { randomUUID } from 'crypto';
-import { Prisma } from '@prisma/client';
+import { Prisma, Transaction as PrismaTransaction } from '@prisma/client';
 import { getTenantContext } from '../services/tenantContext';
 import express, { Request, Response } from 'express';
 import { db } from '../db';
 import type { OrderItem, TableCheckPayment } from '../types';
-import { logInfo, logError } from '../utils/logger';
+import { logInfo, logError, logPaymentEvent } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin, requireRole } from '../middleware/authorization';
 import { safeJsonParse } from '../utils/jsonParser';
@@ -12,7 +12,7 @@ import { recomputeTableStatus, CHECK_STATUS } from '../utils/tableStatus';
 import { generateNextTabName } from '../utils/tabNaming';
 import { validateTableCheck } from '../utils/validation';
 import { addMoney, subtractMoney, roundMoney, isMoneyValid } from '../utils/money';
-import { createTransactionCore, TransactionError, validateIdempotencyKey } from './transactions';
+import { createTransactionCore, issueTransactionDocuments, TransactionError, IdempotentRaceError, validateIdempotencyKey } from './transactions';
 
 // Error carrying an HTTP status + machine code out of the pay $transaction.
 class PayCheckError extends Error {
@@ -26,6 +26,20 @@ class PayCheckError extends Error {
 }
 
 export const tableChecksRouter = express.Router();
+
+// Idempotent replay result for the pay endpoint: same shape a fresh core run
+// returns, with isDuplicate=true so the post-transaction code re-issues
+// documents via issueTransactionDocuments' isDuplicate branch. Shared by the
+// PAID-probe path and the P2002 race catch below the $transaction.
+function replayPayResult(
+  transaction: PrismaTransaction,
+  updated: Prisma.TableCheckGetPayload<{ include: { table: true } }> | null
+) {
+  return {
+    core: { transaction, isDuplicate: true, receipt: undefined, invoice: undefined, documentError: undefined },
+    updated,
+  };
+}
 
 // Parse a raw check row (items/payments JSON -> arrays, dates -> ISO strings) for responses.
 function formatCheck(check: any) {
@@ -580,12 +594,33 @@ tableChecksRouter.post('/:id/pay', authenticateToken, requireRole(['ADMIN', 'CAS
       return res.status(401).json({ error: t('errors:transactions.userNotAuthenticated') });
     }
 
-    const result = await db.$transaction(async (tx) => {
+    // A P2002 inside the core (concurrent payment with the same
+    // idempotencyKey) aborts THIS transaction, so the race is caught OUTSIDE
+    // it: the core rethrows a typed IdempotentRaceError (only after
+    // confirming a committed winner exists via the root client) and we replay
+    // the winner here — same response shape as the PAID probe, no expiration
+    // filter (an expired key still replays its original transaction, so a
+    // partial-payment retry can never 500-loop the client into paying twice).
+    let result;
+    try {
+      result = await db.$transaction(async (tx) => {
       const check = await tx.tableCheck.findUnique({ where: { id } });
       if (!check) {
         throw new PayCheckError(t('errors:tableChecks.notFound'), 404, 'NOT_FOUND');
       }
       if (check.status === CHECK_STATUS.PAID) {
+        // Retry after a successful full payment (lost network response):
+        // replay idempotently like process-payment instead of 409-ing the
+        // client while the money was taken. Same lookup the core uses
+        // (idempotencyKey + userId) minus the expiration window — an expired
+        // key still replays its original transaction.
+        const replay = await tx.transaction.findFirst({
+          where: { idempotencyKey, userId: authenticatedUserId },
+        });
+        if (replay) {
+          const updated = await tx.tableCheck.findUnique({ where: { id }, include: { table: true } });
+          return replayPayResult(replay, updated);
+        }
         throw new PayCheckError(t('errors:tableChecks.checkNotOpen'), 409, 'CHECK_NOT_OPEN');
       }
 
@@ -621,10 +656,30 @@ tableChecksRouter.post('/:id/pay', authenticateToken, requireRole(['ADMIN', 'CAS
       }
 
       // Fiscal transaction via the shared core (same math as process-payment).
+      // externalTx: the core runs on THIS transaction so the fiscal
+      // transaction + stock decrement commit atomically with the check
+      // update — otherwise a failure after the core's own commit would leave
+      // stock deducted with the check still listing the paid items.
+      // Document issuance is deferred: issueTransactionDocuments runs below,
+      // after this transaction commits.
       const core = await createTransactionCore({
+        externalTx: tx,
         items: items as OrderItem[],
         subtotal: declaredAmount,
-        tax: 0, // core recomputes tax from items + settings; tolerance is cent-exact inside
+        tax: 0,
+        // The declared amounts are NOT an independent client tax computation —
+        // they are the gross line sums of the same stored check items the core
+        // recomputes from — so the client ±0.01 subtotal/tax comparisons are
+        // skipped (they 422 every taxed payment in exclusive/inclusive mode).
+        // All other validations (rate units, quantity, stock) still run and the
+        // core's canonical computed totals remain authoritative for storage.
+        // Exclusive mode note: the stored total = net + VAT = declaredAmount +
+        // VAT, which legitimately exceeds the amount the customer hands over
+        // for these gross-priced lines (inclusive/none converge to
+        // declaredAmount). The frontend (TableCheckContext) uses only
+        // result.order — it never echoes transaction.total — so the split
+        // payment UI keeps charging the gross sum.
+        skipTotalsValidation: true,
         tip: tip || 0,
         paymentMethod: method,
         tillId: check.tillId ?? 0,
@@ -669,11 +724,59 @@ tableChecksRouter.post('/:id/pay', authenticateToken, requireRole(['ADMIN', 'CAS
 
       const updated = await tx.tableCheck.findUnique({ where: { id }, include: { table: true } });
       return { core, updated };
-    });
+      });
+    } catch (error) {
+      if (error instanceof IdempotentRaceError) {
+        // Winner is committed; replay it outside the aborted transaction.
+        const replay = await db.transaction.findFirst({
+          where: { idempotencyKey: error.idempotencyKey, userId: error.userId },
+        });
+        if (!replay) throw error; // core only rethrows after confirming a winner
+        logInfo('Idempotent race replay after P2002 in pay transaction', {
+          correlationId,
+          idempotencyKey: error.idempotencyKey,
+          transactionId: replay.id,
+          userId: error.userId,
+        });
+        const updated = await db.tableCheck.findUnique({ where: { id }, include: { table: true } });
+        result = replayPayResult(replay, updated);
+      } else {
+        throw error;
+      }
+    }
 
     const { core, updated } = result;
     if (!updated) {
       return res.status(404).json({ error: t('errors:tableChecks.notFound') });
+    }
+
+    // PAYMENT_PROCESSED audit fires AFTER this $transaction resolves: the
+    // core skipped it (externalTx) precisely because its writes were still
+    // uncommitted — logging inside would claim a payment a rollback erases.
+    // Covers both the new-payment path and the IdempotentRaceError replay.
+    logPaymentEvent('PROCESSED', Number(core.transaction.total), 'EUR', true, {
+      orderId: core.transaction.id,
+      paymentMethod: method,
+      itemCount: (items as OrderItem[]).length,
+      correlationId,
+      idempotentReplay: core.isDuplicate || undefined,
+    });
+
+    // The core ran on our transaction, so it deferred document issuance until
+    // after the atomic commit — issue now (best-effort, same contract as
+    // process-payment: failures surface as documentError, payment stands).
+    const documentChoice: 'receipt' | 'none' = issueReceipt === false ? 'none' : 'receipt';
+    let receipt = core.receipt;
+    let invoice = core.invoice;
+    let documentError = core.documentError;
+    if (documentChoice !== 'none') {
+      ({ receipt, invoice, documentError } = await issueTransactionDocuments({
+        transaction: core.transaction,
+        isDuplicate: core.isDuplicate,
+        documentChoice,
+        userId: authenticatedUserId,
+        correlationId,
+      }));
     }
 
     res.status(200).json({
@@ -686,9 +789,9 @@ tableChecksRouter.post('/:id/pay', authenticateToken, requireRole(['ADMIN', 'CAS
         discount: Number(core.transaction.discount),
       },
       order: formatCheck(updated),
-      receipt: core.receipt,
-      invoice: core.invoice,
-      documentError: core.documentError,
+      receipt,
+      invoice,
+      documentError,
       _meta: core.isDuplicate ? { idempotent: true } : undefined,
     });
   } catch (error) {
@@ -701,7 +804,8 @@ tableChecksRouter.post('/:id/pay', authenticateToken, requireRole(['ADMIN', 'CAS
         return res.status(422).json({ error: error.message, code: 'AMOUNT_MISMATCH' });
       }
       if (error.code === 'PRICE_MISMATCH' || error.code === 'INVALID_QUANTITY' ||
-          error.code === 'INSUFFICIENT_STOCK' || error.code === 'STOCK_NOT_FOUND') {
+          error.code === 'INSUFFICIENT_STOCK' || error.code === 'STOCK_NOT_FOUND' ||
+          error.code === 'INVALID_TAX_RATE') {
         return res.status(400).json({ error: error.message, code: error.code });
       }
       if (error.code === 'CONFLICT') {

@@ -22,6 +22,15 @@
 {{/gt}}
 {{/if}}
 
+</tbody>
+<tfoot>
+<tr class="grand-total-row">
+<td class="label"><strong>{{t 'invoice.grandTotal'}}</strong></td>
+<td class="value"><strong>{{formatCurrency invoice.total}}</strong></td>
+</tr>
+{{!-- Informational only: stored subtotal is the ALREADY-discounted paid
+split, so Subtotal/VAT sum to Total — the discount must not re-enter the
+arithmetic as a subtracted row. --}}
 {{#gt invoice.discount 0}}
 <tr class="discount-row">
 <td class="label">
@@ -30,15 +39,9 @@
 <span class="discount-reason">({{invoice.discountReason}})</span>
 {{/if}}
 </td>
-<td class="value discount-value">-{{formatCurrency invoice.discount}}</td>
+<td class="value discount-value">{{formatCurrency invoice.discount}}</td>
 </tr>
 {{/gt}}
-</tbody>
-<tfoot>
-<tr class="grand-total-row">
-<td class="label"><strong>{{t 'invoice.grandTotal'}}</strong></td>
-<td class="value"><strong>{{formatCurrency invoice.total}}</strong></td>
-</tr>
 </tfoot>
 </table>
 </div>

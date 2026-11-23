@@ -4,7 +4,7 @@ import type { OrderItem, TaxSettings, Settings, Customer, PaymentDocumentChoice 
 import { formatCurrency } from '../utils/formatting';
 import { useSessionContext } from '../contexts/SessionContext';
 import { roundMoney, addMoney, subtractMoney } from '../utils/money';
-import { computeOrderTotals } from '../utils/orderTotals';
+import { computeOrderTotals, computePaidTotals } from '../utils/orderTotals';
 import { lineTotal, sumItemsTotal, deriveItemCoverage, deriveEqualPartsCoverage } from '../utils/splitPayment';
 import { generateIdempotencyKey } from '../utils/idempotency';
 import { getCustomers, searchCustomers } from '../services/receiptService';
@@ -246,8 +246,13 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   if (!isOpen) return null;
 
   const totalBeforeTip = addMoney(subtotal, tax);
-  const totalAfterDiscount = subtractMoney(totalBeforeTip, discount);
-  const finalTotal = roundMoney(Math.max(0, addMoney(totalAfterDiscount, tip)));
+  // Issue 5 parity: the backend stores total = paidSubtotal + paidTax + tip —
+  // VAT is recomputed on the DISCOUNTED base, so the payable total is NOT
+  // subtotal + tax - discount (overstated by discount × VAT rate in exclusive
+  // mode). totalBeforeTip stays undiscounted for the max-discount clamp; the
+  // discount row in the summary is informational.
+  const paidBeforeTip = computePaidTotals(isTableSplit ? remainingItems : orderItems, taxSettings, discount);
+  const finalTotal = roundMoney(Math.max(0, addMoney(paidBeforeTip, tip)));
 
   // Split-payment derived state.
   const remainingUnits = remainingItems.reduce((n, i) => n + i.quantity, 0);

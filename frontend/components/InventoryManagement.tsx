@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { StockItem, StockAdjustment, User, Category, Product } from '@shared/types';
 import * as inventoryApi from '../services/inventoryService';
+import { parseDecimalInput } from '../utils/money';
 import { StockAdjustmentHistory } from './StockAdjustmentHistory';
 import { VKeyboardInput } from './VKeyboardInput';
 import { FormModal } from './ui/FormModal';
@@ -23,6 +24,7 @@ const AdjustmentModal: React.FC<AdjustmentModalProps> = ({ stockItems, currentUs
     const [quantity, setQuantity] = useState<number | ''>('');
     const [selectedUnitId, setSelectedUnitId] = useState<string>('base');
     const [reason, setReason] = useState('');
+    const [error, setError] = useState('');
     
     const selectedItem = useMemo(() => stockItems.find(si => si.id === stockItemId), [stockItems, stockItemId]);
     const availableUnits = useMemo(() => {
@@ -37,21 +39,30 @@ const AdjustmentModal: React.FC<AdjustmentModalProps> = ({ stockItems, currentUs
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!stockItemId || quantity === '' || quantity === 0 || !reason.trim()) return;
+        setError('');
+        if (!stockItemId) { setError(t('validation:required')); return; }
+        if (quantity === '' || Number.isNaN(quantity)) { setError(t('validation:quantity.required')); return; }
+        if (quantity === 0) { setError(t('validation:mustBePositive')); return; }
+        if (!reason.trim()) { setError(t('validation:required')); return; }
 
         const unit = availableUnits.find(u => u.id === selectedUnitId);
-        if (!unit) return;
+        if (!unit) { setError(t('validation:required')); return; }
 
         const finalQuantityInBaseUnits = Number(quantity) * unit.multiplier;
 
-        await inventoryApi.saveStockAdjustment({
-            stockItemId,
-            itemName: selectedItem?.name || t('inventoryManagement.unknown'),
-            quantity: finalQuantityInBaseUnits,
-            reason,
-            userId: currentUser.id,
-            userName: currentUser.name
-        });
+        try {
+            await inventoryApi.saveStockAdjustment({
+                stockItemId,
+                itemName: selectedItem?.name || t('inventoryManagement.unknown'),
+                quantity: finalQuantityInBaseUnits,
+                reason,
+                userId: currentUser.id,
+                userName: currentUser.name
+            });
+        } catch (err) {
+            setError(err instanceof Error ? err.message : t('errors:general.saveFailed'));
+            return;
+        }
         onSave();
     };
 
@@ -62,6 +73,7 @@ const AdjustmentModal: React.FC<AdjustmentModalProps> = ({ stockItems, currentUs
             onClose={onClose}
             submitLabel={t('inventoryManagement.saveAdjustment')}
         >
+            {error && <div className="p-3 bg-red-900/40 border border-red-700/50 rounded-md text-red-300 text-sm">{error}</div>}
             <FormField label={t('inventoryManagement.stockItem')}>
                 <select value={stockItemId} onChange={e => setStockItemId(e.target.value)} className="w-full p-3 bg-slate-800 border border-slate-700 rounded-md" required>
                     <option value="" disabled>{t('inventoryManagement.selectAnItem')}</option>
@@ -71,7 +83,7 @@ const AdjustmentModal: React.FC<AdjustmentModalProps> = ({ stockItems, currentUs
             <div className="flex gap-2">
                 <div className="flex-grow">
                     <FormField label={t('inventoryManagement.quantity')}>
-                        <VKeyboardInput k-type="numeric" type="number" value={quantity} onChange={e => setQuantity(e.target.value === '' ? '' : parseFloat(e.target.value))} placeholder={t('inventoryManagement.quantityPlaceholder')} className="w-full p-3 bg-slate-800 border border-slate-700 rounded-md" required />
+                        <VKeyboardInput k-type="numeric" type="number" value={quantity} onChange={e => setQuantity(e.target.value === '' ? '' : parseDecimalInput(e.target.value))} placeholder={t('inventoryManagement.quantityPlaceholder')} className="w-full p-3 bg-slate-800 border border-slate-700 rounded-md" required />
                     </FormField>
                 </div>
                 <div className="w-1/3">
@@ -210,7 +222,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({ stockI
                     ))}
                 </div>
                 <div className="overflow-y-auto">
-                    <StockAdjustmentHistory adjustments={stockAdjustments} />
+                    <StockAdjustmentHistory adjustments={stockAdjustments} stockItems={stockItems} />
                 </div>
             </div>
 

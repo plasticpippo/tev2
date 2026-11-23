@@ -1,7 +1,7 @@
 import { generateInvoicePDF } from './pdfService';
 import { InvoiceTemplateData, INVOICE_PDF_OPTIONS } from '../types/pdf';
 import type { InvoiceResponseDTO } from '../types/invoice';
-import { multiplyMoney } from '../utils/money';
+import { multiplyMoney, roundMoney } from '../utils/money';
 
 type TemplateStatus = InvoiceTemplateData['invoice']['status'];
 
@@ -42,14 +42,24 @@ export function prepareInvoiceTemplateData(
 
   const customer = invoice.customerSnapshot;
 
-  const items = invoice.itemsSnapshot.map((item) => ({
-    name: item.name,
-    quantity: item.quantity,
-    price: Number(item.price),
-    total: multiplyMoney(Number(item.price), item.quantity),
-    taxRateName: item.taxRateName,
-    taxRatePercent: item.taxRatePercent,
-  }));
+  const items = invoice.itemsSnapshot.map((item) => {
+    // Same guard as receiptService.calculateTaxBreakdown: items carry the
+    // server-computed paid-split factor, so line totals reflect the amount
+    // actually paid (the stored subtotal). Unit price stays undiscounted.
+    const discountFactor =
+      typeof item.discountFactor === 'number' && item.discountFactor >= 0 && item.discountFactor <= 1
+        ? item.discountFactor
+        : 1;
+    const lineTotal = multiplyMoney(Number(item.price), item.quantity);
+    return {
+      name: item.name,
+      quantity: item.quantity,
+      price: Number(item.price),
+      total: discountFactor === 1 ? lineTotal : roundMoney(multiplyMoney(lineTotal, discountFactor)),
+      taxRateName: item.taxRateName,
+      taxRatePercent: item.taxRatePercent,
+    };
+  });
 
   return {
     invoice: {

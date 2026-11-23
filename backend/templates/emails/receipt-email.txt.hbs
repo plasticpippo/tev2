@@ -37,17 +37,16 @@ FINANCIAL SUMMARY
 {{else}}
 {{t 'email.receipt.tax'}}:              {{receipt.tax}}
 {{/if}}
-{{#if receipt.discount}}
-{{t 'email.receipt.discount'}}:         -{{receipt.discount}}
-{{#if receipt.discountReason}}
-  {{receipt.discountReason}}
-{{/if}}
-{{/if}}
-{{#if receipt.tip}}
+{{#if receipt.hasTip}}
 {{t 'email.receipt.tip'}}:              {{receipt.tip}}
 {{/if}}
                                         ----------------
 {{t 'email.receipt.total'}}:            {{receipt.total}}
+{{!-- Informational only: stored subtotal is the ALREADY-discounted paid
+split, so Subtotal/VAT/Tip sum to Total. --}}
+{{#if receipt.hasDiscount}}
+{{t 'email.receipt.discount'}}:         {{receipt.discount}}{{#if receipt.discountReason}} ({{receipt.discountReason}}){{/if}}
+{{/if}}
 
 {{#if customMessage}}
 

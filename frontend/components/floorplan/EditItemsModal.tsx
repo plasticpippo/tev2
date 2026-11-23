@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OrderItem } from '@shared/types';
 import { addMoney, multiplyMoney } from '../../utils/money';
+import { formatCurrency } from '../../utils/formatting';
 import { VKeyboardInput } from '../VKeyboardInput';
 
 // EditItemsModal is the at-a-glance editor for any open order (bar tab or
@@ -139,7 +140,7 @@ export const EditItemsModal: React.FC<EditItemsModalProps> = ({
                   >
                     <div className="min-w-0">
                       <p className="font-semibold text-base text-white truncate">{item.name}</p>
-                      <p className="text-sm text-slate-400">€{item.price.toFixed(2)}</p>
+                      <p className="text-sm text-slate-400">{formatCurrency(item.price)}</p>
                     </div>
                     <div className="flex items-center gap-3 flex-shrink-0">
                       <button
@@ -189,7 +190,7 @@ export const EditItemsModal: React.FC<EditItemsModalProps> = ({
               disabled={!canSave}
               className="bg-green-500 hover:bg-green-600 text-white font-semibold py-3 px-6 rounded-md disabled:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-base transition"
             >
-              {t('pos:editModal.saveTotal', { total: total.toFixed(2) })}
+              {t('pos:editModal.saveTotal', { total: formatCurrency(total) })}
             </button>
           </div>
           {nameError && <p className="text-xs text-red-400">{nameError}</p>}

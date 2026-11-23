@@ -42,7 +42,7 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
   const isInitialLoadRef = useRef(false);
 
   const { currentUser } = useSessionContext();
-  const { appData } = useGlobalDataContext();
+  const { appData, maxMakableByVariantId } = useGlobalDataContext();
   const { addToast } = useToast();
 
   // Helper function to resolve the effective tax rate for a variant
@@ -160,7 +160,21 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
     }
   }, [orderItems, currentUser, isLoadingOrderSession]);
 
+  // Cumulative stock cap (client-side hint; backend 400 stays authoritative).
+  // Existing recipe-bound items: quantity is capped by total in cart vs stock.
+  const stockCap = (variantId: number): number => maxMakableByVariantId.get(variantId) ?? Infinity;
+  const cartQuantity = (variantId: number): number =>
+    orderItems.filter(item => item.variantId === variantId).reduce((sum, item) => sum + item.quantity, 0);
+  const stockLimitMessage = (name: string, cap: number, requested: number): string =>
+    t('errors:api.stockItems.insufficientStock', { name, available: cap, required: requested });
+
   const handleAddToCart = (variant: ProductVariant, product: Product) => {
+    const cap = stockCap(variant.id);
+    const inCart = cartQuantity(variant.id);
+    if (inCart + 1 > cap) {
+      addToast(stockLimitMessage(`${product.name} - ${variant.name}`, cap, inCart + 1), 'warning', 7000);
+      return;
+    }
     const existingItem = orderItems.find(item => item.variantId === variant.id);
     if (existingItem) {
       handleUpdateQuantity(existingItem.id, existingItem.quantity + 1);
@@ -192,6 +206,17 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
     if (!itemToUpdate || !currentUser) return;
 
     const oldQuantity = itemToUpdate.quantity;
+
+    // Only gate increases: the cap is on cumulative cart quantity vs stock.
+    if (newQuantity > oldQuantity && newQuantity > stockCap(itemToUpdate.variantId)) {
+      const cap = stockCap(itemToUpdate.variantId);
+      addToast(stockLimitMessage(
+        itemToUpdate.name || t('orderContext.itemFallbackName', { variantId: itemToUpdate.variantId }),
+        cap,
+        newQuantity
+      ), 'warning', 7000);
+      return;
+    }
 
     // Log if quantity is decreased
     if (newQuantity < oldQuantity) {

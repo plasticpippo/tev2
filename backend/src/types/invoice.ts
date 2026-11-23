@@ -27,6 +27,8 @@ export type InvoiceItemSnapshot = {
   taxRateId?: number;
   taxRateName?: string;
   taxRatePercent?: number;
+  /** Server-computed paid-split factor (see transactions.ts / calculateTaxBreakdown); legacy lines omit it. */
+  discountFactor?: number;
 };
 
 export interface CreateInvoiceInput {

@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { vi, beforeEach, describe, it, expect } from 'vitest';
 import { EditItemsModal } from '../../components/floorplan/EditItemsModal';
+import { formatCurrency } from '../../utils/formatting';
 import type { OrderItem } from '../../../shared/types';
 
 // Initialize react-i18next explicitly: nothing else in this file's import
@@ -60,7 +61,7 @@ describe('EditItemsModal', () => {
     expect(nameInput).toHaveValue('Tab 7');
     expect(screen.getByText('Beer')).toBeInTheDocument();
     expect(screen.getByText('Coke')).toBeInTheDocument();
-    expect(saveButton()).toHaveTextContent('Save · €10.00'); // 4*2 + 2*1
+    expect(saveButton()).toHaveTextContent(`Save · ${formatCurrency(10)}`); // 4*2 + 2*1
   });
 
   it('floors the decrease stepper at quantity 1 and never deletes silently', async () => {
@@ -84,7 +85,7 @@ describe('EditItemsModal', () => {
     });
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Increase quantity' })[0]); // Beer 2 -> 3
-    expect(saveButton()).toHaveTextContent('Save · €14.00'); // 4*3 + 2*1
+    expect(saveButton()).toHaveTextContent(`Save · ${formatCurrency(14)}`); // 4*3 + 2*1
   });
 
   it('removes a row only via the explicit remove button', async () => {
@@ -96,7 +97,7 @@ describe('EditItemsModal', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Remove item' })[1]); // Coke
     expect(screen.queryByText('Coke')).not.toBeInTheDocument();
-    expect(saveButton()).toHaveTextContent('Save · €8.00'); // 4*2 only
+    expect(saveButton()).toHaveTextContent(`Save · ${formatCurrency(8)}`); // 4*2 only
   });
 
   it('saves the trimmed name and edited items, then closes', async () => {

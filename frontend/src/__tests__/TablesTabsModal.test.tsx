@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { vi, beforeEach, afterEach, describe, it, expect } from 'vitest';
 import { TablesTabsModal } from '../../components/TablesTabsModal';
+import { formatCurrency } from '../../utils/formatting';
 import { UIStateProvider } from '../../contexts/UIStateContext';
 import type { Room, Table, TableCheck, Tab, OrderItem } from '../../../shared/types';
 
@@ -196,7 +197,7 @@ describe('TablesTabsModal', () => {
     await waitFor(() => expect(h.onCartSent).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(h.onClose).toHaveBeenCalled());
     expect(addToast).toHaveBeenCalledWith(
-      expect.stringContaining('€22.50'),
+      expect.stringContaining(formatCurrency(22.5)),
       'success',
       4000
     );

@@ -3,10 +3,12 @@ import express, { Request, Response } from 'express';
 import { db } from '../db';
 import type { OrderItem } from '../types';
 import { Prisma, Transaction as PrismaTransaction } from '@prisma/client';
-import { logPaymentEvent, logError, logInfo, logDebug } from '../utils/logger';
+import { logPaymentEvent, logError, logInfo, logDebug, logWarn } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
 import { safeJsonParse } from '../utils/jsonParser';
-import { addMoney, roundMoney, subtractMoney, formatMoney, divideMoney, decimalToNumber, computeLineTax } from '../utils/money';
+import { addMoney, roundMoney, subtractMoney, formatMoney, decimalToNumber, computeLineTax, multiplyMoney } from '../utils/money';
+import { splitLineTax } from '../services/receiptService';
+import { deletePDFFromStorage } from '../services/pdfService';
 import { requireRole } from '../middleware/authorization';
 import { createReceiptFromPayment } from '../services/paymentModalReceiptService';
 import { calculateTransactionCost } from '../services/costCalculationService';
@@ -45,7 +47,129 @@ class TransactionError extends Error {
   }
 }
 
+// Typed signal for externalTx callers (tableChecks pay): a concurrent request
+// with the same idempotencyKey won the unique-constraint race (P2002). The
+// caller's interactive transaction aborts regardless, so the core cannot
+// resolve the replay itself — the caller catches this OUTSIDE its
+// $transaction, looks up the committed winner, and returns the replay.
+export class IdempotentRaceError extends Error {
+  idempotencyKey: string;
+  userId: number;
+  constructor(idempotencyKey: string, userId: number) {
+    super('Idempotency key race: a concurrent transaction with the same key already committed');
+    this.name = 'IdempotentRaceError';
+    this.idempotencyKey = idempotencyKey;
+    this.userId = userId;
+  }
+}
+
 export { TransactionError };
+
+/**
+ * Document (receipt/invoice) issuance AFTER a fiscal transaction has
+ * committed. Extracted from createTransactionCore so callers that ran the
+ * core with externalTx can issue documents once their OWN transaction has
+ * committed (the services below read the settled transaction via the root
+ * client, so issuing before commit would fail and could orphan documents).
+ * Best-effort: failures are logged and surfaced as documentError; the
+ * payment itself already succeeded and is not rolled back.
+ */
+export async function issueTransactionDocuments(opts: {
+  transaction: PrismaTransaction;
+  isDuplicate: boolean;
+  documentChoice: 'receipt' | 'invoice' | 'none';
+  invoiceCustomerId?: number;
+  customerEmail?: string;
+  userId: number;
+  correlationId?: string;
+}): Promise<{
+  receipt?: { id: number; number?: string; status: string; pdfUrl?: string };
+  invoice?: { id: number; number?: string; status: string; pdfUrl?: string };
+  documentError?: string;
+}> {
+  const { transaction, isDuplicate, documentChoice, invoiceCustomerId, customerEmail, userId, correlationId } = opts;
+
+  // Handle document (receipt or invoice) creation if requested
+  let receiptResult: { id: number; number?: string; status: string; pdfUrl?: string } | undefined;
+  let invoiceResult: { id: number; number?: string; status: string; pdfUrl?: string } | undefined;
+  let documentError: string | undefined;
+  if (documentChoice !== 'none' && !isDuplicate) {
+    try {
+      if (documentChoice === 'invoice') {
+        const { createInvoiceFromPayment } = await import('../services/invoiceService');
+        const invoiceCreationResult = await createInvoiceFromPayment({
+          transactionId: transaction.id,
+          userId,
+          customerId: invoiceCustomerId as number,
+        });
+        invoiceResult = invoiceCreationResult.invoice;
+      } else {
+        const settings = await db.settings.findFirst();
+        const issueMode = (settings?.receiptIssueMode || 'immediate') as 'immediate' | 'draft';
+        const receiptCreationResult = await createReceiptFromPayment({
+          transactionId: transaction.id,
+          userId,
+          issueMode,
+          customerEmail,
+        });
+        receiptResult = receiptCreationResult.receipt;
+      }
+    } catch (error) {
+      logError('Failed to create document from payment', {
+        correlationId,
+        transactionId: transaction.id,
+        documentChoice,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+      // Payment still succeeds; surface the failure so the client can tell the
+      // user the document was not issued
+      documentError = error instanceof Error ? error.message : 'Unknown error';
+    }
+  }
+
+  // A replayed request must still tell the client which document the
+  // original call created, otherwise the client cannot recover the reference
+  if (documentChoice !== 'none' && isDuplicate) {
+    try {
+      const [existingReceipt, existingInvoice] = await Promise.all([
+        db.receipt.findFirst({
+          where: { transactionId: transaction.id },
+          select: { id: true, receiptNumber: true, status: true, pdfPath: true },
+        }),
+        db.invoice.findUnique({
+          where: { transactionId: transaction.id },
+          select: { id: true, invoiceNumber: true, status: true, pdfPath: true },
+        }),
+      ]);
+
+      if (existingReceipt) {
+        receiptResult = {
+          id: existingReceipt.id,
+          number: existingReceipt.receiptNumber,
+          status: existingReceipt.status,
+          pdfUrl: existingReceipt.pdfPath ? `/api/receipts/${existingReceipt.id}/pdf` : undefined,
+        };
+      }
+
+      if (existingInvoice) {
+        invoiceResult = {
+          id: existingInvoice.id,
+          number: existingInvoice.invoiceNumber,
+          status: existingInvoice.status,
+          pdfUrl: existingInvoice.pdfPath ? `/api/invoices/${existingInvoice.id}/pdf` : undefined,
+        };
+      }
+    } catch (error) {
+      logError('Failed to look up existing document on idempotent replay', {
+        correlationId,
+        transactionId: transaction.id,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+    }
+  }
+
+  return { receipt: receiptResult, invoice: invoiceResult, documentError };
+}
 
 /**
  * The transaction-creation core of POST /api/transactions/process-payment,
@@ -79,6 +203,28 @@ export async function createTransactionCore(params: {
   ipAddress?: string | null;
   userAgent?: string | null;
   correlationId?: string;
+  /**
+   * Skip ONLY the client-declared subtotal/tax tolerance comparisons
+   * (SUBTOTAL_MISMATCH / TAX_MISMATCH). For callers whose amounts derive from
+   * the same stored items the core recomputes from (table-check split pay:
+   * subtotal = gross line sum, client tax unknown), the comparisons are
+   * tautological or wrong in exclusive/inclusive mode. Every other validation
+   * (tax rate units, quantities, prices, stock, discount) still runs, and the
+   * core's canonical computed subtotal/tax/total remain authoritative for
+   * storage. Client-facing endpoints must NOT set this.
+   */
+  skipTotalsValidation?: boolean;
+  /**
+   * When provided, the core runs INSIDE the caller's Prisma transaction
+   * instead of opening its own db.$transaction (Prisma interactive
+   * transactions do not nest). Use this when the fiscal transaction + stock
+   * decrement must commit atomically with the caller's own writes (split
+   * payment: check update + core). Document issuance is then DEFERRED to the
+   * caller: it must call issueTransactionDocuments after its transaction
+   * commits, because the receipt/invoice services read the settled
+   * transaction via the root client.
+   */
+  externalTx?: Prisma.TransactionClient;
 }): Promise<{
   transaction: PrismaTransaction;
   isDuplicate: boolean;
@@ -93,6 +239,8 @@ export async function createTransactionCore(params: {
     documentChoice, invoiceCustomerId, customerEmail,
     ipAddress, userAgent, correlationId,
   } = params;
+  const externalTx = params.externalTx;
+  const skipTotalsValidation = params.skipTotalsValidation === true;
 
   // Settings determine tax mode; the payment path reads them outside the
   // DB transaction (same as process-payment).
@@ -105,17 +253,50 @@ export async function createTransactionCore(params: {
   }
 
   // Recalculate and validate totals with the canonical per-line tax math
+  if (discount !== undefined && discount !== null && discount < 0) {
+    throw new TransactionError('Discount cannot be negative', 'NEGATIVE_DISCOUNT');
+  }
+  const discountAmount = discount || 0;
+
+  type LineCalc = {
+    taxRate: number;
+    lineTotal: number;
+    taxableAmount: number;
+    taxAmount: number;
+  };
+  const lineCalcs: LineCalc[] = [];
   let calculatedSubtotal = 0;
   let calculatedTax = 0;
+  let preDiscountLinesTotal = 0;
   for (const item of items) {
+    // Contract: clients normalize absent rates to 0 (OrderContext.tsx does
+    // Number(...) || 0), so a missing/null rate means zero VAT here — legacy
+    // check.items rows stored without the field must still pay cleanly
+    // (a 22% default would mismatch the client-sent tax and 422 the payment).
+    // The 22% default lives only in the document services (receiptService.ts,
+    // paymentModalReceiptService.ts). A PRESENT rate must be a fraction, not
+    // percent units (10 would otherwise compute 1000% tax) — only enforced
+    // when the rate actually computes: taxMode 'none' ignores it entirely
+    // (computeLineTax returns tax 0 regardless), and explicit 0 is a
+    // legitimate zero-VAT value (taxRateUtils.ts getEffectiveTaxRate falls
+    // back to 0).
     const taxRate = item.effectiveTaxRate ?? 0;
-    const { taxableAmount: itemSubtotal, taxAmount: itemTax } = computeLineTax(item.price, item.quantity, taxRate, taxMode);
-    calculatedSubtotal = addMoney(calculatedSubtotal, itemSubtotal);
-    calculatedTax = addMoney(calculatedTax, itemTax);
+    if (taxMode !== 'none' &&
+        (typeof taxRate !== 'number' || !Number.isFinite(taxRate) || taxRate < 0 || taxRate > 1)) {
+      throw new TransactionError(
+        `Invalid effectiveTaxRate for "${item.name}": must be a fraction between 0 and 1 (e.g. 0.22 for 22%), not percent units.`,
+        'INVALID_TAX_RATE'
+      );
+    }
+    const line = computeLineTax(item.price, item.quantity, taxRate, taxMode);
+    lineCalcs.push({ taxRate, lineTotal: line.lineTotal, taxableAmount: line.taxableAmount, taxAmount: line.taxAmount });
+    calculatedSubtotal = addMoney(calculatedSubtotal, line.taxableAmount);
+    calculatedTax = addMoney(calculatedTax, line.taxAmount);
+    preDiscountLinesTotal = addMoney(preDiscountLinesTotal, line.lineTotal);
   }
 
   const subtotalDifference = Math.abs(subtractMoney(subtotal || 0, calculatedSubtotal));
-  if (subtotalDifference > 0.01) {
+  if (!skipTotalsValidation && subtotalDifference > 0.01) {
     throw new TransactionError(
       `Subtotal mismatch: expected ${formatMoney(calculatedSubtotal)}, received ${formatMoney(subtotal || 0)}`,
       'SUBTOTAL_MISMATCH'
@@ -123,28 +304,58 @@ export async function createTransactionCore(params: {
   }
 
   const clientTax = tax || 0;
+  // The ±0.01 check validates the UNDISCOUNTED split the client sends; the
+  // server-computed tax below is authoritative for the stored values.
   const taxDifference = Math.abs(subtractMoney(clientTax, calculatedTax));
-  if (taxDifference > 0.01) {
+  if (!skipTotalsValidation && taxDifference > 0.01) {
     throw new TransactionError(
       `Tax mismatch: expected ${formatMoney(calculatedTax)}, received ${formatMoney(clientTax)}`,
       'TAX_MISMATCH'
     );
   }
-  // Server-computed tax is authoritative: no ±0.01 client tolerance on the stored value
-  const validatedTax = calculatedTax;
 
-  if (discount !== undefined && discount !== null && discount < 0) {
-    throw new TransactionError('Discount cannot be negative', 'NEGATIVE_DISCOUNT');
+  // Discount-aware VAT split (Issue 5): scale each line by the order-level
+  // discount factor BEFORE computing tax, so the STORED subtotal/tax reflect
+  // the amount actually paid and the printed breakdowns (which read the
+  // factor from the stored item lines — see calculateTaxBreakdown) match.
+  // The client subtotal/tax checks above intentionally compare against the
+  // UNDISCOUNTED values: that is what clients send and compute.
+  // Factor as plain float — divideMoney would round the ratio to 2dp.
+  const discountFactor =
+    discountAmount > 0 && preDiscountLinesTotal > 0
+      ? Math.max(0, 1 - discountAmount / preDiscountLinesTotal) // discount ≥ total → complimentary: nothing paid, no VAT
+      : 1;
+  let paidSubtotal = 0;
+  let paidTax = 0;
+  for (const line of lineCalcs) {
+    if (discountFactor === 1) {
+      paidSubtotal = addMoney(paidSubtotal, line.taxableAmount);
+      paidTax = addMoney(paidTax, line.taxAmount);
+    } else {
+      const paidLineTotal = roundMoney(multiplyMoney(line.lineTotal, discountFactor));
+      const split = splitLineTax(paidLineTotal, line.taxRate, taxMode);
+      paidSubtotal = addMoney(paidSubtotal, split.taxableAmount);
+      paidTax = addMoney(paidTax, split.taxAmount);
+    }
   }
-  const discountAmount = discount || 0;
-  const preDiscountTotal = addMoney(addMoney(calculatedSubtotal, validatedTax), tip || 0);
-  const finalTotal = subtractMoney(preDiscountTotal, discountAmount);
+
+  // Total DERIVES from the paid split (same numbers the receipt prints):
+  // subtotal + tax + tip === total exactly for every tax mode, including
+  // exclusive with a discount (VAT is recomputed on the discounted base).
+  const finalTotal = roundMoney(addMoney(addMoney(paidSubtotal, paidTax), tip || 0));
+  // Complimentary only when NOTHING is owed: the discount wiped the lines and
+  // there is no tip — with a tip the customer still pays it, so that sale is
+  // 'completed' with total = tip.
   const finalStatus = finalTotal <= 0 && discountAmount > 0 ? 'complimentary' : 'completed';
 
   type IdempotentResult = { isDuplicate: true; transaction: PrismaTransaction } | PrismaTransaction;
 
-  // Execute ALL operations in a single atomic transaction
-  const result: IdempotentResult = await db.$transaction(async (tx: Prisma.TransactionClient) => {
+  // Execute ALL operations in a single atomic transaction — the core's own
+  // db.$transaction, or (externalTx) the CALLER's transaction, so the fiscal
+  // transaction + stock decrement commit atomically with the caller's writes
+  // (Prisma interactive transactions do not nest; a nested $transaction
+  // would commit independently and break atomicity, e.g. split payment).
+  const runCore = async (tx: Prisma.TransactionClient): Promise<IdempotentResult> => {
     // 0. Idempotency check - if key provided, check for existing transaction
     if (idempotencyKey) {
       const expirationCutoff = new Date(Date.now() - IDEMPOTENCY_KEY_EXPIRATION_MS);
@@ -178,7 +389,10 @@ export async function createTransactionCore(params: {
     let costCalculatedAt: Date | null = null;
     let grossMargin: number | null = null;
     let marginPercent: number | null = null;
-    const itemCostMap = new Map<number, { unitCost: number | null; totalCost: number | null }>();
+    // Per-variant FIFO queue: one cost entry per calculateTransactionCost line,
+    // so duplicate-variant lines each get their own costs (same pattern as
+    // analyticsService.parseTransactionItems on the read side).
+    const itemCostMap = new Map<number, Array<{ unitCost: number | null; totalCost: number | null }>>();
 
     try {
       const costInput = items.map(item => ({
@@ -189,22 +403,35 @@ export async function createTransactionCore(params: {
 
       // Build per-variant cost lookup for TransactionItem records
       for (const itemCost of costResult.items) {
-        itemCostMap.set(itemCost.variantId, {
+        const queue = itemCostMap.get(itemCost.variantId);
+        const entry = {
           unitCost: itemCost.unitCost,
           totalCost: itemCost.totalCost,
-        });
+        };
+        if (queue) {
+          queue.push(entry);
+        } else {
+          itemCostMap.set(itemCost.variantId, [entry]);
+        }
       }
 
       if (costResult.totalCost !== null && costResult.hasAllCosts) {
         totalCost = roundMoney(costResult.totalCost);
         costCalculatedAt = new Date();
 
-        // Calculate gross margin: subtotal - totalCost
-        grossMargin = subtractMoney(calculatedSubtotal, totalCost);
+        // Calculate gross margin: PAID subtotal - totalCost. transaction.subtotal
+        // stores the DISCOUNTED paid subtotal (paidSubtotal), so the revenue leg
+        // must match it — pre-discount calculatedSubtotal would overstate margin
+        // on any order with an order-level discount (cost is undiscounted).
+        grossMargin = subtractMoney(paidSubtotal, totalCost);
 
-        // Calculate margin percentage: (grossMargin / subtotal) * 100
-        if (calculatedSubtotal > 0) {
-          marginPercent = roundMoney(divideMoney(grossMargin, calculatedSubtotal) * 100);
+        // Calculate margin percentage: (grossMargin / paidSubtotal) * 100.
+        // Plain float division — divideMoney pre-rounded the ratio to 2dp,
+        // collapsing marginPercent to whole percents (0.3335 → 33%).
+        // paidSubtotal === 0 (complimentary orders) keeps marginPercent null,
+        // matching the void path which nulls these fields.
+        if (paidSubtotal > 0) {
+          marginPercent = roundMoney((grossMargin / paidSubtotal) * 100);
         }
 
         logDebug('Transaction cost calculated', {
@@ -311,13 +538,17 @@ export async function createTransactionCore(params: {
       }
     }
 
-    // 3. Create the transaction with idempotency key and cost data
+    // 3. Create the transaction with idempotency key and cost data.
+    //    Stored subtotal/tax are the DISCOUNTED split actually paid; each
+    //    item line carries the server-computed discountFactor so document
+    //    tax breakdowns replicate the same split (client-supplied values
+    //    of that field, if any, are overwritten here).
     const transaction = await tx.transaction.create({
       data: {
         tenantId: getTenantContext(),
-        items: items as any,
-        subtotal: calculatedSubtotal,
-        tax: validatedTax,
+        items: items.map(item => ({ ...item, discountFactor })) as any,
+        subtotal: paidSubtotal,
+        tax: paidTax,
         tip: tip || 0,
         total: finalTotal,
         discount: discountAmount,
@@ -352,7 +583,9 @@ export async function createTransactionCore(params: {
     // 3b. Create relational TransactionItem records for queryability and integrity
     await tx.transactionItem.createMany({
       data: items.map((item: { productId: number; variantId: number; name: string; price: number; quantity: number; effectiveTaxRate?: number }) => {
-        const itemCost = itemCostMap.get(item.variantId);
+        // Consume the next cost line for this variant (FIFO) so duplicate-variant
+        // lines each get their own per-line costs instead of the last line's.
+        const itemCost = itemCostMap.get(item.variantId)?.shift();
         const names = productVariantNames.get(item.variantId);
         return {
           tenantId: getTenantContext(),
@@ -377,8 +610,8 @@ export async function createTransactionCore(params: {
         transactionId: transaction.id,
         action: 'create',
         newValues: {
-          subtotal: calculatedSubtotal,
-          tax: validatedTax,
+          subtotal: paidSubtotal,
+          tax: paidTax,
           tip: tip || 0,
           total: finalTotal,
           discount: discountAmount,
@@ -459,11 +692,23 @@ export async function createTransactionCore(params: {
     }
 
     return transaction as IdempotentResult;
-  }).catch(async (error): Promise<IdempotentResult> => {
-    // Lost a race with a concurrent payment using the same idempotencyKey
-    // (Transaction.idempotencyKey is @unique): the pre-check findFirst can't
-    // see an uncommitted winner. Report the winner as an idempotent replay —
-    // same P2002 pattern as receiptService/paymentModalReceiptService.
+  };
+
+  // Lost a race with a concurrent payment using the same idempotencyKey
+  // (Transaction.idempotencyKey is @unique): the pre-check findFirst can't
+  // see an uncommitted winner. Confirm via the ROOT client (no expiration
+  // filter — an expired key still replays its original transaction) that a
+  // committed winner exists, then:
+  //   - Own-tx mode (process-payment): our transaction already rolled back,
+  //     so report the winner as an idempotent replay here — same P2002
+  //     pattern as receiptService/paymentModalReceiptService.
+  //   - externalTx mode (tableChecks pay): the P2002 surfaced from inside
+  //     the CALLER's interactive transaction, which aborts either way —
+  //     resolving here is dead code (the caller's next tx use throws).
+  //     Instead rethrow a typed IdempotentRaceError; the caller catches it
+  //     OUTSIDE its $transaction and builds the replay itself. With no
+  //     committed winner (race still in flight) rethrow the original P2002.
+  const recoverIdempotencyRace = async (error: unknown): Promise<IdempotentResult> => {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' && idempotencyKey) {
       const existing = await db.transaction.findFirst({
         where: {
@@ -472,6 +717,9 @@ export async function createTransactionCore(params: {
         },
       });
       if (existing) {
+        if (externalTx) {
+          throw new IdempotentRaceError(idempotencyKey, authenticatedUserId);
+        }
         logInfo('Idempotent replay detected via P2002 catch', {
           correlationId,
           idempotencyKey,
@@ -482,7 +730,11 @@ export async function createTransactionCore(params: {
       }
     }
     throw error;
-  });
+  };
+
+  const result: IdempotentResult = externalTx
+    ? await runCore(externalTx).catch(recoverIdempotencyRace)
+    : await db.$transaction(runCore).catch(recoverIdempotencyRace);
 
   // Handle the result - check if it's a duplicate or new transaction
   const isDuplicate = 'isDuplicate' in result && result.isDuplicate;
@@ -491,93 +743,41 @@ export async function createTransactionCore(params: {
     ? (result as { isDuplicate: true; transaction: PrismaTransaction }).transaction
     : result as PrismaTransaction;
 
-  // Log payment success
-  logPaymentEvent('PROCESSED', finalTotal, 'EUR', true, {
-    orderId: transaction.id,
-    paymentMethod,
-    itemCount: items.length,
-    correlationId,
-    idempotentReplay: isDuplicate || undefined,
-  });
-
-  // Handle document (receipt or invoice) creation if requested
-  let receiptResult: { id: number; number?: string; status: string; pdfUrl?: string } | undefined;
-  let invoiceResult: { id: number; number?: string; status: string; pdfUrl?: string } | undefined;
-  let documentError: string | undefined;
-  if (documentChoice !== 'none' && !isDuplicate) {
-    try {
-      if (documentChoice === 'invoice') {
-        const { createInvoiceFromPayment } = await import('../services/invoiceService');
-        const invoiceCreationResult = await createInvoiceFromPayment({
-          transactionId: transaction.id,
-          userId: authenticatedUserId,
-          customerId: invoiceCustomerId as number,
-        });
-        invoiceResult = invoiceCreationResult.invoice;
-      } else {
-        const settings = await db.settings.findFirst();
-        const issueMode = (settings?.receiptIssueMode || 'immediate') as 'immediate' | 'draft';
-        const receiptCreationResult = await createReceiptFromPayment({
-          transactionId: transaction.id,
-          userId: authenticatedUserId,
-          issueMode,
-          customerEmail,
-        });
-        receiptResult = receiptCreationResult.receipt;
-      }
-    } catch (error) {
-      logError('Failed to create document from payment', {
-        correlationId,
-        transactionId: transaction.id,
-        documentChoice,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      });
-      // Payment still succeeds; surface the failure so the client can tell the
-      // user the document was not issued
-      documentError = error instanceof Error ? error.message : 'Unknown error';
-    }
+  // Log payment success — AUDIT only after the money is durable. In
+  // externalTx mode this core returns BEFORE the caller's transaction
+  // commits, so logging here would claim a PROCESSED payment that a later
+  // rollback (tableCheck.update / recomputeTableStatus / commit failure)
+  // erases. The caller logs it after its own $transaction resolves (see the
+  // table-checks pay endpoint); own-tx mode is already post-commit.
+  if (!externalTx) {
+    logPaymentEvent('PROCESSED', finalTotal, 'EUR', true, {
+      orderId: transaction.id,
+      paymentMethod,
+      itemCount: items.length,
+      correlationId,
+      idempotentReplay: isDuplicate || undefined,
+    });
   }
 
-  // A replayed request must still tell the client which document the
-  // original call created, otherwise the client cannot recover the reference
-  if (documentChoice !== 'none' && isDuplicate) {
-    try {
-      const [existingReceipt, existingInvoice] = await Promise.all([
-        db.receipt.findFirst({
-          where: { transactionId: transaction.id },
-          select: { id: true, receiptNumber: true, status: true, pdfPath: true },
-        }),
-        db.invoice.findUnique({
-          where: { transactionId: transaction.id },
-          select: { id: true, invoiceNumber: true, status: true, pdfPath: true },
-        }),
-      ]);
-
-      if (existingReceipt) {
-        receiptResult = {
-          id: existingReceipt.id,
-          number: existingReceipt.receiptNumber,
-          status: existingReceipt.status,
-          pdfUrl: existingReceipt.pdfPath ? `/api/receipts/${existingReceipt.id}/pdf` : undefined,
-        };
-      }
-
-      if (existingInvoice) {
-        invoiceResult = {
-          id: existingInvoice.id,
-          number: existingInvoice.invoiceNumber,
-          status: existingInvoice.status,
-          pdfUrl: existingInvoice.pdfPath ? `/api/invoices/${existingInvoice.id}/pdf` : undefined,
-        };
-      }
-    } catch (error) {
-      logError('Failed to look up existing document on idempotent replay', {
-        correlationId,
-        transactionId: transaction.id,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      });
-    }
+  // Document issuance is POST-COMMIT: the receipt/invoice services read the
+  // settled transaction via the root client, which cannot see uncommitted
+  // writes. With externalTx the caller's transaction has not committed yet,
+  // so defer to the caller — it must invoke issueTransactionDocuments after
+  // its own transaction resolves (see the table-checks pay endpoint).
+  if (externalTx) {
+    return { transaction, isDuplicate };
   }
+
+  const { receipt: receiptResult, invoice: invoiceResult, documentError } =
+    await issueTransactionDocuments({
+      transaction,
+      isDuplicate,
+      documentChoice,
+      invoiceCustomerId,
+      customerEmail,
+      userId: authenticatedUserId,
+      correlationId,
+    });
 
   return { transaction, isDuplicate, receipt: receiptResult, invoice: invoiceResult, documentError };
 }
@@ -760,7 +960,7 @@ transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADM
       // a 400, not a 500, so the UI can prompt a product refresh
       if (error.code === 'PRICE_MISMATCH' || error.code === 'INVALID_QUANTITY' ||
           error.code === 'SUBTOTAL_MISMATCH' || error.code === 'TAX_MISMATCH' ||
-          error.code === 'NEGATIVE_DISCOUNT') {
+          error.code === 'INVALID_TAX_RATE' || error.code === 'NEGATIVE_DISCOUNT') {
         return res.status(400).json({ error: error.message, code: error.code });
       }
     }
@@ -817,11 +1017,11 @@ transactionsRouter.get('/reconcile', authenticateToken, async (req: Request, res
       }[]
     };
     
-    // Sum up transaction totals
+    // Sum up transaction totals (cent-exact to avoid float drift)
     for (const tx of transactions) {
-      reconciliationResults.totalRevenue += decimalToNumber(tx.total);
-      reconciliationResults.totalTips += decimalToNumber(tx.tip);
-      reconciliationResults.totalTax += decimalToNumber(tx.tax);
+      reconciliationResults.totalRevenue = addMoney(reconciliationResults.totalRevenue, decimalToNumber(tx.total));
+      reconciliationResults.totalTips = addMoney(reconciliationResults.totalTips, decimalToNumber(tx.tip));
+      reconciliationResults.totalTax = addMoney(reconciliationResults.totalTax, decimalToNumber(tx.tax));
     }
     
     // Check each stock item
@@ -1282,6 +1482,32 @@ transactionsRouter.post(
           throw new Error(t('errors:transactions.invalidStatusCode'));
         }
 
+        // 1b. Atomically claim the void BEFORE any mutation. updateMany +
+        // status filter is the gate against double-void under READ COMMITTED:
+        // two concurrent voids can both pass the read guard above, but only
+        // one flip matches a consumed status — the loser gets count 0 and
+        // aborts before restoring stock or writing audit rows.
+        const voidFlip = await tx.transaction.updateMany({
+          where: {
+            id: Number(id),
+            status: { in: [...CONSUMED_TRANSACTION_STATUSES] },
+          },
+          data: {
+            status: 'voided',
+            voidedAt: new Date(),
+            voidReason: reason.trim(),
+            voidedBy: authenticatedUserId,
+            totalCost: 0,
+            grossMargin: null,
+            marginPercent: null,
+            costCalculatedAt: null,
+          },
+        });
+
+        if (voidFlip.count === 0) {
+          throw new Error(t('errors:transactions.alreadyVoidedCode'));
+        }
+
         // 2. Parse the items JSON to determine what was sold
         const items = safeJsonParse<OrderItem[]>(transaction.items, [], {
           id: String(transaction.id),
@@ -1363,23 +1589,45 @@ transactionsRouter.post(
                 userName: authenticatedUserName!,
               },
             });
+          } else {
+            // Item deleted since sale: cannot restore. Drop from the map so the
+            // audit log and response only report stock actually put back.
+            restorations.delete(stockItemId);
+            logWarn('Void skipped stock restoration: stock item no longer exists', {
+              transactionId: Number(id),
+              stockItemId,
+              stockItemName: restoration.name,
+              quantity: restoration.quantity,
+            });
           }
         }
 
-        // 5. Update transaction status to voided and reverse cost fields
-        const updatedTransaction = await tx.transaction.update({
+        // 5. Re-read the claimed row (updateMany returns no record).
+        const updatedTransaction = await tx.transaction.findUniqueOrThrow({
           where: { id: Number(id) },
-          data: {
-            status: 'voided',
-            voidedAt: new Date(),
-            voidReason: reason.trim(),
-            voidedBy: authenticatedUserId,
-            totalCost: 0,
-            grossMargin: null,
-            marginPercent: null,
-            costCalculatedAt: null,
-          },
         });
+
+        // 5b. Void the linked receipt in the same tx (receipt.transactionId is
+        // unique — at most one). Mirrors receiptService.voidReceipt's DB write;
+        // already-voided/non-issued receipts are left untouched.
+        const issuedReceipt = await tx.receipt.findFirst({
+          where: { transactionId: Number(id), status: 'issued' },
+        });
+
+        if (issuedReceipt) {
+          await tx.receipt.updateMany({
+            where: { id: issuedReceipt.id, status: 'issued' },
+            data: {
+              status: 'voided',
+              voidedAt: new Date(),
+              voidReason: reason.trim(),
+              voidedBy: authenticatedUserId,
+              pdfPath: null,
+              pdfGeneratedAt: null,
+              version: { increment: 1 },
+            },
+          });
+        }
 
         // 6. Create audit log for transaction void
         await tx.transactionAuditLog.create({
@@ -1410,6 +1658,8 @@ transactionsRouter.post(
 
         return {
           transaction: updatedTransaction,
+          voidedReceiptPdfPath: issuedReceipt?.pdfPath ?? null,
+          voidedReceiptNumber: issuedReceipt?.receiptNumber ?? null,
           restoredItems: Array.from(restorations.entries()).map(
             ([stockItemId, data]) => ({
               stockItemId,
@@ -1418,6 +1668,26 @@ transactionsRouter.post(
           ),
         };
       });
+
+      // 7. Post-commit: delete the voided receipt's PDF (best-effort — storage
+      // delete cannot join the DB transaction; same as receiptService.voidReceipt)
+      if (result.voidedReceiptPdfPath) {
+        try {
+          await deletePDFFromStorage(result.voidedReceiptPdfPath);
+          logInfo('PDF deleted for receipt voided via transaction void', {
+            transactionId: Number(id),
+            receiptNumber: result.voidedReceiptNumber,
+            pdfPath: result.voidedReceiptPdfPath,
+          });
+        } catch (pdfError) {
+          logError('Failed to delete PDF on transaction void', {
+            transactionId: Number(id),
+            receiptNumber: result.voidedReceiptNumber,
+            pdfPath: result.voidedReceiptPdfPath,
+            error: pdfError instanceof Error ? pdfError.message : String(pdfError),
+          });
+        }
+      }
 
       logInfo('Transaction voided', {
         transactionId: Number(id),

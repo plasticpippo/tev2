@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Tab } from '@shared/types';
 import { addMoney, multiplyMoney } from '../../utils/money';
+import { formatCurrency } from '../../utils/formatting';
 import { VKeyboardInput } from '../VKeyboardInput';
 
 // BarTabsView renders the "Bar" pseudo-room of the floor plan: one full-width
@@ -137,7 +138,7 @@ export const BarTabsView: React.FC<BarTabsViewProps> = ({
                 <div className="flex-1 min-w-0">
                   <div className="flex items-baseline min-w-0">
                     <span className="font-semibold text-white truncate">{tab.name}</span>
-                    <span className="text-sm font-semibold text-amber-400 ml-2 flex-shrink-0">€{total.toFixed(2)}</span>
+                    <span className="text-sm font-semibold text-amber-400 ml-2 flex-shrink-0">{formatCurrency(total)}</span>
                   </div>
                   <div className="text-xs text-slate-400 truncate">
                     {tab.items.length === 0

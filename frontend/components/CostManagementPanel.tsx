@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { parseDecimalInput } from '../utils/money';
 import { formatCurrency, formatCost, formatDate } from '../utils/formatting';
 import * as costApi from '../services/costManagementService';
 import type { IngredientCostInfo, CostHistoryEntry, VariantCostSummary, VariantCostBreakdown } from '../services/costManagementService';
@@ -42,13 +43,12 @@ const UpdateCostModal: React.FC<UpdateCostModalProps> = ({ ingredient, onClose, 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cost = parseFloat(newCost);
+    const cost = parseDecimalInput(newCost);
     if (isNaN(cost) || cost <= 0) {
       setError(t('costManagement.invalidCost'));
       return;
     }
-    const costStr = newCost.toString();
-    if (costStr.includes('.') && costStr.split('.')[1]?.length > 6) {
+    if (String(cost).includes('.') && String(cost).split('.')[1]?.length > 6) {
       setError(t('costManagement.costDecimalsLimit'));
       return;
     }

@@ -24,18 +24,25 @@ consumptionReportsRouter.get('/itemised', authenticateToken, async (req: Request
       }
     };
     
+    const isDateOnly = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+    const toDate = (s: string, endOfDay: boolean) =>
+      // date-only strings parsed as UTC to match analyticsService.computePeriodDates
+      isDateOnly(s)
+        ? new Date(endOfDay ? `${s}T23:59:59.999Z` : `${s}T00:00:00Z`)
+        : new Date(s);
+
     if (startDate && endDate) {
       where.transaction.createdAt = {
-        gte: new Date(startDate as string),
-        lte: new Date(endDate as string)
+        gte: toDate(startDate as string, false),
+        lte: toDate(endDate as string, true)
       };
     } else if (startDate) {
       where.transaction.createdAt = {
-        gte: new Date(startDate as string)
+        gte: toDate(startDate as string, false)
       };
     } else if (endDate) {
       where.transaction.createdAt = {
-        lte: new Date(endDate as string)
+        lte: toDate(endDate as string, true)
       };
     }
 
@@ -93,12 +100,12 @@ consumptionReportsRouter.get('/itemised', authenticateToken, async (req: Request
     const totalsMap = new Map<string, { stockItemId: string; stockItemName: string; stockItemType: string; totalQuantity: number }>();
     
     for (const row of filteredRows) {
-      const existing = totalsMap.get(row.stockItemName);
-      
+      const existing = totalsMap.get(row.stockItemId);
+
       if (existing) {
         existing.totalQuantity += row.quantity;
       } else {
-        totalsMap.set(row.stockItemName, {
+        totalsMap.set(row.stockItemId, {
           stockItemId: row.stockItemId,
           stockItemName: row.stockItemName,
           stockItemType: row.stockItem.type,

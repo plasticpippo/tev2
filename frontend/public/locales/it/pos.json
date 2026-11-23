@@ -171,7 +171,7 @@
     "sortAmount": "Importo (dal più alto)",
     "void": "Storna",
     "voidConfirm": "Stornare il conto \"{{name}}\"?",
-    "voidConfirmItems": "Stornare il conto \"{{name}}\"? Ha {{count}} articolo/i per €{{total}}.",
+    "voidConfirmItems": "Stornare il conto \"{{name}}\"? Ha {{count}} articolo/i per {{total}}.",
     "reserve": "Prenota",
     "markUnavailable": "Metti Fuori Servizio",
     "markAvailable": "Rendi Disponibile",
@@ -202,7 +202,7 @@
     "pay": "Paga",
     "move": "Sposta",
     "editItems": "Modifica articoli",
-    "paidSoFar": "€{{paid}} pagati",
+    "paidSoFar": "{{paid}} pagati",
     "seatedFor_one": "{{count}} min",
     "seatedFor_other": "{{count}} min"
   },
@@ -210,7 +210,7 @@
     "title": "Invia al tavolo",
     "button": "Invia al tavolo",
     "cartTotal": "Totale carrello",
-    "sent": "Ordine inviato a {{table}} · €{{total}}",
+    "sent": "Ordine inviato a {{table}} · {{total}}",
     "sendFailed": "Impossibile inviare l'ordine al tavolo."
   },
   "tabs": {
@@ -305,7 +305,7 @@
     "increase": "Aumenta quantità",
     "decrease": "Diminuisci quantità",
     "remove": "Rimuovi articolo",
-    "saveTotal": "Salva · €{{total}}",
+    "saveTotal": "Salva · {{total}}",
     "nameRequired": "Il nome è obbligatorio"
   },
   "tablesTabs": {
@@ -313,6 +313,6 @@
     "button": "Tavoli & Conti",
     "tablesTab": "Tavoli",
     "tabsTab": "Conti",
-    "sentToTab": "Ordine inviato a {{tab}} · €{{total}}"
+    "sentToTab": "Ordine inviato a {{tab}} · {{total}}"
   }
 }

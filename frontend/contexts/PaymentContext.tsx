@@ -69,20 +69,21 @@ export const PaymentProvider: React.FC<PaymentProviderProps> = ({ children }) =>
     documentChoice?: PaymentDocumentChoice,
     invoiceCustomerId?: number
   ): Promise<boolean> => {
-    // Check if user is logged in
+    // Toast, not alert(): kiosk WebViews suppress native dialogs and raw
+    // browser alerts are untranslated/undismissible UI. Toasts survive.
     if (!currentUser) {
-      alert(t('errors.api.auth.authenticationFailed'));
+      addToast(t('errors:api.auth.authenticationFailed'), 'error', 7000);
       return false;
     }
 
     // Check if till is assigned before attempting payment
     if (!assignedTillId) {
-      alert(t('errors.api.transactions.noTillAssigned'));
+      addToast(t('errors:api.transactions.noTillAssigned'), 'error', 7000);
       return false;
     }
 
     if (!appData.settings) {
-      alert(t('errors.general.loadFailed'));
+      addToast(t('errors:general.loadFailed'), 'error', 7000);
       return false;
     }
 
@@ -167,7 +168,9 @@ export const PaymentProvider: React.FC<PaymentProviderProps> = ({ children }) =>
       return true;
     } catch (error) {
       console.error(t('paymentContext.paymentProcessingFailed'), error);
-      alert(error instanceof Error ? error.message : t('paymentContext.paymentProcessingFailedMessage'));
+      // Surface the backend message (e.g. INSUFFICIENT_STOCK) as a toast:
+      // alert() renders nothing in kiosk WebViews (see OrderPanel comment).
+      addToast(error instanceof Error ? error.message : t('paymentContext.paymentProcessingFailedMessage'), 'error', 7000);
       // Keep the modal open so the user can try again or cancel
       return false;
     }

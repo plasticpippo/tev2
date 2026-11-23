@@ -173,7 +173,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
           if (!activeTab) return;
           const total = orderItems.reduce((sum, i) => addMoney(sum, multiplyMoney(i.price, i.quantity)), 0);
           const message = orderItems.length > 0
-            ? t('pos:floorPlan.voidConfirmItems', { name: activeTab.name, count: orderItems.length, total: total.toFixed(2) })
+            ? t('pos:floorPlan.voidConfirmItems', { name: activeTab.name, count: orderItems.length, total: formatCurrency(total) })
             : t('pos:floorPlan.voidConfirm', { name: activeTab.name });
           if (window.confirm(message)) onVoidTab(activeTab.id);
         }}

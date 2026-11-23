@@ -5,6 +5,7 @@ import { getTaxRates, createTaxRate, updateTaxRate, deleteTaxRate, setDefaultTax
 import { VKeyboardInput } from './VKeyboardInput';
 import ConfirmationModal from './ConfirmationModal';
 import ErrorMessage from './ErrorMessage';
+import { parseDecimalInput } from '../utils/money';
 import { getTaxRateLabel } from '../utils/taxRateUtils';
 import { useVirtualKeyboard } from './VirtualKeyboardContext';
 import { FormModal } from './ui/FormModal';
@@ -19,7 +20,7 @@ interface TaxRateModalProps {
 const TaxRateModal: React.FC<TaxRateModalProps> = ({ taxRate, onClose, onSave }) => {
   const { t } = useTranslation('admin');
   const [name, setName] = useState(taxRate?.name || '');
-  const [rate, setRate] = useState(taxRate ? Math.round(taxRate.rate * 100) : '');
+  const [rate, setRate] = useState(taxRate ? parseFloat((taxRate.rate * 100).toFixed(2)) : '');
   const [description, setDescription] = useState(taxRate?.description || '');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [apiError, setApiError] = useState<string | null>(null);
@@ -45,7 +46,7 @@ const TaxRateModal: React.FC<TaxRateModalProps> = ({ taxRate, onClose, onSave })
     }
 
     // Validate rate
-    const rateNum = parseFloat(rate as unknown as string);
+    const rateNum = parseDecimalInput(rate as unknown as string);
     if (isNaN(rateNum)) {
       newErrors.rate = t('taxRates.validation.rateRequired');
     } else if (rateNum < 0 || rateNum > 100) {
@@ -63,7 +64,7 @@ const TaxRateModal: React.FC<TaxRateModalProps> = ({ taxRate, onClose, onSave })
 
     setIsSaving(true);
     try {
-      const rateDecimal = parseFloat(rate as unknown as string) / 100;
+      const rateDecimal = parseDecimalInput(rate as unknown as string) / 100;
       if (taxRate) {
         const updateData: UpdateTaxRateInput = {
           name: name.trim(),
@@ -106,7 +107,7 @@ const TaxRateModal: React.FC<TaxRateModalProps> = ({ taxRate, onClose, onSave })
 
     setIsSaving(true);
     try {
-      const rateDecimal = parseFloat(rate as unknown as string) / 100;
+      const rateDecimal = parseDecimalInput(rate as unknown as string) / 100;
       if (taxRate) {
         const updateData: UpdateTaxRateInput = {
           name: name.trim(),

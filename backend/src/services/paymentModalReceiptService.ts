@@ -104,6 +104,7 @@ export async function createReceiptFromPayment(
     // Default to 22% only when the rate is missing entirely; an explicit 0%
     // (exempt) must survive as 0, not fall back to the default
     taxRatePercent: item.taxRatePercent ?? Math.round((item.effectiveTaxRate ?? 0.22) * 100),
+    discountFactor: typeof item.discountFactor === 'number' && item.discountFactor >= 0 && item.discountFactor <= 1 ? item.discountFactor : 1,
   }));
 
   // Shared with the draft-receipt path - keeps rate names containing '-' intact

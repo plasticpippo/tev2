@@ -9,6 +9,7 @@ import ErrorMessage from './ErrorMessage';
 import { themeColorOptions, getDefaultThemeColor } from '../utils/color';
 import { formatCurrency } from '../utils/formatting';
 import { getTaxRateLabel } from '../utils/taxRateUtils';
+import { parseDecimalInput } from '../utils/money';
 import { useVirtualKeyboard } from './VirtualKeyboardContext';
 import { FormModal } from './ui/FormModal';
 import { FormField } from './ui/FormField';
@@ -20,9 +21,11 @@ interface VariantFormProps {
     onRemove: () => void;
     stockItems: StockItem[];
     taxRates?: TaxRate[];
+    index: number;
+    errors: Record<string, string>;
 }
 
-const VariantForm: React.FC<VariantFormProps> = ({ variant, onUpdate, onRemove, stockItems, taxRates = [] }) => {
+const VariantForm: React.FC<VariantFormProps> = ({ variant, onUpdate, onRemove, stockItems, taxRates = [], index, errors }) => {
     const { t } = useTranslation('admin');
     
     const handleAddConsumption = () => {
@@ -58,7 +61,8 @@ const VariantForm: React.FC<VariantFormProps> = ({ variant, onUpdate, onRemove, 
                  </div>
                   <div>
                      <label className="block text-sm font-medium text-slate-400 mb-1">{t('products.price')}</label>
-                     <VKeyboardInput k-type="numeric" type="number" step="0.01" placeholder={t('products.pricePlaceholder')} value={variant.price ?? ''} onChange={e => onUpdate({ ...variant, price: parseFloat(e.target.value) || 0 })} className="w-full p-2 bg-slate-800 border border-slate-600 rounded-md" required />
+                     <VKeyboardInput k-type="numeric" type="number" step="0.01" placeholder={t('products.pricePlaceholder')} value={Number.isNaN(variant.price) ? '' : variant.price} onChange={e => onUpdate({ ...variant, price: parseDecimalInput(e.target.value) })} className={`w-full p-2 bg-slate-800 border rounded-md ${errors[`variant-${index}-price`] ? 'border-red-500' : 'border-slate-600'}`} required />
+                     {errors[`variant-${index}-price`] && <p className="text-xs text-red-400 mt-1">{errors[`variant-${index}-price`]}</p>}
                   </div>
              </div>
               <div>
@@ -112,14 +116,15 @@ const VariantForm: React.FC<VariantFormProps> = ({ variant, onUpdate, onRemove, 
                 <h5 className="text-sm font-medium text-slate-400 mb-2">{t('products.stockConsumption')}</h5>
                 <p className="text-xs text-slate-500 mb-3">{t('products.stockConsumptionDescription')}</p>
                 <div className="space-y-2">
-                    {(variant.stockConsumption || []).map((sc: any, index: number) => (
-                        <div key={index} className="flex items-center gap-2 p-2 bg-slate-800 rounded-md">
-                            <select value={sc.stockItemId} onChange={e => handleUpdateConsumption(index, 'stockItemId', e.target.value)} className="flex-grow p-2 bg-slate-600 border border-slate-500 rounded-md text-sm">
+                    {(variant.stockConsumption || []).map((sc: any, scIdx: number) => (
+                        <div key={scIdx} className="flex items-center gap-2 p-2 bg-slate-800 rounded-md">
+                            <select value={sc.stockItemId} onChange={e => handleUpdateConsumption(scIdx, 'stockItemId', e.target.value)} className="flex-grow p-2 bg-slate-600 border border-slate-500 rounded-md text-sm">
                                 {stockItems.map(si => <option key={si.id} value={si.id}>{si.name}</option>)}
                             </select>
-                            <VKeyboardInput k-type="numeric" type="number" step="0.01" value={sc.quantity} onChange={e => handleUpdateConsumption(index, 'quantity', parseFloat(e.target.value) || 0)} placeholder={t('products.quantity')} className="w-24 p-2 bg-slate-600 border border-slate-500 rounded-md text-sm" />
+                            <VKeyboardInput k-type="numeric" type="number" step="0.01" value={Number.isNaN(sc.quantity) ? '' : sc.quantity} onChange={e => handleUpdateConsumption(scIdx, 'quantity', parseDecimalInput(e.target.value))} placeholder={t('products.quantity')} className={`w-24 p-2 bg-slate-600 border rounded-md text-sm ${errors[`variant-${index}-consumption-${scIdx}-quantity`] ? 'border-red-500' : 'border-slate-500'}`} />
+                            {errors[`variant-${index}-consumption-${scIdx}-quantity`] && <p className="text-xs text-red-400 w-full">{errors[`variant-${index}-consumption-${scIdx}-quantity`]}</p>}
                             <span className="text-slate-400 text-sm w-12 text-center">{getBaseUnitForStockItem(sc.stockItemId)}</span>
-                            <button type="button" onClick={() => handleRemoveConsumption(index)} className="btn btn-danger btn-sm">&times;</button>
+                            <button type="button" onClick={() => handleRemoveConsumption(scIdx)} className="btn btn-danger btn-sm">&times;</button>
                         </div>
                     ))}
                 </div>
@@ -199,11 +204,17 @@ const ProductModal: React.FC<ProductModalProps> = ({ product, categories, stockI
         newErrors[`variant-${i}-name`] = t('products.validation.variantNameRequired');
       }
       
-      if (typeof variant.price !== 'number' || variant.price < 0) {
+      if (typeof variant.price !== 'number' || Number.isNaN(variant.price) || variant.price < 0) {
         newErrors[`variant-${i}-price`] = t('products.validation.priceNonNegative');
       } else if (variant.price > 999999) {
         newErrors[`variant-${i}-price`] = t('products.validation.priceMaxLength');
       }
+
+      (variant.stockConsumption || []).forEach((sc: any, j: number) => {
+        if (sc.quantity == null || Number.isNaN(sc.quantity)) {
+          newErrors[`variant-${i}-consumption-${j}-quantity`] = t('stockItems.validation.quantityMin');
+        }
+      });
     }
     
     setErrors(newErrors);
@@ -327,6 +338,8 @@ const ProductModal: React.FC<ProductModalProps> = ({ product, categories, stockI
         {variants.map((v, index) => (
           <VariantForm
             key={v.id || index}
+            index={index}
+            errors={errors}
             variant={v}
             onUpdate={(uv) => handleUpdateVariant(index, uv)}
             onRemove={() => handleRemoveVariant(index)}

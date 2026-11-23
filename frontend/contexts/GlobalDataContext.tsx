@@ -31,6 +31,10 @@ interface GlobalDataContextType {
   isLoading: boolean;
   setIsLoading: React.Dispatch<React.SetStateAction<boolean>>;
   makableVariantIds: Set<number>;
+  // Per-variant max makable UNITS: floor(min over recipe lines of stock/qtyPerUnit).
+  // Infinity = no recipe (unbounded), 0 = unmakable. Client-side hint only; the
+  // backend 400 INSUFFICIENT_STOCK stays authoritative.
+  maxMakableByVariantId: Map<number, number>;
   currentTillName: string;
   fetchData: () => Promise<void>;
   debouncedFetchData: () => void;
@@ -255,42 +259,59 @@ export const GlobalDataProvider: React.FC<GlobalDataProviderProps> = ({ children
   }, [fetchData, debouncedFetchData, currentUser, handleLogout]);
 
   // --- STOCK & PRODUCT COMPUTATIONS ---
-  const makableVariantIds = useMemo(() => {
-    // Inventory feature off = no stock gating; every variant is orderable.
+  const maxMakableByVariantId = useMemo(() => {
+    const caps = new Map<number, number>();
+    // Inventory feature off = no stock gating; every variant is unbounded.
     if (appData.settings?.features?.inventory === false) {
-      return new Set(appData.products.flatMap(product => product.variants.map(variant => variant.id)));
+      appData.products.forEach(product => product.variants.forEach(variant => caps.set(variant.id, Infinity)));
+      return caps;
+    }
+    // Stock data not fetched yet: empty stockMap would cap every variant at 0 and
+    // gate add-to-cart with "Available: 0" toasts. Skip gating while loading
+    // (buttons enabled transiently; backend still guards) rather than error-toast every tap.
+    if (isLoading) {
+      appData.products.forEach(product => product.variants.forEach(variant => caps.set(variant.id, Infinity)));
+      return caps;
     }
     const stockMap = new Map(appData.stockItems.map(item => [item.id, item.quantity]));
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    const makableIds = new Set<number>();
     appData.products.forEach(product => {
       product.variants.forEach(variant => {
         // Only consider valid stock consumption records (with proper UUID format and existing stock items)
         const validStockConsumptions = variant.stockConsumption.filter(
           ({ stockItemId }) => uuidRegex.test(stockItemId) && stockMap.has(stockItemId)
         );
-        
-        // Check if all valid stock consumption requirements can be met
-        const canMake = validStockConsumptions.every(
-          ({ stockItemId, quantity }) => (stockMap.get(stockItemId) ?? 0) >= quantity
-        );
-        
-        // Only consider the variant makable if all of its valid stock consumption requirements can be met
-        // If a variant has invalid stock references, it should not be considered makable
-        if (canMake && validStockConsumptions.length === variant.stockConsumption.length) {
-          makableIds.add(variant.id);
-        } else if (validStockConsumptions.length < variant.stockConsumption.length) {
-          // Log warning for variants with invalid stock references
+
+        if (validStockConsumptions.length < variant.stockConsumption.length) {
+          // Invalid stock references → not makable; log warning as before
           const invalidRefs = variant.stockConsumption.filter(
             ({ stockItemId }) => !uuidRegex.test(stockItemId) || !stockMap.has(stockItemId)
           );
           console.warn(t('globalDataContext.variantInvalidStockRefs', { variantId: variant.id, productName: product.name, variantName: variant.name }),
                        invalidRefs.map(ref => ref.stockItemId));
+          caps.set(variant.id, 0);
+          return;
         }
+
+        // No recipe = unbounded; otherwise the binding ingredient caps the count.
+        let cap = Infinity;
+        for (const { stockItemId, quantity } of validStockConsumptions) {
+          cap = Math.min(cap, Math.floor((stockMap.get(stockItemId) ?? 0) / quantity));
+          if (cap === 0) break;
+        }
+        caps.set(variant.id, cap);
       });
     });
+    return caps;
+  }, [isLoading, appData.stockItems, appData.products, t]);
+
+  const makableVariantIds = useMemo(() => {
+    const makableIds = new Set<number>();
+    maxMakableByVariantId.forEach((cap, variantId) => {
+      if (cap >= 1) makableIds.add(variantId);
+    });
     return makableIds;
-  }, [appData.stockItems, appData.products, t]);
+  }, [maxMakableByVariantId]);
 
   const currentTillName = useMemo(() => {
     if (!assignedTillId) return t('globalDataContext.tillNotConfigured');
@@ -317,10 +338,11 @@ export const GlobalDataProvider: React.FC<GlobalDataProviderProps> = ({ children
     isLoading,
     setIsLoading,
     makableVariantIds,
+    maxMakableByVariantId,
     currentTillName,
     fetchData,
     debouncedFetchData
-  }), [appData, isLoading, makableVariantIds, currentTillName, fetchData, debouncedFetchData]);
+  }), [appData, isLoading, makableVariantIds, maxMakableByVariantId, currentTillName, fetchData, debouncedFetchData]);
 
   return (
     <GlobalDataContext.Provider value={value}>

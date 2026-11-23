@@ -1,6 +1,6 @@
 import { getTenantContext } from './tenantContext';
 import { db } from '../db';
-import { addMoney, subtractMoney, decimalToNumber } from '../utils/money';
+import { addMoney, decimalToNumber } from '../utils/money';
 
 type TransactionClient = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 
@@ -8,9 +8,9 @@ const VALID_PAYMENT_METHODS = ['cash', 'card', 'bank_transfer', 'other', 'split'
 
 interface ClosingSummary {
   transactions: number;
-  grossSales: number;      // Total before discounts
-  totalDiscounts: number;  // Sum of all discounts
-  netSales: number;        // grossSales - totalDiscounts (final total)
+  grossSales: number;      // Paid total (subtotal + tax + tip); discount is already baked into the stored paid split
+  totalDiscounts: number;  // Sum of all discounts (informational, NOT subtracted from netSales)
+  netSales: number;        // Stored transaction.total = actual paid revenue
   totalTax: number;
   totalTips: number;
   paymentMethods: { [key: string]: { count: number; total: number } };
@@ -76,8 +76,10 @@ export const calculateDailyClosingSummary = async (
     // Update basic totals
     summary.transactions++;
 
-    // Calculate gross amount as pre-discount total (subtotal + tax + tip)
-    // This ensures we track the full value before any discounts
+    // subtotal/tax are stored as the discount-scaled paid split, so
+    // subtotal + tax + tip equals the stored total (paid net). A true
+    // pre-discount gross isn't reconstructable from transaction-level
+    // fields — grossSales therefore reports the paid amount.
     const grossAmount = addMoney(addMoney(txSubtotal, txTax), txTip);
 
     // Track gross sales (total before discount)
@@ -88,6 +90,9 @@ export const calculateDailyClosingSummary = async (
 
     summary.totalTax = addMoney(summary.totalTax, txTax);
     summary.totalTips = addMoney(summary.totalTips, txTip);
+
+    // Net sales = stored total (discount already reflected in the paid split)
+    summary.netSales = addMoney(summary.netSales, txTotal);
 
     // Update payment method stats - use actual total (0 for complimentary)
     const normalizedPaymentMethod = normalizePaymentMethod(transaction.paymentMethod);
@@ -114,9 +119,6 @@ export const calculateDailyClosingSummary = async (
     summary.tills[tillKey].transactions++;
     summary.tills[tillKey].total = addMoney(summary.tills[tillKey].total, txTotal);
   }
-
-  // Calculate net sales (gross - discounts)
-  summary.netSales = subtractMoney(summary.grossSales, summary.totalDiscounts);
 
   return summary;
 };

@@ -674,7 +674,8 @@
     "loadConfirmReplace": "The current cart will be replaced by this tab's items. Continue?"
   },
   "orderContext": {
-    "sessionSaveFailed": "Failed to save the order session. Please try again."
+    "sessionSaveFailed": "Failed to save the order session. Please try again.",
+    "itemFallbackName": "Item {{variantId}}"
   },
   "invoices": {
     "createFailed": "Failed to create invoice",

@@ -674,7 +674,8 @@
     "loadConfirmReplace": "Il carrello corrente verrà sostituito dagli articoli di questo tab. Continuare?"
   },
   "orderContext": {
-    "sessionSaveFailed": "Impossibile salvare la sessione dell'ordine. Riprova."
+    "sessionSaveFailed": "Impossibile salvare la sessione dell'ordine. Riprova.",
+    "itemFallbackName": "Articolo {{variantId}}"
   },
   "invoices": {
     "createFailed": "Impossibile creare la fattura",

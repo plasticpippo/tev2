@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 // Fix: Import the 'Product' type to resolve type errors in prop definitions.
 import type { StockItem, PurchasingUnit, Product } from '@shared/types';
 import * as inventoryApi from '../services/inventoryService';
+import { parseDecimalInput } from '../utils/money';
 import { VKeyboardInput } from './VKeyboardInput';
 import ConfirmationModal from './ConfirmationModal';
 import { FormModal } from './ui/FormModal';
@@ -62,7 +63,7 @@ const StockItemModal: React.FC<StockItemModalProps> = ({ item, onClose, onSave, 
       newErrors.baseUnit = t('stockItems.validation.baseUnitMaxLength');
     }
     
-    if (quantity < 0) {
+    if (Number.isNaN(quantity) || quantity < 0) {
       newErrors.quantity = t('stockItems.validation.quantityMin');
     }
     
@@ -72,7 +73,7 @@ const StockItemModal: React.FC<StockItemModalProps> = ({ item, onClose, onSave, 
       if (unit.name && unit.name.length > 50) {
         newErrors[`purchasingUnit-${i}-name`] = t('stockItems.validation.unitNameMaxLength');
       }
-      if (unit.name && unit.multiplier <= 0) {
+      if (unit.name && (Number.isNaN(unit.multiplier) || unit.multiplier <= 0)) {
         newErrors[`purchasingUnit-${i}-multiplier`] = t('stockItems.validation.multiplierMin');
       }
     }
@@ -141,7 +142,7 @@ const StockItemModal: React.FC<StockItemModalProps> = ({ item, onClose, onSave, 
           onChange={(e) => {
             setName(e.target.value);
             if (errors.name) setErrors(prev => {
-              const {[name]: _, ...rest} = prev;
+              const { name: _, ...rest } = prev;
               return rest;
             });
           }}
@@ -166,7 +167,7 @@ const StockItemModal: React.FC<StockItemModalProps> = ({ item, onClose, onSave, 
             onChange={(e) => {
               setBaseUnit(e.target.value);
               if (errors.baseUnit) setErrors(prev => {
-                const {[baseUnit]: _, ...rest} = prev;
+                const { baseUnit: _, ...rest } = prev;
                 return rest;
               });
             }}
@@ -182,12 +183,12 @@ const StockItemModal: React.FC<StockItemModalProps> = ({ item, onClose, onSave, 
             id="stock-item-quantity"
             k-type="numeric"
             type="number"
-            value={quantity === 0 ? '' : quantity}
+            value={Number.isNaN(quantity) || quantity === 0 ? '' : quantity}
             onChange={e => {
-              const value = parseFloat(e.target.value) || 0;
+              const value = parseDecimalInput(e.target.value);
               setQuantity(value);
               if (errors.quantity) setErrors(prev => {
-                const {[quantity]: _, ...rest} = prev;
+                const { quantity: _, ...rest } = prev;
                 return rest;
               });
             }}
@@ -223,9 +224,9 @@ const StockItemModal: React.FC<StockItemModalProps> = ({ item, onClose, onSave, 
                            <VKeyboardInput
                              k-type="numeric"
                              type="number"
-                             value={unit.multiplier}
+                             value={Number.isNaN(unit.multiplier) ? '' : unit.multiplier}
                              onChange={e => {
-                               const value = parseFloat(e.target.value) || 1;
+                               const value = parseDecimalInput(e.target.value);
                                handleUpdatePurchasingUnit(index, 'multiplier', value);
                                // Clear any error for this specific unit if there was one
                                if (errors[`purchasingUnit-${index}-name`] || errors[`purchasingUnit-${index}-multiplier`]) setErrors(prev => {

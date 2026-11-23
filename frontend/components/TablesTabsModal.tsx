@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OrderItem, Room, Table, TableCheck, Tab } from '../../shared/types';
 import { addMoney, multiplyMoney } from '../utils/money';
+import { formatCurrency } from '../utils/formatting';
 import { FloorPlanView } from './floorplan/FloorPlanView';
 import { BarTabsView } from './floorplan/BarTabsView';
 import { MoveItemsModal, type MoveSource } from './floorplan/MoveItemsModal';
@@ -120,7 +121,7 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
         const saved = await api.appendTableCheckItems(order.id, cartItems);
         onCartSent();
         addToast(
-          t('pos:sendToTable.sent', { table: table.name, total: orderTotal(saved.items).toFixed(2) }),
+          t('pos:sendToTable.sent', { table: table.name, total: formatCurrency(orderTotal(saved.items)) }),
           'success',
           4000
         );
@@ -192,7 +193,7 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
           </div>
           {hasCart && (
             <span className="text-sm font-bold text-green-400 mr-auto ml-3">
-              {t('pos:sendToTable.cartTotal')}: €{orderTotal(cartItems).toFixed(2)}
+              {t('pos:sendToTable.cartTotal')}: {formatCurrency(orderTotal(cartItems))}
             </span>
           )}
           <button

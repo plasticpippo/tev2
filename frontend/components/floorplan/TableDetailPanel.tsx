@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Table, TableCheck, OrderItem } from '@shared/types';
 import { addMoney, multiplyMoney } from '../../utils/money';
+import { formatCurrency } from '../../utils/formatting';
 
 // TableDetailPanel shows a single table and its ONE open order (one order per
 // table, per the split-payment contract). A free table offers one huge primary
@@ -136,7 +137,7 @@ export const TableDetailPanel: React.FC<TableDetailPanelProps> = ({
                   </span>
                 </div>
                 <span className="text-sm font-semibold text-amber-400 ml-2">
-                  €{remaining.toFixed(2)}
+                  {formatCurrency(remaining)}
                 </span>
               </div>
 
@@ -147,7 +148,7 @@ export const TableDetailPanel: React.FC<TableDetailPanelProps> = ({
                 {' · '}
                 {t('pos:floorPanel.seatedFor', { count: seatedMinutes(order) })}
                 {paid > 0 && (
-                  <> · {t('pos:floorPanel.paidSoFar', { paid: paid.toFixed(2) })}</>
+                  <> · {t('pos:floorPanel.paidSoFar', { paid: formatCurrency(paid) })}</>
                 )}
               </div>
 
@@ -158,7 +159,7 @@ export const TableDetailPanel: React.FC<TableDetailPanelProps> = ({
                     <div key={item.id} className="flex justify-between text-sm text-slate-300">
                       <span className="truncate">{item.name} × {item.quantity}</span>
                       <span className="ml-2 flex-shrink-0">
-                        €{multiplyMoney(item.price, item.quantity).toFixed(2)}
+                        {formatCurrency(multiplyMoney(item.price, item.quantity))}
                       </span>
                     </div>
                   ))}
@@ -171,7 +172,7 @@ export const TableDetailPanel: React.FC<TableDetailPanelProps> = ({
                   onClick={() => onPayCheck(order.id)}
                   className="bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold px-4 py-2 rounded-lg text-sm min-h-11"
                 >
-                  {t('pos:floorPanel.pay')} €{remaining.toFixed(2)}
+                  {t('pos:floorPanel.pay')} {formatCurrency(remaining)}
                 </button>
                 {order.status === 'open' && (
                   <button

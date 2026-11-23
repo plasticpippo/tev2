@@ -171,7 +171,7 @@
     "sortAmount": "Amount (high to low)",
     "void": "Void",
     "voidConfirm": "Void tab \"{{name}}\"?",
-    "voidConfirmItems": "Void tab \"{{name}}\"? It has {{count}} item(s) worth €{{total}}.",
+    "voidConfirmItems": "Void tab \"{{name}}\"? It has {{count}} item(s) worth {{total}}.",
     "reserve": "Reserve",
     "markUnavailable": "Mark Out of Service",
     "markAvailable": "Mark Available",
@@ -202,7 +202,7 @@
     "pay": "Pay",
     "move": "Move",
     "editItems": "Edit items",
-    "paidSoFar": "€{{paid}} paid",
+    "paidSoFar": "{{paid}} paid",
     "seatedFor_one": "{{count}} min",
     "seatedFor_other": "{{count}} min"
   },
@@ -210,7 +210,7 @@
     "title": "Send to table",
     "button": "Send to table",
     "cartTotal": "Cart total",
-    "sent": "Order sent to {{table}} · €{{total}}",
+    "sent": "Order sent to {{table}} · {{total}}",
     "sendFailed": "Failed to send the order to the table."
   },
   "tabs": {
@@ -305,7 +305,7 @@
     "increase": "Increase quantity",
     "decrease": "Decrease quantity",
     "remove": "Remove item",
-    "saveTotal": "Save · €{{total}}",
+    "saveTotal": "Save · {{total}}",
     "nameRequired": "Name is required"
   },
   "tablesTabs": {
@@ -313,6 +313,6 @@
     "button": "Tables & Tabs",
     "tablesTab": "Tables",
     "tabsTab": "Tabs",
-    "sentToTab": "Order sent to {{tab}} · €{{total}}"
+    "sentToTab": "Order sent to {{tab}} · {{total}}"
   }
 }

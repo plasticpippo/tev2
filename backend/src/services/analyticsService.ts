@@ -2,6 +2,7 @@ import { db } from '../db';
 import { AnalyticsParams } from '../utils/validation';
 import { getBusinessDayRange, parseTimeString, getHoursInBusinessDay } from '../utils/businessDay';
 import { addMoney, roundMoney, divideMoney, multiplyMoney, subtractMoney, decimalToNumber, addCost, multiplyCost } from '../utils/money';
+import { CONSUMED_TRANSACTION_STATUSES } from '../utils/transaction';
 import { Product, Category, Transaction } from '@prisma/client';
 
 interface ProductPerformance {
@@ -70,7 +71,7 @@ export const aggregateProductPerformance = async (
         whereClause.createdAt.gte = new Date(startTime);
       } else {
         // Date-only: use start of day (00:00:00)
-        whereClause.createdAt.gte = new Date(`${startDate}T00:00:00`);
+        whereClause.createdAt.gte = new Date(`${startDate}T00:00:00Z`);
       }
     }
     
@@ -85,7 +86,7 @@ export const aggregateProductPerformance = async (
         whereClause.createdAt.lte = endDateTime;
       } else {
         // Date-only: use end of day (23:59:59.999)
-        const endDateTime = new Date(`${endDate}T23:59:59.999`);
+        const endDateTime = new Date(`${endDate}T23:59:59.999Z`);
         whereClause.createdAt.lte = endDateTime;
       }
     }
@@ -137,21 +138,24 @@ export const aggregateProductPerformance = async (
 
   for (const transaction of transactions) {
     const items = parseTransactionItems(transaction);
+    const fallbackFactor = legacyDiscountFactor(decimalToNumber(transaction.discount), items);
+    // Net-of-VAT per-item revenue (A3): Σ per transaction === tx.subtotal in inclusive mode
+    const netRevenues = netItemRevenues(items, fallbackFactor, decimalToNumber(transaction.subtotal));
 
-    for (const item of items) {
+    items.forEach((item: any, idx: number) => {
       // Skip if item doesn't have the required structure
       if (!item.productId || typeof item.quantity !== 'number' || typeof item.price !== 'number') {
-        continue;
+        return;
       }
 
       const prodId = item.productId;
-      
+
       // Get product info from our map
       const productInfo = productMap.get(prodId);
       if (!productInfo) {
-        continue; // Skip if product doesn't exist
+        return; // Skip if product doesn't exist
       }
-      
+
       if (!productMetricsMap.has(prodId)) {
         productMetricsMap.set(prodId, {
           id: prodId,
@@ -167,9 +171,9 @@ export const aggregateProductPerformance = async (
 
       const productMetrics = productMetricsMap.get(prodId)!;
       productMetrics.totalQuantity += item.quantity;
-      productMetrics.totalRevenue = addMoney(productMetrics.totalRevenue, multiplyMoney(item.price, item.quantity)); // Use price * quantity for revenue
+      productMetrics.totalRevenue = addMoney(productMetrics.totalRevenue, netRevenues[idx]); // net of VAT = what transaction.subtotal records
       productMetrics.transactionCount += 1;
-    }
+    });
   }
 
   // Convert map to array and filter by category if specified
@@ -309,7 +313,7 @@ function safePercentage(value: number, total: number): number {
   if (total === 0 || !isFinite(total) || !isFinite(value)) {
     return value > 0 ? 100 : 0;
   }
-  return roundMoney(multiplyMoney(divideMoney(value, total), 100));
+  return roundMoney((value / total) * 100);
 }
 
 /**
@@ -569,8 +573,102 @@ export interface ProfitDashboardData {
   trend: MarginTrendPoint[];
 }
 
+/**
+ * Proportional order-discount factor for legacy transactions whose items
+ * carry no stored discountFactor: 1 - discount / Σ undiscounted line
+ * totals, clamped at 0 (discount ≥ total = complimentary, nothing paid).
+ * Same formula createTransactionCore uses. Plain float — divideMoney would
+ * round the ratio to 2dp.
+ */
+function legacyDiscountFactor(discount: number, items: any[]): number {
+  if (discount <= 0) return 1;
+  const linesTotal = items.reduce((sum, it) => (
+    typeof it.price === 'number' && typeof it.quantity === 'number'
+      ? sum + it.price * it.quantity
+      : sum
+  ), 0);
+  return linesTotal > 0 ? Math.max(0, 1 - discount / linesTotal) : 1;
+}
+
+function lineRevenueFactor(item: any, fallbackFactor: number): number {
+  const stored = item.discountFactor;
+  return typeof stored === 'number' && stored >= 0 && stored <= 1 ? stored : fallbackFactor;
+}
+
+/**
+ * Item's own VAT rate as a FRACTION (0.22 = 22%), matching how handlers/
+ * transactions.ts stores it on both the items Json and TransactionItem rows
+ * (effectiveTaxRate). taxRatePercent (percent units) is the legacy-JSON
+ * spelling. Returns null only when genuinely unavailable; an explicit 0
+ * (exempt) is a legitimate value and returns 0.
+ */
+function itemTaxRate(item: any): number | null {
+  let rate = item.effectiveTaxRate;
+  if (rate === undefined && typeof item.taxRatePercent === 'number') {
+    rate = item.taxRatePercent / 100;
+  }
+  return typeof rate === 'number' && Number.isFinite(rate) && rate >= 0 ? rate : null;
+}
+
+/**
+ * A3/A4: per-item revenue NET of VAT, one entry per parsed item (0 for
+ * structurally invalid lines). In inclusive tax mode stored line prices are
+ * GROSS of VAT while transaction.subtotal is NET, so summing gross lines
+ * overshot every revenue figure by exactly the stored tax (canonical
+ * 3×€10.00 @ 22% inclusive, −€1: gross paid line 29.00 vs stored
+ * subtotal 23.77), and COGS weights itemRevenue/subtotal mixed bases so
+ * they summed to 1+rate and the largest-item remainder dumped a −rate
+ * residual into one category (txCost 10.00 → 1.88/4.06/4.06 instead of
+ * 3.33/3.33/3.34).
+ *
+ * Conversion mirrors splitLineTax's per-line inclusive split —
+ * roundMoney(line / (1 + rate)) with the item's own rate — so when items
+ * map 1:1 to the payment-path lines, Σ item revenue === transaction.subtotal
+ * exactly (29.00 / 1.22 → 23.77 === stored subtotal 23.77). Exclusive/none
+ * have Σ gross === subtotal already (they tie exactly) and are returned
+ * unchanged: byte-identical to the old basis.
+ * ponytail: an item whose rate is genuinely unavailable takes the
+ * transaction-level ratio (its gross share of subtotal) instead — slightly
+ * off on mixed-rate orders; storing taxAmount on TransactionItem rows
+ * would make it exact.
+ */
+function netItemRevenues(items: any[], fallbackFactor: number, subtotal: number): number[] {
+  const lines = items.map(item => {
+    const valid = item.productId
+      && typeof item.quantity === 'number' && typeof item.price === 'number';
+    return {
+      gross: valid
+        ? discountedLineRevenue(item.price, item.quantity, lineRevenueFactor(item, fallbackFactor))
+        : 0,
+      rate: valid ? itemTaxRate(item) : null,
+    };
+  });
+  const sumGross = lines.reduce((sum, line) => sum + line.gross, 0);
+  // Inclusive detection: VAT is baked into the prices only when Σ gross
+  // exceeds the stored net subtotal beyond rounding noise (exclusive/none
+  // — and zero-VAT inclusive — tie exactly, so this is a no-op for them).
+  if (!(subtotal > 0) || sumGross <= subtotal + 0.005) {
+    return lines.map(line => line.gross);
+  }
+  const ratio = subtotal / sumGross;
+  return lines.map(({ gross, rate }) =>
+    rate !== null ? roundMoney(gross / (1 + rate)) : roundMoney(gross * ratio)
+  );
+}
+
+/**
+ * Discount-aware line revenue: scale the undiscounted line total by the
+ * order-level discount factor so Σ product revenue ties to the till's net
+ * figures on discounted sales. Round once at the end; factor === 1
+ * (undiscounted) returns the plain multiplyMoney total unchanged.
+ */
+function discountedLineRevenue(price: number, quantity: number, factor: number): number {
+  const lineTotal = multiplyMoney(price, quantity);
+  return factor === 1 ? lineTotal : roundMoney(lineTotal * factor);
+}
+
 function parseTransactionItems(
-  transaction: Transaction & { transactionItems?: Array<{ productId: number; variantId: number; productName: string; price: unknown; quantity: number }> }
+  transaction: Transaction & { transactionItems?: Array<{ productId: number; variantId: number; productName: string; price: unknown; quantity: number; effectiveTaxRate?: unknown }> }
 ): any[] {
   // Source of truth: relational TransactionItem rows; fall back to the legacy
   // items Json when a transaction has no rows (pre-backfill / legacy data).
@@ -581,6 +679,8 @@ function parseTransactionItems(
       name: row.productName,
       price: decimalToNumber(row.price),
       quantity: row.quantity,
+      // Fraction (0.22 = 22%), needed for the net-of-VAT revenue basis (A3)
+      effectiveTaxRate: row.effectiveTaxRate != null ? decimalToNumber(row.effectiveTaxRate) : undefined,
     }));
   }
   let items: any[] = [];
@@ -602,14 +702,14 @@ function parseTransactionItems(
 }
 
 function computePeriodDates(startDate: string, endDate: string): { start: Date; end: Date } {
-  const start = new Date(`${startDate}T00:00:00`);
-  const end = new Date(`${endDate}T23:59:59.999`);
+  const start = new Date(`${startDate}T00:00:00Z`);
+  const end = new Date(`${endDate}T23:59:59.999Z`);
   return { start, end };
 }
 
 function computePreviousPeriod(startDate: string, endDate: string): { prevStart: string; prevEnd: string } {
-  const start = new Date(`${startDate}T00:00:00`);
-  const end = new Date(`${endDate}T23:59:59.999`);
+  const start = new Date(`${startDate}T00:00:00Z`);
+  const end = new Date(`${endDate}T23:59:59.999Z`);
   const durationMs = end.getTime() - start.getTime();
   const prevEnd = new Date(start.getTime() - 1);
   const prevStart = new Date(prevEnd.getTime() - durationMs);
@@ -628,7 +728,7 @@ export const getProfitSummary = async (
   const transactions = await db.transaction.findMany({
     where: {
       createdAt: { gte: start, lte: end },
-      status: 'completed',
+      status: { in: [...CONSUMED_TRANSACTION_STATUSES] },
     },
   });
 
@@ -668,7 +768,7 @@ export const getProfitSummary = async (
     ? roundMoney(divideMoney(sumMarginsWithCosts, transactionsWithCosts))
     : 0;
   const costCoveragePercent = totalTransactions > 0
-    ? roundMoney(multiplyMoney(divideMoney(transactionsWithCosts, totalTransactions), 100))
+    ? roundMoney((transactionsWithCosts / totalTransactions) * 100)
     : 0;
 
   return {
@@ -726,7 +826,7 @@ export const getMarginByCategory = async (
     db.transaction.findMany({
       where: {
         createdAt: { gte: start, lte: end },
-        status: 'completed',
+        status: { in: [...CONSUMED_TRANSACTION_STATUSES] },
       },
     }),
     db.product.findMany({
@@ -753,27 +853,53 @@ export const getMarginByCategory = async (
 
   for (const transaction of transactions) {
     const items = parseTransactionItems(transaction);
+    const fallbackFactor = legacyDiscountFactor(decimalToNumber(transaction.discount), items);
     const subtotal = decimalToNumber(transaction.subtotal);
     const txCost = transaction.totalCost ? decimalToNumber(transaction.totalCost) : 0;
 
-    for (const item of items) {
+    // Collect valid items first so COGS allocations can be reconciled against
+    // the transaction's stored totalCost (largest-revenue item takes the
+    // rounding remainder), instead of drifting by a few cents per transaction.
+    const txItems: { productInfo: { categoryId: number; categoryName: string }; itemRevenue: number; quantity: number }[] = [];
+    const netRevenues = netItemRevenues(items, fallbackFactor, subtotal); // A3: Σ === subtotal in inclusive mode
+    items.forEach((item: any, idx: number) => {
       if (!item.productId || typeof item.quantity !== 'number' || typeof item.price !== 'number') {
-        continue;
+        return;
       }
 
       const productInfo = productMap.get(item.productId);
-      if (!productInfo) continue;
+      if (!productInfo) return;
 
-      const itemRevenue = multiplyMoney(item.price, item.quantity);
-      let itemCogs = 0;
-      if (txCost > 0 && subtotal > 0) {
-        itemCogs = multiplyMoney(txCost, divideMoney(itemRevenue, subtotal));
-      }
+      txItems.push({ productInfo, itemRevenue: netRevenues[idx], quantity: item.quantity });
+    });
 
-      if (!categoryMap.has(productInfo.categoryId)) {
-        categoryMap.set(productInfo.categoryId, {
-          categoryId: productInfo.categoryId,
-          categoryName: productInfo.categoryName,
+    // Largest-item-takes-remainder: round each weight-based share, then push
+    // the residual cent(s) onto the biggest item so Σ allocations === txCost.
+    const itemCogsByIndex = txItems.map(() => 0);
+    // A4: weights share the SAME net-of-VAT basis as the numerators (their sum
+    // === subtotal), so they partition txCost instead of overshooting by the
+    // tax rate and dumping a −rate residual on the largest item.
+    const revenueSum = txItems.reduce((sum, txItem) => addMoney(sum, txItem.itemRevenue), 0);
+    if (txCost > 0 && revenueSum > 0 && txItems.length > 0) {
+      const targetCost = roundMoney(txCost);
+      let allocated = 0;
+      let largestIdx = 0;
+      txItems.forEach((txItem, idx) => {
+        itemCogsByIndex[idx] = roundMoney(targetCost * (txItem.itemRevenue / revenueSum));
+        allocated = addMoney(allocated, itemCogsByIndex[idx]);
+        if (txItem.itemRevenue > txItems[largestIdx].itemRevenue) largestIdx = idx;
+      });
+      itemCogsByIndex[largestIdx] = addMoney(itemCogsByIndex[largestIdx], subtractMoney(targetCost, allocated));
+    }
+
+    txItems.forEach((txItem, idx) => {
+      const itemRevenue = txItem.itemRevenue;
+      const itemCogs = itemCogsByIndex[idx];
+
+      if (!categoryMap.has(txItem.productInfo.categoryId)) {
+        categoryMap.set(txItem.productInfo.categoryId, {
+          categoryId: txItem.productInfo.categoryId,
+          categoryName: txItem.productInfo.categoryName,
           revenue: 0,
           cogs: 0,
           transactionCount: new Set(),
@@ -781,12 +907,12 @@ export const getMarginByCategory = async (
         });
       }
 
-      const cat = categoryMap.get(productInfo.categoryId)!;
+      const cat = categoryMap.get(txItem.productInfo.categoryId)!;
       cat.revenue = addMoney(cat.revenue, itemRevenue);
       cat.cogs = addMoney(cat.cogs, itemCogs);
       cat.transactionCount.add(transaction.id);
-      cat.itemsSold += item.quantity;
-    }
+      cat.itemsSold += txItem.quantity;
+    });
   }
 
   const results: CategoryMargin[] = [];
@@ -819,7 +945,7 @@ export const getMarginByProduct = async (
     db.transaction.findMany({
       where: {
         createdAt: { gte: start, lte: end },
-        status: 'completed',
+        status: { in: [...CONSUMED_TRANSACTION_STATUSES] },
       },
       include: { transactionItems: true },
     }),
@@ -867,15 +993,30 @@ export const getMarginByProduct = async (
 
   for (const transaction of transactions) {
     const items = parseTransactionItems(transaction);
+    const fallbackFactor = legacyDiscountFactor(decimalToNumber(transaction.discount), items);
 
-    for (const item of items) {
+    // At-sale per-item stored costs (TransactionItem.totalCost, see
+    // handlers/transactions.ts where they are written), keyed productId_variantId.
+    // Rows are consumed 1:1 with parsed JSON items so duplicate lines match correctly.
+    const storedCostRows = new Map<string, { totalCost: number | null }[]>();
+    for (const ti of transaction.transactionItems ?? []) {
+      const rowKey = `${ti.productId}_${ti.variantId}`;
+      const rows = storedCostRows.get(rowKey) ?? [];
+      rows.push({ totalCost: ti.totalCost != null ? decimalToNumber(ti.totalCost) : null });
+      storedCostRows.set(rowKey, rows);
+    }
+
+    // Net-of-VAT per-item revenue (A3): Σ per transaction === tx.subtotal in inclusive mode
+    const netRevenues = netItemRevenues(items, fallbackFactor, decimalToNumber(transaction.subtotal));
+
+    items.forEach((item: any, idx: number) => {
       if (!item.productId || typeof item.quantity !== 'number' || typeof item.price !== 'number') {
-        continue;
+        return;
       }
 
       const variantId: number = item.variantId ?? item.productId;
       const variantInfo = variantMap.get(variantId);
-      if (!variantInfo) continue;
+      if (!variantInfo) return;
 
       const key = `${item.productId}_${variantId}`;
 
@@ -895,14 +1036,19 @@ export const getMarginByProduct = async (
       }
 
       const metrics = productMetricsMap.get(key)!;
-      const itemRevenue = multiplyMoney(item.price, item.quantity);
-      metrics.revenue = addMoney(metrics.revenue, itemRevenue);
+      metrics.revenue = addMoney(metrics.revenue, netRevenues[idx]); // net of VAT = what transaction.subtotal records
       metrics.quantitySold += item.quantity;
 
-      if (variantInfo.theoreticalCost !== null) {
+      const storedRow = storedCostRows.get(key)?.shift();
+      const storedLineCost = storedRow?.totalCost ?? null;
+      if (storedLineCost !== null) {
+        metrics.cogs = addCost(metrics.cogs, storedLineCost);
+        metrics.hasCostData = true;
+      } else if (variantInfo.theoreticalCost !== null) {
+        // Legacy fallback: no stored at-sale item cost → current recipe cost
         metrics.cogs = addCost(metrics.cogs, multiplyCost(variantInfo.theoreticalCost, item.quantity));
       }
-    }
+    });
   }
 
   const results: ProductMargin[] = [];
@@ -936,25 +1082,22 @@ export const getMarginTrend = async (
   startDate: string,
   endDate: string
 ): Promise<MarginTrendPoint[]> => {
-  const start = new Date(`${startDate}T00:00:00`);
-  const end = new Date(`${endDate}T23:59:59.999`);
+  const start = new Date(`${startDate}T00:00:00Z`);
+  const end = new Date(`${endDate}T23:59:59.999Z`);
 
-  // Build day list using local date strings to avoid timezone issues
+  // Build day list using UTC date strings to match the UTC query window
   const days: string[] = [];
   const current = new Date(start);
   while (current <= end) {
-    const year = current.getFullYear();
-    const month = String(current.getMonth() + 1).padStart(2, '0');
-    const day = String(current.getDate()).padStart(2, '0');
-    days.push(`${year}-${month}-${day}`);
-    current.setDate(current.getDate() + 1);
+    days.push(current.toISOString().slice(0, 10));
+    current.setUTCDate(current.getUTCDate() + 1);
   }
 
   // Single query for the entire period
   const transactions = await db.transaction.findMany({
     where: {
       createdAt: { gte: start, lte: end },
-      status: 'completed',
+      status: { in: [...CONSUMED_TRANSACTION_STATUSES] },
     },
     select: {
       createdAt: true,
@@ -963,15 +1106,14 @@ export const getMarginTrend = async (
     },
   });
 
-  // Group by day using local date strings
+  // Group by day using UTC date strings so buckets match the query window
   const dayMap = new Map<string, { revenue: number; cogs: number; count: number }>();
   for (const day of days) {
     dayMap.set(day, { revenue: 0, cogs: 0, count: 0 });
   }
 
   for (const tx of transactions) {
-    const txDate = new Date(tx.createdAt);
-    const dayKey = `${txDate.getFullYear()}-${String(txDate.getMonth() + 1).padStart(2, '0')}-${String(txDate.getDate()).padStart(2, '0')}`;
+    const dayKey = tx.createdAt.toISOString().slice(0, 10);
     const entry = dayMap.get(dayKey);
     if (!entry) continue;
 

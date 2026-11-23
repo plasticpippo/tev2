@@ -59,6 +59,8 @@ export interface ReceiptItemSnapshot {
   taxRateId?: number;
   taxRateName?: string;
   taxRatePercent?: number;
+  /** Server-computed paid-split factor (see transactions.ts / calculateTaxBreakdown); legacy lines omit it. */
+  discountFactor?: number;
 }
 
 /**

@@ -2,6 +2,27 @@ import currency from 'currency.js';
 import { getLocale } from './formatting';
 
 /**
+ * Parses user numeric input, accepting ',' as decimal separator (e.g. '2,50').
+ * Comma/thousands rule (locale-agnostic): the LAST separator in the string is
+ * the decimal separator; every earlier separator is a thousands separator and
+ * is stripped ('2,50' → 2.5, '1.234,56' → 1234.56, '1,234.56' → 1234.56,
+ * '0,123' → 0.123, '1,234' → 1.234, '1,234,567' → 1234.567). '' → NaN.
+ * Note: '1,234' → 1.234 (decimal), not 1234 (US thousands) — the app's primary
+ * locale is Italian, where a lone comma is a decimal; the 1234 reading
+ * corrupted genuine 3-decimal values like '2,345'.
+ */
+export function parseDecimalInput(s: string): number {
+  const str = String(s);
+  if (str === '') return NaN;
+  const lastComma = str.lastIndexOf(',');
+  const lastDot = str.lastIndexOf('.');
+  const lastSep = Math.max(lastComma, lastDot);
+  if (lastSep === -1) return Number(str);
+  const intPart = str.slice(0, lastSep).replace(/[.,]/g, '');
+  return Number(intPart + '.' + str.slice(lastSep + 1));
+}
+
+/**
  * Validates if a value is a valid monetary number
  */
 export function isMoneyValid(value: unknown): boolean {

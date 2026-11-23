@@ -148,7 +148,7 @@
                 <tr>
                   <td style="padding: 24px 40px 0 40px;">
                     <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse;">
-                      {{#if receipt.subtotal}}
+                      {{#if receipt.hasSubtotal}}
                       <tr>
                         <td style="padding: 8px 0;">
                           <span style="color: #666666; font-size: 14px;">{{t 'receipt.subtotal'}}</span>
@@ -181,18 +181,7 @@
                       </tr>
                       {{/if}}
 
-                      {{#if receipt.discount}}
-                      <tr>
-                        <td style="padding: 8px 0;">
-                          <span style="color: #666666; font-size: 14px;">{{t 'receipt.discount'}}{{#if receipt.discountReason}} ({{receipt.discountReason}}){{/if}}</span>
-                        </td>
-                        <td style="padding: 8px 0; text-align: right;">
-                          <span style="color: #4f46e5; font-size: 14px; font-weight: 500;">-{{receipt.discount}}</span>
-                        </td>
-                      </tr>
-                      {{/if}}
-
-                      {{#if receipt.tip}}
+                      {{#if receipt.hasTip}}
                       <tr>
                         <td style="padding: 8px 0;">
                           <span style="color: #666666; font-size: 14px;">{{t 'receipt.tip'}}</span>
@@ -217,6 +206,16 @@
                           </table>
                         </td>
                       </tr>
+
+                      {{!-- Informational only: stored subtotal is the ALREADY-discounted
+                      paid split, so Subtotal/VAT/Tip sum to Total. --}}
+                      {{#if receipt.hasDiscount}}
+                      <tr>
+                        <td colspan="2" style="padding: 6px 0 0 0; text-align: right;">
+                          <span style="color: #999999; font-size: 12px;">{{t 'receipt.discount'}}{{#if receipt.discountReason}} ({{receipt.discountReason}}){{/if}}: {{receipt.discount}}</span>
+                        </td>
+                      </tr>
+                      {{/if}}
                     </table>
                   </td>
                 </tr>

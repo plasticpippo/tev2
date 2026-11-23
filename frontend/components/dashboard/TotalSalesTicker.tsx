@@ -56,16 +56,17 @@ export const TotalSalesTicker: React.FC<{ transactions: Transaction[], settings:
       dayTransactions = transactions.filter(t => isWithinBusinessDay(t.createdAt, businessDayStart) && t.status !== 'voided');
     }
 
-    // grossSales is the sum of all pre-discount totals (subtotal + tax + tip)
-    // This matches the backend dailyClosingService calculation
+    // Stored subtotal/tax are the discount-scaled paid split, so
+    // subtotal + tax + tip equals the stored total (paid net); the
+    // discount is already baked in. netSales = sum of totals.
     const grossSales = roundMoney(dayTransactions.reduce((sum, t) => {
-      const preDiscountTotal = addMoney(addMoney(t.subtotal, t.tax), t.tip);
-      return addMoney(sum, preDiscountTotal);
+      const paidTotal = addMoney(addMoney(t.subtotal, t.tax), t.tip);
+      return addMoney(sum, paidTotal);
     }, 0));
-    // totalDiscounts is the sum of all discounts
+    // totalDiscounts is informational only — NOT subtracted below.
     const totalDiscounts = roundMoney(dayTransactions.reduce((sum, t) => addMoney(sum, t.discount || 0), 0));
-    // netSales = grossSales - totalDiscounts (actual revenue collected)
-    const netSales = roundMoney(grossSales - totalDiscounts);
+    // netSales = actual paid revenue (stored total, discount already applied)
+    const netSales = roundMoney(dayTransactions.reduce((sum, t) => addMoney(sum, t.total), 0));
         const totalSubtotal = roundMoney(dayTransactions.reduce((sum, t) => addMoney(sum, t.subtotal), 0));
         const totalTax = roundMoney(dayTransactions.reduce((sum, t) => addMoney(sum, t.tax), 0));
         const totalTips = roundMoney(dayTransactions.reduce((sum, t) => addMoney(sum, t.tip), 0));
