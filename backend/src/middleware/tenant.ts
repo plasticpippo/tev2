@@ -6,7 +6,7 @@ import '../types';
 // Paths that bypass tenant resolution (health probes only). /api/tenant-info
 // is deliberately NOT here: it needs the resolved tenant (req.tenant) to
 // answer, and unresolvable hosts must still 404 cleanly through the handler.
-const BYPASS_PATHS = new Set(['/api/health', '/api/health/pdfs', '/api/version']);
+const BYPASS_PATHS = new Set(['/api/health', '/api/version']);
 
 // Login endpoints may run WITHOUT a resolved tenant: on a not-yet-bound
 // machine (apex domain, no x-tenant-slug) the owner's email login is what

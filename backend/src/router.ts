@@ -3,6 +3,7 @@ import { STORAGE_PATH } from './config/storage';
 import fs from 'fs/promises';
 import path from 'path';
 import { prisma } from './prisma';
+import { db } from './db';
 import { isAdminHost } from './services/tenantContext';
 import { logError, logInfo } from './utils/logger';
 import { productsRouter } from './handlers/products';
@@ -94,8 +95,6 @@ router.get('/tenant-info', async (req, res) => {
 
 router.get('/health/pdfs', authenticateToken, requireAdmin, async (req, res) => {
   try {
-    // TENANT-MERGE: switch prisma to db (tenant-scoped client) — queries below
-    // run in request context and get auto-scoped to the caller's tenant.
     const HEALTH_CHECK_MISSING_PDF_THRESHOLD = parseInt(
       process.env.HEALTH_CHECK_MISSING_PDF_THRESHOLD || '10',
       10
@@ -111,10 +110,10 @@ router.get('/health/pdfs', authenticateToken, requireAdmin, async (req, res) => 
       storagePath: string
     ) => {
       const count = model === 'receipt'
-        ? await prisma.receipt.count({
+        ? await db.receipt.count({
             where: { status: 'issued', pdfPath: { not: null } },
           })
-        : await prisma.invoice.count({
+        : await db.invoice.count({
             where: { status: 'issued', pdfPath: { not: null } },
           });
 
@@ -127,7 +126,7 @@ router.get('/health/pdfs', authenticateToken, requireAdmin, async (req, res) => 
       }
 
       const recent = model === 'receipt'
-        ? await prisma.receipt.findMany({
+        ? await db.receipt.findMany({
             where: {
               status: 'issued',
               pdfPath: { not: null },
@@ -137,7 +136,7 @@ router.get('/health/pdfs', authenticateToken, requireAdmin, async (req, res) => 
             take: 100,
             orderBy: { issuedAt: 'desc' },
           })
-        : await prisma.invoice.findMany({
+        : await db.invoice.findMany({
             where: {
               status: 'issued',
               pdfPath: { not: null },

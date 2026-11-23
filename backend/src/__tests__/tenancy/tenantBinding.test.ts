@@ -78,6 +78,29 @@ describe('tenantMiddleware — machine binding header (apex cloud)', () => {
     expect(ctx).toBeNull();
   });
 
+  test('/api/health/pdfs no longer bypasses tenant resolution: no slug → 404, valid slug → tenant context', async () => {
+    // F-#2: removed from BYPASS_PATHS so the route can't run with a null
+    // context and read platform-wide receipt/invoice metadata.
+    const res404 = fakeRes();
+    await tenantMiddleware(
+      { path: '/api/health/pdfs', headers: { host: 'assopos.cloud' } } as any,
+      res404,
+      () => {}
+    );
+    expect(res404.statusCode).toBe(404);
+
+    (getTenantBySlug as jest.Mock).mockResolvedValue(alpha);
+    const resBound = fakeRes();
+    let ctx: number | null | undefined;
+    await tenantMiddleware(
+      { path: '/api/health/pdfs', headers: { host: 'assopos.cloud', 'x-tenant-slug': 'alpha' } } as any,
+      resBound,
+      () => { ctx = getTenantContext(); }
+    );
+    expect(resBound.statusCode).toBe(0);
+    expect(ctx).toBe(54);
+  });
+
   test('disabled tenant still 404s even on login paths', async () => {
     (getTenantBySlug as jest.Mock).mockResolvedValue({ ...alpha, status: 'DISABLED' });
     const res = fakeRes();
