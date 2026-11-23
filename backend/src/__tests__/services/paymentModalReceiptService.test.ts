@@ -426,6 +426,49 @@ describe('paymentModalReceiptService', () => {
       });
     });
 
+    it('should reconcile the tax breakdown to the stored subtotal and tax for a discounted sale', async () => {
+      // Issue 12 follow-up: the email VAT table must print the stored paid
+      // split (3×€10 @22% inclusive, factor 29/30 → 29.00 / 5.23), not the
+      // legacy per-line rounding (29.01 / 5.22)
+      const discountedTransaction = {
+        ...mockTransaction,
+        items: JSON.stringify([
+          { name: 'A', price: 10, quantity: 1, taxRateName: 'Standard', taxRatePercent: 22, discountFactor: 29 / 30 },
+          { name: 'B', price: 10, quantity: 1, taxRateName: 'Standard', taxRatePercent: 22, discountFactor: 29 / 30 },
+          { name: 'C', price: 10, quantity: 1, taxRateName: 'Standard', taxRatePercent: 22, discountFactor: 29 / 30 },
+        ]),
+        subtotal: 29,
+        tax: 5.23,
+        total: 34.23,
+      };
+      const createdReceipt = {
+        id: 1,
+        receiptNumber: 'R000001',
+        status: 'draft',
+        issuedFromPaymentModal: true,
+        generationStatus: 'pending',
+      };
+
+      mockedPrisma.transaction.findUnique.mockResolvedValue(discountedTransaction as any);
+      mockedPrisma.receipt.findFirst.mockResolvedValue(null);
+      mockedPrisma.settings.findFirst.mockResolvedValue({ ...mockSettings, taxMode: 'inclusive' } as any);
+      mockedPrisma.receipt.create.mockResolvedValue(createdReceipt as any);
+
+      await createReceiptFromPayment({
+        transactionId: 1,
+        userId: 1,
+        issueMode: 'draft',
+      });
+
+      const createArg = mockedPrisma.receipt.create.mock.calls[0][0];
+      const line = (createArg.data.taxBreakdown as any[])[0];
+      expect(line.taxAmount).toBe(5.23); // not the legacy 5.22
+      // taxable + tax reconciles to the stored 29.00 (not 29.01)
+      expect(line.taxableAmount + line.taxAmount).toBe(29);
+      expect(createArg.data.subtotal).toBe(29);
+      expect(createArg.data.tax).toBe(5.23);
+    });
+
     it('should handle items without explicit tax rate info', async () => {
       const transactionWithSimpleItems = {
         ...mockTransaction,

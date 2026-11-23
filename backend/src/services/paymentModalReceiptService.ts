@@ -110,7 +110,7 @@ export async function createReceiptFromPayment(
   // Shared with the draft-receipt path - keeps rate names containing '-' intact
   // (the previous local copy encoded name+percent into a string key and split
   // it back apart, corrupting names like "IVA-10")
-  const taxBreakdown = calculateTaxBreakdown(items, taxMode) ?? [];
+  const taxBreakdown = calculateTaxBreakdown(items, taxMode, Number(transaction.subtotal), Number(transaction.tax)) ?? [];
 
   const { receipt, preExisting } = await withDocumentTransactionLock(transactionId, async (tx) => {
     const existingReceipt = await tx.receipt.findFirst({

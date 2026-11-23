@@ -102,7 +102,7 @@ export async function createInvoiceFromTransaction(
   const businessSnapshot = await getBusinessSnapshot();
   const customerSnapshot = input.customerId ? await getInvoiceCustomerSnapshot(input.customerId) : null;
   const itemsSnapshot = transformItemsSnapshot(transaction.items);
-  const taxBreakdown = calculateTaxBreakdown(transaction.items, taxMode);
+  const taxBreakdown = calculateTaxBreakdown(transaction.items, taxMode, Number(transaction.subtotal), Number(transaction.tax));
 
   try {
     const invoice = await withDocumentTransactionLock(transactionId, async (tx) => {
@@ -190,7 +190,7 @@ export async function createInvoiceFromPayment(options: {
 
   const businessSnapshot = await getBusinessSnapshot();
   const itemsSnapshot = transformItemsSnapshot(transaction.items);
-  const taxBreakdown = calculateTaxBreakdown(transaction.items, taxMode);
+  const taxBreakdown = calculateTaxBreakdown(transaction.items, taxMode, Number(transaction.subtotal), Number(transaction.tax));
 
   const issuedAt = new Date();
   const dueDate = await computeDueDate(issuedAt);
