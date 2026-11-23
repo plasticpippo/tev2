@@ -540,13 +540,17 @@ describe('paymentModalReceiptService', () => {
     });
 
     it('should treat an explicit 0% tax rate as 0, not the 22% default', async () => {
-      // Regression: `effectiveTaxRate || 0.22` turned exempt (0%) items into
-      // 22% on the printed fiscal receipt while the transaction tax was 0
+      // Regression: `effectiveTaxRate || 0.22` turned exempt (0%) items into 22%
+      // on the printed fiscal receipt while the transaction tax was 0. The stored
+      // split must match that scenario: the breakdown is reconciled to it.
       const transactionWithExemptItem = {
         ...mockTransaction,
         items: JSON.stringify([
           { name: 'Bottled water', quantity: 2, price: 1, effectiveTaxRate: 0 },
         ]),
+        subtotal: 2,
+        tax: 0,
+        total: 2,
       };
 
       const createdReceipt = {
