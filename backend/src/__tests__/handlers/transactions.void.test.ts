@@ -424,3 +424,35 @@ describe('POST /api/transactions/process-payment — stored total derives from p
     expect(data.status).toBe('completed'); // complimentary only when NOTHING is owed
   });
 });
+
+// A negative tip used to drive the stored total to ~0.01 (line totals + tip).
+// The core must reject it before any write, for BOTH callers (process-payment
+// and the table-check pay path).
+describe('POST /api/transactions/process-payment — negative tip rejected', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('tip -49 returns 400 with code NEGATIVE_TIP and creates no transaction', async () => {
+    // Till lookup in the handler must pass so the request reaches the core
+    mockedDb.till.findUnique.mockResolvedValue({ id: 1, name: 'Main' } as any);
+    const res = await request(app).post('/api/transactions/process-payment').send({
+      items: [
+        { id: 'l1', productId: 1, variantId: 1, name: 'Vodka', price: 10, quantity: 1, effectiveTaxRate: 0.22 },
+      ],
+      subtotal: 10,
+      tax: 2.2,
+      tip: -49,
+      paymentMethod: 'cash',
+      discount: 0,
+      tillId: 1,
+      tillName: 'Main',
+      idempotencyKey: 'neg-tip-1',
+      issueReceipt: false,
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('NEGATIVE_TIP');
+    expect(mockedDb.transaction.create).not.toHaveBeenCalled();
+  });
+});

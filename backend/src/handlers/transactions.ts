@@ -256,6 +256,9 @@ export async function createTransactionCore(params: {
   if (discount !== undefined && discount !== null && discount < 0) {
     throw new TransactionError('Discount cannot be negative', 'NEGATIVE_DISCOUNT');
   }
+  if (tip !== undefined && tip !== null && (!Number.isFinite(Number(tip)) || Number(tip) < 0)) {
+    throw new TransactionError('Tip cannot be negative', 'NEGATIVE_TIP');
+  }
   const discountAmount = discount || 0;
 
   type LineCalc = {
@@ -969,7 +972,8 @@ transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADM
       // a 400, not a 500, so the UI can prompt a product refresh
       if (error.code === 'PRICE_MISMATCH' || error.code === 'INVALID_QUANTITY' ||
           error.code === 'SUBTOTAL_MISMATCH' || error.code === 'TAX_MISMATCH' ||
-          error.code === 'INVALID_TAX_RATE' || error.code === 'NEGATIVE_DISCOUNT') {
+          error.code === 'INVALID_TAX_RATE' || error.code === 'NEGATIVE_DISCOUNT' ||
+          error.code === 'NEGATIVE_TIP') {
         return res.status(400).json({ error: error.message, code: error.code });
       }
     }

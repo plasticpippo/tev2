@@ -805,7 +805,7 @@ tableChecksRouter.post('/:id/pay', authenticateToken, requireRole(['ADMIN', 'CAS
       }
       if (error.code === 'PRICE_MISMATCH' || error.code === 'INVALID_QUANTITY' ||
           error.code === 'INSUFFICIENT_STOCK' || error.code === 'STOCK_NOT_FOUND' ||
-          error.code === 'INVALID_TAX_RATE') {
+          error.code === 'INVALID_TAX_RATE' || error.code === 'NEGATIVE_TIP') {
         return res.status(400).json({ error: error.message, code: error.code });
       }
       if (error.code === 'CONFLICT') {
