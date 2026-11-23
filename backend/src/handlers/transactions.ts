@@ -1638,6 +1638,28 @@ transactionsRouter.post(
           });
         }
 
+        // 5c. Void the linked invoice in the same tx (invoice.transactionId is
+        // unique — at most one). Mirrors invoiceService.voidInvoice's DB write;
+        // already-voided/non-issued invoices are left untouched.
+        const issuedInvoice = await tx.invoice.findFirst({
+          where: { transactionId: Number(id), status: 'issued' },
+        });
+
+        if (issuedInvoice) {
+          await tx.invoice.updateMany({
+            where: { id: issuedInvoice.id, status: 'issued' },
+            data: {
+              status: 'voided',
+              voidedAt: new Date(),
+              voidReason: reason.trim(),
+              voidedBy: authenticatedUserId,
+              pdfPath: null,
+              pdfGeneratedAt: null,
+              version: { increment: 1 },
+            },
+          });
+        }
+
         // 6. Create audit log for transaction void
         await tx.transactionAuditLog.create({
           data: {
@@ -1669,6 +1691,8 @@ transactionsRouter.post(
           transaction: updatedTransaction,
           voidedReceiptPdfPath: issuedReceipt?.pdfPath ?? null,
           voidedReceiptNumber: issuedReceipt?.receiptNumber ?? null,
+          voidedInvoicePdfPath: issuedInvoice?.pdfPath ?? null,
+          voidedInvoiceNumber: issuedInvoice?.invoiceNumber ?? null,
           restoredItems: Array.from(restorations.entries()).map(
             ([stockItemId, data]) => ({
               stockItemId,
@@ -1693,6 +1717,26 @@ transactionsRouter.post(
             transactionId: Number(id),
             receiptNumber: result.voidedReceiptNumber,
             pdfPath: result.voidedReceiptPdfPath,
+            error: pdfError instanceof Error ? pdfError.message : String(pdfError),
+          });
+        }
+      }
+
+      // Post-commit: delete the voided invoice's PDF (best-effort; same as
+      // invoiceService.voidInvoice — note the 'invoice' storage kind)
+      if (result.voidedInvoicePdfPath) {
+        try {
+          await deletePDFFromStorage(result.voidedInvoicePdfPath, 'invoice');
+          logInfo('PDF deleted for invoice voided via transaction void', {
+            transactionId: Number(id),
+            invoiceNumber: result.voidedInvoiceNumber,
+            pdfPath: result.voidedInvoicePdfPath,
+          });
+        } catch (pdfError) {
+          logError('Failed to delete invoice PDF on transaction void', {
+            transactionId: Number(id),
+            invoiceNumber: result.voidedInvoiceNumber,
+            pdfPath: result.voidedInvoicePdfPath,
             error: pdfError instanceof Error ? pdfError.message : String(pdfError),
           });
         }

@@ -105,6 +105,7 @@ const routeVoidTransaction = (
     status: 'voided',
   } as any);
   mockedDb.receipt.findFirst.mockResolvedValue(null);
+  mockedDb.invoice.findFirst.mockResolvedValue(null);
 };
 
 describe('POST /api/transactions/:id/void — atomic status gate', () => {
@@ -159,6 +160,31 @@ describe('POST /api/transactions/:id/void — atomic status gate', () => {
     expect(mockedDb.stockAdjustment.create).not.toHaveBeenCalled();
     expect(mockedDb.transactionAuditLog.create).not.toHaveBeenCalled();
     expect(mockedDb.receipt.updateMany).not.toHaveBeenCalled();
+  });
+
+  // Voiding an invoiced sale must void the fiscal invoice too — otherwise the
+  // sale disappears but the invoice stays live/issued (fiscal inconsistency).
+  it('voids the linked issued invoice with the voidInvoice field set', async () => {
+    routeVoidTransaction('completed', { count: 1 });
+    mockedDb.invoice.findFirst.mockResolvedValue({
+      id: 11,
+      invoiceNumber: '2026/0001',
+      pdfPath: 'invoices/2026-0001.pdf',
+    } as any);
+
+    const res = await request(app).post('/api/transactions/7/void').send({ reason: 'mistake' });
+
+    expect(res.status).toBe(200);
+    expect(mockedDb.invoice.updateMany).toHaveBeenCalledWith({
+      where: { id: 11, status: 'issued' },
+      data: expect.objectContaining({
+        status: 'voided',
+        voidReason: 'mistake',
+        pdfPath: null,
+        pdfGeneratedAt: null,
+        version: { increment: 1 },
+      }),
+    });
   });
 });
 
