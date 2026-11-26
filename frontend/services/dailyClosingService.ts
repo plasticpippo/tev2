@@ -22,7 +22,8 @@ export const getDailyClosings = async (dateFrom?: string, dateTo?: string): Prom
   }
 };
 
-export const createDailyClosing = async (closedAt: string, userId: number): Promise<DailyClosing> => {
+// userId is the user's publicId (UUID string); backend resolves to Int.
+export const createDailyClosing = async (closedAt: string, userId: string): Promise<DailyClosing> => {
   try {
     const response = await fetch(apiUrl('/api/daily-closings'), {
       method: 'POST',

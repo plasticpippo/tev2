@@ -187,13 +187,15 @@ export const transferTabItems = async (
 };
 
 // Atomic payment processing - handles transaction + stock + order session + tab in one call
+// body-carried userId is the user's publicId (UUID string); the backend
+// resolves it to the internal Int id.
 export interface ProcessPaymentData {
   items: Transaction['items'];
   subtotal: number;
   tax: number;
   tip: number;
   paymentMethod: string;
-  userId: number;
+  userId: string;
   userName: string;
   tillId: number;
   tillName: string;

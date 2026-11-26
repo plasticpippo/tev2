@@ -34,7 +34,7 @@ vi.mock('../../src/components/EditLayoutButton', () => ({
 const taxSettings: TaxSettings = { mode: 'none' };
 
 const user: User = {
-  id: 1,
+  id: '11111111-1111-4111-8111-111111111111',
   username: 'tester',
   name: 'Tester',
   role: 'Cashier',

@@ -112,7 +112,9 @@ export const getStockAdjustments = async (): Promise<StockAdjustment[]> => {
   }
 };
 
-export const saveStockAdjustment = async (adjData: Omit<StockAdjustment, 'id' | 'createdAt'>): Promise<StockAdjustment> => {
+// Body-carried userId is the user's publicId (UUID string); the backend
+// resolves it to the internal Int id before persisting.
+export const saveStockAdjustment = async (adjData: Omit<StockAdjustment, 'id' | 'createdAt' | 'userId'> & { userId: string }): Promise<StockAdjustment> => {
   try {
     const response = await fetch(apiUrl('/api/stock-adjustments'), {
       method: 'POST',

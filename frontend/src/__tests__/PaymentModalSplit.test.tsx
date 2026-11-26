@@ -20,7 +20,7 @@ beforeAll(async () => {
 });
 
 vi.mock('../../contexts/SessionContext', () => ({
-  useSessionContext: () => ({ currentUser: { id: 1, name: 'Cashier', role: 'Cashier' } }),
+  useSessionContext: () => ({ currentUser: { id: '11111111-1111-4111-8111-111111111111', name: 'Cashier', role: 'Cashier' } }),
 }));
 
 const mk = (id: string, price: number, quantity = 1): OrderItem => ({

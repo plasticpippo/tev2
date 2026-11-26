@@ -92,8 +92,10 @@ export const UserPerformanceReportModal: React.FC<UserPerformanceReportModalProp
     }, [transactions]);
 
     const userStats = useMemo(() => {
-        const filteredByDateTransactions = transactions.filter(t => t.userId === user.id && isWithinDateRange(t.createdAt, dateRange));
-        const filteredByDateLogs = orderActivityLogs.filter(log => log.userId === user.id && isWithinDateRange(log.createdAt, dateRange));
+        // ponytail: transaction/log wire userId stays Int (no publicId on those
+        // DTOs); correlate via the denormalized userName snapshot.
+        const filteredByDateTransactions = transactions.filter(t => t.userName === user.name && isWithinDateRange(t.createdAt, dateRange));
+        const filteredByDateLogs = orderActivityLogs.filter(log => log.userName === user.name && isWithinDateRange(log.createdAt, dateRange));
 
         // Apply additional filters
         const userTransactions = filteredByDateTransactions.filter(t => {

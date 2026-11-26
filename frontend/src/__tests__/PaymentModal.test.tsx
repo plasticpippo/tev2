@@ -21,7 +21,7 @@ beforeAll(async () => {
 
 // The modal shows the admin-only discount section; tip is available to all.
 vi.mock('../../contexts/SessionContext', () => ({
-  useSessionContext: () => ({ currentUser: { id: 1, name: 'Admin', role: 'Admin' } }),
+  useSessionContext: () => ({ currentUser: { id: '11111111-1111-4111-8111-111111111111', name: 'Admin', role: 'Admin' } }),
 }));
 
 const orderItems: OrderItem[] = [

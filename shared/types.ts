@@ -101,7 +101,8 @@ export interface Category {
 }
 
 export interface User {
-  id: number;
+  /** Public UUID (publicId) — the only user identifier exposed on the wire. */
+  id: string;
   name: string;
   username: string;
   role: 'Admin' | 'Cashier';

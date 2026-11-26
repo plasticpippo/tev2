@@ -17,7 +17,7 @@ vi.mock('../../contexts/ToastContext', () => {
 });
 
 vi.mock('../../contexts/SessionContext', () => {
-  const currentUser = { id: 1, username: 'tester', name: 'Test User' };
+  const currentUser = { id: '11111111-1111-4111-8111-111111111111', username: 'tester', name: 'Test User' };
   return { useSessionContext: () => ({ currentUser }) };
 });
 

@@ -21,7 +21,7 @@ describe('persisted till name', () => {
 
   it('survives a logout-style patch (user + token cleared, till kept)', () => {
     savePersistedState({
-      currentUser: { id: 1, name: 'A', username: 'a', role: 'Admin' } as any,
+      currentUser: { id: '11111111-1111-4111-8111-111111111111', name: 'A', username: 'a', role: 'Admin' } as any,
       authToken: 'tok', assignedTillId: 3, assignedTillName: 'Bar 1',
       fullscreenPreference: false, recentCustomerIds: [], tenantSlug: null, tenantName: null,
     });
