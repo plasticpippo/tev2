@@ -58,13 +58,13 @@ async function main() {
   const infoA = await req('/api/tenant-info', { host: 'alpha' });
   check(
     'a1 tenant-info alpha',
-    infoA.status === 200 && infoA.json?.slug === 'alpha' && infoA.json?.name === 'Alpha Test Tenancy',
+    infoA.status === 200 && infoA.json?.slug === 'alpha' && infoA.json?.name === undefined,
     JSON.stringify(infoA.json)
   );
   const infoB = await req('/api/tenant-info', { host: 'beta' });
   check(
     'a2 tenant-info beta',
-    infoB.status === 200 && infoB.json?.slug === 'beta' && infoB.json?.name === 'Beta Test Tenancy',
+    infoB.status === 200 && infoB.json?.slug === 'beta' && infoB.json?.name === undefined,
     JSON.stringify(infoB.json)
   );
 

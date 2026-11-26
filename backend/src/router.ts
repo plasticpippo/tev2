@@ -7,7 +7,7 @@ import { db } from './db';
 import { isAdminHost } from './services/tenantContext';
 import { logError, logInfo } from './utils/logger';
 import { productsRouter } from './handlers/products';
-import { usersRouter } from './handlers/users';
+import { usersRouter, mapLegacyStaffLoginMode } from './handlers/users';
 import { categoriesRouter } from './handlers/categories';
 import { settingsRouter } from './handlers/settings';
 import { transactionsRouter } from './handlers/transactions';
@@ -83,14 +83,17 @@ router.get('/tenant-info', async (req, res) => {
       where: { tenantId: req.tenant.id },
       select: { staffLoginMode: true },
     });
-    if (settings?.staffLoginMode) staffLoginMode = settings.staffLoginMode;
+    if (settings?.staffLoginMode) staffLoginMode = mapLegacyStaffLoginMode(settings.staffLoginMode);
   } catch (e) {
     // Mode is cosmetic for the login screen; default rather than 500.
     logError(e instanceof Error ? e : 'tenant-info settings lookup failed', {
       correlationId: (req as any).correlationId,
     });
   }
-  res.json({ slug: req.tenant.slug, name: req.tenant.name, staffLoginMode, cloudMode: process.env.CLOUD_MODE === '1' });
+  // Pre-auth response is minimal by design (owner decision 2026-11-26: no
+  // tenant-identifying data pre-auth) — only what the login screen and
+  // BackupSettings strictly need. `name` is deliberately omitted.
+  res.json({ slug: req.tenant.slug, staffLoginMode, cloudMode: process.env.CLOUD_MODE === '1' });
 });
 
 router.get('/health/pdfs', authenticateToken, requireAdmin, async (req, res) => {
