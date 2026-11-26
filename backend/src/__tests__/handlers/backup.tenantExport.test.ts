@@ -29,6 +29,8 @@ jest.mock('../../utils/jwtSecretValidation', () => ({
 
 const mockedPrisma = prisma as unknown as DeepMockProxy<PrismaClient>;
 
+const TENANT_PUB = '77777777-7777-4777-8777-777777777777';
+
 const app = express();
 app.use(express.json());
 app.use((req: Request, _res: Response, next: NextFunction) => {
@@ -45,6 +47,8 @@ describe('GET /api/backup/local/tenant-export — cloud-mode manual backup', () 
     jest.clearAllMocks();
     process.env.CLOUD_MODE = '1';
     delete process.env.DATABASE_URL;
+    // tenant-export resolves the tenant row for the filename's publicId
+    mockedPrisma.tenant.findUnique.mockResolvedValue({ id: 7, publicId: TENANT_PUB } as any);
   });
 
   afterAll(() => {
@@ -52,7 +56,7 @@ describe('GET /api/backup/local/tenant-export — cloud-mode manual backup', () 
     else process.env.CLOUD_MODE = prevCloudMode;
   });
 
-  it('returns 200 with tenant rows in cloud mode, tenant id in the filename', async () => {
+  it('returns 200 with tenant rows in cloud mode, tenant publicId in the filename', async () => {
     mockedPrisma.product.findMany.mockResolvedValue([{ id: 1, name: 'Espresso' }] as any);
     mockedPrisma.category.findMany.mockResolvedValue([{ id: 3, name: 'Bar' }] as any);
 
@@ -64,7 +68,7 @@ describe('GET /api/backup/local/tenant-export — cloud-mode manual backup', () 
 
     expect(res.status).toBe(200);
     expect(res.headers['content-disposition']).toMatch(
-      /^attachment; filename=assopos-7-\d{8}-\d{4}\.json$/
+      new RegExp(`^attachment; filename=assopos-${TENANT_PUB}-\\d{8}-\\d{4}\\.json$`)
     );
     expect(res.body.product).toEqual([{ id: 1, name: 'Espresso' }]);
     expect(res.body.category).toEqual([{ id: 3, name: 'Bar' }]);

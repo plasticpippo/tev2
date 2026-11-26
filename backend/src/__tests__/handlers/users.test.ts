@@ -34,6 +34,9 @@ jest.mock('../../utils/jwtSecretValidation', () => ({
 const mockedPrisma = prisma as unknown as DeepMockProxy<PrismaClient>;
 const realCompare = jest.requireActual('../../utils/password');
 
+const PUB1 = '11111111-1111-4111-8111-111111111111';
+const PUB2 = '22222222-2222-4222-8222-222222222222';
+
 const app = express();
 app.use(express.json());
 app.use((req: Request, _res: Response, next: NextFunction) => {
@@ -130,8 +133,9 @@ describe('PUT /api/users/:id — password policy (item 16)', () => {
   });
 
   it('rejects a short new password (min 12)', async () => {
+    mockedPrisma.user.findUnique.mockResolvedValue({ id: 1, publicId: PUB1 } as any);
     const res = await request(app)
-      .put('/api/users/1')
+      .put(`/api/users/${PUB1}`)
       .send({ password: 'short' });
 
     expect(res.status).toBe(400);
@@ -139,10 +143,10 @@ describe('PUT /api/users/:id — password policy (item 16)', () => {
   });
 
   it('requires currentPassword for non-admin self password change', async () => {
-    mockedPrisma.user.findUnique.mockResolvedValue({ id: 1, password: 'hash' } as any);
+    mockedPrisma.user.findUnique.mockResolvedValue({ id: 1, publicId: PUB1, password: 'hash' } as any);
 
     const res = await request(app)
-      .put('/api/users/1')
+      .put(`/api/users/${PUB1}`)
       .send({ password: 'a-valid-long-password' });
 
     expect(res.status).toBe(400);
@@ -152,11 +156,11 @@ describe('PUT /api/users/:id — password policy (item 16)', () => {
   it('revokes all existing tokens when an admin resets a password', async () => {
     currentCallerRole = 'ADMIN';
     const revokeSpy = jest.spyOn(tokenBlacklistService, 'revokeAllUserTokens').mockResolvedValue();
-    mockedPrisma.user.findUnique.mockResolvedValue({ id: 2, role: 'CASHIER' } as any);
+    mockedPrisma.user.findUnique.mockResolvedValue({ id: 2, publicId: PUB2, role: 'CASHIER' } as any);
     mockedPrisma.user.update.mockResolvedValue({ id: 2, username: 'bob', role: 'CASHIER' } as any);
 
     const res = await request(app)
-      .put('/api/users/2')
+      .put(`/api/users/${PUB2}`)
       .send({ password: 'a-valid-long-password' });
 
     expect(res.status).toBe(200);
@@ -172,7 +176,8 @@ describe('DELETE /api/users/:id — self-delete guard', () => {
   });
 
   it('rejects an admin deleting their own account (400, no deletion)', async () => {
-    const res = await request(app).delete('/api/users/1');
+    mockedPrisma.user.findUnique.mockResolvedValue({ id: 1, publicId: PUB1 } as any);
+    const res = await request(app).delete(`/api/users/${PUB1}`);
 
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('users.cannotDeleteSelf');
@@ -180,10 +185,10 @@ describe('DELETE /api/users/:id — self-delete guard', () => {
   });
 
   it('still allows deleting another user (204)', async () => {
-    mockedPrisma.user.findUnique.mockResolvedValue({ id: 2, username: 'bob' } as any);
+    mockedPrisma.user.findUnique.mockResolvedValue({ id: 2, publicId: PUB2, username: 'bob' } as any);
     mockedPrisma.user.delete.mockResolvedValue({ id: 2 } as any);
 
-    const res = await request(app).delete('/api/users/2');
+    const res = await request(app).delete(`/api/users/${PUB2}`);
 
     expect(res.status).toBe(204);
     expect(mockedPrisma.user.delete).toHaveBeenCalledWith({ where: { id: 2 } });
@@ -222,8 +227,8 @@ describe('GET /api/users — role-scoped DTO (issue 6)', () => {
   });
 
   const rows = [
-    { id: 1, name: 'Owner', username: 'owner', role: 'ADMIN', email: 'owner@x.com', totpEnabled: true, tokensRevokedAt: null },
-    { id: 2, name: 'Cass', username: 'cass', role: 'Cashier', email: 'cass@x.com', totpEnabled: false, tokensRevokedAt: null },
+    { id: 1, publicId: PUB1, name: 'Owner', username: 'owner', role: 'ADMIN', email: 'owner@x.com', totpEnabled: true, tokensRevokedAt: null },
+    { id: 2, publicId: PUB2, name: 'Cass', username: 'cass', role: 'Cashier', email: 'cass@x.com', totpEnabled: false, tokensRevokedAt: null },
   ];
 
   it('cashier gets 200 with reference rows only (no username/email/totpEnabled/tokensRevokedAt)', async () => {
@@ -234,7 +239,9 @@ describe('GET /api/users — role-scoped DTO (issue 6)', () => {
 
     expect(res.status).toBe(200);
     for (const row of res.body) {
-      expect(row).toEqual({ id: expect.any(Number), name: expect.any(String) });
+      // ids are PUBLIC UUID strings on the wire now
+      expect(row).toEqual({ id: expect.any(String), name: expect.any(String) });
+      expect(row.id).toMatch(/^[0-9a-fA-F-]{36}$/);
       expect(row).not.toHaveProperty('username');
       expect(row).not.toHaveProperty('email');
       expect(row).not.toHaveProperty('totpEnabled');
@@ -280,5 +287,31 @@ describe('POST /api/users/login — operator-injection guards', () => {
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('auth.missingCredentials');
     expect(mockedPrisma.user.findFirst).not.toHaveBeenCalled();
+  });
+});
+
+// Contract test (c): the wire :id is a publicId UUID now — a legacy numeric id
+// must fail closed with 400, never reach Prisma or 404 like a real lookup.
+describe('GET /api/users/:id — numeric legacy id rejected (400)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    currentCallerRole = 'ADMIN';
+  });
+
+  it('GET /api/users/123 (numeric) → 400 without a Prisma lookup', async () => {
+    const res = await request(app).get('/api/users/123');
+    expect(res.status).toBe(400);
+    expect(mockedPrisma.user.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('GET by publicId → 200 with the publicId echoed', async () => {
+    mockedPrisma.user.findUnique.mockResolvedValue({
+      id: 5, publicId: PUB1, name: 'María', username: 'maria', role: 'Cashier',
+      email: null, totpEnabled: false, tokensRevokedAt: null,
+    } as any);
+    const res = await request(app).get(`/api/users/${PUB1}`);
+    expect(res.status).toBe(200);
+    expect(res.body.id).toBe(PUB1);
+    expect(res.body).not.toHaveProperty('password');
   });
 });

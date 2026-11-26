@@ -141,26 +141,26 @@ describeDb('Platform audit log — DB-backed', () => {
     let row = await prisma.platformAuditLog.findFirst({ where: { action: 'TENANT_CREATED', tenantId: tenant.id }, orderBy: { id: 'desc' } });
     expect(row).toMatchObject({ tenantName: 'Audit A', detail: `slug=${slug}; admin=audit-admin` });
 
-    await updateTenant(tenant.id, { status: 'DISABLED' });
+    await updateTenant(tenant.publicId, { status: 'DISABLED' });
     row = await prisma.platformAuditLog.findFirst({ where: { action: 'TENANT_SUSPENDED', tenantId: tenant.id } });
     expect(row).toMatchObject({ tenantName: 'Audit A', detail: null });
 
-    await updateTenant(tenant.id, { status: 'ACTIVE' });
+    await updateTenant(tenant.publicId, { status: 'ACTIVE' });
     expect(await prisma.platformAuditLog.findFirst({ where: { action: 'TENANT_REENABLED', tenantId: tenant.id } })).toMatchObject({ detail: null });
 
-    await updateTenant(tenant.id, { accessUntil: '2027-01-15T10:00:00.000Z' });
+    await updateTenant(tenant.publicId, { accessUntil: '2027-01-15T10:00:00.000Z' });
     expect(await prisma.platformAuditLog.findFirst({ where: { action: 'ACCESS_SET', tenantId: tenant.id } })).toMatchObject({ detail: '2027-01-15T10:00:00.000Z' });
 
-    await updateTenant(tenant.id, { accessUntil: null });
+    await updateTenant(tenant.publicId, { accessUntil: null });
     expect(await prisma.platformAuditLog.findFirst({ where: { action: 'ACCESS_REMOVED', tenantId: tenant.id } })).toMatchObject({ detail: null });
 
     // A PATCH carrying BOTH status and accessUntil writes TWO rows.
     const before = await prisma.platformAuditLog.count();
-    await updateTenant(tenant.id, { status: 'DISABLED', accessUntil: '2027-02-01T00:00:00.000Z' });
+    await updateTenant(tenant.publicId, { status: 'DISABLED', accessUntil: '2027-02-01T00:00:00.000Z' });
     expect((await prisma.platformAuditLog.count()) - before).toBe(2);
 
     const admin = await prisma.user.findFirst({ where: { tenantId: tenant.id, role: 'Admin' } });
-    await resetTenantAdminPassword(tenant.id, admin!.id, 'another-long-password');
+    await resetTenantAdminPassword(tenant.publicId, admin!.publicId, 'another-long-password');
     row = await prisma.platformAuditLog.findFirst({ where: { action: 'ADMIN_PASSWORD_RESET', tenantId: tenant.id } });
     expect(row).toMatchObject({ detail: 'username=audit-admin', tenantName: tenant.name });
     expect(row?.detail).not.toContain('another-long-password');
@@ -188,7 +188,7 @@ describeDb('Platform audit log — DB-backed', () => {
     // Tenant is created ACTIVE — a PATCH setting ACTIVE again is a no-op.
     expect(tenant.status).toBe('ACTIVE');
     const before = await prisma.platformAuditLog.count();
-    await updateTenant(tenant.id, { status: 'ACTIVE' });
+    await updateTenant(tenant.publicId, { status: 'ACTIVE' });
     expect(await prisma.platformAuditLog.count()).toBe(before);
   });
 

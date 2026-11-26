@@ -36,6 +36,8 @@ const JWT_SECRET = process.env.JWT_SECRET || 'test-secret-key-for-development-on
 
 interface TestUser {
   id: number;
+  /** PUBLIC id — session JWTs carry publicIds now. */
+  publicId: string;
   username: string;
   role: string;
 }
@@ -43,7 +45,7 @@ interface TestUser {
 async function generateTestToken(user: TestUser): Promise<string> {
   const secret = new TextEncoder().encode(JWT_SECRET);
   return new SignJWT({
-    id: user.id,
+    id: user.publicId,
     username: user.username,
     role: user.role,
   })
@@ -54,8 +56,8 @@ async function generateTestToken(user: TestUser): Promise<string> {
 }
 
 // Test fixtures
-const adminUser: TestUser = { id: 1, username: 'admin', role: 'ADMIN' };
-const cashierUser: TestUser = { id: 2, username: 'cashier', role: 'CASHIER' };
+const adminUser: TestUser = { id: 1, publicId: 'aaaaaaa1-0000-4000-8000-000000000001', username: 'admin', role: 'ADMIN' };
+const cashierUser: TestUser = { id: 2, publicId: 'aaaaaaa2-0000-4000-8000-000000000002', username: 'cashier', role: 'CASHIER' };
 
 const validPaymentPayload = {
   items: [
@@ -153,6 +155,7 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
       update: {},
       create: {
         id: adminUser.id,
+        publicId: adminUser.publicId,
         username: adminUser.username,
         password: 'test-password',
         role: 'ADMIN',
@@ -165,6 +168,7 @@ describeDbIntegration('Integration Tests: Payment with Receipt Flow', () => {
       update: {},
       create: {
         id: cashierUser.id,
+        publicId: cashierUser.publicId,
         username: cashierUser.username,
         password: 'test-password',
         role: 'CASHIER',

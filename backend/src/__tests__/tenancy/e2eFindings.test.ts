@@ -32,7 +32,8 @@ jest.mock('../../services/tenantContext', () => ({
 }));
 
 jest.mock('../../services/tenantService', () => ({
-  getTenantById: jest.fn().mockResolvedValue({ id: 2, slug: 'alpha', name: 'Alpha', status: 'ACTIVE' }),
+  getTenantById: jest.fn().mockResolvedValue({ id: 2, publicId: '55555555-5555-5555-8555-555555555555', slug: 'alpha', name: 'Alpha', status: 'ACTIVE' }),
+  getTenantByPublicId: jest.fn().mockResolvedValue({ id: 2, publicId: '55555555-5555-5555-8555-555555555555', slug: 'alpha', name: 'Alpha', status: 'ACTIVE' }),
   isTenantBlocked: () => false,
 }));
 
@@ -40,7 +41,8 @@ jest.mock('jose', () => ({
   SignJWT: class { setProtectedHeader() { return this; } setIssuedAt() { return this; }
     setExpirationTime() { return this; } sign() { return Promise.resolve('session-token'); } },
   jwtVerify: jest.fn().mockResolvedValue({ payload: {
-    id: 54, username: 'admin-alpha', tenantId: 2, pending2fa: true,
+    id: '54444444-4444-4444-8444-444444444444', username: 'admin-alpha',
+    tenantId: '55555555-5555-5555-8555-555555555555', pending2fa: true,
     exp: Math.floor(Date.now() / 1000) + 300,
   } }),
 }));
@@ -74,7 +76,7 @@ jest.mock('qrcode', () => ({ toDataURL: jest.fn().mockResolvedValue('data:') }))
 import { usersRouter } from '../../handlers/users';
 
 const totpUser = {
-  id: 54, username: 'admin-alpha', role: 'ADMIN', tenantId: 2,
+  id: 54, publicId: '54444444-4444-4444-8444-444444444444', username: 'admin-alpha', role: 'ADMIN', tenantId: 2,
   password: 'x', name: 'Admin', email: 'owner@alpha.test',
   totpEnabled: true, totpSecret: 'SECRET', tokensRevokedAt: null,
 };

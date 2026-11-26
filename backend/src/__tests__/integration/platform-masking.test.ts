@@ -110,6 +110,7 @@ describe('Platform masking on a tenant host (cloud mode)', () => {
     clearTenantCache();
     (mockedPrisma.tenant.findUnique as jest.Mock).mockResolvedValue({
       id: 77,
+      publicId: '77777777-7777-4777-8777-777777777777',
       slug: 'masktenant',
       name: 'Mask Bar',
       status: 'ACTIVE',

@@ -57,7 +57,8 @@ jest.mock('../../services/tenantContext', () => ({
 }));
 
 jest.mock('../../services/tenantService', () => ({
-  getTenantById: jest.fn().mockResolvedValue({ id: 2, slug: 'alpha', name: 'Alpha', status: 'ACTIVE' }),
+  getTenantById: jest.fn().mockResolvedValue({ id: 2, publicId: '55555555-5555-5555-8555-555555555555', slug: 'alpha', name: 'Alpha', status: 'ACTIVE' }),
+  getTenantByPublicId: jest.fn().mockResolvedValue({ id: 2, publicId: '55555555-5555-5555-8555-555555555555', slug: 'alpha', name: 'Alpha', status: 'ACTIVE' }),
   // Mirror of the real predicate (tenantService.ts): null/missing tenant and
   // DISABLED and expired accessUntil are all "blocked".
   isTenantBlocked: (t: any) =>
@@ -65,18 +66,21 @@ jest.mock('../../services/tenantService', () => ({
 }));
 
 // Real SignJWT would mint real tokens; we only care about the DURATION passed
-// to setExpirationTime, so capture it and return a fake token.
+// to setExpirationTime, so capture it and return a fake token. Payloads are
+// captured too (contract test d: session JWT carries string publicIds).
 const expirationTimes: string[] = [];
+const jwtPayloads: any[] = [];
 jest.mock('jose', () => ({
   SignJWT: class {
-    constructor(private _payload: any) {}
+    constructor(private _payload: any) { jwtPayloads.push(_payload); }
     setProtectedHeader() { return this; }
     setIssuedAt() { return this; }
     setExpirationTime(t: string) { expirationTimes.push(t); return this; }
     sign() { return Promise.resolve('session-token'); }
   },
   jwtVerify: jest.fn().mockResolvedValue({ payload: {
-    id: 54, username: 'admin-alpha', tenantId: 2, pending2fa: true,
+    id: '54444444-4444-4444-8444-444444444444', username: 'admin-alpha',
+    tenantId: '55555555-5555-5555-8555-555555555555', pending2fa: true,
     exp: Math.floor(Date.now() / 1000) + 300,
   } }),
 }));
@@ -120,13 +124,15 @@ jest.mock('../../utils/password', () => ({
 }));
 
 const staffUser = (over: Partial<Record<string, any>> = {}) => ({
-  id: 10, username: 'maria', name: 'Maria', role: 'Cashier', tenantId: 2,
+  id: 10, publicId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', username: 'maria', name: 'Maria',
+  role: 'Cashier', tenantId: 2,
   password: 'hash', email: null, totpEnabled: false, totpSecret: null,
   tokensRevokedAt: null, pin: null, ...over,
 });
 
 const adminUser = (over: Partial<Record<string, any>> = {}) => ({
-  id: 54, username: 'admin-alpha', name: 'Admin', role: 'ADMIN', tenantId: 2,
+  id: 54, publicId: '54444444-4444-4444-8444-444444444444', username: 'admin-alpha', name: 'Admin',
+  role: 'ADMIN', tenantId: 2,
   password: 'hash', email: 'owner@alpha.test', totpEnabled: false, totpSecret: null,
   tokensRevokedAt: null, pin: null, ...over,
 });
@@ -138,13 +144,14 @@ describe('staff login modes', () => {
     jest.clearAllMocks();
     resetRateLimitStores();
     expirationTimes.length = 0;
+    jwtPayloads.length = 0;
     settingsFindUnique.mockResolvedValue({ staffLoginMode: 'PASSWORD', ownerTokenDays: 1 });
     app = express();
     app.use((req: any, _res: Response, next: NextFunction) => {
       req.t = (k: string) => k;
       req.correlationId = 'test';
       req.tenantId = 2;
-      req.tenant = { id: 2, slug: 'alpha', name: 'Alpha' };
+      req.tenant = { id: 2, publicId: '55555555-5555-5555-8555-555555555555', slug: 'alpha', name: 'Alpha', status: 'ACTIVE' };
       next();
     });
     app.use(express.json());
@@ -310,9 +317,31 @@ describe('staff login modes', () => {
     userFindFirst.mockResolvedValue(staffUser());
 
     const r = await request(app).post('/api/users/login')
-      .send({ userId: staffUser().id, listLogin: true, mode: 'USER_LIST' });
+      .send({ userId: staffUser().publicId, listLogin: true, mode: 'USER_LIST' });
     expect(r.status).toBe(200);
     expect(r.body.username).toBe('maria');
+    // lookup went through the PUBLIC id, scoped to the tenant
+    expect(userFindFirst).toHaveBeenCalledWith({ where: { tenantId: 2, publicId: staffUser().publicId } });
+  });
+
+  test('USER_LIST: listLogin by a FOREIGN publicId → 401 (contract test b)', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST', ownerTokenDays: 1 });
+    // tenant-scoped lookup finds nothing for another tenant's publicId
+    userFindFirst.mockResolvedValue(null);
+
+    const r = await request(app).post('/api/users/login')
+      .send({ userId: '99999999-9999-4999-8999-999999999999', listLogin: true, mode: 'USER_LIST' });
+    expect(r.status).toBe(401);
+    expect(r.body.token).toBeUndefined();
+  });
+
+  test('USER_LIST: listLogin by legacy NUMERIC userId → 400 (fail closed)', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST', ownerTokenDays: 1 });
+
+    const r = await request(app).post('/api/users/login')
+      .send({ userId: 10, listLogin: true, mode: 'USER_LIST' });
+    expect(r.status).toBe(400);
+    expect(userFindFirst).not.toHaveBeenCalled();
   });
 
   test('USER_LIST: listLogin by userId of ADMIN → 401', async () => {
@@ -320,7 +349,7 @@ describe('staff login modes', () => {
     userFindFirst.mockResolvedValue({ ...staffUser(), role: 'ADMIN' });
 
     const r = await request(app).post('/api/users/login')
-      .send({ userId: 1, listLogin: true, mode: 'USER_LIST' });
+      .send({ userId: staffUser().publicId, listLogin: true, mode: 'USER_LIST' });
     expect(r.status).toBe(401);
   });
 
@@ -350,7 +379,7 @@ describe('staff login modes', () => {
       async (plain: string) => plain === '1234');
 
     const r = await request(app).post('/api/users/login')
-      .send({ userId: staffUser().id, pin: '1234', listLogin: true, mode: 'USER_LIST_PIN' });
+      .send({ userId: staffUser().publicId, pin: '1234', listLogin: true, mode: 'USER_LIST_PIN' });
     expect(r.status).toBe(200);
     expect(r.body.username).toBe('maria');
     expect(expirationTimes[expirationTimes.length - 1]).toBe('24h');
@@ -362,7 +391,7 @@ describe('staff login modes', () => {
     (comparePassword as jest.Mock).mockResolvedValue(false);
 
     const r = await request(app).post('/api/users/login')
-      .send({ userId: staffUser().id, pin: '9999', listLogin: true, mode: 'USER_LIST_PIN' });
+      .send({ userId: staffUser().publicId, pin: '9999', listLogin: true, mode: 'USER_LIST_PIN' });
     expect(r.status).toBe(401);
   });
 
@@ -372,7 +401,7 @@ describe('staff login modes', () => {
     (comparePassword as jest.Mock).mockResolvedValue(true);
 
     const r = await request(app).post('/api/users/login')
-      .send({ userId: staffUser().id, listLogin: true, mode: 'USER_LIST_PIN' });
+      .send({ userId: staffUser().publicId, listLogin: true, mode: 'USER_LIST_PIN' });
     expect(r.status).toBe(400);
   });
 
@@ -382,7 +411,7 @@ describe('staff login modes', () => {
     (comparePassword as jest.Mock).mockResolvedValue(true);
 
     const r = await request(app).post('/api/users/login')
-      .send({ userId: adminUser().id, pin: '1234', listLogin: true, mode: 'USER_LIST_PIN' });
+      .send({ userId: adminUser().publicId, pin: '1234', listLogin: true, mode: 'USER_LIST_PIN' });
     expect(r.status).toBe(401);
   });
 
@@ -391,24 +420,51 @@ describe('staff login modes', () => {
     userFindFirst.mockResolvedValue(staffUser({ pin: null }));
 
     const r = await request(app).post('/api/users/login')
-      .send({ userId: staffUser().id, pin: '1234', listLogin: true, mode: 'USER_LIST_PIN' });
+      .send({ userId: staffUser().publicId, pin: '1234', listLogin: true, mode: 'USER_LIST_PIN' });
     expect(r.status).toBe(401);
   });
 
   test('staff-list endpoint: returns {id,name,role} only, excludes admins and emails', async () => {
     userFindMany.mockResolvedValue([
-      { id: 10, name: 'Maria', role: 'Cashier' },
-      { id: 11, name: 'Luca', role: 'ADMIN' },
-      { id: 54, name: 'Owner', role: 'Admin' },
+      { publicId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Maria', role: 'Cashier' },
+      { publicId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name: 'Luca', role: 'ADMIN' },
+      { publicId: '54444444-4444-4444-8444-444444444444', name: 'Owner', role: 'Admin' },
     ]);
 
     const r = await request(app).get('/api/users/staff-list');
     expect(r.status).toBe(200);
-    expect(r.body).toEqual([{ id: 10, name: 'Maria', role: 'Cashier' }]);
+    expect(r.body).toEqual([
+      { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Maria', role: 'Cashier' },
+    ]);
+    // Contract test (a): ids are PUBLIC UUID strings, not numbers.
+    for (const row of r.body) {
+      expect(typeof row.id).toBe('string');
+      expect(row.id).toMatch(/^[0-9a-fA-F-]{36}$/);
+    }
     const bodyStr = JSON.stringify(r.body);
     expect(bodyStr.toLowerCase()).not.toContain('@');   // no emails
     expect(bodyStr.toLowerCase()).not.toContain('pin'); // no pins
     expect(bodyStr.toLowerCase()).not.toContain('password');
+  });
+
+  // Contract test (d): session JWT claims carry PUBLIC ids (strings), both for
+  // the user (id) and the tenant (tenantId) — decoded from the minted payload.
+  test('session JWT payload has string publicId user + tenant claims (contract test d)', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'PASSWORD', ownerTokenDays: 1 });
+    userFindFirst.mockResolvedValue(staffUser());
+    (comparePassword as jest.Mock).mockResolvedValue(true);
+
+    const r = await request(app).post('/api/users/login')
+      .send({ username: 'maria', password: 'a-long-password' });
+    expect(r.status).toBe(200);
+
+    const sessionPayload = jwtPayloads[jwtPayloads.length - 1];
+    expect(typeof sessionPayload.id).toBe('string');
+    expect(sessionPayload.id).toBe(staffUser().publicId);
+    expect(typeof sessionPayload.tenantId).toBe('string');
+    expect(sessionPayload.tenantId).toBe('55555555-5555-5555-8555-555555555555');
+    // internal Int ids never leak into claims
+    expect(sessionPayload.tenantId).not.toBe(2);
   });
 
   // -------------------------------------------------------- mode enforcement

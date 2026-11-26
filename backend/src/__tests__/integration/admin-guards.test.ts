@@ -23,7 +23,7 @@ const mockedDb = db as unknown as DeepMockProxy<PrismaClient>;
 const JWT_SECRET = process.env.JWT_SECRET || 'test-secret-key-for-development-only';
 
 interface TestUser {
-  id: number;
+  id: string; // PUBLIC id (UUID) — session JWTs carry publicIds now
   username: string;
   role: string;
 }
@@ -43,9 +43,9 @@ async function generateTestToken(user: TestUser): Promise<string> {
 
 // Fixtures — ids far outside real data ranges so 403s fire in middleware
 // before any handler/DB access, keeping these tests side-effect-free.
-const adminUser: TestUser = { id: 900001, username: 'guard-admin', role: 'ADMIN' };
-const cashierUser: TestUser = { id: 900002, username: 'guard-cashier', role: 'CASHIER' };
-const waiterUser: TestUser = { id: 900003, username: 'guard-waiter', role: 'WAITER' };
+const adminUser: TestUser = { id: '90000001-0000-4000-8000-000000000001', username: 'guard-admin', role: 'ADMIN' };
+const cashierUser: TestUser = { id: '90000001-0000-4000-8000-000000000002', username: 'guard-cashier', role: 'CASHIER' };
+const waiterUser: TestUser = { id: '90000001-0000-4000-8000-000000000003', username: 'guard-waiter', role: 'WAITER' };
 const dummyId = 999999;
 
 describe('Integration Tests: Admin guards on rooms/tables/customers writes', () => {
@@ -56,6 +56,7 @@ describe('Integration Tests: Admin guards on rooms/tables/customers writes', () 
   beforeAll(async () => {
     await initI18n();
     // isTokenRevoked: no blacklist hit, user row alive → tokens accepted.
+    // Lookup is by publicId now and returns the resolved user (Int id inside).
     mockedDb.revokedToken.findFirst.mockResolvedValue(null);
     mockedDb.user.findUnique.mockResolvedValue({ tokensRevokedAt: null } as any);
     adminToken = await generateTestToken(adminUser);
