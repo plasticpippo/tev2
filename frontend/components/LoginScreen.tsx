@@ -7,6 +7,14 @@ import { VKeyboardInput } from './VKeyboardInput';
 import { useVirtualKeyboard } from './VirtualKeyboardContext';
 import LanguageSwitcher from './LanguageSwitcher';
 
+// 429 rate-limit message: show the actual wait when the backend sent a
+// Retry-After (seconds), rounded up to whole minutes (min 1); the generic
+// message otherwise. Shared by every login-family catch in this file.
+export const rateLimitMessage = (t: (key: string, opts?: Record<string, unknown>) => string, retryAfter?: number): string =>
+  retryAfter && retryAfter > 0
+    ? t('errors.tooManyAttemptsWait', { minutes: Math.max(1, Math.ceil(retryAfter / 60)) })
+    : t('errors.tooManyAttempts');
+
 interface LoginScreenProps {
   onLogin: (user: User) => Promise<void> | void;
   assignedTillId: number | null;
@@ -92,7 +100,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
       await finishLogin(user);
     } catch (err: any) {
       setError(err.status === 401 ? t('errors.invalidCredentials')
-        : err.status === 429 ? t('errors.tooManyAttempts')
+        : err.status === 429 ? rateLimitMessage(t, err.retryAfter)
         : err.status >= 500 ? t('errors.serverError') : t('errors.loginFailed'));
     } finally { setIsLoading(false); }
   };
@@ -121,7 +129,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
       } else if (err.status === 400) {
         setError(t('errors.missingCredentials'));
       } else if (err.status === 429) {
-        setError(t('errors.tooManyAttempts'));
+        setError(rateLimitMessage(t, err.retryAfter));
       } else if (err.status && err.status >= 500) {
         setError(t('errors.serverError'));
       } else if (err.message && !err.message.includes('Failed to fetch')) {
@@ -149,7 +157,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
       await finishLogin(result);
     } catch (err: any) {
       setError(err.status === 401 ? t('errors.invalidCredentials')
-        : err.status === 429 ? t('errors.tooManyAttempts')
+        : err.status === 429 ? rateLimitMessage(t, err.retryAfter)
         : err.status >= 500 ? t('errors.serverError') : t('errors.loginFailed'));
     } finally { setIsLoading(false); }
   };
@@ -165,7 +173,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
       setPassword('');
     } catch (err: any) {
       setError(err.status === 401 ? t('errors.invalidCredentials')
-        : err.status === 429 ? t('errors.tooManyAttempts')
+        : err.status === 429 ? rateLimitMessage(t, err.retryAfter)
         : err.status >= 500 ? t('errors.serverError') : t('errors.loginFailed'));
     } finally { setIsLoading(false); }
   };
@@ -182,7 +190,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
       await finishLogin(result);
     } catch (err: any) {
       setError(err.status === 401 ? t('errors.invalidCredentials')
-        : err.status === 429 ? t('errors.tooManyAttempts')
+        : err.status === 429 ? rateLimitMessage(t, err.retryAfter)
         : err.status >= 500 ? t('errors.serverError') : t('errors.loginFailed'));
     } finally { setIsLoading(false); }
   };
@@ -199,7 +207,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
       await finishLogin(result);
     } catch (err: any) {
       setError(err.status === 401 ? t('errors.invalidCredentials')
-        : err.status === 429 ? t('errors.tooManyAttempts')
+        : err.status === 429 ? rateLimitMessage(t, err.retryAfter)
         : err.status >= 500 ? t('errors.serverError') : t('errors.loginFailed'));
     } finally { setIsLoading(false); }
   };

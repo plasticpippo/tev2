@@ -12,6 +12,17 @@ const normalizeRole = (role: string): User['role'] =>
 
 const normalizeUser = (u: any): User => ({ ...u, role: normalizeRole(u.role) });
 
+// Error for a non-ok login-family response, carrying the HTTP status (the
+// UI branches on status, never message text) and Retry-After in seconds on
+// 429s so the rate-limit message can show the actual wait.
+const loginError = (response: Response, message: string): Error & { status?: number; retryAfter?: number } => {
+  const err = new Error(message) as Error & { status?: number; retryAfter?: number };
+  err.status = response.status;
+  const retryAfter = parseInt(response.headers.get('Retry-After') || '', 10);
+  if (Number.isFinite(retryAfter) && retryAfter > 0) err.retryAfter = retryAfter;
+  return err;
+};
+
 // Users
 export const getUsers = async (): Promise<User[]> => {
   const cacheKey = 'getUsers';
@@ -101,9 +112,7 @@ export const login = async (username: string, password: string, opts: LoginOptio
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
       const errorMessage = errorData.error || i18n.t('api.httpError', { status: response.status });
-      const err = new Error(errorMessage) as Error & { status?: number };
-      err.status = response.status;
-      throw err;
+      throw loginError(response, errorMessage);
     }
     const userData = normalizeUser(await response.json());
     if ((userData as any).pending2fa) {
@@ -138,9 +147,7 @@ export const unlock = async (username: string, password: string): Promise<string
   });
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
-    const err = new Error(errorData.error || i18n.t('api.httpError', { status: response.status })) as Error & { status?: number };
-    err.status = response.status;
-    throw err;
+    throw loginError(response, errorData.error || i18n.t('api.httpError', { status: response.status }));
   }
   return (await response.json()).token;
 };
@@ -201,9 +208,7 @@ export const loginTotp = async (pendingToken: string, code: string): Promise<Use
     });
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
-      const err = new Error(errorData.error || i18n.t('api.httpError', { status: response.status })) as Error & { status?: number };
-      err.status = response.status;
-      throw err;
+      throw loginError(response, errorData.error || i18n.t('api.httpError', { status: response.status }));
     }
     const userData = normalizeUser(await response.json());
     updatePersistedState({
