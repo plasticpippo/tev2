@@ -6,6 +6,7 @@ import { calculateDailyClosingSummary } from '../services/dailyClosingService';
 import { logError } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
+import { resolveUserIdByPublicId } from '../services/userLookup';
 
 export const dailyClosingsRouter = express.Router();
 
@@ -123,6 +124,14 @@ dailyClosingsRouter.post('/', authenticateToken, requireAdmin, async (req: Reque
       return;
     }
 
+    // userId arrives as the user's publicId; resolve to the Int id persisted
+    // internally (400 on malformed/unknown — body-carried trust boundary).
+    const resolvedUserId = await resolveUserIdByPublicId(userId);
+    if (!resolvedUserId) {
+      res.status(400).json({ error: t('errors:dailyClosings.missingRequiredFields') });
+      return;
+    }
+
     // Get current settings to determine the business day start
     const settings = await db.settings.findFirst();
     if (!settings) {
@@ -196,7 +205,7 @@ dailyClosingsRouter.post('/', authenticateToken, requireAdmin, async (req: Reque
           tenantId: getTenantContext(),
           closedAt: new Date(closedAt),
           summary: summary as any, // Type assertion to handle JSON serialization
-          userId: userId
+          userId: resolvedUserId
         }
       });
 

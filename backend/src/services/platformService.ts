@@ -33,7 +33,8 @@ const requireTenantModel = () => {
 };
 
 export interface TenantListItem {
-  id: number;
+  /** Public UUID identifier — wire format; Int PK stays internal. */
+  id: string;
   slug: string;
   name: string;
   timezone: string;
@@ -41,7 +42,7 @@ export interface TenantListItem {
   accessUntil: Date | null;
   createdAt: Date;
   staffCount: number;
-  admins: { id: number; username: string; name: string; email: string | null }[];
+  admins: { id: string; username: string; name: string; email: string | null }[];
   /** Most recent activity across Transaction.createdAt / OrderSession.updatedAt. */
   lastUsedAt: Date | null;
 }
@@ -57,7 +58,7 @@ export const listTenants = async (): Promise<TenantListItem[]> => {
     prisma.user.groupBy({ by: ['tenantId'], _count: { _all: true } }),
     prisma.user.findMany({
       where: { role: 'Admin' },
-      select: { id: true, username: true, name: true, email: true, tenantId: true },
+      select: { id: true, publicId: true, username: true, name: true, email: true, tenantId: true },
     }),
     prisma.transaction.groupBy({ by: ['tenantId'], _max: { createdAt: true } }),
     prisma.orderSession.groupBy({ by: ['tenantId'], _max: { updatedAt: true } }),
@@ -82,7 +83,7 @@ export const listTenants = async (): Promise<TenantListItem[]> => {
   }
 
   return tenants.map((t) => ({
-    id: t.id,
+    id: t.publicId,
     slug: t.slug,
     name: t.name,
     timezone: t.timezone,
@@ -90,7 +91,7 @@ export const listTenants = async (): Promise<TenantListItem[]> => {
     accessUntil: t.accessUntil,
     createdAt: t.createdAt,
     staffCount: staffByTenant.get(t.id) ?? 0,
-    admins: (adminsByTenant.get(t.id) ?? []).map(({ id, username, name, email }) => ({ id, username, name, email })),
+    admins: (adminsByTenant.get(t.id) ?? []).map(({ publicId, username, name, email }) => ({ id: publicId, username, name, email })),
     lastUsedAt: lastUsedByTenant.get(t.id) ?? null,
   }));
 };
@@ -120,12 +121,23 @@ export const recordAudit = async (e: {
   }
 };
 
-/** Newest-first audit entries for the console (ORDER BY createdAt DESC, id DESC). */
+/** Newest-first audit entries for the console (ORDER BY createdAt DESC, id DESC).
+ *  The wire `tenantId` is the tenant's PUBLIC id (string|null) — the Int column
+ *  stays internal; resolve it here via a lookup against the Tenant table. */
 export const listAudit = async (limit: number) => {
-  return prisma.platformAuditLog.findMany({
+  const rows = await prisma.platformAuditLog.findMany({
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: limit,
   });
+  const tenantModel = requireTenantModel();
+  const tenants = tenantModel
+    ? await (tenantModel as any).findMany({
+        where: { id: { in: rows.map((r) => r.tenantId).filter((v): v is number => v !== null) } },
+        select: { id: true, publicId: true },
+      })
+    : [];
+  const publicIdByTenant = new Map(tenants.map((t: { id: number; publicId: string }) => [t.id, t.publicId]));
+  return rows.map((r) => ({ ...r, tenantId: r.tenantId === null ? null : publicIdByTenant.get(r.tenantId) ?? null }));
 };
 
 export interface CreateTenantInput {
@@ -201,7 +213,7 @@ export const createTenant = async (input: CreateTenantInput) => {
 };
 
 export const updateTenant = async (
-  id: number,
+  publicId: string,
   data: { status?: 'ACTIVE' | 'DISABLED'; accessUntil?: string | null }
 ) => {
   const model = requireTenantModel();
@@ -210,10 +222,15 @@ export const updateTenant = async (
   if (data.accessUntil !== undefined) {
     update['accessUntil'] = data.accessUntil === null ? null : new Date(data.accessUntil);
   }
+  // :id is a publicId — resolve the row first, mutate by Int id as today.
+  const existing = await (model as any).findUnique({ where: { publicId } });
+  if (!existing) {
+    throw new PlatformError(404, 'Tenant not found');
+  }
   // A PATCH setting a field to its CURRENT value must not audit an action
   // that didn't happen — snapshot the old values first.
-  const before = await (model as any).findUnique({ where: { id }, select: { status: true, accessUntil: true } });
-  const tenant = await (model as any).update({ where: { id }, data: update });
+  const before = await (model as any).findUnique({ where: { id: existing.id }, select: { status: true, accessUntil: true } });
+  const tenant = await (model as any).update({ where: { id: existing.id }, data: update });
   clearTenantCache();
   // One audit row per completed mutation: a PATCH carrying both status and
   // accessUntil writes two rows (tenantName is the snapshot from the updated row).
@@ -246,22 +263,28 @@ export const updateTenant = async (
  * tokensRevokedAt (tokenBlacklistService pattern — isTokenRevoked rejects any
  * token issued before this timestamp), so all their sessions die.
  */
-export const resetTenantAdminPassword = async (tenantId: number, userId: number, newPassword: string) => {
+export const resetTenantAdminPassword = async (tenantPublicId: string, userPublicId: string, newPassword: string) => {
   if (newPassword.length < 12) {
     throw new PlatformError(400, 'Password must be at least 12 characters');
   }
+  // :id / :userId are publicIds — resolve both on the raw client (platform lane).
+  const tenantModel = requireTenantModel();
+  const tenantRow = await (tenantModel as any).findUnique({ where: { publicId: tenantPublicId } });
+  if (!tenantRow) {
+    throw new PlatformError(404, 'Tenant not found');
+  }
+  const tenantId = tenantRow.id as number;
   const user = await prisma.user.findFirst({
-    where: { id: userId, tenantId, role: 'Admin' },
+    where: { publicId: userPublicId, tenantId, role: 'Admin' },
     select: { id: true, username: true },
   });
   if (!user) {
     throw new PlatformError(404, 'Admin user not found for this tenant');
   }
-  const tenantModel = requireTenantModel();
   const tenant = await (tenantModel as any).findUnique({ where: { id: tenantId }, select: { name: true } });
   await runAsTenant(tenantId, async () => {
     await prisma.user.update({
-      where: { id: userId },
+      where: { id: user.id },
       data: { password: await hashPassword(newPassword), tokensRevokedAt: new Date() },
     });
   });

@@ -6,6 +6,7 @@ import type { StockAdjustment as StockAdjustmentType } from '../types';
 import { logError } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
+import { resolveUserIdByPublicId } from '../services/userLookup';
 
 export const stockAdjustmentsRouter = express.Router();
 
@@ -69,6 +70,13 @@ stockAdjustmentsRouter.post('/', authenticateToken, requireAdmin, async (req: Re
     if (!stockItem) {
       return res.status(400).json({ error: t('errors:stockAdjustments.invalidStockItemId', { stockItemId }) });
     }
+
+    // userId arrives as the user's publicId; resolve to the Int id persisted
+    // internally (400 on malformed/unknown — body-carried trust boundary).
+    const resolvedUserId = await resolveUserIdByPublicId(userId);
+    if (!resolvedUserId) {
+      return res.status(400).json({ error: t('errors:stockAdjustments.invalidStockItemId', { stockItemId }) });
+    }
     
     // Use atomic transaction to ensure both stock update and adjustment record are created together
     // This prevents data inconsistency if the server crashes between operations
@@ -109,7 +117,7 @@ stockAdjustmentsRouter.post('/', authenticateToken, requireAdmin, async (req: Re
           itemName,
           quantity,
           reason,
-          userId,
+          userId: resolvedUserId,
           userName,
           createdAt: new Date()
         }

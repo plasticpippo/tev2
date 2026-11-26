@@ -1,6 +1,15 @@
 import { getTenantContext, runAsTenant } from './tenantContext';
+import { getTenantByPublicId } from './tenantService';
 import { db } from '../db';
 import { createHash } from 'crypto';
+
+/** Minimal user row auth middleware needs to build req.user. */
+export interface ResolvedUser {
+  id: number;
+  publicId: string;
+  username: string;
+  role: string;
+}
 
 /**
  * Hash a token using SHA-256
@@ -33,16 +42,18 @@ export async function revokeToken(token: string, userId: string, expiresAt: Date
 /**
  * Check if a token has been revoked
  * @param token - The JWT token to check
- * @param userId - Optional user ID to check tokensRevokedAt field
+ * @param userPublicId - The token subject's PUBLIC id (UUID string)
  * @param tokenIssuedAt - Optional token issued-at timestamp to compare with tokensRevokedAt
- * @returns True if the token is revoked, false otherwise
+ * @param tokenTenantPublicId - Optional tenant PUBLIC id claim from the token
+ * @returns { revoked, user } — user is the resolved row (Int id inside) for
+ * auth middleware to attach as req.user; null when the account is gone.
  */
 export async function isTokenRevoked(
   token: string,
-  userId?: number,
+  userPublicId?: string,
   tokenIssuedAt?: Date,
-  tokenTenantId?: number
-): Promise<boolean> {
+  tokenTenantPublicId?: string
+): Promise<{ revoked: boolean; user: ResolvedUser | null }> {
   const tokenDigest = hashToken(token);
 
   // Fail-closed: errors propagate to authenticateToken, which rejects with 401.
@@ -55,29 +66,40 @@ export async function isTokenRevoked(
   });
 
   if (revokedToken !== null) {
-    return true;
+    return { revoked: true, user: null };
   }
 
-  if (userId && tokenIssuedAt) {
+  if (userPublicId) {
     // Cloud mode: users are tenant-scoped. The request's tenant can differ
     // from the token's (cross-tenant header lie, rejected by auth middleware
     // right after this check) — look the row up in the TOKEN's tenant so this
     // check reports revocation truth instead of "user invisible → revoked".
     const lookup = () =>
-      db.user.findUnique({ where: { id: userId }, select: { tokensRevokedAt: true } });
-    const user = tokenTenantId !== undefined
-      ? await runAsTenant(tokenTenantId, lookup)
+      db.user.findUnique({
+        where: { publicId: userPublicId },
+        select: { id: true, publicId: true, username: true, role: true, tokensRevokedAt: true },
+      });
+    let tenantId: number | undefined;
+    if (tokenTenantPublicId !== undefined) {
+      // Unknown tenant publicId = bogus token → revoked (fail closed).
+      const tenant = await getTenantByPublicId(tokenTenantPublicId);
+      if (!tenant) return { revoked: true, user: null };
+      tenantId = tenant.id;
+    }
+    const user = tenantId !== undefined
+      ? await runAsTenant(tenantId, lookup)
       : await lookup();
 
     // A missing user row means the account was deleted: every token signed for
     // it is dead. Bumping tokensRevokedAt in the delete handler cannot cover
     // this — the row (and the timestamp) is gone after db.user.delete.
-    if (!user || (user.tokensRevokedAt && tokenIssuedAt < user.tokensRevokedAt)) {
-      return true;
+    if (!user || (tokenIssuedAt && user.tokensRevokedAt && tokenIssuedAt < user.tokensRevokedAt)) {
+      return { revoked: true, user: null };
     }
+    return { revoked: false, user };
   }
 
-  return false;
+  return { revoked: false, user: null };
 }
 
 /**

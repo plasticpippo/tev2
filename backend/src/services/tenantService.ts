@@ -7,7 +7,7 @@ import { prisma } from '../prisma';
  * tsc green pre-merge with zero @ts-ignore.
  */
 interface TenantModel {
-  findUnique(args: { where: { slug: string } }): Promise<TenantRow | null>;
+  findUnique(args: { where: { slug: string } | { publicId: string } }): Promise<TenantRow | null>;
   findFirst(args: { where: { slug: string } }): Promise<TenantRow | null>;
 }
 
@@ -18,6 +18,8 @@ export const TENANT_STATUS = { ACTIVE: 'ACTIVE', DISABLED: 'DISABLED' } as const
 
 export interface TenantRow {
   id: number;
+  /** Public identifier exposed at trust boundaries (JWT tenantId claim, API). */
+  publicId: string;
   slug: string;
   name: string;
   status: string;
@@ -56,4 +58,11 @@ export const getTenantById = async (id: number): Promise<TenantRow | null> => {
   const model = tenantModel();
   if (!model) return null;
   return (model as any).findUnique({ where: { id } }) as Promise<TenantRow | null>;
+};
+
+/** Raw (unscoped) lookup by publicId — the Tenant table is global, not tenant-owned. */
+export const getTenantByPublicId = async (publicId: string): Promise<TenantRow | null> => {
+  const model = tenantModel();
+  if (!model) return null;
+  return model.findUnique({ where: { publicId } });
 };

@@ -70,7 +70,7 @@ async function main(): Promise<void> {
     await runAsTenant(existing.id, async () => {
       await tenantModel.update({ where: { id: existing.id }, data: { status: 'DISABLED' } });
     });
-    console.log(`Tenant ${existing.id} (${slug}) set to DISABLED.`);
+    console.log(`Tenant ${existing.id} publicId=${existing.publicId} (${slug}) set to DISABLED.`);
     return;
   }
 
@@ -89,7 +89,7 @@ async function main(): Promise<void> {
   }
 
   const tenant = await createTenant({ name, slug, timezone, adminUsername, adminPassword, adminEmail, accessDays });
-  console.log(`Created tenant: id=${tenant.id} slug=${slug} timezone=${timezone}${accessDays ? ` accessUntil=${tenant.accessUntil?.toISOString()}` : ''}`);
+  console.log(`Created tenant: id=${tenant.id} publicId=${tenant.publicId} slug=${slug} timezone=${timezone}${accessDays ? ` accessUntil=${tenant.accessUntil?.toISOString()}` : ''}`);
   console.log(`Created settings row: id from defaults of tenant 1`);
   console.log(`Created admin user: username=${adminUsername}${adminEmail ? ` email=${adminEmail}` : ''}`);
 }

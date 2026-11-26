@@ -180,8 +180,9 @@ platformRouter.post('/tenants', platformAuth, async (req: Request, res: Response
 platformRouter.patch('/tenants/:id', platformAuth, async (req: Request, res: Response) => {
   const body = parseOr400(updateTenantSchema, req, res);
   if (body === undefined) return;
-  const id = Number.parseInt(req.params.id, 10);
-  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid tenant id' });
+  // :id is the tenant's publicId UUID; numeric/legacy ids fail closed with 400.
+  const id = req.params.id;
+  if (!/^[0-9a-fA-F-]{36}$/.test(id)) return res.status(400).json({ error: 'Invalid tenant id' });
   try {
     const tenant = await updateTenant(id, body as { status?: 'ACTIVE' | 'DISABLED'; accessUntil?: string | null });
     // Status/accessUntil changes must be live on the next request, not after
@@ -199,9 +200,10 @@ platformRouter.post(
   async (req: Request, res: Response) => {
     const body = parseOr400(resetPasswordSchema, req, res);
     if (body === undefined) return;
-    const id = Number.parseInt(req.params.id, 10);
-    const userId = Number.parseInt(req.params.userId, 10);
-    if (!Number.isInteger(id) || !Number.isInteger(userId)) {
+    // :id and :userId are publicId UUIDs; numeric/legacy ids fail closed.
+    const id = req.params.id;
+    const userId = req.params.userId;
+    if (!/^[0-9a-fA-F-]{36}$/.test(id) || !/^[0-9a-fA-F-]{36}$/.test(userId)) {
       return res.status(400).json({ error: 'Invalid id' });
     }
     try {

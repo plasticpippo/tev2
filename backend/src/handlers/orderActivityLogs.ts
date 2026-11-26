@@ -4,6 +4,7 @@ import { db } from '../db';
 import type { OrderActivityLog } from '../types';
 import { logWarn, logError } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
+import { resolveUserIdByPublicId } from '../services/userLookup';
 
 export const orderActivityLogsRouter = express.Router();
 
@@ -109,14 +110,21 @@ orderActivityLogsRouter.post('/', authenticateToken, async (req: Request, res: R
   const t = req.t.bind(req);
   try {
     const { action, details, userId, userName } = req.body as Omit<OrderActivityLog, 'id' | 'createdAt'>;
-    
+
+    // userId arrives as the user's publicId; resolve to the Int id persisted
+    // internally (400 on malformed/unknown — same posture as the login guard).
+    const resolvedUserId = await resolveUserIdByPublicId(userId);
+    if (!resolvedUserId) {
+      return res.status(400).json({ error: t('orderActivityLogs.log.createError') });
+    }
+
     const orderActivityLog = await db.orderActivityLog.create({
       data: {
         tenantId: getTenantContext(),
         action,
         // Store details as JSON string if it's an object/array, otherwise store as string
         details: details as any, // Json column: pass through; JSON.stringify double-encodes
-        userId,
+        userId: resolvedUserId,
         userName,
         createdAt: new Date()
       }

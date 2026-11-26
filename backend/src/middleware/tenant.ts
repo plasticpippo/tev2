@@ -15,7 +15,7 @@ const BYPASS_PATHS = new Set(['/api/health', '/api/version']);
 const PASS_NULL_PATHS = new Set(['/api/users/login', '/api/users/login/totp']);
 
 interface CacheEntry {
-  tenant: { id: number; slug: string; name: string; status: string; accessUntil: Date | null } | null;
+  tenant: { id: number; publicId: string; slug: string; name: string; status: string; accessUntil: Date | null } | null;
   expiresAt: number;
 }
 

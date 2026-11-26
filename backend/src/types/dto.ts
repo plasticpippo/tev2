@@ -3,7 +3,8 @@
  * Excludes sensitive fields like password
  */
 export interface UserResponseDTO {
-  id: number;
+  /** Public UUID identifier — the Int PK never leaves the backend. */
+  id: string;
   name: string;
   username: string;
   role: string;
@@ -15,7 +16,7 @@ export interface UserResponseDTO {
 // Transform a user object to a DTO
 export function toUserDTO(user: any): UserResponseDTO {
   return {
-    id: user.id,
+    id: user.publicId,
     name: user.name,
     username: user.username,
     role: user.role === 'ADMIN' ? 'Admin' : user.role,
@@ -32,14 +33,15 @@ export function toUserDTOArray(users: any[]): UserResponseDTO[] {
 
 // Safe representation for entities that reference users but don't expose full user data
 export interface UserReferenceDTO {
-  id: number;
+  /** Public UUID identifier — the Int PK never leaves the backend. */
+  id: string;
   name: string;
 }
 
 // Transform user data to a safe reference DTO (for cases where we need to reference a user without exposing full details)
 export function toUserReferenceDTO(user: any): UserReferenceDTO {
   return {
-    id: user.id,
+    id: user.publicId,
     name: user.name,
   };
 }

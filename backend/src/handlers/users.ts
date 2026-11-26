@@ -14,7 +14,8 @@ import { z } from 'zod';
 import { validateJwtSecret } from '../utils/jwtSecretValidation';
 import { logError, logAuthEvent, logDataAccess, logAuditEvent, logSecurityAlert } from '../utils/logger';
 import { toUserDTO, toUserDTOArray, toUserReferenceDTO, toUserReferenceDTOArray } from '../types/dto';
-import { getTenantById, isTenantBlocked } from '../services/tenantService';
+import { getTenantById, getTenantByPublicId, isTenantBlocked } from '../services/tenantService';
+import { isPublicId, resolveUserIdByPublicId } from '../services/userLookup';
 import { generateTotpSecret, totpKeyUri, verifyTotp } from '../services/totpService';
 import { isPinLocked, recordPinFailure, resetPinFailures } from '../services/pinLockout';
 import { createHash } from 'crypto';
@@ -106,12 +107,12 @@ usersRouter.get('/staff-list', async (req: Request, res: Response) => {
     const tenantId = req.tenantId ?? 1;
     const users = await db.user.findMany({
       where: { tenantId },
-      select: { id: true, name: true, role: true }
+      select: { publicId: true, name: true, role: true }
     });
     res.json(
       users
         .filter(u => !isAdminRole(u.role))
-        .map(u => ({ id: u.id, name: u.name, role: u.role === 'ADMIN' ? 'Admin' : u.role }))
+        .map(u => ({ id: u.publicId, name: u.name, role: u.role === 'ADMIN' ? 'Admin' : u.role }))
     );
   } catch (error) {
     logError(error instanceof Error ? error : 'Error fetching staff list', {
@@ -126,13 +127,13 @@ usersRouter.get('/:id', authenticateToken, async (req: Request, res: Response) =
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
-    // Non-numeric ids ('me', 'profile', …) hit this route; NaN into Prisma
-    // throws PrismaClientValidationError → 500. Answer 400 instead.
-    if (!Number.isInteger(Number(id))) {
+    // :id is a publicId UUID now; non-uuid ids ('me', 'profile', legacy numeric
+    // ids) hit this route — answer 400 instead of a Prisma 500/404.
+    if (!isPublicId(id)) {
       return res.status(400).json({ error: t('users.notFound') });
     }
     const user = await db.user.findUnique({
-      where: { id: Number(id) }
+      where: { publicId: id }
     });
     
     if (!user) {
@@ -240,11 +241,22 @@ usersRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =
       email?: string | null;
       pin?: string | null;
     };
-    
+
+    // :id is a publicId UUID; anything else (legacy numeric ids included) is 400.
+    if (!isPublicId(id)) {
+      return res.status(400).json({ error: t('users.notFound') });
+    }
+
+    // Resolve the target user first: authorization compares Int ids internally.
+    const target = await db.user.findUnique({ where: { publicId: id } });
+    if (!target) {
+      return res.status(404).json({ error: t('users.notFound') });
+    }
+
     // Get authenticated user info
     const authenticatedUserId = Number(req.user?.id);
     const authenticatedUserRole = req.user?.role;
-    const targetUserId = Number(id);
+    const targetUserId = target.id;
     
     // Check if user is admin
     const isAdmin = isAdminRole(authenticatedUserRole);
@@ -389,26 +401,29 @@ usersRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request,
   try {
     const { id } = req.params;
 
+    if (!isPublicId(id)) {
+      return res.status(400).json({ error: t('users.notFound') });
+    }
+
+    // Resolve by publicId: self-delete guard + delete both run on the Int id.
+    const existing = await db.user.findUnique({ where: { publicId: id } });
+    if (!existing) {
+      return res.status(404).json({ error: t('users.notFound') });
+    }
+
     // An admin deleting their own account can leave the tenant without any
     // admin (last-admin lockout) — refuse at this choke point.
-    if (Number(id) === req.user?.id) {
+    if (existing.id === req.user?.id) {
       return res.status(400).json({ error: t('users.cannotDeleteSelf') });
     }
 
-    // Get user info before deletion for logging
-    const user = await db.user.findUnique({
-      where: { id: Number(id) }
-    });
-    
-    if (user) {
-      // Log user deletion event
-      logDataAccess('user', user.id, 'DELETE', req.user?.id, req.user?.username);
-    }
-    
+    // Log user deletion event
+    logDataAccess('user', existing.id, 'DELETE', req.user?.id, req.user?.username);
+
     await db.user.delete({
-      where: { id: Number(id) }
+      where: { id: existing.id }
     });
-    
+
     res.status(204).send();
   } catch (error) {
     logError(error instanceof Error ? error : 'Error deleting user', {
@@ -426,23 +441,25 @@ usersRouter.post('/login', loginRateLimiter, async (req: Request, res: Response)
   try {
     const { username, password, pin, mode, listLogin, userId } = req.body as {
       username?: string; password?: string; pin?: string;
-      mode?: string; listLogin?: boolean; userId?: number;
+      mode?: string; listLogin?: boolean; userId?: string;
     };
 
-    // USER_LIST logins may address the user by id (the staff-list endpoint
-    // exposes id/name/role but NOT usernames — they are credentials).
+    // USER_LIST logins may address the user by publicId (the staff-list
+    // endpoint exposes publicId/name/role but NOT usernames — they are
+    // credentials).
     if (!username && !(listLogin && userId)) {
       return res.status(400).json({ error: t('auth.missingCredentials') });
     }
 
     // Operator-injection guard: a JSON body can smuggle Prisma filter
-    // objects through username/userId — reject non-string/NaN identifiers
-    // before they reach any findFirst where clause. Generic error on
-    // purpose: do not reveal which field failed.
+    // objects through username/userId — reject non-string/invalid identifiers
+    // before they reach any findFirst where clause. userId is a publicId UUID;
+    // legacy numeric ids fail closed here. Generic error on purpose: do not
+    // reveal which field failed.
     if (username && typeof username !== 'string') {
       return res.status(400).json({ error: t('auth.missingCredentials') });
     }
-    if (listLogin && userId && Number.isNaN(Number(userId))) {
+    if (listLogin && userId && !isPublicId(userId)) {
       return res.status(400).json({ error: t('auth.missingCredentials') });
     }
 
@@ -514,7 +531,7 @@ usersRouter.post('/login', loginRateLimiter, async (req: Request, res: Response)
           return res.status(401).json({ error: t('auth.invalidCredentials') });
         }
         user = userId
-          ? await db.user.findFirst({ where: { tenantId, id: userId } })
+          ? await db.user.findFirst({ where: { tenantId, publicId: userId } })
           : await db.user.findFirst({ where: { tenantId, username } });
         if (user && isAdminRole(user.role)) {
           // Admins can never list-login, even by accident.
@@ -625,7 +642,7 @@ usersRouter.post('/login', loginRateLimiter, async (req: Request, res: Response)
 const loginWithUser = async (
   req: Request,
   res: Response,
-  user: { id: number; username: string; password: string; role: string; tenantId: number | null; totpEnabled: boolean; totpSecret: string | null } | null,
+  user: { id: number; publicId: string; username: string; password: string; role: string; tenantId: number | null; totpEnabled: boolean; totpSecret: string | null } | null,
   password: string,
   identifier: string,
   t: (k: string) => string,
@@ -658,15 +675,21 @@ const loginWithUser = async (
       return void res.status(401).json({ error: t('auth.invalidCredentials') });
     }
 
+    // Tenant row (for the JWT's tenant publicId claim + the response badge).
+    // `?? 1` legacy fallback resolves tenant 1's publicId.
+    const tenant = req.tenant && req.tenant.id === (user.tenantId ?? 1)
+      ? req.tenant
+      : await getTenantById(user.tenantId ?? 1);
+
     // TOTP-enabled accounts: password alone must NOT mint a session token.
     // Issue a 5-minute "pending 2FA" token instead; /login/totp exchanges it
     // plus a valid authenticator code for the real session token.
     if (user.totpEnabled && user.totpSecret) {
       const pendingToken = await new SignJWT({
-        id: user.id,
+        id: user.publicId,
         username: user.username,
         role: user.role,
-        tenantId: user.tenantId ?? 1,
+        tenantId: tenant?.publicId,
         pending2fa: true,
         // Email identifier = owner login: the TOTP exchange re-reads
         // ownerTokenDays from Settings to size the session token.
@@ -682,13 +705,13 @@ const loginWithUser = async (
       return void res.json({ pending2fa: true, pendingToken });
     }
 
-    // Generate JWT token
+    // Generate JWT token (claims carry PUBLIC ids; internal ids stay Int)
     const secret = new TextEncoder().encode(JWT_SECRET);
     const token = await new SignJWT({
-      id: user.id,
+      id: user.publicId,
       username: user.username,
       role: user.role,
-      tenantId: user.tenantId ?? 1
+      tenantId: tenant?.publicId
     })
       .setProtectedHeader({ alg: 'HS256' })
       .setIssuedAt()
@@ -716,9 +739,6 @@ const loginWithUser = async (
     // Transform user to DTO to exclude sensitive fields. tenantSlug/Name tell
     // the frontend which company this machine is bound to (apex-domain cloud).
     const userDTO = toUserDTO(user);
-    const tenant = req.tenant && req.tenant.id === (user.tenantId ?? 1)
-      ? req.tenant
-      : await getTenantById(user.tenantId ?? 1);
     res.json({
       ...userDTO,
       token,
@@ -741,7 +761,7 @@ const loginWithUser = async (
 const finishStaffNoSecretLogin = async (
   req: Request,
   res: Response,
-  user: { id: number; username: string; role: string; tenantId: number | null; totpEnabled: boolean; totpSecret: string | null } | null,
+  user: { id: number; publicId: string; username: string; role: string; tenantId: number | null; totpEnabled: boolean; totpSecret: string | null } | null,
   identifier: string,
   t: (k: string) => string
 ): Promise<void> => {
@@ -754,12 +774,13 @@ const finishStaffNoSecretLogin = async (
     });
     return void res.status(401).json({ error: t('auth.invalidCredentials') });
   }
+  const tenant = await getTenantById(user.tenantId ?? 1);
   const secret = new TextEncoder().encode(JWT_SECRET);
   const token = await new SignJWT({
-    id: user.id,
+    id: user.publicId,
     username: user.username,
     role: user.role,
-    tenantId: user.tenantId ?? 1
+    tenantId: tenant?.publicId
   })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
@@ -768,24 +789,24 @@ const finishStaffNoSecretLogin = async (
   logAuthEvent('LOGIN', user.id, user.username, true, {
     correlationId: (req as any).correlationId
   });
-  const tenant = await getTenantById(user.tenantId ?? 1);
   res.json({ ...toUserDTO(user), token, tenantSlug: tenant?.slug, tenantName: tenant?.name });
 };
 
 const finishStaffSessionLogin = async (
   req: Request,
   res: Response,
-  user: { id: number; username: string; password: string; role: string; tenantId: number | null; totpEnabled: boolean; totpSecret: string | null; pin: string | null },
+  user: { id: number; publicId: string; username: string; password: string; role: string; tenantId: number | null; totpEnabled: boolean; totpSecret: string | null; pin: string | null },
   t: (k: string) => string
 ): Promise<void> => {
   try {
+    const tenant = await getTenantById(user.tenantId ?? 1);
     // TOTP-enabled staff keep the second factor even in PIN mode.
     if (user.totpEnabled && user.totpSecret) {
       const pendingToken = await new SignJWT({
-        id: user.id,
+        id: user.publicId,
         username: user.username,
         role: user.role,
-        tenantId: user.tenantId ?? 1,
+        tenantId: tenant?.publicId,
         pending2fa: true
       })
         .setProtectedHeader({ alg: 'HS256' })
@@ -800,10 +821,10 @@ const finishStaffSessionLogin = async (
 
     const secret = new TextEncoder().encode(JWT_SECRET);
     const token = await new SignJWT({
-      id: user.id,
+      id: user.publicId,
       username: user.username,
       role: user.role,
-      tenantId: user.tenantId ?? 1
+      tenantId: tenant?.publicId
     })
       .setProtectedHeader({ alg: 'HS256' })
       .setIssuedAt()
@@ -812,7 +833,6 @@ const finishStaffSessionLogin = async (
     logAuthEvent('LOGIN', user.id, user.username, true, {
       correlationId: (req as any).correlationId
     });
-    const tenant = await getTenantById(user.tenantId ?? 1);
     res.json({ ...toUserDTO(user), token, tenantSlug: tenant?.slug, tenantName: tenant?.name });
   } catch (error) {
     logError(error instanceof Error ? error : 'Error during staff login', {
@@ -839,12 +859,22 @@ usersRouter.post('/login/totp', totpRateLimiter, async (req: Request, res: Respo
       return res.status(401).json({ error: t('auth.invalidCredentials') });
     }
 
-    const user = await runAsTenant(Number(payload.tenantId), () =>
+    // Claims are PUBLIC ids now; anything else is a legacy/foreign token.
+    if (typeof payload.id !== 'string' || typeof payload.tenantId !== 'string') {
+      return res.status(401).json({ error: t('auth.invalidCredentials') });
+    }
+
+    // Re-scope to the pending token's tenant, resolved by its publicId claim.
+    const tokenTenant = await getTenantByPublicId(payload.tenantId);
+    if (!tokenTenant) {
+      return res.status(401).json({ error: t('auth.invalidCredentials') });
+    }
+    const user = await runAsTenant(tokenTenant.id, () =>
       db.user.findFirst({
-        where: { id: Number(payload.id), tenantId: Number(payload.tenantId) }
+        where: { publicId: payload.id as string, tenantId: tokenTenant.id }
       }));
     if (!user?.totpEnabled || !user.totpSecret || !verifyTotp(String(code), user.totpSecret)) {
-      logAuthEvent('LOGIN_2FA_FAILED', Number(payload.id), String(payload.username), false, {
+      logAuthEvent('LOGIN_2FA_FAILED', user?.id, String(payload.username), false, {
         correlationId: (req as any).correlationId
       });
       return res.status(401).json({ error: t('auth.invalidCredentials') });
@@ -864,7 +894,7 @@ usersRouter.post('/login/totp', totpRateLimiter, async (req: Request, res: Respo
     try {
       await prisma.revokedToken.create({
         data: {
-          tenantId: Number(payload.tenantId),
+          tenantId: tokenTenant.id,
           tokenDigest: createHash('sha256').update(pendingToken).digest('hex'),
           userId: user.id,
           expiresAt: new Date((payload.exp as number) * 1000),
@@ -884,15 +914,15 @@ usersRouter.post('/login/totp', totpRateLimiter, async (req: Request, res: Respo
     const isOwnerLogin = Boolean(payload.isOwnerLogin);
     let tokenDays: number | undefined;
     if (isOwnerLogin) {
-      const ownerSettings = await runAsTenant(Number(payload.tenantId), () =>
-        prisma.settings.findUnique({ where: { tenantId: Number(payload.tenantId) } }));
+      const ownerSettings = await runAsTenant(tokenTenant.id, () =>
+        prisma.settings.findUnique({ where: { tenantId: tokenTenant.id } }));
       tokenDays = ownerSettings?.ownerTokenDays;
     }
     const token = await new SignJWT({
-      id: user.id,
+      id: user.publicId,
       username: user.username,
       role: user.role,
-      tenantId: user.tenantId ?? 1
+      tenantId: tokenTenant.publicId
     })
       .setProtectedHeader({ alg: 'HS256' })
       .setIssuedAt()
@@ -1044,17 +1074,24 @@ usersRouter.get('/:id/receipt-preference', authenticateToken, async (req: Reques
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
+    // :id is a publicId UUID; legacy numeric ids fail closed with 400.
+    if (!isPublicId(id)) {
+      return res.status(400).json({ error: t('users.invalidId') });
+    }
+    const target = await db.user.findUnique({
+      where: { publicId: id },
+      select: { id: true }
+    });
+    if (!target) {
+      return res.status(404).json({ error: t('users.notFound') });
+    }
     const authenticatedUserId = Number(req.user?.id);
     const authenticatedUserRole = req.user?.role;
-    const targetUserId = Number(id);
+    const targetUserId = target.id;
     const isAdmin = isAdminRole(authenticatedUserRole);
 
     if (!isAdmin && authenticatedUserId !== targetUserId) {
       return res.status(403).json({ error: t('errors.authorization.cannotAccessOtherUser') });
-    }
-
-    if (isNaN(targetUserId)) {
-      return res.status(400).json({ error: t('users.invalidId') });
     }
 
     const user = await db.user.findUnique({
@@ -1081,17 +1118,24 @@ usersRouter.put('/:id/receipt-preference', authenticateToken, async (req: Reques
   try {
     const { id } = req.params;
     const { receiptFromPaymentDefault } = req.body;
+    // :id is a publicId UUID; legacy numeric ids fail closed with 400.
+    if (!isPublicId(id)) {
+      return res.status(400).json({ error: t('users.invalidId') });
+    }
+    const target = await db.user.findUnique({
+      where: { publicId: id },
+      select: { id: true }
+    });
+    if (!target) {
+      return res.status(404).json({ error: t('users.notFound') });
+    }
     const authenticatedUserId = Number(req.user?.id);
     const authenticatedUserRole = req.user?.role;
-    const targetUserId = Number(id);
+    const targetUserId = target.id;
     const isAdmin = isAdminRole(authenticatedUserRole);
 
     if (!isAdmin && authenticatedUserId !== targetUserId) {
       return res.status(403).json({ error: t('errors.authorization.cannotModifyOtherUser') });
-    }
-
-    if (isNaN(targetUserId)) {
-      return res.status(400).json({ error: t('users.invalidId') });
     }
 
     if (receiptFromPaymentDefault !== null && receiptFromPaymentDefault !== undefined && typeof receiptFromPaymentDefault !== 'boolean') {
@@ -1131,13 +1175,15 @@ usersRouter.post('/auth/revoke-all', authenticateToken, requireAdmin, async (req
   const t = req.t.bind(req);
   try {
     const { userId } = req.body;
-    
-    if (!userId) {
+
+    // userId is a publicId now; resolve to the Int id the blacklist uses.
+    const resolvedId = await resolveUserIdByPublicId(userId);
+    if (!resolvedId) {
       return res.status(400).json({ error: t('users.userIdRequired') });
     }
-    
+
     // Revoke all tokens for the target user
-    await revokeAllUserTokens(userId.toString());
+    await revokeAllUserTokens(String(resolvedId));
     
     // Return success response
     res.status(200).json({ message: t('users.tokensRevoked') });

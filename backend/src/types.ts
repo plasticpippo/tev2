@@ -7,12 +7,14 @@ declare global {
       t: (key: string, options?: any) => string;
       user?: {
         id: number;
+        /** Public UUID identifier — the only user id clients may see/send. */
+        publicId: string;
         username: string;
         role: string;
       };
       layout?: VariantLayout | SharedLayout;
       tenantId?: number;
-      tenant?: { id: number; slug: string; name: string; status: string };
+      tenant?: { id: number; publicId: string; slug: string; name: string; status: string };
     }
   }
 }

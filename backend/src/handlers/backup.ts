@@ -9,9 +9,9 @@ import { requireAdmin } from '../middleware/authorization';
 import { backupUpload } from '../middleware/upload';
 import { logError, logInfo } from '../utils/logger';
 import { db } from '../db';
-import { getTenantContext } from '../services/tenantContext';
+import { getTenantContext, runAsTenant } from '../services/tenantContext';
+import { getTenantById } from '../services/tenantService';
 import { listActiveTenants } from '../services/tenantList';
-import { runAsTenant } from '../services/tenantContext';
 import '../types';
 
 const execFileAsync = promisify(execFile);
@@ -81,7 +81,9 @@ backupRouter.get('/local/tenant-export', authenticateToken, requireAdmin, async 
 
   const pad = (n: number) => String(n).padStart(2, '0');
   const now = new Date();
-  const filename = `assopos-${tenantId}-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.json`;
+  // Filename carries the tenant's PUBLIC id; Int id only as a pre-merge fallback.
+  const tenantPublicId = (await getTenantById(tenantId))?.publicId ?? String(tenantId);
+  const filename = `assopos-${tenantPublicId}-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.json`;
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Content-Disposition', `attachment; filename=${filename}`);
   res.json(data);
