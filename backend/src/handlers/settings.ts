@@ -341,9 +341,10 @@ settingsRouter.put('/', authenticateToken, requireAdmin, async (req: Request, re
       }
     }
 
-    // Validate login settings — USER_LIST/USER_LIST_PIN were removed
-    // 2026-11-26 (no staff data visible pre-auth); writes are rejected.
-    if (login?.staffLoginMode !== undefined && !['PASSWORD', 'PIN'].includes(login.staffLoginMode)) {
+    // Validate login settings — the 4 modes are all valid (USER_LIST /
+    // USER_LIST_PIN are manager-unlock-gated since 2026-11-26); unknown
+    // values are rejected.
+    if (login?.staffLoginMode !== undefined && !['PASSWORD', 'PIN', 'USER_LIST', 'USER_LIST_PIN'].includes(login.staffLoginMode)) {
       res.status(400).json({ error: t('errors:validation.invalidValue') });
       return;
     }

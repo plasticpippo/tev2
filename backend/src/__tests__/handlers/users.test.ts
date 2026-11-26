@@ -11,6 +11,8 @@ jest.mock('../../prisma', () => ({
   prisma: mockDeep<PrismaClient>(),
 }));
 
+// db stays the REAL tenant-scoped proxy (it wraps the mocked prisma above).
+
 jest.mock('../../middleware/auth', () => ({
   authenticateToken: (req: Request, _res: Response, next: NextFunction) => {
     (req as any).user = { id: 1, username: 'caller', role: currentCallerRole };
@@ -277,6 +279,30 @@ describe('POST /api/users/login — operator-injection guards', () => {
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('auth.missingCredentials');
     expect(mockedPrisma.user.findFirst).not.toHaveBeenCalled();
+  });
+});
+
+// Manager-unlock tap-to-login: GET /staff-list is authenticated now (same
+// tenant), and returns non-admin staff with minimal fields only. The 401
+// paths (tokenless / cross-tenant) live in tenancy/loginModes.test.ts where
+// authenticateToken is mocked header-aware.
+describe('GET /api/users/staff-list — authenticated tap-to-login list', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    currentCallerRole = 'ADMIN';
+  });
+
+  it('returns non-admins only, keyed by publicId, without credential fields', async () => {
+    mockedPrisma.user.findMany.mockResolvedValue([
+      { publicId: PUB1, name: 'María', role: 'Cashier' },
+      { publicId: PUB2, name: 'Admin', role: 'ADMIN' },
+    ] as any);
+
+    const res = await request(app).get('/api/users/staff-list');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([{ id: PUB1, name: 'María', role: 'Cashier' }]);
+    expect(mockedPrisma.user.findMany).toHaveBeenCalledTimes(1);
   });
 });
 

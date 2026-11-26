@@ -96,8 +96,19 @@ jest.mock('../../services/totpService', () => ({
 }));
 
 jest.mock('../../middleware/auth', () => ({
-  authenticateToken: (req: Request, _res: Response, next: NextFunction) => {
-    (req as any).user = { id: 1, username: 'caller', role: 'ADMIN' };
+  // Header-aware stand-in for the real authenticateToken: no Bearer → 401
+  // (tokenless listLogin / staff-list must never pass); a token whose tenant
+  // claim (x-test-token-tenant) differs from the request tenant → 401.
+  authenticateToken: (req: Request, res: Response, next: NextFunction) => {
+    const auth = req.headers.authorization;
+    if (!auth || !auth.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'errors.auth.noTokenProvided' });
+    }
+    const claim = req.headers['x-test-token-tenant'];
+    if (claim && claim !== (req as any).tenant?.publicId) {
+      return res.status(401).json({ error: 'errors.auth.invalidOrExpiredToken' });
+    }
+    (req as any).user = { id: 54, publicId: '54444444-4444-4444-8444-444444444444', username: 'caller', role: 'ADMIN' };
     next();
   },
 }));
@@ -300,46 +311,139 @@ describe('staff login modes', () => {
     expect(expirationTimes).toHaveLength(0);
   });
 
-  // --------------------------------- legacy stored modes (no migration needed)
-  test('legacy USER_LIST row → treated as PASSWORD: password login works', async () => {
+  // ------------------------- tap-to-login (USER_LIST / USER_LIST_PIN, gated)
+  test('USER_LIST tenant: plain password login (mode PASSWORD) → 401 (mode mismatch)', async () => {
     settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST', ownerTokenDays: 1 });
     userFindFirst.mockResolvedValue(staffUser());
-    (comparePassword as jest.Mock).mockResolvedValue(true);
 
     const r = await request(app).post('/api/users/login')
       .send({ username: 'maria', password: 'a-long-password', mode: 'PASSWORD' });
-    expect(r.status).toBe(200);
-    expect(r.body.username).toBe('maria');
-  });
-
-  test('legacy USER_LIST row: stale list-style request (mode USER_LIST) → 401', async () => {
-    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST', ownerTokenDays: 1 });
-    userFindFirst.mockResolvedValue(staffUser());
-
-    const r = await request(app).post('/api/users/login')
-      .send({ username: 'maria', password: 'a-long-password', listLogin: true, mode: 'USER_LIST' });
     expect(r.status).toBe(401);
     expect(r.body.token).toBeUndefined();
   });
 
-  test('legacy USER_LIST_PIN row → treated as PIN: PIN login works', async () => {
+  test('listLogin without a Bearer token → 401, never a session', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST', ownerTokenDays: 1 });
+
+    const r = await request(app).post('/api/users/login')
+      .send({ listLogin: true, userId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', mode: 'USER_LIST' });
+    expect(r.status).toBe(401);
+    expect(r.body.token).toBeUndefined();
+    expect(expirationTimes).toHaveLength(0);
+  });
+
+  test('USER_LIST listLogin with valid same-tenant token → 200 session', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST', ownerTokenDays: 1 });
+    // 1st lookup: the unlocker (admin, from the token); 2nd: the tapped staff.
+    userFindFirst.mockResolvedValueOnce(adminUser()).mockResolvedValueOnce(staffUser());
+
+    const r = await request(app).post('/api/users/login')
+      .set('Authorization', 'Bearer unlock-token')
+      .send({ listLogin: true, userId: staffUser().publicId, mode: 'USER_LIST' });
+    expect(r.status).toBe(200);
+    expect(r.body.username).toBe('maria');
+    expect(r.body.token).toBe('session-token');
+    expect(expirationTimes[expirationTimes.length - 1]).toBe('24h');
+  });
+
+  test('listLogin with a cross-tenant token → 401', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST', ownerTokenDays: 1 });
+
+    const r = await request(app).post('/api/users/login')
+      .set('Authorization', 'Bearer other-tenant-token')
+      .set('x-test-token-tenant', '99999999-9999-4999-8999-999999999999')
+      .send({ listLogin: true, userId: staffUser().publicId, mode: 'USER_LIST' });
+    expect(r.status).toBe(401);
+    expect(userFindFirst).not.toHaveBeenCalled();
+  });
+
+  test('USER_LIST_PIN wrong PIN with valid token → 401', async () => {
     settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST_PIN', ownerTokenDays: 1 });
-    userFindFirst.mockResolvedValue(staffUser({ pin: 'pin-hash' }));
+    userFindFirst.mockResolvedValueOnce(adminUser()).mockResolvedValueOnce(staffUser({ pin: 'pin-hash' }));
     (comparePassword as jest.Mock).mockImplementation(
       async (plain: string) => plain === '1234');
 
     const r = await request(app).post('/api/users/login')
-      .send({ username: 'maria', pin: '1234', mode: 'PIN' });
+      .set('Authorization', 'Bearer unlock-token')
+      .send({ listLogin: true, userId: staffUser().publicId, mode: 'USER_LIST_PIN', pin: '9999' });
+    expect(r.status).toBe(401);
+    expect(r.body.token).toBeUndefined();
+    expect(expirationTimes).toHaveLength(0);
+  });
+
+  test('USER_LIST_PIN correct PIN with valid token → 200 session', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST_PIN', ownerTokenDays: 1 });
+    userFindFirst.mockResolvedValueOnce(adminUser()).mockResolvedValueOnce(staffUser({ pin: 'pin-hash' }));
+    (comparePassword as jest.Mock).mockImplementation(
+      async (plain: string) => plain === '1234');
+
+    const r = await request(app).post('/api/users/login')
+      .set('Authorization', 'Bearer unlock-token')
+      .send({ listLogin: true, userId: staffUser().publicId, mode: 'USER_LIST_PIN', pin: '1234' });
     expect(r.status).toBe(200);
     expect(r.body.username).toBe('maria');
     expect(expirationTimes[expirationTimes.length - 1]).toBe('24h');
   });
 
-  test('staff-list endpoint is gone: GET /api/users/staff-list no longer serves staff data', async () => {
+  test('staff-list: 401 without a token — no staff data to unauthenticated callers', async () => {
     const r = await request(app).get('/api/users/staff-list');
-    // Falls through to the authenticated /:id route → 400 (non-UUID id), never 200.
-    expect(r.status).toBe(400);
+    expect(r.status).toBe(401);
     expect(userFindMany).not.toHaveBeenCalled();
+  });
+
+  test('staff-list: 401 with a cross-tenant token', async () => {
+    const r = await request(app).get('/api/users/staff-list')
+      .set('Authorization', 'Bearer other-tenant-token')
+      .set('x-test-token-tenant', '99999999-9999-4999-8999-999999999999');
+    expect(r.status).toBe(401);
+    expect(userFindMany).not.toHaveBeenCalled();
+  });
+
+  test('staff-list: 200 with a same-tenant token, non-admins only, minimal fields', async () => {
+    userFindMany.mockResolvedValue([
+      { publicId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Maria', role: 'Cashier' },
+      { publicId: '54444444-4444-4444-8444-444444444444', name: 'Admin', role: 'ADMIN' },
+    ]);
+
+    const r = await request(app).get('/api/users/staff-list')
+      .set('Authorization', 'Bearer unlock-token');
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual([
+      { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Maria', role: 'Cashier' },
+    ]);
+  });
+
+  // --------------------------------------------------- manager unlock
+  test('unlock as non-admin (Cashier) → generic 401, no token', async () => {
+    userFindFirst.mockResolvedValue(staffUser()); // role Cashier
+    (comparePassword as jest.Mock).mockResolvedValue(true); // even a VALID password
+
+    const r = await request(app).post('/api/users/unlock')
+      .send({ username: 'maria', password: 'a-long-password' });
+    expect(r.status).toBe(401);
+    expect(r.body).toEqual({ error: 'auth.invalidCredentials' });
+    expect(expirationTimes).toHaveLength(0);
+  });
+
+  test('unlock as admin with correct password → 200 with a token', async () => {
+    userFindFirst.mockResolvedValue(adminUser());
+    (comparePassword as jest.Mock).mockResolvedValue(true);
+
+    const r = await request(app).post('/api/users/unlock')
+      .send({ username: 'admin-alpha', password: 'a-long-password' });
+    expect(r.status).toBe(200);
+    expect(r.body.token).toBe('session-token');
+  });
+
+  test('unlock with wrong password → generic 401', async () => {
+    userFindFirst.mockResolvedValue(adminUser());
+    (comparePassword as jest.Mock).mockResolvedValue(false);
+
+    const r = await request(app).post('/api/users/unlock')
+      .send({ username: 'admin-alpha', password: 'a-wrong-password' });
+    expect(r.status).toBe(401);
+    expect(r.body).toEqual({ error: 'auth.invalidCredentials' });
+    expect(expirationTimes).toHaveLength(0);
   });
 
   // Contract test (d): session JWT claims carry PUBLIC ids (strings), both for

@@ -71,20 +71,31 @@ export const deleteUser = async (userId: string): Promise<{ success: boolean; me
   }
 };
 
-// Staff login request extras: mode ('PASSWORD'|'PIN') and pin for PIN mode.
-// Owner email login ignores them.
+// Staff login request extras: mode ('PASSWORD'|'PIN'|'USER_LIST'|'USER_LIST_PIN'),
+// pin for PIN-based modes, listLogin+userId for list modes (tap-to-login).
+// token is the manager-unlock Bearer token: sent as the Authorization header,
+// never in the body and never persisted. Owner email login ignores them all.
 export interface LoginOptions {
-  mode?: 'PASSWORD' | 'PIN';
+  mode?: 'PASSWORD' | 'PIN' | 'USER_LIST' | 'USER_LIST_PIN';
   pin?: string;
+  listLogin?: boolean;
+  userId?: string;
+  token?: string;
 }
 
 export const login = async (username: string, password: string, opts: LoginOptions = {}): Promise<User & { pending2fa?: boolean; pendingToken?: string }> => {
   try {
+    // token rides the Authorization header only — strip it from the body.
+    const { token, ...bodyOpts } = opts;
     const response = await fetch(apiUrl('/api/users/login'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...tenantSlugHeaders() },
+      headers: {
+        'Content-Type': 'application/json',
+        ...tenantSlugHeaders(),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       credentials: 'include',
-      body: JSON.stringify({ username, password, ...opts })
+      body: JSON.stringify({ username, password, ...bodyOpts })
     });
 
     if (!response.ok) {
@@ -113,6 +124,36 @@ export const login = async (username: string, password: string, opts: LoginOptio
     console.error(i18n.t('userService.errorDuringLogin'), error);
     throw error;
   }
+};
+
+// Manager unlock for tap-to-login (USER_LIST/USER_LIST_PIN tenants): an
+// OWNER/ADMIN password login. The returned token must stay in React state —
+// the caller NEVER persists it (deliberately no updatePersistedState here).
+export const unlock = async (username: string, password: string): Promise<string> => {
+  const response = await fetch(apiUrl('/api/users/unlock'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...tenantSlugHeaders() },
+    credentials: 'include',
+    body: JSON.stringify({ username, password })
+  });
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    const err = new Error(errorData.error || i18n.t('api.httpError', { status: response.status })) as Error & { status?: number };
+    err.status = response.status;
+    throw err;
+  }
+  return (await response.json()).token;
+};
+
+// Staff list for tap-to-login. Requires the manager-unlock Bearer token —
+// the endpoint is authenticated (same-tenant token) since 2026-11-26.
+export const getStaffList = async (token: string): Promise<Array<{ id: string; name: string; role: string }>> => {
+  const response = await fetch(apiUrl('/api/users/staff-list'), {
+    headers: { Authorization: `Bearer ${token}`, ...tenantSlugHeaders() },
+    credentials: 'include'
+  });
+  if (!response.ok) return [];
+  return response.json();
 };
 
 const APEX_DOMAIN = 'assopos.cloud';

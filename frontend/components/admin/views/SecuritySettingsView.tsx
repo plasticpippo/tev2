@@ -4,7 +4,9 @@ import { apiUrl, getAuthHeaders } from '../../../services/apiBase';
 import { useToast } from '../../../contexts/ToastContext';
 import type { Settings } from '@shared/types';
 
-const modes = ['PASSWORD', 'PIN'] as const;
+const modes = ['PASSWORD', 'PIN', 'USER_LIST', 'USER_LIST_PIN'] as const;
+
+type StaffLoginMode = (typeof modes)[number];
 
 // Staff login mode + owner session length (per-tenant, backend-enforced).
 const LoginSecuritySettings: React.FC<{
@@ -27,7 +29,7 @@ const LoginSecuritySettings: React.FC<{
         <select
           id="staff-login-mode"
           value={login.staffLoginMode}
-          onChange={(e) => autoApply({ ...login, staffLoginMode: e.target.value as 'PASSWORD' | 'PIN' })}
+          onChange={(e) => autoApply({ ...login, staffLoginMode: e.target.value as StaffLoginMode })}
           className="w-full max-w-md p-3 bg-slate-800 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none"
         >
           {modes.map(m => (

@@ -19,6 +19,13 @@ jest.mock('../../middleware/auth', () => ({
   },
 }));
 
+// settings.ts imports the login-mode mapper from handlers/users.ts, whose
+// module-load validateJwtSecret() otherwise crashes this suite (pre-existing
+// since the users.ts import landed — fail-soft like the other suites do).
+jest.mock('../../utils/jwtSecretValidation', () => ({
+  validateJwtSecret: jest.fn(),
+}));
+
 jest.mock('../../middleware/authorization', () => ({
   requireAdmin: (_req: Request, _res: Response, next: NextFunction) => next(),
   requireRole: () => (_req: Request, _res: Response, next: NextFunction) => next(),
@@ -187,5 +194,35 @@ describe('PUT /api/settings — feature toggles', () => {
     expect(mockedPrisma.settings.update).toHaveBeenCalledTimes(1);
     const data = mockedPrisma.settings.update.mock.calls[0][0].data;
     expect(data.inventoryEnabled).toBe(false);
+  });
+});
+
+// Manager-unlock tap-to-login: USER_LIST / USER_LIST_PIN are valid tenant
+// settings again (2026-11-26 owner decision, design option A).
+describe('PUT /api/settings — staff login modes accept all 4 values', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedPrisma.settings.findUnique.mockResolvedValue(existingSettings as any);
+    mockedPrisma.settings.update.mockResolvedValue(existingSettings as any);
+  });
+
+  it.each(['PASSWORD', 'PIN', 'USER_LIST', 'USER_LIST_PIN'])('accepts %s', async (mode) => {
+    const res = await request(app)
+      .put('/api/settings')
+      .send({ login: { staffLoginMode: mode } });
+
+    expect(res.status).toBe(200);
+    expect(mockedPrisma.settings.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ staffLoginMode: mode }) })
+    );
+  });
+
+  it('still rejects unknown values with 400', async () => {
+    const res = await request(app)
+      .put('/api/settings')
+      .send({ login: { staffLoginMode: 'SOMETHING_ELSE' } });
+
+    expect(res.status).toBe(400);
+    expect(mockedPrisma.settings.update).not.toHaveBeenCalled();
   });
 });
