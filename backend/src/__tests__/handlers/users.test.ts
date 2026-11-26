@@ -253,3 +253,32 @@ describe('GET /api/users — role-scoped DTO (issue 6)', () => {
     expect(res.body[0].email).toBe('owner@x.com');
   });
 });
+
+// ARTEX: Prisma operator injection at the login trust boundary — a JSON body
+// like {"username":{"contains":"""}} must 400, never reach a where clause.
+describe('POST /api/users/login — operator-injection guards', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    currentCallerRole = 'ADMIN';
+  });
+
+  it('rejects a non-string username (400, no Prisma lookup)', async () => {
+    const res = await request(app)
+      .post('/api/users/login')
+      .send({ username: { contains: '' }, password: 'whatever' } as any);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('auth.missingCredentials');
+    expect(mockedPrisma.user.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('rejects a non-numeric userId in a listLogin (400, no Prisma lookup)', async () => {
+    const res = await request(app)
+      .post('/api/users/login')
+      .send({ listLogin: true, userId: { contains: '' } } as any);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('auth.missingCredentials');
+    expect(mockedPrisma.user.findFirst).not.toHaveBeenCalled();
+  });
+});

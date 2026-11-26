@@ -178,7 +178,13 @@ usersRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res:
     if (!isValidRole(role)) {
       return res.status(400).json({ error: t('errors.validation.invalidValue') });
     }
-    
+
+    // Operator-injection guard: username must be a plain string before it
+    // reaches the duplicate-check where clause.
+    if (username && typeof username !== 'string') {
+      return res.status(400).json({ error: t('errors.validation.invalidValue') });
+    }
+
     // Check if username already exists
     const existingUser = await db.user.findFirst({
       where: { username }
@@ -260,6 +266,12 @@ usersRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =
     }
     
     if (role !== undefined && role !== null && !isValidRole(role)) {
+      return res.status(400).json({ error: t('errors.validation.invalidValue') });
+    }
+
+    // Operator-injection guard: username must be a plain string before it
+    // reaches updateData / any Prisma clause.
+    if (username && typeof username !== 'string') {
       return res.status(400).json({ error: t('errors.validation.invalidValue') });
     }
 
@@ -420,6 +432,17 @@ usersRouter.post('/login', loginRateLimiter, async (req: Request, res: Response)
     // USER_LIST logins may address the user by id (the staff-list endpoint
     // exposes id/name/role but NOT usernames — they are credentials).
     if (!username && !(listLogin && userId)) {
+      return res.status(400).json({ error: t('auth.missingCredentials') });
+    }
+
+    // Operator-injection guard: a JSON body can smuggle Prisma filter
+    // objects through username/userId — reject non-string/NaN identifiers
+    // before they reach any findFirst where clause. Generic error on
+    // purpose: do not reveal which field failed.
+    if (username && typeof username !== 'string') {
+      return res.status(400).json({ error: t('auth.missingCredentials') });
+    }
+    if (listLogin && userId && Number.isNaN(Number(userId))) {
       return res.status(400).json({ error: t('auth.missingCredentials') });
     }
 
