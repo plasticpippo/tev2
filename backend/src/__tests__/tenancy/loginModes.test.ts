@@ -1,6 +1,6 @@
 /**
  * Staff login modes: rate-limit split, ownerTokenDays, PIN mode,
- * USER_LIST mode (+ staff-list endpoint), mode enforcement.
+ * legacy USER_LIST/USER_LIST_PIN stored-value mapping, mode enforcement.
  * Follows e2eFindings.test.ts mocking patterns.
  */
 process.env.CLOUD_MODE = '1';
@@ -300,151 +300,46 @@ describe('staff login modes', () => {
     expect(expirationTimes).toHaveLength(0);
   });
 
-  // --------------------------------------------------------------- USER_LIST
-  test('USER_LIST: listLogin for Cashier → 200, no password needed', async () => {
+  // --------------------------------- legacy stored modes (no migration needed)
+  test('legacy USER_LIST row → treated as PASSWORD: password login works', async () => {
+    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST', ownerTokenDays: 1 });
+    userFindFirst.mockResolvedValue(staffUser());
+    (comparePassword as jest.Mock).mockResolvedValue(true);
+
+    const r = await request(app).post('/api/users/login')
+      .send({ username: 'maria', password: 'a-long-password', mode: 'PASSWORD' });
+    expect(r.status).toBe(200);
+    expect(r.body.username).toBe('maria');
+  });
+
+  test('legacy USER_LIST row: stale list-style request (mode USER_LIST) → 401', async () => {
     settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST', ownerTokenDays: 1 });
     userFindFirst.mockResolvedValue(staffUser());
 
     const r = await request(app).post('/api/users/login')
-      .send({ username: 'maria', listLogin: true, mode: 'USER_LIST' });
-    expect(r.status).toBe(200);
-    expect(r.body.username).toBe('maria');
-    expect(expirationTimes[expirationTimes.length - 1]).toBe('24h');
-  });
-
-  test('USER_LIST: listLogin by userId (FE grid path — no username sent)', async () => {
-    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST', ownerTokenDays: 1 });
-    userFindFirst.mockResolvedValue(staffUser());
-
-    const r = await request(app).post('/api/users/login')
-      .send({ userId: staffUser().publicId, listLogin: true, mode: 'USER_LIST' });
-    expect(r.status).toBe(200);
-    expect(r.body.username).toBe('maria');
-    // lookup went through the PUBLIC id, scoped to the tenant
-    expect(userFindFirst).toHaveBeenCalledWith({ where: { tenantId: 2, publicId: staffUser().publicId } });
-  });
-
-  test('USER_LIST: listLogin by a FOREIGN publicId → 401 (contract test b)', async () => {
-    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST', ownerTokenDays: 1 });
-    // tenant-scoped lookup finds nothing for another tenant's publicId
-    userFindFirst.mockResolvedValue(null);
-
-    const r = await request(app).post('/api/users/login')
-      .send({ userId: '99999999-9999-4999-8999-999999999999', listLogin: true, mode: 'USER_LIST' });
+      .send({ username: 'maria', password: 'a-long-password', listLogin: true, mode: 'USER_LIST' });
     expect(r.status).toBe(401);
     expect(r.body.token).toBeUndefined();
   });
 
-  test('USER_LIST: listLogin by legacy NUMERIC userId → 400 (fail closed)', async () => {
-    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST', ownerTokenDays: 1 });
-
-    const r = await request(app).post('/api/users/login')
-      .send({ userId: 10, listLogin: true, mode: 'USER_LIST' });
-    expect(r.status).toBe(400);
-    expect(userFindFirst).not.toHaveBeenCalled();
-  });
-
-  test('USER_LIST: listLogin by userId of ADMIN → 401', async () => {
-    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST', ownerTokenDays: 1 });
-    userFindFirst.mockResolvedValue({ ...staffUser(), role: 'ADMIN' });
-
-    const r = await request(app).post('/api/users/login')
-      .send({ userId: staffUser().publicId, listLogin: true, mode: 'USER_LIST' });
-    expect(r.status).toBe(401);
-  });
-
-  test('USER_LIST: listLogin for ADMIN → 401', async () => {
-    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST', ownerTokenDays: 1 });
-    userFindFirst.mockResolvedValue(adminUser());
-
-    const r = await request(app).post('/api/users/login')
-      .send({ username: 'admin-alpha', listLogin: true, mode: 'USER_LIST' });
-    expect(r.status).toBe(401);
-  });
-
-  test('USER_LIST: request without listLogin flag → 401 (password-style attempt denied)', async () => {
-    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST', ownerTokenDays: 1 });
-    userFindFirst.mockResolvedValue(staffUser());
-
-    const r = await request(app).post('/api/users/login')
-      .send({ username: 'maria', password: 'a-long-password', mode: 'USER_LIST' });
-    expect(r.status).toBe(401);
-  });
-
-  // ---------------------------------------------------------- USER_LIST_PIN
-  test('USER_LIST_PIN: listLogin + userId + correct PIN → 200', async () => {
+  test('legacy USER_LIST_PIN row → treated as PIN: PIN login works', async () => {
     settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST_PIN', ownerTokenDays: 1 });
     userFindFirst.mockResolvedValue(staffUser({ pin: 'pin-hash' }));
     (comparePassword as jest.Mock).mockImplementation(
       async (plain: string) => plain === '1234');
 
     const r = await request(app).post('/api/users/login')
-      .send({ userId: staffUser().publicId, pin: '1234', listLogin: true, mode: 'USER_LIST_PIN' });
+      .send({ username: 'maria', pin: '1234', mode: 'PIN' });
     expect(r.status).toBe(200);
     expect(r.body.username).toBe('maria');
     expect(expirationTimes[expirationTimes.length - 1]).toBe('24h');
   });
 
-  test('USER_LIST_PIN: wrong PIN → 401', async () => {
-    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST_PIN', ownerTokenDays: 1 });
-    userFindFirst.mockResolvedValue(staffUser({ pin: 'pin-hash' }));
-    (comparePassword as jest.Mock).mockResolvedValue(false);
-
-    const r = await request(app).post('/api/users/login')
-      .send({ userId: staffUser().publicId, pin: '9999', listLogin: true, mode: 'USER_LIST_PIN' });
-    expect(r.status).toBe(401);
-  });
-
-  test('USER_LIST_PIN: no PIN sent (tap-only attempt) → 400 missing credentials', async () => {
-    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST_PIN', ownerTokenDays: 1 });
-    userFindFirst.mockResolvedValue(staffUser({ pin: 'pin-hash' }));
-    (comparePassword as jest.Mock).mockResolvedValue(true);
-
-    const r = await request(app).post('/api/users/login')
-      .send({ userId: staffUser().publicId, listLogin: true, mode: 'USER_LIST_PIN' });
-    expect(r.status).toBe(400);
-  });
-
-  test('USER_LIST_PIN: ADMIN tapped + PIN → 401', async () => {
-    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST_PIN', ownerTokenDays: 1 });
-    userFindFirst.mockResolvedValue(adminUser({ pin: 'pin-hash' }));
-    (comparePassword as jest.Mock).mockResolvedValue(true);
-
-    const r = await request(app).post('/api/users/login')
-      .send({ userId: adminUser().publicId, pin: '1234', listLogin: true, mode: 'USER_LIST_PIN' });
-    expect(r.status).toBe(401);
-  });
-
-  test('USER_LIST_PIN: staff with no PIN set → 401', async () => {
-    settingsFindUnique.mockResolvedValue({ staffLoginMode: 'USER_LIST_PIN', ownerTokenDays: 1 });
-    userFindFirst.mockResolvedValue(staffUser({ pin: null }));
-
-    const r = await request(app).post('/api/users/login')
-      .send({ userId: staffUser().publicId, pin: '1234', listLogin: true, mode: 'USER_LIST_PIN' });
-    expect(r.status).toBe(401);
-  });
-
-  test('staff-list endpoint: returns {id,name,role} only, excludes admins and emails', async () => {
-    userFindMany.mockResolvedValue([
-      { publicId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Maria', role: 'Cashier' },
-      { publicId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name: 'Luca', role: 'ADMIN' },
-      { publicId: '54444444-4444-4444-8444-444444444444', name: 'Owner', role: 'Admin' },
-    ]);
-
+  test('staff-list endpoint is gone: GET /api/users/staff-list no longer serves staff data', async () => {
     const r = await request(app).get('/api/users/staff-list');
-    expect(r.status).toBe(200);
-    expect(r.body).toEqual([
-      { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Maria', role: 'Cashier' },
-    ]);
-    // Contract test (a): ids are PUBLIC UUID strings, not numbers.
-    for (const row of r.body) {
-      expect(typeof row.id).toBe('string');
-      expect(row.id).toMatch(/^[0-9a-fA-F-]{36}$/);
-    }
-    const bodyStr = JSON.stringify(r.body);
-    expect(bodyStr.toLowerCase()).not.toContain('@');   // no emails
-    expect(bodyStr.toLowerCase()).not.toContain('pin'); // no pins
-    expect(bodyStr.toLowerCase()).not.toContain('password');
+    // Falls through to the authenticated /:id route → 400 (non-UUID id), never 200.
+    expect(r.status).toBe(400);
+    expect(userFindMany).not.toHaveBeenCalled();
   });
 
   // Contract test (d): session JWT claims carry PUBLIC ids (strings), both for

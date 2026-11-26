@@ -11,6 +11,7 @@ import { testSmtpConnection, getEmailConfig } from '../services/emailService';
 import { upload } from '../middleware/upload';
 import { getTenantId } from '../middleware/tenant';
 import { processLogo, deleteLogo, getLogoUrl } from '../services/logoUploadService';
+import { mapLegacyStaffLoginMode } from './users';
 
 export const settingsRouter = express.Router();
 
@@ -209,7 +210,7 @@ email: {
       inventory: settings.inventoryEnabled ?? true
     },
     login: {
-      staffLoginMode: (settings.staffLoginMode ?? 'PASSWORD') as 'PASSWORD' | 'PIN' | 'USER_LIST' | 'USER_LIST_PIN',
+      staffLoginMode: mapLegacyStaffLoginMode(settings.staffLoginMode),
       ownerTokenDays: settings.ownerTokenDays ?? 1
     },
     passwordPolicy: {
@@ -340,8 +341,9 @@ settingsRouter.put('/', authenticateToken, requireAdmin, async (req: Request, re
       }
     }
 
-    // Validate login settings
-    if (login?.staffLoginMode !== undefined && !['PASSWORD', 'PIN', 'USER_LIST', 'USER_LIST_PIN'].includes(login.staffLoginMode)) {
+    // Validate login settings — USER_LIST/USER_LIST_PIN were removed
+    // 2026-11-26 (no staff data visible pre-auth); writes are rejected.
+    if (login?.staffLoginMode !== undefined && !['PASSWORD', 'PIN'].includes(login.staffLoginMode)) {
       res.status(400).json({ error: t('errors:validation.invalidValue') });
       return;
     }
@@ -649,7 +651,7 @@ email: {
       inventory: settings.inventoryEnabled ?? true
     },
     login: {
-      staffLoginMode: (settings.staffLoginMode ?? 'PASSWORD') as 'PASSWORD' | 'PIN' | 'USER_LIST' | 'USER_LIST_PIN',
+      staffLoginMode: mapLegacyStaffLoginMode(settings.staffLoginMode),
       ownerTokenDays: settings.ownerTokenDays ?? 1
     },
     passwordPolicy: {

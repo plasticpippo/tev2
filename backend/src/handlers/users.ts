@@ -61,17 +61,25 @@ export const validatePassword = async (password: string): Promise<string | null>
 
 // Staff PIN policy: 4-6 digits, bcrypt-hashed like passwords before storage.
 const pinSchema = z.string().regex(/^\d{4,6}$/, 'PIN must be 4-6 digits');
-const STAFF_LOGIN_MODES = ['PASSWORD', 'PIN', 'USER_LIST', 'USER_LIST_PIN'] as const;
+const STAFF_LOGIN_MODES = ['PASSWORD', 'PIN'] as const;
 type StaffLoginMode = (typeof STAFF_LOGIN_MODES)[number];
 
 // Staff modes and how the caller must prove identity. Owner (email) logins
 // are always kind 'password' regardless of the tenant's staffLoginMode.
-const staffModeConfig: Record<StaffLoginMode, { kind: 'password' | 'pin' | 'none' }> = {
+const staffModeConfig: Record<StaffLoginMode, { kind: 'password' | 'pin' }> = {
   PASSWORD: { kind: 'password' },
   PIN: { kind: 'pin' },
-  USER_LIST: { kind: 'none' },
-  // User list + PIN: identify by tap, prove by PIN.
-  USER_LIST_PIN: { kind: 'pin' },
+};
+
+// Removed modes (USER_LIST/USER_LIST_PIN, dropped 2026-11-26: no staff data
+// may be visible pre-auth) map forward on READ so existing Settings rows keep
+// working without a migration.
+export const mapLegacyStaffLoginMode = (stored: string | null | undefined): StaffLoginMode => {
+  if (stored === 'USER_LIST') return 'PASSWORD';
+  if (stored === 'USER_LIST_PIN') return 'PIN';
+  return (STAFF_LOGIN_MODES as readonly string[]).includes(stored ?? '')
+    ? (stored as StaffLoginMode)
+    : 'PASSWORD';
 };
 
 // Equalize login timing for unknown usernames: a real bcrypt compare runs
@@ -96,29 +104,6 @@ usersRouter.get('/', authenticateToken, async (req: Request, res: Response) => {
       correlationId: (req as any).correlationId,
     });
     res.status(500).json({ error: t('users.fetchFailed') });
-  }
-});
-
-// GET /api/users/staff-list - PUBLIC (tenant-bound, no auth token) list of
-// staff for USER_LIST / USER_LIST_PIN login modes. Minimal fields only: no
-// emails, no pins, no admins.
-usersRouter.get('/staff-list', async (req: Request, res: Response) => {
-  try {
-    const tenantId = req.tenantId ?? 1;
-    const users = await db.user.findMany({
-      where: { tenantId },
-      select: { publicId: true, name: true, role: true }
-    });
-    res.json(
-      users
-        .filter(u => !isAdminRole(u.role))
-        .map(u => ({ id: u.publicId, name: u.name, role: u.role === 'ADMIN' ? 'Admin' : u.role }))
-    );
-  } catch (error) {
-    logError(error instanceof Error ? error : 'Error fetching staff list', {
-      correlationId: (req as any).correlationId,
-    });
-    res.status(500).json({ error: 'Failed to fetch staff list' });
   }
 });
 
@@ -439,27 +424,19 @@ usersRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request,
 usersRouter.post('/login', loginRateLimiter, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const { username, password, pin, mode, listLogin, userId } = req.body as {
-      username?: string; password?: string; pin?: string;
-      mode?: string; listLogin?: boolean; userId?: string;
+    const { username, password, pin, mode } = req.body as {
+      username?: string; password?: string; pin?: string; mode?: string;
     };
 
-    // USER_LIST logins may address the user by publicId (the staff-list
-    // endpoint exposes publicId/name/role but NOT usernames — they are
-    // credentials).
-    if (!username && !(listLogin && userId)) {
+    if (!username) {
       return res.status(400).json({ error: t('auth.missingCredentials') });
     }
 
     // Operator-injection guard: a JSON body can smuggle Prisma filter
-    // objects through username/userId — reject non-string/invalid identifiers
-    // before they reach any findFirst where clause. userId is a publicId UUID;
-    // legacy numeric ids fail closed here. Generic error on purpose: do not
+    // objects through username — reject non-string identifiers before they
+    // reach any findFirst where clause. Generic error on purpose: do not
     // reveal which field failed.
-    if (username && typeof username !== 'string') {
-      return res.status(400).json({ error: t('auth.missingCredentials') });
-    }
-    if (listLogin && userId && !isPublicId(userId)) {
+    if (typeof username !== 'string') {
       return res.status(400).json({ error: t('auth.missingCredentials') });
     }
 
@@ -472,9 +449,9 @@ usersRouter.post('/login', loginRateLimiter, async (req: Request, res: Response)
     // - USERNAME: scoped to the request tenant (machine binding or subdomain).
     //   In cloud mode with no binding at all, usernames can't be resolved —
     //   the owner must log in first to bind the machine. Staff logins must
-    //   match the tenant's configured staffLoginMode (PASSWORD | PIN |
-    //   USER_LIST); a mismatch is a generic 401 so the active mode doesn't
-    //   leak to unauthenticated callers beyond what tenant-info exposes.
+    //   match the tenant's configured staffLoginMode (PASSWORD | PIN); a
+    //   mismatch is a generic 401 so the active mode doesn't leak to
+    //   unauthenticated callers beyond what tenant-info exposes.
     const isEmail = String(username).includes('@');
     let user: Awaited<ReturnType<typeof prisma.user.findFirst>> = null;
     if (isEmail) {
@@ -505,17 +482,15 @@ usersRouter.post('/login', loginRateLimiter, async (req: Request, res: Response)
         return runAsTenant(user.tenantId ?? 1, async () => {
           const ownerSettings = await prisma.settings.findUnique({ where: { tenantId: user!.tenantId ?? 1 } });
           const days = ownerSettings?.ownerTokenDays;
-          return loginWithUser(req, res, user!, password, username ?? String(userId), t, days);
+          return loginWithUser(req, res, user!, password, username, t, days);
         });
       }
     } else if (!isCloudMode() || req.tenantId !== undefined) {
       const tenantId = req.tenantId ?? 1;
-      // Resolve the tenant's staff login mode from its Settings row.
+      // Resolve the tenant's staff login mode from its Settings row (legacy
+      // USER_LIST/USER_LIST_PIN rows map to PASSWORD/PIN).
       const settings = await prisma.settings.findUnique({ where: { tenantId } });
-      const storedMode = settings?.staffLoginMode ?? '';
-      const tenantMode = (STAFF_LOGIN_MODES as readonly string[]).includes(storedMode)
-        ? (storedMode as StaffLoginMode)
-        : 'PASSWORD';
+      const tenantMode = mapLegacyStaffLoginMode(settings?.staffLoginMode);
 
       if (mode !== undefined && mode !== tenantMode) {
         // Requested intent doesn't match what the tenant actually runs.
@@ -523,41 +498,13 @@ usersRouter.post('/login', loginRateLimiter, async (req: Request, res: Response)
       }
       const credentialKind = staffModeConfig[tenantMode].kind;
 
-      if (tenantMode === 'USER_LIST' || tenantMode === 'USER_LIST_PIN') {
-        // List modes: identify the user by tap (id or username), no secret
-        // typed yet — but only for non-admin staff, and only when the request
-        // explicitly declares a list login.
-        if (!listLogin) {
-          return res.status(401).json({ error: t('auth.invalidCredentials') });
-        }
-        user = userId
-          ? await db.user.findFirst({ where: { tenantId, publicId: userId } })
-          : await db.user.findFirst({ where: { tenantId, username } });
-        if (user && isAdminRole(user.role)) {
-          // Admins can never list-login, even by accident.
-          logAuthEvent('FAILED_LOGIN', user.id, username, false, {
-            correlationId: (req as any).correlationId,
-            reason: 'Admin attempted list login'
-          });
-          return res.status(401).json({ error: t('auth.invalidCredentials') });
-        }
-        if (tenantMode === 'USER_LIST') {
-          return finishStaffNoSecretLogin(req, res, user, username ?? String(userId), t);
-        }
-        // USER_LIST_PIN: user resolved, fall through to the PIN check below.
-      }
-
       if (!password && !pin) {
         return res.status(400).json({ error: t('auth.missingCredentials') });
       }
 
-      // USER_LIST_PIN already resolved the user above; classic PIN mode
-      // looks the user up by username here.
-      if (tenantMode !== 'USER_LIST_PIN') {
-        user = await db.user.findFirst({
-          where: { tenantId, username }
-        });
-      }
+      user = await db.user.findFirst({
+        where: { tenantId, username }
+      });
 
       if (credentialKind === 'pin') {
         // PIN mode: staff MUST use a PIN. Password attempts in PIN mode get a
@@ -583,7 +530,7 @@ usersRouter.post('/login', loginRateLimiter, async (req: Request, res: Response)
           });
           return res.status(401).json({ error: t('auth.invalidCredentials') });
         }
-        // Shared by both PIN paths (username+PIN and USER_LIST_PIN): lock the
+        // Shared by both PIN paths: lock the
         // ACCOUNT before comparing — same generic 401 as a wrong PIN, no hint.
         if (isPinLocked(user.id, user.tenantId ?? 1)) {
           // Timing: burn a bcrypt compare like the wrong-PIN path.
@@ -624,7 +571,7 @@ usersRouter.post('/login', loginRateLimiter, async (req: Request, res: Response)
       });
       return res.status(401).json({ error: t('auth.invalidCredentials') });
     }
-    return loginWithUser(req, res, user, password, username ?? String(userId), t);
+    return loginWithUser(req, res, user, password, username, t);
   } catch (error) {
     logError(error instanceof Error ? error : 'Error during login', {
       correlationId: (req as any).correlationId,
@@ -754,44 +701,10 @@ const loginWithUser = async (
 };
 
 /**
- * Staff session helpers: PIN and USER_LIST logins bypass loginWithUser's
- * password check, so they mint the session (and tenant badge) here.
+ * Staff session helper: PIN logins bypass loginWithUser's password check, so
+ * they mint the session (and tenant badge) here.
  * Staff tokens stay 24h regardless of ownerTokenDays.
  */
-const finishStaffNoSecretLogin = async (
-  req: Request,
-  res: Response,
-  user: { id: number; publicId: string; username: string; role: string; tenantId: number | null; totpEnabled: boolean; totpSecret: string | null } | null,
-  identifier: string,
-  t: (k: string) => string
-): Promise<void> => {
-  // USER_LIST logins skip TOTP by design (no second factor exists for a
-  // no-secret login); unknown users just 401.
-  if (!user) {
-    logAuthEvent('FAILED_LOGIN', undefined, identifier, false, {
-      correlationId: (req as any).correlationId,
-      reason: 'User not found'
-    });
-    return void res.status(401).json({ error: t('auth.invalidCredentials') });
-  }
-  const tenant = await getTenantById(user.tenantId ?? 1);
-  const secret = new TextEncoder().encode(JWT_SECRET);
-  const token = await new SignJWT({
-    id: user.publicId,
-    username: user.username,
-    role: user.role,
-    tenantId: tenant?.publicId
-  })
-    .setProtectedHeader({ alg: 'HS256' })
-    .setIssuedAt()
-    .setExpirationTime('24h')
-    .sign(secret);
-  logAuthEvent('LOGIN', user.id, user.username, true, {
-    correlationId: (req as any).correlationId
-  });
-  res.json({ ...toUserDTO(user), token, tenantSlug: tenant?.slug, tenantName: tenant?.name });
-};
-
 const finishStaffSessionLogin = async (
   req: Request,
   res: Response,

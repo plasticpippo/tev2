@@ -278,16 +278,6 @@ describe('POST /api/users/login — operator-injection guards', () => {
     expect(res.body.error).toBe('auth.missingCredentials');
     expect(mockedPrisma.user.findFirst).not.toHaveBeenCalled();
   });
-
-  it('rejects a non-numeric userId in a listLogin (400, no Prisma lookup)', async () => {
-    const res = await request(app)
-      .post('/api/users/login')
-      .send({ listLogin: true, userId: { contains: '' } } as any);
-
-    expect(res.status).toBe(400);
-    expect(res.body.error).toBe('auth.missingCredentials');
-    expect(mockedPrisma.user.findFirst).not.toHaveBeenCalled();
-  });
 });
 
 // Contract test (c): the wire :id is a publicId UUID now — a legacy numeric id

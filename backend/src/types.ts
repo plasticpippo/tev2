@@ -248,7 +248,7 @@ export interface Settings {
     inventory: boolean;
   };
   login: {
-    staffLoginMode: 'PASSWORD' | 'PIN' | 'USER_LIST' | 'USER_LIST_PIN';
+    staffLoginMode: 'PASSWORD' | 'PIN';
     ownerTokenDays: number;
   };
   passwordPolicy: {

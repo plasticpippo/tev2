@@ -71,13 +71,11 @@ export const deleteUser = async (userId: string): Promise<{ success: boolean; me
   }
 };
 
-// Staff login request extras: mode ('PASSWORD'|'PIN'|'USER_LIST'|'USER_LIST_PIN'),
-// pin for PIN-based modes, listLogin for list modes. Owner email login ignores them.
+// Staff login request extras: mode ('PASSWORD'|'PIN') and pin for PIN mode.
+// Owner email login ignores them.
 export interface LoginOptions {
-  mode?: 'PASSWORD' | 'PIN' | 'USER_LIST' | 'USER_LIST_PIN';
+  mode?: 'PASSWORD' | 'PIN';
   pin?: string;
-  listLogin?: boolean;
-  userId?: string;
 }
 
 export const login = async (username: string, password: string, opts: LoginOptions = {}): Promise<User & { pending2fa?: boolean; pendingToken?: string }> => {
@@ -115,16 +113,6 @@ export const login = async (username: string, password: string, opts: LoginOptio
     console.error(i18n.t('userService.errorDuringLogin'), error);
     throw error;
   }
-};
-
-// Public (tenant-bound, no token) staff list for USER_LIST login mode.
-export const getStaffList = async (): Promise<Array<{ id: string; name: string; role: string }>> => {
-  const response = await fetch(apiUrl('/api/users/staff-list'), {
-    headers: tenantSlugHeaders(),
-    credentials: 'include'
-  });
-  if (!response.ok) return [];
-  return response.json();
 };
 
 const APEX_DOMAIN = 'assopos.cloud';
