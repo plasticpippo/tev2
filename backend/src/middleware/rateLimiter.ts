@@ -1,6 +1,16 @@
 import { rateLimit } from 'express-rate-limit';
 import { Request, Response } from 'express';
 
+// Login rate-limit thresholds are env-tunable (owner decision 2026-11-26).
+// STAFF_LOGIN_USER_MAX (default 5), STAFF_LOGIN_IP_MAX (30),
+// OWNER_LOGIN_IP_MAX (10), TOTP_LOGIN_IP_MAX (20), LOGIN_WINDOW_MINUTES (15).
+const envInt = (name: string, fallback: number): number => {
+  const v = parseInt(process.env[name] || '', 10);
+  return Number.isNaN(v) || v <= 0 ? fallback : v;
+};
+
+const LOGIN_WINDOW_MS = envInt('LOGIN_WINDOW_MINUTES', 15) * 60 * 1000;
+
 export const writeLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 30,
@@ -50,38 +60,56 @@ const authLimitHandler = (req: Request, res: Response) => {
 // login keys ip+username like the old shared limiter, looser because a NAT'd
 // venue has many staff logging in from one IP.
 export const ownerAuthRateLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 10,
+  windowMs: LOGIN_WINDOW_MS,
+  max: envInt('OWNER_LOGIN_IP_MAX', 10),
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req: Request) => req.ip || 'unknown',
   handler: authLimitHandler,
 });
 
+// Per-username bucket: 5 attempts / window per ip+username.
 export const staffAuthRateLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 100,
+  windowMs: LOGIN_WINDOW_MS,
+  max: envInt('STAFF_LOGIN_USER_MAX', 5),
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req: Request) => `${req.ip || 'unknown'}:${(req.body as any)?.username || ''}`,
   handler: authLimitHandler,
 });
 
-// Limiter for POST /login/totp: shared by owner and staff flows and its body
-// has no username — key per IP at 20/15 min.
-export const totpRateLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 20,
+// Overall per-IP cap on staff logins: blocks username-spraying, where each
+// distinct username would otherwise get its own fresh bucket above.
+export const staffIpAuthRateLimiter = rateLimit({
+  windowMs: LOGIN_WINDOW_MS,
+  max: envInt('STAFF_LOGIN_IP_MAX', 30),
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req: Request) => req.ip || 'unknown',
   handler: authLimitHandler,
 });
 
-// Router middleware for POST /login: the limiter choice needs the parsed body
-// (email identifier vs username), so dispatch here instead of mounting one
-// static limiter on the route.
+// Limiter for POST /login/totp: shared by owner and staff flows and its body
+// has no username — key per IP.
+export const totpRateLimiter = rateLimit({
+  windowMs: LOGIN_WINDOW_MS,
+  max: envInt('TOTP_LOGIN_IP_MAX', 20),
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req: Request) => req.ip || 'unknown',
+  handler: authLimitHandler,
+});
+
+// Router middleware for POST /login and /unlock: the per-IP staff cap runs
+// first (blocks username-spraying), then the limiter choice needs the parsed
+// body (email identifier vs username), so dispatch here. Chaining is fine:
+// the owner limiter (10/IP) is stricter than the 30/IP staff cap, so owner
+// logins are unaffected by the extra per-IP counter.
 export const loginRateLimiter = (req: Request, res: Response, next: any) => {
-  const isEmail = String((req.body as any)?.username || '').includes('@');
-  return (isEmail ? ownerAuthRateLimiter : staffAuthRateLimiter)(req, res, next);
+  // Per-IP cap first (blocks username-spraying), then dispatch. Chaining is
+  // harmless for owner logins: ownerAuth (10/IP) is stricter than 30/IP.
+  return staffIpAuthRateLimiter(req, res, () => {
+    const isEmail = String((req.body as any)?.username || '').includes('@');
+    return (isEmail ? ownerAuthRateLimiter : staffAuthRateLimiter)(req, res, next);
+  });
 };

@@ -188,17 +188,46 @@ describe('staff login modes', () => {
     expect(r.status).not.toBe(429);
   });
 
-  test('rate split: username logins tolerate 11+ attempts within window', async () => {
+  test('staff login: 6th attempt with the same username within window → 429', async () => {
     userFindFirst.mockResolvedValue(null);
     (comparePassword as jest.Mock).mockResolvedValue(false);
 
     let lastStatus = 0;
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 6; i++) {
       const r = await request(app).post('/api/users/login')
         .send({ username: 'maria', password: 'whatever-long-enough' });
       lastStatus = r.status;
     }
-    expect(lastStatus).not.toBe(429);
+    expect(lastStatus).toBe(429); // staff bucket: max 5 / 15min per ip+username
+  });
+
+  test('username spraying: 31 distinct usernames → per-IP cap (30) blocks the 31st', async () => {
+    userFindFirst.mockResolvedValue(null);
+    (comparePassword as jest.Mock).mockResolvedValue(false);
+
+    // Every username gets its own fresh ip+username bucket, so the 429 can
+    // only come from the overall per-IP limiter (STAFF_LOGIN_IP_MAX=30).
+    let lastStatus = 0;
+    for (let i = 0; i < 31; i++) {
+      const r = await request(app).post('/api/users/login')
+        .send({ username: `spray${i}`, password: 'whatever-long-enough' });
+      lastStatus = r.status;
+    }
+    expect(lastStatus).toBe(429);
+  });
+
+  test('a 429 login response carries RateLimit standard headers', async () => {
+    userFindFirst.mockResolvedValue(null);
+    (comparePassword as jest.Mock).mockResolvedValue(false);
+
+    let last: any = null;
+    for (let i = 0; i < 6; i++) {
+      last = await request(app).post('/api/users/login')
+        .send({ username: 'maria', password: 'whatever-long-enough' });
+    }
+    expect(last.status).toBe(429);
+    expect(last.headers['ratelimit-limit']).toBeDefined();
+    expect(last.headers['ratelimit-remaining']).toBe('0');
   });
 
   // ---------------------------------------------------------- token duration
