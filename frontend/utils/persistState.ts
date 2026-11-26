@@ -61,7 +61,9 @@ function validate(raw: unknown): PersistedState | null {
   let currentUser: StoredUser | null = null;
   if (o.currentUser && typeof o.currentUser === 'object' && !Array.isArray(o.currentUser)) {
     const u = o.currentUser as Record<string, unknown>;
-    if (typeof u.id === 'number' && typeof u.name === 'string' &&
+    // String id (publicId UUID) only: old numeric-id envelopes are rejected so
+    // the user is forced to re-login (session ids changed at the UUID deploy).
+    if (typeof u.id === 'string' && typeof u.name === 'string' &&
         typeof u.username === 'string' && typeof u.role === 'string') {
       currentUser = o.currentUser as StoredUser;
       // Stale envelopes predate role normalization: heal raw DB 'ADMIN' to the

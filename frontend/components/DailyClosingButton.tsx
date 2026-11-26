@@ -7,7 +7,8 @@ import { format } from 'date-fns';
 
 interface DailyClosingButtonProps {
   settings: Settings;
-  userId: number;
+  /** User publicId (UUID string) */
+  userId: string;
   userName: string;
   disabled?: boolean;
 }

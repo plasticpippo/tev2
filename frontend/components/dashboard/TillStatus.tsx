@@ -31,7 +31,9 @@ export const TillStatus: React.FC<{ tills: Till[], transactions: Transaction[], 
             // Find the user from the most recent transaction for this till - use spread to avoid mutating original array
             const sortedTransactions = [...tillTransactions].sort((a,b) => new Date(getSafe(b, 'createdAt', '1970-01-01')).getTime() - new Date(getSafe(a, 'createdAt', '1970-01-01')).getTime());
             const lastTransaction = sortedTransactions[0];
-            const currentUser = lastTransaction ? users.find(u => u.id === lastTransaction.userId) : null;
+            // ponytail: Transaction.userId stays Int on the wire; correlate by
+            // the denormalized userName snapshot.
+            const currentUser = lastTransaction ? users.find(u => u.name === lastTransaction.userName) : null;
 
             return {
                 ...till,

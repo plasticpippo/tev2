@@ -79,7 +79,7 @@ vi.mock('../../contexts/ToastContext', () => ({
 
 vi.mock('../../contexts/SessionContext', () => ({
   useSessionContext: () => ({
-    currentUser: { id: 1, username: 'tester', name: 'Tester' },
+    currentUser: { id: '11111111-1111-4111-8111-111111111111', username: 'tester', name: 'Tester' },
     assignedTillId: 1,
   }),
 }));

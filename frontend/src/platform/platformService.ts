@@ -52,7 +52,8 @@ export const platformFetch = async (path: string, options: RequestInit = {}): Pr
 
 // --- Types (API contract) ---
 export interface PlatformAdmin {
-  id: string | number;
+  /** Public UUID (publicId) */
+  id: string;
   username: string;
   name: string;
   email: string;
@@ -98,7 +99,8 @@ export const listTenants = async (): Promise<Tenant[]> => {
 export interface AuditEntry {
   id: number;
   action: string;
-  tenantId: number | null;
+  /** Tenant publicId (UUID string) */
+  tenantId: string | null;
   tenantName: string | null;
   detail: string | null;
   createdAt: string;
@@ -116,7 +118,7 @@ export const setTenantStatus = (id: string, status: 'ACTIVE' | 'DISABLED'): Prom
 export const setAccessUntil = (id: string, accessUntil: string | null): Promise<any> =>
   platformFetch(`/api/platform/tenants/${id}`, { method: 'PATCH', body: JSON.stringify({ accessUntil }) });
 
-export const resetAdminPassword = (tenantId: string, userId: string | number, newPassword: string): Promise<any> =>
+export const resetAdminPassword = (tenantId: string, userId: string, newPassword: string): Promise<any> =>
   platformFetch(`/api/platform/tenants/${tenantId}/admins/${userId}/reset-password`, {
     method: 'POST',
     body: JSON.stringify({ newPassword }),

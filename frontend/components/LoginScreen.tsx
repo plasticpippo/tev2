@@ -18,12 +18,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [pin, setPin] = useState('');
-  const [staffList, setStaffList] = useState<Array<{ id: number; name: string; role: string }>>([]);
+  const [staffList, setStaffList] = useState<Array<{ id: string; name: string; role: string }>>([]);
   // Tenant's staff login mode (PASSWORD | PIN | USER_LIST). Defaults to the
   // classic form while tenant-info is loading or unreachable.
   const [staffMode, setStaffMode] = useState<'PASSWORD' | 'PIN' | 'USER_LIST' | 'USER_LIST_PIN'>('PASSWORD');
   // In USER_LIST_PIN mode: the tapped staff member awaiting their PIN.
-  const [pinTarget, setPinTarget] = useState<{ id: number; name: string } | null>(null);
+  const [pinTarget, setPinTarget] = useState<{ id: string; name: string } | null>(null);
   const [totpCode, setTotpCode] = useState('');
   const [pendingToken, setPendingToken] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -143,7 +143,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
     } finally { setIsLoading(false); }
   };
 
-  const handleUserListLogin = async (u: { id: number; name: string }) => {
+  const handleUserListLogin = async (u: { id: string; name: string }) => {
     setError('');
     setIsLoading(true);
     try {

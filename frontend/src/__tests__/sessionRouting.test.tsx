@@ -30,7 +30,7 @@ describe('post-login routing', () => {
   it('boot with an admin-route hash still restores the Admin Panel', () => {
     localStorage.setItem(PERSISTED_STATE_KEY, JSON.stringify({
       v: 1,
-      currentUser: { id: 1, name: 'A', username: 'a', role: 'Admin' },
+      currentUser: { id: '11111111-1111-4111-8111-111111111111', name: 'A', username: 'a', role: 'Admin' },
       authToken: 'tok', assignedTillId: 3, assignedTillName: 'Bar 1',
       fullscreenPreference: false, recentCustomerIds: [], tenantSlug: null, tenantName: null,
     }));
@@ -42,7 +42,7 @@ describe('post-login routing', () => {
   it('boot without a hash starts in the POS', () => {
     localStorage.setItem(PERSISTED_STATE_KEY, JSON.stringify({
       v: 1,
-      currentUser: { id: 1, name: 'A', username: 'a', role: 'Admin' },
+      currentUser: { id: '11111111-1111-4111-8111-111111111111', name: 'A', username: 'a', role: 'Admin' },
       authToken: 'tok', assignedTillId: 3, assignedTillName: 'Bar 1',
       fullscreenPreference: false, recentCustomerIds: [], tenantSlug: null, tenantName: null,
     }));

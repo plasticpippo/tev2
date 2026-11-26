@@ -108,7 +108,9 @@ export const getOrderActivityLogs = async (): Promise<OrderActivityLog[]> => {
   }
 };
 
-export const saveOrderActivityLog = async (logData: Omit<OrderActivityLog, 'id' | 'createdAt'>): Promise<OrderActivityLog> => {
+// Body-carried userId is the user's publicId (UUID string); the backend
+// resolves it to the internal Int id before persisting.
+export const saveOrderActivityLog = async (logData: Omit<OrderActivityLog, 'id' | 'createdAt' | 'userId'> & { userId: string }): Promise<OrderActivityLog> => {
   try {
     const response = await fetch(apiUrl('/api/order-activity-logs'), {
       method: 'POST',

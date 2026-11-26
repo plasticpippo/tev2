@@ -32,7 +32,7 @@ export const TransactionHistory: React.FC<TransactionHistoryProps> = ({ transact
   const [customStartTime, setCustomStartTime] = useState('00:00');
   const [customEndTime, setCustomEndTime] = useState('23:59');
   const [selectedTillId, setSelectedTillId] = useState<'all' | number>('all');
-  const [selectedUserId, setSelectedUserId] = useState<'all' | number>('all');
+  const [selectedUserId, setSelectedUserId] = useState<'all' | string>('all');
   
   // Receipt generation state
   const [showReceiptModal, setShowReceiptModal] = useState(false);
@@ -103,10 +103,14 @@ export const TransactionHistory: React.FC<TransactionHistoryProps> = ({ transact
       if (startDate && txDate < startDate) return false;
       if (endDate && txDate > endDate) return false;
       if (selectedTillId !== 'all' && t.tillId !== selectedTillId) return false;
-      if (selectedUserId !== 'all' && t.userId !== selectedUserId) return false;
+      if (selectedUserId !== 'all') {
+        // Transaction.userId is the internal Int id; match via userName snapshot.
+        const selectedUser = users.find(u => u.id === selectedUserId);
+        if (selectedUser && t.userName !== selectedUser.name) return false;
+      }
       return true;
     });
-  }, [transactions, dateRange, customStart, customEnd, customStartTime, customEndTime, selectedTillId, selectedUserId, settings]);
+  }, [transactions, dateRange, customStart, customEnd, customStartTime, customEndTime, selectedTillId, selectedUserId, users, settings]);
 
   const totalFilteredSales = useMemo(() => {
     return filteredTransactions
@@ -244,7 +248,10 @@ const DATE_PRESETS: { key: DateRangePreset; labelKey: string }[] = [
 ];
 
 const tillName = (id: number) => tills.find(tl => tl.id === id)?.name ?? String(id);
-const userName = (id: number) => users.find(u => u.id === id)?.name ?? String(id);
+// ponytail: transaction wire userId stays Int (no publicId on that DTO), so
+// user correlation goes through the denormalized userName; switch to id match
+// if the backend ever exposes publicId on transactions.
+const userName = (id: string) => users.find(u => u.id === id)?.name ?? id;
 
 // Chips for non-default filters only (custom range, specific till/user).
 const activeFilterChips = [
@@ -290,7 +297,7 @@ return (
                 />
                 <FilterBarSelect
                     value={String(selectedUserId)}
-                    onChange={v => setSelectedUserId(v === 'all' ? 'all' : Number(v))}
+                    onChange={v => setSelectedUserId(v)}
                     options={[
                         { value: 'all', label: t('transactions.allUsers') },
                         ...users.map(user => ({ value: String(user.id), label: user.name })),

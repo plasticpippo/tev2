@@ -15,7 +15,7 @@ vi.mock('../../services/transactionService', () => ({
 
 vi.mock('../../contexts/SessionContext', () => ({
   useSessionContext: () => ({
-    currentUser: { id: 1, name: 'Admin', role: 'Admin' },
+    currentUser: { id: '11111111-1111-4111-8111-111111111111', name: 'Admin', role: 'Admin' },
     assignedTillId: 1,
   }),
 }));

@@ -24,7 +24,7 @@ export const getUsers = async (): Promise<User[]> => {
   }
 };
 
-export const saveUser = async (user: Omit<User, 'id'> & { id?: number }): Promise<User> => {
+export const saveUser = async (user: Omit<User, 'id'> & { id?: string }): Promise<User> => {
   try {
     const method = user.id ? 'PUT' : 'POST';
     const url = user.id ? apiUrl(`/api/users/${user.id}`) : apiUrl('/api/users');
@@ -50,7 +50,7 @@ export const saveUser = async (user: Omit<User, 'id'> & { id?: number }): Promis
   }
 };
 
-export const deleteUser = async (userId: number): Promise<{ success: boolean; message?: string }> => {
+export const deleteUser = async (userId: string): Promise<{ success: boolean; message?: string }> => {
   try {
     const response = await fetch(apiUrl(`/api/users/${userId}`), {
       method: 'DELETE',
@@ -77,7 +77,7 @@ export interface LoginOptions {
   mode?: 'PASSWORD' | 'PIN' | 'USER_LIST' | 'USER_LIST_PIN';
   pin?: string;
   listLogin?: boolean;
-  userId?: number;
+  userId?: string;
 }
 
 export const login = async (username: string, password: string, opts: LoginOptions = {}): Promise<User & { pending2fa?: boolean; pendingToken?: string }> => {
@@ -118,7 +118,7 @@ export const login = async (username: string, password: string, opts: LoginOptio
 };
 
 // Public (tenant-bound, no token) staff list for USER_LIST login mode.
-export const getStaffList = async (): Promise<Array<{ id: number; name: string; role: string }>> => {
+export const getStaffList = async (): Promise<Array<{ id: string; name: string; role: string }>> => {
   const response = await fetch(apiUrl('/api/users/staff-list'), {
     headers: tenantSlugHeaders(),
     credentials: 'include'
