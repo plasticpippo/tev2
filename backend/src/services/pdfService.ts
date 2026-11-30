@@ -60,6 +60,29 @@ let renderChain: Promise<unknown> = Promise.resolve();
 // launch-per-receipt.
 let browserPromise: Promise<Browser> | null = null;
 
+// Idle auto-close: the warm chromium holds ~300MB resident between renders,
+// so an idle container keeps that RAM forever. After
+// PDF_BROWSER_IDLE_MINUTES (default 10) without render activity, close it;
+// the next render relaunches via getBrowser (browserPromise=null). 0 or
+// negative disables the close (old behavior: warm browser kept forever).
+const IDLE_CLOSE_MS =
+  parseInt(process.env.PDF_BROWSER_IDLE_MINUTES || '10', 10) * 60 * 1000;
+let idleTimer: NodeJS.Timeout | null = null;
+let rendersInFlight = 0;
+
+function armIdleClose(): void {
+  // `> 0` also rejects NaN from a garbage env value
+  if (!(IDLE_CLOSE_MS > 0)) return;
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = setTimeout(async () => {
+    idleTimer = null;
+    // Never yank the browser out from under a render; its completion re-arms
+    if (rendersInFlight > 0) return;
+    await closeBrowser();
+  }, IDLE_CLOSE_MS);
+  idleTimer.unref?.();
+}
+
 function getBrowser(): Promise<Browser> {
   if (!browserPromise) {
     browserPromise = puppeteer.launch({
@@ -82,9 +105,16 @@ function getBrowser(): Promise<Browser> {
 }
 
 async function renderWithBrowser<T>(fn: (browser: Browser) => Promise<T>): Promise<T> {
+  armIdleClose();
+  rendersInFlight++;
   const run = renderChain.then(async () => {
-    const browser = await getBrowser();
-    return await fn(browser);
+    try {
+      const browser = await getBrowser();
+      return await fn(browser);
+    } finally {
+      rendersInFlight--;
+      armIdleClose();
+    }
   });
   // Keep the chain usable even if this link rejects
   renderChain = run.then(() => undefined, () => undefined);
@@ -92,6 +122,10 @@ async function renderWithBrowser<T>(fn: (browser: Browser) => Promise<T>): Promi
 }
 
 export async function closeBrowser(): Promise<void> {
+  if (idleTimer) {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+  }
   const p = browserPromise;
   browserPromise = null;
   if (p) await p.then((b) => b.close()).catch(() => { /* already gone */ });
