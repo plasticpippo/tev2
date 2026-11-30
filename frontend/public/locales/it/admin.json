@@ -818,7 +818,27 @@
             "sales": "Vendite",
             "profit": "Profitto",
             "consumption": "Consumo"
-        }
+        },
+        "breakdown": {
+            "title": "Dettaglio",
+            "paymentMix": "Composizione Pagamenti",
+            "staffPerformance": "Performance del Personale",
+            "tillSales": "Vendite per Cassa",
+            "method": "Metodo",
+            "staffName": "Personale",
+            "tillName": "Cassa",
+            "txCount": "Transazioni",
+            "gross": "Lordo",
+            "tip": "Mancia",
+            "net": "Netto",
+            "avgTx": "Tx Media",
+            "total": "Totale",
+            "exportCsv": "CSV",
+            "heatmap": "Intensità Vendite (giorno × ora)",
+            "heatmapAria": "Mappa di intensità vendite: giorno della settimana per ora del giorno",
+            "fetchError": "Caricamento dei dati di dettaglio non riuscito."
+        },
+        "total": "Totale"
     },
     "performanceReport": {
         "title": "Report Prestazioni",
