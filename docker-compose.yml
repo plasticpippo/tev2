@@ -41,7 +41,7 @@ services:
   # Memory Allocation Strategy (4GB VM Total):
   # - Limit: 768M - measured 498MB working set at Chromium PDF render peak; do NOT lower (OOM risk)
   # - Reservation: 128M - idle JS heap measures ~52MB (heapUsed); soft limit only
-  # - NODE_OPTIONS: --max-old-space-size=256 - idle heap ~52MB; ceiling sized for render spikes
+  # - NODE_OPTIONS: --max-old-space-size=256 --max-semi-space-size=64 - idle heap ~52MB; ceiling sized for render spikes. Semi-space 64MB: fewer scavenge GCs under allocation churn (~10% QPS, nodejs/node#42511 / Alibaba GC tuning)
   backend:
     build:
       context: .
@@ -73,7 +73,7 @@ services:
       - PDF_CACHE_ENABLED=${PDF_CACHE_ENABLED:-true}
       - PDF_CACHE_TTL=${PDF_CACHE_TTL:-3600}
       # Idle JS heap measures ~52MB (heapUsed); ceiling sized for PDF render spikes
-      - NODE_OPTIONS=--max-old-space-size=256
+      - NODE_OPTIONS=--max-old-space-size=256 --max-semi-space-size=64
       # Version tracking
       - APP_VERSION=${APP_VERSION:-dev}
       - BUILD_DATE=${BUILD_DATE:-unknown}

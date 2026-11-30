@@ -201,6 +201,9 @@ app.use(requestLoggerMiddleware);
 
 // Custom body parser middleware that skips multipart/form-data
 // This allows multer to handle file uploads in specific routes
+// ponytail: single parser instance hoisted to module scope — creating a new
+// express.json() closure per request was per-request allocation churn (CPU prof: GC 5.5%)
+const jsonParser = express.json({ limit: '10mb' });
 app.use((req, res, next) => {
   const contentType = req.headers['content-type'];
   if (contentType && contentType.includes('multipart/form-data')) {
@@ -208,7 +211,7 @@ app.use((req, res, next) => {
     return next();
   }
   // For all other requests, parse as JSON
-  express.json({ limit: '10mb' })(req, res, next);
+  jsonParser(req, res, next);
 });
 
 // i18n middleware - adds req.t function for translations

@@ -33,8 +33,9 @@ services:
       - PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
       - PDF_CACHE_ENABLED=${PDF_CACHE_ENABLED:-true}
       - PDF_CACHE_TTL=${PDF_CACHE_TTL:-3600}
-      # Idle JS heap measures ~52MB (heapUsed); ceiling sized for render spikes
-      - NODE_OPTIONS=--max-old-space-size=256
+      # Idle JS heap measures ~52MB (heapUsed); ceiling sized for render spikes.
+      # Semi-space 64MB: fewer scavenge GCs under allocation churn (~10% QPS, nodejs/node#42511 / Alibaba GC tuning)
+      - NODE_OPTIONS=--max-old-space-size=256 --max-semi-space-size=64
       - APP_VERSION=${APP_VERSION:-dev}
       - BUILD_DATE=${BUILD_DATE:-unknown}
     volumes:
