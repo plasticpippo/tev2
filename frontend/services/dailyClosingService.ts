@@ -2,14 +2,15 @@ import { makeApiRequest, apiUrl, getAuthHeaders, notifyUpdates } from './apiBase
 import type { DailyClosing } from './apiBase';
 
 // Daily Closings
-export const getDailyClosings = async (dateFrom?: string, dateTo?: string): Promise<DailyClosing[]> => {
-  const cacheKey = `getDailyClosings_${dateFrom || ''}_${dateTo || ''}`;
+export const getDailyClosings = async (dateFrom?: string, dateTo?: string, days?: number): Promise<DailyClosing[]> => {
+  const cacheKey = `getDailyClosings_${dateFrom || ''}_${dateTo || ''}_${days ?? ''}`;
   try {
     let url = apiUrl('/api/daily-closings');
     const params = new URLSearchParams();
     if (dateFrom) params.append('dateFrom', dateFrom);
     if (dateTo) params.append('dateTo', dateTo);
-    
+    if (days !== undefined) params.append('days', String(days));
+
     if (params.toString()) {
       url += `?${params.toString()}`;
     }

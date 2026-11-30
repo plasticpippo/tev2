@@ -29,16 +29,10 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ transactions
         const fetchRecentClosings = async () => {
             try {
                 setLoadingClosings(true);
-                // Get closings from the last 7 days
-                const oneWeekAgo = new Date();
-                oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-                
-                const allClosings = await getDailyClosings();
-                const recent = allClosings
-                    .filter(closing => new Date(closing.closedAt) >= oneWeekAgo)
-                    .sort((a, b) => new Date(b.closedAt).getTime() - new Date(a.closedAt).getTime())
-                    .slice(0, 5); // Get the 5 most recent
-                
+                // Server-side ?days=7 window; backend orders by closedAt desc
+                const recentClosingsList = await getDailyClosings(undefined, undefined, 7);
+                const recent = recentClosingsList.slice(0, 5); // Get the 5 most recent
+
                 setRecentClosings(recent);
             } catch (error) {
                 console.error(t('managerDashboard.errorFetchingClosings'), error);
