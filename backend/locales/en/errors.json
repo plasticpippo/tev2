@@ -226,7 +226,10 @@
     "failedToFetchMarginByCategory": "Failed to fetch margin by category",
     "failedToFetchMarginByProduct": "Failed to fetch margin by product",
     "failedToFetchMarginTrend": "Failed to fetch margin trend",
-    "failedToFetchProfitDashboard": "Failed to fetch profit dashboard"
+    "failedToFetchProfitDashboard": "Failed to fetch profit dashboard",
+    "failedToFetchPaymentMix": "Failed to fetch payment mix",
+    "failedToFetchStaffPerformance": "Failed to fetch staff performance",
+    "failedToFetchTillSales": "Failed to fetch till sales"
   },
   "settings": {
     "notFound": "Settings not found",

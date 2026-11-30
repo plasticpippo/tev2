@@ -226,7 +226,10 @@
     "failedToFetchMarginByCategory": "Recupero margini per categoria fallito",
     "failedToFetchMarginByProduct": "Recupero margini per prodotto fallito",
     "failedToFetchMarginTrend": "Recupero tendenza margini fallito",
-    "failedToFetchProfitDashboard": "Recupero dashboard profitti fallito"
+    "failedToFetchProfitDashboard": "Recupero dashboard profitti fallito",
+    "failedToFetchPaymentMix": "Recupero composizione pagamenti fallito",
+    "failedToFetchStaffPerformance": "Recupero performance personale fallito",
+    "failedToFetchTillSales": "Recupero vendite per cassa fallito"
   },
   "settings": {
     "notFound": "Impostazioni non trovate",
