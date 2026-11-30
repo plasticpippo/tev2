@@ -9,6 +9,9 @@ import '../types';
 validateJwtSecret();
 
 const JWT_SECRET = process.env.JWT_SECRET!;
+// Hoisted: encoding the secret per request allocated a fresh Uint8Array on
+// every authed call (CPU prof: per-request middleware allocations)
+const JWT_SECRET_BYTES = new TextEncoder().encode(JWT_SECRET);
 
 export interface TokenPayload {
   /** PUBLIC user id (UUID string) — the Int PK never leaves the backend. */
@@ -49,9 +52,7 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
       return res.status(401).json({ error: t('errors.auth.noTokenProvided') });
     }
 
-    // Verify the token using jose library
-    const secret = new TextEncoder().encode(JWT_SECRET);
-    const { payload } = await jwtVerify(token, secret);
+    const { payload } = await jwtVerify(token, JWT_SECRET_BYTES);
 
     // Fail closed on legacy/foreign claim shapes: ids are publicId UUID
     // STRINGS since the uuid-public-ids deploy. Numeric-id tokens (pre-deploy
