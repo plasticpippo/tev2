@@ -39,9 +39,9 @@ services:
   # Backend API service - internal only, not exposed to external network
   #
   # Memory Allocation Strategy (4GB VM Total):
-  # - Limit: 768MB - Node.js process memory limit
-  # - Reservation: 384MB - Minimum guaranteed memory
-  # - NODE_OPTIONS: --max-old-space-size=640 limits heap to ~640MB (leaves buffer for native code)
+  # - Limit: 768M - measured 498MB working set at Chromium PDF render peak; do NOT lower (OOM risk)
+  # - Reservation: 128M - idle JS heap measures ~52MB (heapUsed); soft limit only
+  # - NODE_OPTIONS: --max-old-space-size=256 - idle heap ~52MB; ceiling sized for render spikes
   backend:
     build:
       context: .
@@ -72,8 +72,8 @@ services:
       - PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
       - PDF_CACHE_ENABLED=${PDF_CACHE_ENABLED:-true}
       - PDF_CACHE_TTL=${PDF_CACHE_TTL:-3600}
-      # Limit Node.js heap to 640MB - prevents heap from consuming all container memory
-      - NODE_OPTIONS=--max-old-space-size=640
+      # Idle JS heap measures ~52MB (heapUsed); ceiling sized for PDF render spikes
+      - NODE_OPTIONS=--max-old-space-size=256
       # Version tracking
       - APP_VERSION=${APP_VERSION:-dev}
       - BUILD_DATE=${BUILD_DATE:-unknown}
@@ -91,15 +91,18 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # Zombie reaping: chromium leaves orphaned children after renders
+    init: true
     restart: unless-stopped
     networks:
       - internal-network
     deploy:
       resources:
         limits:
+          # 768M stays: measured 498MB working set at Chromium PDF render peak; lowering OOM-kills mid-render
           memory: 768M
         reservations:
-          memory: 384M
+          memory: 128M
     healthcheck:
       # Use wget to check health endpoint - accepts both 200 (healthy) and 503 (unhealthy but server running)
       test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:3001/api/health"]

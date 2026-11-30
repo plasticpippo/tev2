@@ -1,6 +1,6 @@
 # Backend VM only — API + generation worker (needs storage volume).
 # Point MYSQL_HOST at the MySQL endpoint (DB VM IP or managed MySQL). 1GB/1vCPU
-# profile: heap 320MB, Chromium launches per job (never resident), memory limit 768M.
+# profile: heap 256MB (idle heap ~52MB), memory limit 768M.
 services:
   backend:
     build:
@@ -33,20 +33,27 @@ services:
       - PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
       - PDF_CACHE_ENABLED=${PDF_CACHE_ENABLED:-true}
       - PDF_CACHE_TTL=${PDF_CACHE_TTL:-3600}
-      - NODE_OPTIONS=--max-old-space-size=320
+      # Idle JS heap measures ~52MB (heapUsed); ceiling sized for render spikes
+      - NODE_OPTIONS=--max-old-space-size=256
       - APP_VERSION=${APP_VERSION:-dev}
       - BUILD_DATE=${BUILD_DATE:-unknown}
     volumes:
       - uploads_data:/app/uploads
       - storage_data:/app/storage
       - cloud_backup_data:/app/backups
+    # Zombie reaping: chromium leaves orphaned children after renders
+    init: true
     restart: unless-stopped
     ports:
       - "3001:3001"   # consumed by the frontend VM's nginx; firewall to its IP
     deploy:
       resources:
         limits:
+          # 768M stays: measured 498MB working set at Chromium PDF render peak; lowering OOM-kills mid-render
           memory: 768M
+        reservations:
+          # Idle JS heap measures ~52MB (heapUsed); soft limit only
+          memory: 128M
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://0.0.0.0:3001/health"]
       interval: 10s
