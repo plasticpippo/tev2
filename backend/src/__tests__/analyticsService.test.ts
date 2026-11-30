@@ -1,6 +1,11 @@
 import {
   aggregateProductPerformance,
   aggregateHourlySales,
+  compareHourlySales,
+  compareHourlySalesRanges,
+  getPaymentMix,
+  getStaffPerformance,
+  getTillSales,
   getProfitSummary,
   getProfitComparison,
   getMarginByCategory,
@@ -17,11 +22,18 @@ jest.mock('../prisma', () => ({
     transaction: {
       findMany: jest.fn(),
       aggregate: jest.fn(),
+      groupBy: jest.fn(),
     },
     product: {
       findMany: jest.fn(),
     },
     productVariant: {
+      findMany: jest.fn(),
+    },
+    user: {
+      findMany: jest.fn(),
+    },
+    till: {
       findMany: jest.fn(),
     },
   },
@@ -1074,6 +1086,147 @@ describe('analyticsService - Profit Analytics', () => {
       mockPrisma.transaction.findMany.mockResolvedValueOnce(currentRows);
       const trend = await getMarginTrend('2026-04-01', '2026-04-10');
       expect(dashboard.trend).toEqual(trend);
+    });
+  });
+});
+
+// ============================================================================
+// WAVE 2 — DIMENSION BREAKDOWNS (payment-mix / staff-performance / till-sales /
+// range compare). Contract shapes, status filter, business-day windows,
+// publicId resolution.
+// ============================================================================
+
+describe('Wave 2 dimensions', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  const expectVoidedExcluded = (model: string) => {
+    const call = mockPrisma[model].groupBy.mock.calls[0][0];
+    expect(call.where.status).toEqual({ not: 'voided' });
+    return call;
+  };
+
+  describe('getPaymentMix', () => {
+    it('groups by paymentMethod with the contract shape, status != voided and business-day windows', async () => {
+      mockPrisma.transaction.groupBy.mockResolvedValueOnce([
+        { paymentMethod: 'cash', _count: { _all: 3 }, _sum: { total: new Decimal(150), tip: new Decimal(10) } },
+        { paymentMethod: 'card', _count: { _all: 2 }, _sum: { total: new Decimal(99.95), tip: new Decimal(0) } },
+      ]);
+      const settings = { autoStartTime: '00:00', businessDayEndHour: '05:00' };
+      const result = await getPaymentMix('2026-04-10', '2026-04-12', settings);
+
+      const call = expectVoidedExcluded('transaction');
+      expect(call.where.createdAt.gte).toEqual(getBusinessDayRange(new Date('2026-04-10'), settings).start);
+      expect(call.where.createdAt.lte).toEqual(getBusinessDayRange(new Date('2026-04-12'), settings).end);
+
+      // money as plain numbers via currency.js; net = gross − tip
+      expect(result.items).toEqual([
+        { paymentMethod: 'cash', count: 3, gross: 150, tip: 10, net: 140 },
+        { paymentMethod: 'card', count: 2, gross: 99.95, tip: 0, net: 99.95 },
+      ]);
+      expect(result.summary).toEqual({ count: 5, gross: 249.95, tip: 10, net: 239.95 });
+    });
+
+    it('falls back to calendar days without settings and returns zeroed summary on no rows', async () => {
+      mockPrisma.transaction.groupBy.mockResolvedValueOnce([]);
+      const result = await getPaymentMix('2026-04-10', '2026-04-10');
+
+      const call = expectVoidedExcluded('transaction');
+      const calendar = { autoStartTime: '00:00' };
+      expect(call.where.createdAt.gte).toEqual(getBusinessDayRange(new Date('2026-04-10'), calendar).start);
+      expect(result).toEqual({ items: [], summary: { count: 0, gross: 0, tip: 0, net: 0 } });
+    });
+  });
+
+  describe('getStaffPerformance', () => {
+    it('resolves users via ONE batched findMany and emits publicId UUIDs — a numeric userId in output is a regression', async () => {
+      mockPrisma.transaction.groupBy.mockResolvedValueOnce([
+        { userId: 1, _count: { _all: 4 }, _sum: { total: new Decimal(200), tip: new Decimal(20) } },
+        { userId: 2, _count: { _all: 1 }, _sum: { total: new Decimal(50), tip: new Decimal(0) } },
+        { userId: 3, _count: { _all: 2 }, _sum: { total: new Decimal(80), tip: new Decimal(5) } },
+      ]);
+      mockPrisma.user.findMany.mockResolvedValueOnce([
+        { id: 1, publicId: '11111111-1111-1111-1111-111111111111', name: 'Alice' },
+        { id: 2, publicId: '22222222-2222-2222-2222-222222222222', name: 'Bob' },
+        // user 3 has no row → row skipped rather than leaking the Int id
+      ]);
+      const result = await getStaffPerformance('2026-04-10', '2026-04-10');
+
+      expectVoidedExcluded('transaction');
+
+      // exactly one batched lookup covering every grouped userId
+      expect(mockPrisma.user.findMany).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.user.findMany.mock.calls[0][0].where).toEqual({ id: { in: [1, 2, 3] } });
+
+      expect(result.items).toEqual([
+        { userId: '11111111-1111-1111-1111-111111111111', userName: 'Alice', txCount: 4, gross: 200, tip: 20, avgTx: 50 },
+        { userId: '22222222-2222-2222-2222-222222222222', userName: 'Bob', txCount: 1, gross: 50, tip: 0, avgTx: 50 },
+      ]);
+      for (const item of result.items) {
+        expect(typeof item.userId).toBe('string');
+        expect(item.userId).toMatch(/^[0-9a-f-]{36}$/);
+      }
+    });
+  });
+
+  describe('getTillSales', () => {
+    it('emits stringified till ids with resolved names and status != voided', async () => {
+      mockPrisma.transaction.groupBy.mockResolvedValueOnce([
+        { tillId: 1, _count: { _all: 6 }, _sum: { total: new Decimal(300) } },
+        { tillId: 2, _count: { _all: 1 }, _sum: { total: new Decimal(25.5) } },
+      ]);
+      mockPrisma.till.findMany.mockResolvedValueOnce([
+        { id: 1, name: 'Bar' },
+        // till 2 deleted after selling → snapshot orphan
+      ]);
+      const result = await getTillSales('2026-04-10', '2026-04-10');
+
+      expectVoidedExcluded('transaction');
+      expect(mockPrisma.till.findMany.mock.calls[0][0].where).toEqual({ id: { in: [1, 2] } });
+
+      expect(result.items).toEqual([
+        { tillId: '1', tillName: 'Bar', txCount: 6, gross: 300 },
+        { tillId: '2', tillName: '', txCount: 1, gross: 25.5 },
+      ]);
+      for (const item of result.items) {
+        expect(typeof item.tillId).toBe('string');
+      }
+    });
+  });
+
+  describe('compareHourlySalesRanges', () => {
+    it('sums hourly buckets across each range and keeps the compare response shape', async () => {
+      const slimTx = (createdAt: Date, total: number) => ({
+        createdAt,
+        subtotal: new Decimal(total),
+        tax: new Decimal(0),
+        tip: new Decimal(0),
+        total: new Decimal(total),
+      });
+      // period1: two business days, same hour → buckets merge across days
+      mockPrisma.transaction.findMany
+        .mockResolvedValueOnce([
+          slimTx(new Date('2026-04-10T10:30:00'), 100),
+          slimTx(new Date('2026-04-11T10:30:00'), 50),
+        ])
+        .mockResolvedValueOnce([]); // period2: empty range
+
+      const settings = { autoStartTime: '00:00' };
+      const result = await compareHourlySalesRanges('2026-04-10', '2026-04-11', '2026-05-01', '2026-05-02', settings);
+
+      // windows span full business days of each range
+      const w1 = mockPrisma.transaction.findMany.mock.calls[0][0].where.createdAt;
+      expect(w1.gte).toEqual(getBusinessDayRange(new Date('2026-04-10'), settings).start);
+      expect(w1.lte).toEqual(getBusinessDayRange(new Date('2026-04-11'), settings).end);
+
+      expect(result.period1.date).toBe('2026-04-10..2026-04-11');
+      const bucket = result.period1.hourlyData.find(h => h.hour === '10:00');
+      expect(bucket).toMatchObject({ total: 150, transactionCount: 2 });
+      expect(result.period1.summary.totalSales).toBe(150);
+      expect(result.period1.summary.totalTransactions).toBe(2);
+      expect(result.period2.summary.totalSales).toBe(0);
+      expect(result.comparison.summaryDifference.totalSalesDifference).toBe(150);
     });
   });
 });

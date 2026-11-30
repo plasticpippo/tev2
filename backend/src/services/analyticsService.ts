@@ -384,16 +384,22 @@ function safePercentage(value: number, total: number): number {
 /**
  * Aggregates hourly sales data for a specific business day
  */
+// Wave 2: hourly aggregation over a business-day range; a single day is the
+// degenerate range [date, date], so existing single-day behavior is unchanged.
 export const aggregateHourlySales = async (
   date: string,  // ISO date string "YYYY-MM-DD"
   settings: SettingsConfig
+): Promise<HourlySalesResult> => hourlySalesForRange(date, date, settings);
+
+const hourlySalesForRange = async (
+  startDate: string,
+  endDate: string,
+  settings: SettingsConfig
 ): Promise<HourlySalesResult> => {
-  // Get business day range
-  const targetDate = new Date(date);
-  const { start, end } = getBusinessDayRange(targetDate, {
-    autoStartTime: settings.autoStartTime,
-    businessDayEndHour: settings.businessDayEndHour,
-  });
+  // Business-day window across [startDate..endDate]
+  const config = businessDayConfig(settings);
+  const start = getBusinessDayRange(new Date(startDate), config).start;
+  const end = getBusinessDayRange(new Date(endDate), config).end;
 
   // A1: fetch transactions within the business day (excluding voided) with a
   // slim projection — no relations loaded.
@@ -482,13 +488,14 @@ export const aggregateHourlySales = async (
   }
 
   // A4: on the current business day, divide by hours elapsed so far, not 24.
+  const totalHours = hoursInDay * businessDayKeys(startDate, endDate).length;
   const nowMs = Date.now();
   const elapsedHours = (nowMs - start.getTime()) / 3600000;
   const averageHourlyDivisor =
-    elapsedHours > 0 && elapsedHours < hoursInDay ? elapsedHours : hoursInDay;
+    elapsedHours > 0 && elapsedHours < totalHours ? elapsedHours : totalHours;
 
   return {
-    date,
+    date: startDate === endDate ? startDate : `${startDate}..${endDate}`,
     businessDayStart: start,
     businessDayEnd: end,
     hourlyData,
@@ -502,19 +509,7 @@ export const aggregateHourlySales = async (
   };
 };
 
-/**
- * Compares hourly sales between two business days
- */
-export const compareHourlySales = async (
-  date1: string,
-  date2: string,
-  settings: SettingsConfig
-): Promise<ComparisonResult> => {
-  const [period1, period2] = await Promise.all([
-    aggregateHourlySales(date1, settings),
-    aggregateHourlySales(date2, settings),
-  ]);
-
+function buildHourlyComparison(period1: HourlySalesResult, period2: HourlySalesResult): ComparisonResult {
   // Calculate hourly differences
   const hourlyDifferences = period1.hourlyData.map((hour1, index) => {
     const hour2 = period2.hourlyData?.[index];
@@ -561,6 +556,37 @@ export const compareHourlySales = async (
       },
     },
   };
+}
+
+/**
+ * Compares hourly sales between two business days
+ */
+export const compareHourlySales = async (
+  date1: string,
+  date2: string,
+  settings: SettingsConfig
+): Promise<ComparisonResult> => {
+  const [period1, period2] = await Promise.all([
+    hourlySalesForRange(date1, date1, settings),
+    hourlySalesForRange(date2, date2, settings),
+  ]);
+  return buildHourlyComparison(period1, period2);
+};
+
+// Wave 2: compare two full business-day ranges — same response shape as the
+// single-day compare, buckets summed across each range's days.
+export const compareHourlySalesRanges = async (
+  startDate1: string,
+  endDate1: string,
+  startDate2: string,
+  endDate2: string,
+  settings: SettingsConfig
+): Promise<ComparisonResult> => {
+  const [period1, period2] = await Promise.all([
+    hourlySalesForRange(startDate1, endDate1, settings),
+    hourlySalesForRange(startDate2, endDate2, settings),
+  ]);
+  return buildHourlyComparison(period1, period2);
 };
 
 // ============================================================================
@@ -1451,4 +1477,162 @@ export const getProfitDashboard = async (
     byProduct: computeMarginByProduct(currentRows, variantMap),
     trend: computeMarginTrend(currentRows, businessDayKeys(startDate, endDate), config),
   };
+};
+
+// ============================================================================
+// WAVE 2 — DIMENSIONS: payment mix / staff / till breakdowns. Plain
+// SUM/COUNT/GROUP BY in SQL via the scoped client; money math via currency.js
+// helpers; revenue basis = stored total (paid split), status != 'voided'.
+// ============================================================================
+
+export interface PaymentMixItem {
+  paymentMethod: string;
+  count: number;
+  gross: number;
+  tip: number;
+  net: number;
+}
+
+export interface PaymentMixResult {
+  items: PaymentMixItem[];
+  summary: { count: number; gross: number; tip: number; net: number };
+}
+
+export const getPaymentMix = async (
+  startDate: string,
+  endDate: string,
+  settings?: SettingsConfig
+): Promise<PaymentMixResult> => {
+  const { start, end } = computePeriodDates(startDate, endDate, settings);
+  const rows = await db.transaction.groupBy({
+    by: ['paymentMethod'],
+    where: {
+      createdAt: { gte: start, lte: end },
+      status: REVENUE_STATUS_FILTER,
+    },
+    _count: { _all: true },
+    _sum: { total: true, tip: true },
+  });
+
+  const items = rows
+    .map((row): PaymentMixItem => {
+      const gross = roundMoney(decimalToNumber(row._sum.total ?? 0));
+      const tip = roundMoney(decimalToNumber(row._sum.tip ?? 0));
+      return {
+        paymentMethod: row.paymentMethod,
+        count: row._count._all,
+        gross,
+        tip,
+        net: roundMoney(subtractMoney(gross, tip)),
+      };
+    })
+    .sort((a, b) => b.gross - a.gross);
+
+  const summary = items.reduce(
+    (acc, item) => ({
+      count: acc.count + item.count,
+      gross: addMoney(acc.gross, item.gross),
+      tip: addMoney(acc.tip, item.tip),
+      net: addMoney(acc.net, item.net),
+    }),
+    { count: 0, gross: 0, tip: 0, net: 0 }
+  );
+
+  return { items, summary };
+};
+
+export interface StaffPerformanceItem {
+  userId: string; // User.publicId UUID — the Int id never crosses the wire
+  userName: string;
+  txCount: number;
+  gross: number;
+  tip: number;
+  avgTx: number;
+}
+
+export const getStaffPerformance = async (
+  startDate: string,
+  endDate: string,
+  settings?: SettingsConfig
+): Promise<{ items: StaffPerformanceItem[] }> => {
+  const { start, end } = computePeriodDates(startDate, endDate, settings);
+  const rows = await db.transaction.groupBy({
+    by: ['userId'],
+    where: {
+      createdAt: { gte: start, lte: end },
+      status: REVENUE_STATUS_FILTER,
+    },
+    _count: { _all: true },
+    _sum: { total: true, tip: true },
+  });
+
+  // ONE batched lookup: publicId + name for every contributing user.
+  const users = await db.user.findMany({
+    where: { id: { in: rows.map(row => row.userId) } },
+    select: { id: true, publicId: true, name: true },
+  });
+  const userById = new Map(users.map(user => [user.id, user]));
+
+  const items = rows
+    .map((row): StaffPerformanceItem | null => {
+      const user = userById.get(row.userId);
+      if (!user) return null; // no user row → publicId unresolvable; never emit the Int id
+      const gross = roundMoney(decimalToNumber(row._sum.total ?? 0));
+      const txCount = row._count._all;
+      return {
+        userId: user.publicId,
+        userName: user.name,
+        txCount,
+        gross,
+        tip: roundMoney(decimalToNumber(row._sum.tip ?? 0)),
+        avgTx: txCount > 0 ? roundMoney(divideMoney(gross, txCount)) : 0,
+      };
+    })
+    .filter((item): item is StaffPerformanceItem => item !== null)
+    .sort((a, b) => b.gross - a.gross);
+
+  return { items };
+};
+
+export interface TillSalesItem {
+  tillId: string; // stringified Int — tills have no publicId
+  tillName: string;
+  txCount: number;
+  gross: number;
+}
+
+export const getTillSales = async (
+  startDate: string,
+  endDate: string,
+  settings?: SettingsConfig
+): Promise<{ items: TillSalesItem[] }> => {
+  const { start, end } = computePeriodDates(startDate, endDate, settings);
+  const rows = await db.transaction.groupBy({
+    by: ['tillId'],
+    where: {
+      createdAt: { gte: start, lte: end },
+      status: REVENUE_STATUS_FILTER,
+    },
+    _count: { _all: true },
+    _sum: { total: true },
+  });
+
+  const tills = await db.till.findMany({
+    where: { id: { in: rows.map(row => row.tillId) } },
+    select: { id: true, name: true },
+  });
+  const nameById = new Map(tills.map(till => [till.id, till.name]));
+
+  const items = rows
+    .map((row): TillSalesItem => ({
+      tillId: String(row.tillId),
+      // ponytail: deleted till → empty name; recovering the stored snapshot
+      // needs a second query, add it only if orphans show up in practice.
+      tillName: nameById.get(row.tillId) ?? '',
+      txCount: row._count._all,
+      gross: roundMoney(decimalToNumber(row._sum.total ?? 0)),
+    }))
+    .sort((a, b) => b.gross - a.gross);
+
+  return { items };
 };

@@ -1,7 +1,7 @@
 import express, { Request, Response } from 'express';
 import { db } from '../db';
 import { validateAnalyticsParams } from '../utils/validation';
-import { aggregateProductPerformance, aggregateHourlySales, compareHourlySales, getProfitSummary, getProfitComparison, getMarginByCategory, getMarginByProduct, getMarginTrend, getProfitDashboard } from '../services/analyticsService';
+import { aggregateProductPerformance, aggregateHourlySales, compareHourlySales, compareHourlySalesRanges, getProfitSummary, getProfitComparison, getMarginByCategory, getMarginByProduct, getMarginTrend, getProfitDashboard, getPaymentMix, getStaffPerformance, getTillSales } from '../services/analyticsService';
 import { logError } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
@@ -100,6 +100,23 @@ const businessDaySettings = async () => {
     : undefined;
 };
 
+// Wave 2: same rules as the profit-* routes' inline validation, factored so
+// the three new dimension routes don't each re-copy the block.
+const validateDateRange = (req: Request): string | null => {
+  const { startDate, endDate } = req.query;
+  if (!startDate || !endDate || typeof startDate !== 'string' || typeof endDate !== 'string') {
+    return 'startDate and endDate query parameters are required (YYYY-MM-DD)';
+  }
+  const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+  if (!dateRegex.test(startDate) || !dateRegex.test(endDate)) {
+    return req.t('errors:analytics.invalidDateFormat');
+  }
+  if (new Date(startDate) > new Date(endDate)) {
+    return 'startDate must be before or equal to endDate';
+  }
+  return null;
+};
+
 // GET /api/analytics/product-performance - Get detailed product performance metrics
 analyticsRouter.get('/product-performance', authenticateToken, requireAdmin, withAnalyticsCache(async (req: Request, res: Response) => {
   const t = req.t.bind(req);
@@ -196,43 +213,136 @@ analyticsRouter.get('/hourly-sales', authenticateToken, requireAdmin, withAnalyt
   }
 }));
 
-// GET /api/analytics/compare - Compare hourly sales between two days
+// GET /api/analytics/compare - Compare hourly sales between two days OR two
+// full business-day ranges (Wave 2: startDate1&endDate1 vs startDate2&endDate2;
+// the old date1/date2 params keep working as single-day ranges).
 analyticsRouter.get('/compare', authenticateToken, requireAdmin, withAnalyticsCache(async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const { date1, date2 } = req.query;
-    
-    if (!date1 || !date2 || typeof date1 !== 'string' || typeof date2 !== 'string') {
-      res.status(400).json({ error: t('errors.analytics.compare.datesRequired') });
-      return;
-    }
-    
-    // Validate date format (YYYY-MM-DD)
+    const { date1, date2, startDate1, endDate1, startDate2, endDate2 } = req.query;
+
+    const rangeMode = startDate1 !== undefined || endDate1 !== undefined
+      || startDate2 !== undefined || endDate2 !== undefined;
+
     const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
-    if (!dateRegex.test(date1) || !dateRegex.test(date2)) {
-      res.status(400).json({ error: t('errors:analytics.invalidDateFormat') });
-      return;
+
+    let params: string[] | null = null;
+    if (rangeMode) {
+      if (!startDate1 || !endDate1 || !startDate2 || !endDate2
+        || typeof startDate1 !== 'string' || typeof endDate1 !== 'string'
+        || typeof startDate2 !== 'string' || typeof endDate2 !== 'string') {
+        res.status(400).json({ error: t('errors.analytics.compare.datesRequired') });
+        return;
+      }
+      if (![startDate1, endDate1, startDate2, endDate2].every(d => dateRegex.test(d))) {
+        res.status(400).json({ error: t('errors:analytics.invalidDateFormat') });
+        return;
+      }
+      if (new Date(startDate1) > new Date(endDate1) || new Date(startDate2) > new Date(endDate2)) {
+        res.status(400).json({ error: 'startDate must be before or equal to endDate' });
+        return;
+      }
+      params = [startDate1, endDate1, startDate2, endDate2];
+    } else {
+      if (!date1 || !date2 || typeof date1 !== 'string' || typeof date2 !== 'string') {
+        res.status(400).json({ error: t('errors.analytics.compare.datesRequired') });
+        return;
+      }
+
+      // Validate date format (YYYY-MM-DD)
+      if (!dateRegex.test(date1) || !dateRegex.test(date2)) {
+        res.status(400).json({ error: t('errors:analytics.invalidDateFormat') });
+        return;
+      }
     }
-    
+
     // Get settings for business day configuration
     const settings = await db.settings.findFirst();
-    
+
     if (!settings) {
       res.status(500).json({ error: t('errors.settings.notFound') });
       return;
     }
-    
-    const result = await compareHourlySales(date1, date2, {
+
+    const config = {
       autoStartTime: settings.autoStartTime,
       businessDayEndHour: settings.businessDayEndHour,
-    });
-    
+    };
+
+    const result = params
+      ? await compareHourlySalesRanges(params[0], params[1], params[2], params[3], config)
+      : await compareHourlySales(date1 as string, date2 as string, config);
+
     res.json(result);
   } catch (error) {
     logError(error instanceof Error ? error : 'Error comparing hourly sales', {
       correlationId: (req as any).correlationId,
     });
     res.status(500).json({ error: t('errors.analytics.compare.fetchFailed') });
+  }
+}));
+
+// ============================================================================
+// WAVE 2 — DIMENSION BREAKDOWNS
+// ============================================================================
+
+// GET /api/analytics/payment-mix - Revenue grouped by payment method
+analyticsRouter.get('/payment-mix', authenticateToken, requireAdmin, withAnalyticsCache(async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const rangeError = validateDateRange(req);
+    if (rangeError) {
+      res.status(400).json({ error: rangeError });
+      return;
+    }
+    const { startDate, endDate } = req.query as { startDate: string; endDate: string };
+    const result = await getPaymentMix(startDate, endDate, await businessDaySettings());
+    res.json(result);
+  } catch (error) {
+    logError(error instanceof Error ? error : 'Error fetching payment mix', {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(500).json({ error: t('errors:analytics.failedToFetchPaymentMix') });
+  }
+}));
+
+// GET /api/analytics/staff-performance - Revenue grouped by staff member
+analyticsRouter.get('/staff-performance', authenticateToken, requireAdmin, withAnalyticsCache(async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const rangeError = validateDateRange(req);
+    if (rangeError) {
+      res.status(400).json({ error: rangeError });
+      return;
+    }
+    const { startDate, endDate } = req.query as { startDate: string; endDate: string };
+    const result = await getStaffPerformance(startDate, endDate, await businessDaySettings());
+    res.json(result);
+  } catch (error) {
+    logError(error instanceof Error ? error : 'Error fetching staff performance', {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(500).json({ error: t('errors:analytics.failedToFetchStaffPerformance') });
+  }
+}));
+
+// GET /api/analytics/till-sales - Revenue grouped by till
+analyticsRouter.get('/till-sales', authenticateToken, requireAdmin, withAnalyticsCache(async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const rangeError = validateDateRange(req);
+    if (rangeError) {
+      res.status(400).json({ error: rangeError });
+      return;
+    }
+    const { startDate, endDate } = req.query as { startDate: string; endDate: string };
+    const result = await getTillSales(startDate, endDate, await businessDaySettings());
+    res.json(result);
+  } catch (error) {
+    logError(error instanceof Error ? error : 'Error fetching till sales', {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(500).json({ error: t('errors:analytics.failedToFetchTillSales') });
   }
 }));
 

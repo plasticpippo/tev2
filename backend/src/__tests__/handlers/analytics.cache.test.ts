@@ -32,12 +32,16 @@ jest.mock('../../services/analyticsService', () => ({
   aggregateProductPerformance: jest.fn(),
   aggregateHourlySales: jest.fn(),
   compareHourlySales: jest.fn(),
+  compareHourlySalesRanges: jest.fn(),
   getProfitSummary: jest.fn(),
   getProfitComparison: jest.fn(),
   getMarginByCategory: jest.fn(),
   getMarginByProduct: jest.fn(),
   getMarginTrend: jest.fn(),
   getProfitDashboard: jest.fn(),
+  getPaymentMix: jest.fn(),
+  getStaffPerformance: jest.fn(),
+  getTillSales: jest.fn(),
 }));
 
 jest.mock('../../db', () => ({
