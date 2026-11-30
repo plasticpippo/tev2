@@ -564,7 +564,7 @@ const MAX_ARRAY_LENGTH = 1000;
 /**
  * Log levels supported by the logger
  */
-export type LogLevel = 'error' | 'warn' | 'info' | 'debug';
+export type LogLevel = 'error' | 'warn' | 'info' | 'http' | 'debug';
 
 /**
  * Audit event types for security logging
@@ -834,14 +834,16 @@ const auditFormat = winston.format.printf((info: TransformableInfo) => {
  */
 function getLogLevel(): LogLevel {
   const envLevel = process.env.LOG_LEVEL?.toLowerCase();
-  const validLevels: LogLevel[] = ['error', 'warn', 'info', 'debug'];
+  const validLevels: LogLevel[] = ['error', 'warn', 'info', 'http', 'debug'];
   
   if (envLevel && validLevels.includes(envLevel as LogLevel)) {
     return envLevel as LogLevel;
   }
   
-  // Default to info in production, debug in development
-  return process.env.NODE_ENV === 'production' ? 'info' : 'debug';
+  // Default to http in production (http > info in verbosity, so all info/warn/
+  // error lines are still emitted — including the per-request access logs,
+  // which log at 'http' level), debug in development
+  return process.env.NODE_ENV === 'production' ? 'http' : 'debug';
 }
 
 /**
@@ -1014,7 +1016,8 @@ export function logDebug(message: string | object, metadata?: LoggerMetadata): v
  * @param metadata - Additional metadata
  */
 function logRequest(method: string, path: string, metadata?: LoggerMetadata): void {
-  logger.info(`${method} ${path}`, metadata);
+  // 'http' level: per-request access logging, cheap to silence (LOG_LEVEL=warn)
+  logger.http(`${method} ${path}`, metadata);
 }
 
 /**
@@ -1033,7 +1036,9 @@ function logResponse(
   responseTime: number,
   metadata?: LoggerMetadata
 ): void {
-  const level = statusCode >= 500 ? 'error' : statusCode >= 400 ? 'warn' : 'info';
+  // Error responses stay at error/warn regardless of LOG_LEVEL intent;
+  // success-path access logging is 'http' (silenced at LOG_LEVEL=warn)
+  const level = statusCode >= 500 ? 'error' : statusCode >= 400 ? 'warn' : 'http';
   logger[level](`${method} ${path} ${statusCode} ${responseTime}ms`, metadata);
 }
 
