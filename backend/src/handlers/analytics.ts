@@ -89,16 +89,27 @@ const withAnalyticsCache = (
   };
 };
 
+// ---------------------------------------------------------------------------
+// A3: business-day settings for date-window endpoints. Missing settings row
+// → undefined → service falls back to server-local calendar days.
+// ---------------------------------------------------------------------------
+const businessDaySettings = async () => {
+  const settings = await db.settings.findFirst();
+  return settings
+    ? { autoStartTime: settings.autoStartTime, businessDayEndHour: settings.businessDayEndHour }
+    : undefined;
+};
+
 // GET /api/analytics/product-performance - Get detailed product performance metrics
 analyticsRouter.get('/product-performance', authenticateToken, requireAdmin, withAnalyticsCache(async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     // Validate and parse query parameters
     const params = validateAnalyticsParams(req.query);
-    
+
     // Execute aggregation query
-    const results = await aggregateProductPerformance(params);
-    
+    const results = await aggregateProductPerformance(params, await businessDaySettings());
+
     // Format response
     res.json(results);
   } catch (error) {
@@ -125,7 +136,7 @@ analyticsRouter.get('/top-performers', authenticateToken, requireAdmin, withAnal
       ...params,
       limit: params.limit || 5,
       includeAllProducts: false
-    });
+    }, await businessDaySettings());
     
     // Format response to maintain backward compatibility
     res.json(results);
@@ -251,7 +262,7 @@ analyticsRouter.get('/profit-summary', authenticateToken, requireAdmin, withAnal
       return;
     }
 
-    const result = await getProfitSummary(startDate, endDate);
+    const result = await getProfitSummary(startDate, endDate, await businessDaySettings());
     res.json(result);
   } catch (error) {
     logError(error instanceof Error ? error : 'Error fetching profit summary', {
@@ -283,7 +294,7 @@ analyticsRouter.get('/profit-comparison', authenticateToken, requireAdmin, withA
       return;
     }
 
-    const result = await getProfitComparison(startDate, endDate);
+    const result = await getProfitComparison(startDate, endDate, await businessDaySettings());
     res.json(result);
   } catch (error) {
     logError(error instanceof Error ? error : 'Error fetching profit comparison', {
@@ -315,7 +326,7 @@ analyticsRouter.get('/margin-by-category', authenticateToken, requireAdmin, with
       return;
     }
 
-    const result = await getMarginByCategory(startDate, endDate);
+    const result = await getMarginByCategory(startDate, endDate, await businessDaySettings());
     res.json(result);
   } catch (error) {
     logError(error instanceof Error ? error : 'Error fetching margin by category', {
@@ -348,7 +359,7 @@ analyticsRouter.get('/margin-by-product', authenticateToken, requireAdmin, withA
     }
 
     const parsedLimit = limit ? parseInt(limit as string, 10) : undefined;
-    const result = await getMarginByProduct(startDate, endDate, parsedLimit);
+    const result = await getMarginByProduct(startDate, endDate, parsedLimit, await businessDaySettings());
     res.json(result);
   } catch (error) {
     logError(error instanceof Error ? error : 'Error fetching margin by product', {
@@ -380,7 +391,7 @@ analyticsRouter.get('/margin-trend', authenticateToken, requireAdmin, withAnalyt
       return;
     }
 
-    const result = await getMarginTrend(startDate, endDate);
+    const result = await getMarginTrend(startDate, endDate, await businessDaySettings());
     res.json(result);
   } catch (error) {
     logError(error instanceof Error ? error : 'Error fetching margin trend', {
@@ -412,7 +423,7 @@ analyticsRouter.get('/profit-dashboard', authenticateToken, requireAdmin, withAn
       return;
     }
 
-    const result = await getProfitDashboard(startDate, endDate);
+    const result = await getProfitDashboard(startDate, endDate, await businessDaySettings());
     res.json(result);
   } catch (error) {
     logError(error instanceof Error ? error : 'Error fetching profit dashboard', {
