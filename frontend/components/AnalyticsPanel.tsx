@@ -11,6 +11,8 @@ import { TopPerformers } from './analytics/TopPerformers';
 import { DatePicker } from './analytics/DatePicker';
 import { ComparisonToggle } from './analytics/ComparisonToggle';
 import { ComparisonChart } from './analytics/ComparisonChart';
+import { BreakdownSection } from './analytics/BreakdownSection';
+import type { DateRange } from './analytics/BreakdownSection';
 
 interface HourlyData {
   hour: string;
@@ -57,8 +59,6 @@ interface AnalyticsPanelProps {
   categories: Category[];
   settings: Settings;
 }
-
-type DateRange = 'today' | 'week' | 'month' | 'year' | 'custom';
 
 export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({ 
   transactions, 
@@ -357,6 +357,14 @@ className="px-2 py-1 min-h-11 text-xs bg-slate-700 hover:bg-slate-600 rounded tr
             products={products} 
             categories={categories} 
             includeAllProducts={true} 
+          />
+          
+          {/* Breakdown: payment mix / staff / tills tables + 7x24 heatmap */}
+          <BreakdownSection
+            transactions={filteredTransactions}
+            settings={settings}
+            dateRange={dateRange}
+            selectedDate={selectedDate}
           />
         </>
       )}

@@ -819,7 +819,27 @@
             "sales": "Sales",
             "profit": "Profit",
             "consumption": "Consumption"
-        }
+        },
+        "breakdown": {
+            "title": "Breakdown",
+            "paymentMix": "Payment Mix",
+            "staffPerformance": "Staff Performance",
+            "tillSales": "Till Sales",
+            "method": "Method",
+            "staffName": "Staff",
+            "tillName": "Till",
+            "txCount": "Transactions",
+            "gross": "Gross",
+            "tip": "Tip",
+            "net": "Net",
+            "avgTx": "Avg Tx",
+            "total": "Total",
+            "exportCsv": "CSV",
+            "heatmap": "Sales Intensity (day x hour)",
+            "heatmapAria": "Sales intensity heatmap: day of week by hour of day",
+            "fetchError": "Failed to load breakdown data."
+        },
+        "total": "Total"
     },
     "performanceReport": {
         "title": "Performance Report",

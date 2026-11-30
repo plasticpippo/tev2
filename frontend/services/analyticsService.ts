@@ -74,6 +74,50 @@ export const fetchProductPerformance = async (
   return await makeApiRequest(url, options);
 };
 
+export interface PaymentMixItem {
+  paymentMethod: string;
+  count: number;
+  gross: number;
+  tip: number;
+  net: number;
+}
+
+export interface PaymentMixResult {
+  items: PaymentMixItem[];
+  summary: { count: number; gross: number; tip: number; net: number };
+}
+
+export interface StaffPerformanceItem {
+  userId: string;
+  userName: string;
+  txCount: number;
+  gross: number;
+  tip: number;
+  avgTx: number;
+}
+
+export interface TillSalesItem {
+  tillId: string;
+  tillName: string;
+  txCount: number;
+  gross: number;
+}
+
+const fetchRangeReport = async <T>(path: string, startDate: string, endDate: string): Promise<T> => {
+  const params = new URLSearchParams({ startDate, endDate });
+  const url = apiUrl(`/api/analytics/${path}?${params.toString()}`);
+  return (await makeApiRequest(url, { method: 'GET', headers: getAuthHeaders() })) as T;
+};
+
+export const fetchPaymentMix = (startDate: string, endDate: string): Promise<PaymentMixResult> =>
+  fetchRangeReport<PaymentMixResult>('payment-mix', startDate, endDate);
+
+export const fetchStaffPerformance = (startDate: string, endDate: string): Promise<StaffPerformanceItem[]> =>
+  fetchRangeReport<StaffPerformanceItem[]>('staff-performance', startDate, endDate);
+
+export const fetchTillSales = (startDate: string, endDate: string): Promise<TillSalesItem[]> =>
+  fetchRangeReport<TillSalesItem[]>('till-sales', startDate, endDate);
+
 export const fetchTopPerformers = async (
   params: AnalyticsParams = {}
 ): Promise<ProductPerformanceResult> => {
