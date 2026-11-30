@@ -1,9 +1,8 @@
 import { db } from '../db';
 import { AnalyticsParams } from '../utils/validation';
-import { getBusinessDayRange, parseTimeString, getHoursInBusinessDay } from '../utils/businessDay';
+import { getBusinessDayRange, parseTimeString, getHoursInBusinessDay, BusinessDayConfig } from '../utils/businessDay';
 import { addMoney, roundMoney, divideMoney, multiplyMoney, subtractMoney, decimalToNumber, addCost, multiplyCost } from '../utils/money';
-import { CONSUMED_TRANSACTION_STATUSES } from '../utils/transaction';
-import { Product, Category, Transaction } from '@prisma/client';
+import { Transaction } from '@prisma/client';
 
 interface ProductPerformance {
   id: number;
@@ -36,11 +35,57 @@ interface ProductPerformanceResult {
   };
 }
 
+// ---------------------------------------------------------------------------
+// A3: one timezone/day basis — every date-window in this file goes through
+// utils/businessDay.ts (server-local day boundaries + businessDayEndHour).
+// Services take an optional SettingsConfig; callers without settings (tests,
+// missing settings row) fall back to '00:00' = server-local calendar days.
+// ---------------------------------------------------------------------------
+export interface SettingsConfig {
+  autoStartTime: string;
+  businessDayEndHour?: string;
+}
+
+function businessDayConfig(settings?: SettingsConfig): BusinessDayConfig {
+  return settings ?? { autoStartTime: '00:00' };
+}
+
+function localDateLabel(d: Date): string {
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${month}-${day}`;
+}
+
+/** Business-day labels for [startDate..endDate], server-local, one per day. */
+function businessDayKeys(startDate: string, endDate: string): string[] {
+  const keys: string[] = [];
+  const end = new Date(`${endDate}T00:00:00`);
+  const cursor = new Date(`${startDate}T00:00:00`);
+  while (cursor <= end) {
+    keys.push(localDateLabel(cursor));
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return keys;
+}
+
+/** The business-day label a transaction timestamp belongs to. */
+function businessDayKeyOf(createdAt: Date, config: BusinessDayConfig): string {
+  const { hours, minutes } = parseTimeString(config.businessDayEndHour || config.autoStartTime);
+  const d = new Date(createdAt);
+  // Business day D runs [D@HH:MM, D+1@HH:MM): a timestamp earlier in the
+  // morning than the cutoff belongs to the previous day's business day.
+  if (d.getHours() * 60 + d.getMinutes() < hours * 60 + minutes) {
+    d.setDate(d.getDate() - 1);
+  }
+  return localDateLabel(d);
+}
+
 /**
  * Aggregates product performance data based on the provided parameters
  */
 export const aggregateProductPerformance = async (
-  params: AnalyticsParams
+  params: AnalyticsParams,
+  settings?: SettingsConfig
 ): Promise<ProductPerformanceResult> => {
   const {
     startDate,
@@ -56,76 +101,55 @@ export const aggregateProductPerformance = async (
     includeAllProducts = true,
   } = params;
 
-  // Build where clause for filtering transactions
+  const config = businessDayConfig(settings);
+  const hasStartDateTime = !!startTime && startTime.includes('T');
+  const hasEndDateTime = !!endTime && endTime.includes('T');
+
+  // Build where clause for filtering transactions (A1: filters live in the
+  // Prisma where; A3: date-only windows are business-day ranges)
   const whereClause: any = {};
 
-  // Add date range filter if provided
-  if (startDate || endDate) {
-    whereClause.createdAt = {};
-    
+  const createdAt: any = {};
+  if (startDate || endDate || hasStartDateTime || hasEndDateTime) {
     if (startDate) {
-      // Check if startTime contains a datetime (YYYY-MM-DDTHH:MM format)
-      // The startTime param is the full datetime string if provided
-      if (startTime && startTime.includes('T')) {
-        // Use exact datetime from startTime parameter
-        whereClause.createdAt.gte = new Date(startTime);
-      } else {
-        // Date-only: use start of day (00:00:00)
-        whereClause.createdAt.gte = new Date(`${startDate}T00:00:00Z`);
-      }
+      createdAt.gte = hasStartDateTime
+        ? new Date(startTime)
+        : getBusinessDayRange(new Date(startDate), config).start;
+    } else if (hasStartDateTime) {
+      createdAt.gte = new Date(startTime);
     }
-    
     if (endDate) {
-      // Check if endTime contains a datetime (YYYY-MM-DDTHH:MM format)
-      // The endTime param is the full datetime string if provided
-      if (endTime && endTime.includes('T')) {
-        // Use exact datetime from endTime parameter (add 59 seconds for inclusive end)
+      if (hasEndDateTime) {
         const endDateTime = new Date(endTime);
         endDateTime.setSeconds(59);
         endDateTime.setMilliseconds(999);
-        whereClause.createdAt.lte = endDateTime;
+        createdAt.lte = endDateTime;
       } else {
-        // Date-only: use end of day (23:59:59.999)
-        const endDateTime = new Date(`${endDate}T23:59:59.999Z`);
-        whereClause.createdAt.lte = endDateTime;
+        createdAt.lte = getBusinessDayRange(new Date(endDate), config).end;
       }
+    } else if (hasEndDateTime) {
+      createdAt.lte = new Date(endTime);
     }
-  } else if (startTime && startTime.includes('T')) {
-    // Handle case where only time parameters are provided without dates
-    whereClause.createdAt = {};
-    whereClause.createdAt.gte = new Date(startTime);
-    
-    if (endTime && endTime.includes('T')) {
-      const endDateTime = new Date(endTime);
-      endDateTime.setSeconds(59);
-      endDateTime.setMilliseconds(999);
-      whereClause.createdAt.lte = endDateTime;
-    }
-  } else if (endTime && endTime.includes('T')) {
-    // Handle case where only endTime is provided
-    whereClause.createdAt = {};
-    whereClause.createdAt.lte = new Date(endTime);
+    whereClause.createdAt = createdAt;
   }
 
   // Exclude voided transactions from analytics
   whereClause.status = { not: 'voided' };
 
-  // Get all transactions that match the criteria (rows = item source of truth)
-  const transactions = await db.transaction.findMany({
-    where: whereClause,
-    include: { transactionItems: true },
-  });
-
   // Extract products and categories to map product IDs to names and categories
+  // (A1: slim catalog projection; fetched first so the category filter can be
+  // expressed as a relation filter on productId in the Prisma where clause)
   const products = await db.product.findMany({
-    include: {
-      category: true,
+    select: {
+      id: true,
+      name: true,
+      categoryId: true,
+      category: { select: { name: true } },
     },
   });
 
-  // Create a map of product data for quick lookup
   const productMap = new Map<number, { name: string; categoryId: number; categoryName: string }>();
-  products.forEach((product: Product & { category: Category | null }) => {
+  products.forEach((product: { id: number; name: string; categoryId: number; category: { name: string } | null }) => {
     productMap.set(product.id, {
       name: product.name,
       categoryId: product.categoryId,
@@ -133,8 +157,49 @@ export const aggregateProductPerformance = async (
     });
   });
 
-  // Group transaction items by product and calculate metrics
-  const productMetricsMap = new Map<number, ProductPerformance>();
+  // A1: product/category filters moved into the Prisma where clause.
+  // TransactionItem has no product relation, so the category filter goes
+  // through the slim catalog's product ids. Both filters constrain the same
+  // TransactionItem (product X must be in the category AND match productId).
+  const itemFilter: any = {};
+  if (productId) itemFilter.productId = productId;
+  if (categoryId) {
+    const categoryProductIds = products.filter(p => p.categoryId === categoryId).map(p => p.id);
+    if (itemFilter.productId !== undefined) {
+      itemFilter.AND = [{ productId: itemFilter.productId }, { productId: { in: categoryProductIds } }];
+      delete itemFilter.productId;
+    } else {
+      itemFilter.productId = { in: categoryProductIds };
+    }
+  }
+  if (Object.keys(itemFilter).length > 0) {
+    whereClause.transactionItems = { some: itemFilter };
+  }
+
+  // A1: slim projections only — no full objects, no unrelated relations.
+  const transactions = await db.transaction.findMany({
+    where: whereClause,
+    select: {
+      id: true,
+      discount: true,
+      subtotal: true,
+      items: true, // legacy Json fallback for transactions without rows
+      transactionItems: {
+        select: {
+          productId: true,
+          variantId: true,
+          productName: true,
+          price: true,
+          quantity: true,
+          effectiveTaxRate: true,
+        },
+      },
+    },
+  });
+
+  // Group transaction items by product and calculate metrics.
+  // A4: transactionCount = DISTINCT transactions, not line items.
+  const productMetricsMap = new Map<number, ProductPerformance & { txIds: Set<number> }>();
 
   for (const transaction of transactions) {
     const items = parseTransactionItems(transaction);
@@ -166,18 +231,23 @@ export const aggregateProductPerformance = async (
           totalRevenue: 0,
           averagePrice: 0,
           transactionCount: 0,
+          txIds: new Set<number>(),
         });
       }
 
       const productMetrics = productMetricsMap.get(prodId)!;
       productMetrics.totalQuantity += item.quantity;
       productMetrics.totalRevenue = addMoney(productMetrics.totalRevenue, netRevenues[idx]); // net of VAT = what transaction.subtotal records
-      productMetrics.transactionCount += 1;
+      productMetrics.txIds.add(transaction.id);
     });
   }
 
-  // Convert map to array and filter by category if specified
-  let productMetricsArray = Array.from(productMetricsMap.values());
+  // Convert map to array and filter by category if specified (category filter
+  // mirrors the where-clause intent for data already fetched / legacy callers)
+  let productMetricsArray = Array.from(productMetricsMap.values()).map(({ txIds, ...rest }) => ({
+    ...rest,
+    transactionCount: txIds.size, // A4: distinct transactions
+  }));
 
   if (categoryId) {
     productMetricsArray = productMetricsArray.filter(p => p.categoryId === categoryId);
@@ -197,7 +267,7 @@ export const aggregateProductPerformance = async (
   // Apply sorting
   productMetricsArray.sort((a, b) => {
     let comparison = 0;
-    
+
     switch (sortBy) {
       case 'revenue':
         comparison = a.totalRevenue - b.totalRevenue;
@@ -209,7 +279,7 @@ export const aggregateProductPerformance = async (
         comparison = a.name.localeCompare(b.name);
         break;
     }
-    
+
     // Apply sort order
     return sortOrder === 'asc' ? comparison : -comparison;
   });
@@ -217,7 +287,7 @@ export const aggregateProductPerformance = async (
   // Calculate totals for summary
   const totalRevenue = roundMoney(productMetricsArray.reduce((sum, product) => addMoney(sum, product.totalRevenue), 0));
   const totalUnitsSold = productMetricsArray.reduce((sum, product) => sum + product.totalQuantity, 0);
-  
+
   // Find top product (with bounds checking)
   const topProduct = productMetricsArray.length > 0 && productMetricsArray[0]
     ? {
@@ -231,7 +301,7 @@ export const aggregateProductPerformance = async (
   const totalCount = productMetricsArray.length;
   const startIndex = (page - 1) * limit;
   const endIndex = startIndex + limit;
-  
+
   let paginatedProducts = productMetricsArray.slice(startIndex, endIndex);
 
   // If includeAllProducts is false, limit to top 5 for backward compatibility
@@ -301,11 +371,6 @@ export interface ComparisonResult {
   };
 }
 
-interface SettingsConfig {
-  autoStartTime: string;
-  businessDayEndHour?: string;
-}
-
 /**
  * Safely calculates percentage change with guards against division by zero and invalid values
  */
@@ -329,8 +394,9 @@ export const aggregateHourlySales = async (
     autoStartTime: settings.autoStartTime,
     businessDayEndHour: settings.businessDayEndHour,
   });
-  
-  // Fetch transactions within the business day (excluding voided)
+
+  // A1: fetch transactions within the business day (excluding voided) with a
+  // slim projection — no relations loaded.
   const transactions = await db.transaction.findMany({
     where: {
       createdAt: {
@@ -341,15 +407,22 @@ export const aggregateHourlySales = async (
         not: 'voided',
       },
     },
+    select: {
+      createdAt: true,
+      subtotal: true,
+      tax: true,
+      tip: true,
+      total: true,
+    },
   });
-  
+
   // Get start hour and calculate hours in business day
   const { hours: startHours } = parseTimeString(settings.autoStartTime);
   const hoursInDay = getHoursInBusinessDay(
-    settings.autoStartTime, 
+    settings.autoStartTime,
     settings.businessDayEndHour
   );
-  
+
   // Initialize hourly buckets
   const hourlyBuckets: Map<string, { total: number; count: number }> = new Map();
   for (let i = 0; i < hoursInDay; i++) {
@@ -357,7 +430,7 @@ export const aggregateHourlySales = async (
     const label = `${hour.toString().padStart(2, '0')}:00`;
     hourlyBuckets.set(label, { total: 0, count: 0 });
   }
-  
+
   // Aggregate transactions into hourly buckets
   let totalSales = 0;
   let totalTransactions = 0;
@@ -375,19 +448,9 @@ export const aggregateHourlySales = async (
     const bucketHour = (startHours + hoursSinceStart) % 24;
     const label = `${bucketHour.toString().padStart(2, '0')}:00`;
 
-    // Convert Decimal fields to numbers for calculations
-    const txTotal = decimalToNumber(transaction.total);
-    const txSubtotal = decimalToNumber(transaction.subtotal);
-    const txTax = decimalToNumber(transaction.tax);
-    const txTip = decimalToNumber(transaction.tip);
-    const txDiscount = decimalToNumber(transaction.discount);
-
-    // For complimentary orders (total is 0 but discount > 0), use pre-discount amount for gross sales
-    // This ensures analytics shows actual money in till (0) while tracking the full value of items given
-    const isComplimentary = transaction.status === 'complimentary' || (txTotal === 0 && txDiscount > 0);
-    const grossAmount = isComplimentary
-      ? addMoney(addMoney(txSubtotal, txTax), txTip) // Pre-discount total for complimentary
-      : txTotal; // Regular orders use actual total
+    // A4: revenue basis is the stored total (paid split) — complimentary
+    // transactions keep their stored values, no special-casing.
+    const grossAmount = decimalToNumber(transaction.total);
 
     const bucket = hourlyBuckets.get(label);
     if (bucket) {
@@ -398,12 +461,12 @@ export const aggregateHourlySales = async (
     totalSales = addMoney(totalSales, grossAmount);
     totalTransactions += 1;
   }
-  
+
   // Convert to array and calculate summary
   const hourlyData: HourlyDataPoint[] = [];
   let peakHour = '';
   let peakHourTotal = 0;
-  
+
   for (const [hour, data] of hourlyBuckets) {
     hourlyData.push({
       hour,
@@ -411,13 +474,19 @@ export const aggregateHourlySales = async (
       transactionCount: data.count,
       averageTransaction: data.count > 0 ? roundMoney(divideMoney(data.total, data.count)) : 0,
     });
-    
+
     if (data.total > peakHourTotal) {
       peakHour = hour;
       peakHourTotal = data.total;
     }
   }
-  
+
+  // A4: on the current business day, divide by hours elapsed so far, not 24.
+  const nowMs = Date.now();
+  const elapsedHours = (nowMs - start.getTime()) / 3600000;
+  const averageHourlyDivisor =
+    elapsedHours > 0 && elapsedHours < hoursInDay ? elapsedHours : hoursInDay;
+
   return {
     date,
     businessDayStart: start,
@@ -428,7 +497,7 @@ export const aggregateHourlySales = async (
       totalTransactions,
       peakHour,
       peakHourTotal,
-      averageHourly: roundMoney(divideMoney(totalSales, hoursInDay)),
+      averageHourly: roundMoney(divideMoney(totalSales, averageHourlyDivisor)),
     },
   };
 };
@@ -445,7 +514,7 @@ export const compareHourlySales = async (
     aggregateHourlySales(date1, settings),
     aggregateHourlySales(date2, settings),
   ]);
-  
+
   // Calculate hourly differences
   const hourlyDifferences = period1.hourlyData.map((hour1, index) => {
     const hour2 = period2.hourlyData?.[index];
@@ -458,14 +527,14 @@ export const compareHourlySales = async (
     }
     const difference = subtractMoney(hour1.total, hour2.total);
     const percentChange = safePercentage(subtractMoney(hour1.total, hour2.total), hour2.total);
-    
+
     return {
       hour: hour1.hour,
       difference: roundMoney(difference),
       percentChange,
     };
   });
-  
+
   // Calculate summary differences
   const totalSalesDifference = roundMoney(subtractMoney(period1.summary.totalSales, period2.summary.totalSales));
   const totalSalesPercentChange = safePercentage(
@@ -478,7 +547,7 @@ export const compareHourlySales = async (
     period1.summary.totalTransactions - period2.summary.totalTransactions,
     period2.summary.totalTransactions
   );
-  
+
   return {
     period1,
     period2,
@@ -667,13 +736,19 @@ function discountedLineRevenue(price: number, quantity: number, factor: number):
   return factor === 1 ? lineTotal : roundMoney(lineTotal * factor);
 }
 
+interface TxRowWithItems {
+  items: unknown;
+  transactionItems?: any[];
+}
+
 function parseTransactionItems(
-  transaction: Transaction & { transactionItems?: Array<{ productId: number; variantId: number; productName: string; price: unknown; quantity: number; effectiveTaxRate?: unknown }> }
+  transaction: TxRowWithItems
 ): any[] {
   // Source of truth: relational TransactionItem rows; fall back to the legacy
   // items Json when a transaction has no rows (pre-backfill / legacy data).
-  if (transaction.transactionItems && transaction.transactionItems.length > 0) {
-    return transaction.transactionItems.map((row) => ({
+  const rows = transaction.transactionItems;
+  if (rows && rows.length > 0) {
+    return rows.map((row) => ({
       productId: row.productId,
       variantId: row.variantId,
       name: row.productName,
@@ -684,115 +759,169 @@ function parseTransactionItems(
     }));
   }
   let items: any[] = [];
-  if (Array.isArray(transaction.items)) {
-    items = transaction.items as any;
-  } else if (typeof transaction.items === 'string') {
+  const rawItems = (transaction as any).items;
+  if (Array.isArray(rawItems)) {
+    items = rawItems as any;
+  } else if (typeof rawItems === 'string') {
     try {
-      const parsed = JSON.parse(transaction.items);
+      const parsed = JSON.parse(rawItems);
       if (Array.isArray(parsed)) {
         items = parsed;
       }
     } catch (e) {
       console.error('Error parsing transaction items:', e);
     }
-  } else if (typeof transaction.items === 'object' && transaction.items !== null) {
-    items = (transaction.items as unknown) as any[];
+  } else if (typeof rawItems === 'object' && rawItems !== null) {
+    items = (rawItems as unknown) as any[];
   }
   return items;
 }
 
-function computePeriodDates(startDate: string, endDate: string): { start: Date; end: Date } {
-  const start = new Date(`${startDate}T00:00:00Z`);
-  const end = new Date(`${endDate}T23:59:59.999Z`);
+// A3: business-day windows instead of UTC-midnight T00:00:00Z windows.
+function computePeriodDates(
+  startDate: string,
+  endDate: string,
+  settings?: SettingsConfig
+): { start: Date; end: Date } {
+  const config = businessDayConfig(settings);
+  const start = getBusinessDayRange(new Date(startDate), config).start;
+  const end = getBusinessDayRange(new Date(endDate), config).end;
   return { start, end };
 }
 
 function computePreviousPeriod(startDate: string, endDate: string): { prevStart: string; prevEnd: string } {
-  const start = new Date(`${startDate}T00:00:00Z`);
-  const end = new Date(`${endDate}T23:59:59.999Z`);
-  const durationMs = end.getTime() - start.getTime();
-  const prevEnd = new Date(start.getTime() - 1);
-  const prevStart = new Date(prevEnd.getTime() - durationMs);
+  const start = new Date(`${startDate}T00:00:00`);
+  const end = new Date(`${endDate}T00:00:00`);
+  const dayCount = Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
+  const prevEnd = new Date(start);
+  prevEnd.setDate(prevEnd.getDate() - 1);
+  const prevStart = new Date(prevEnd);
+  prevStart.setDate(prevStart.getDate() - (dayCount - 1));
   return {
-    prevStart: prevStart.toISOString().split('T')[0],
-    prevEnd: prevEnd.toISOString().split('T')[0],
+    prevStart: localDateLabel(prevStart),
+    prevEnd: localDateLabel(prevEnd),
   };
 }
 
-export const getProfitSummary = async (
-  startDate: string,
-  endDate: string
-): Promise<ProfitSummary> => {
-  const { start, end } = computePeriodDates(startDate, endDate);
+// ---------------------------------------------------------------------------
+// A1: tx-level SUMs / counts come from Prisma aggregate (plain SUM/COUNT on
+// stored columns); margin math stays in JS.
+// ---------------------------------------------------------------------------
 
-  const transactions = await db.transaction.findMany({
-    where: {
-      createdAt: { gte: start, lte: end },
-      status: { in: [...CONSUMED_TRANSACTION_STATUSES] },
-    },
-  });
+interface ProfitMarginStats {
+  transactionsWithCosts: number;
+  sumMarginsWithCosts: number;
+}
 
-  let totalRevenue = 0;
-  let totalCOGS = 0;
-  let totalGrossProfit: number;
-  let totalTransactions = 0;
+interface SlimCostRow {
+  subtotal: unknown;
+  totalCost: unknown;
+}
+
+function marginStatsFromRows(rows: SlimCostRow[]): ProfitMarginStats {
   let transactionsWithCosts = 0;
   let sumMarginsWithCosts = 0;
-
-  for (const transaction of transactions) {
+  for (const transaction of rows) {
     const revenue = decimalToNumber(transaction.subtotal);
     const cost = transaction.totalCost ? decimalToNumber(transaction.totalCost) : 0;
-    const hasCost = transaction.totalCost !== null && cost > 0;
-
-    totalRevenue = addMoney(totalRevenue, revenue);
-    totalCOGS = addMoney(totalCOGS, cost);
-    totalTransactions += 1;
-
-    if (hasCost) {
+    if (transaction.totalCost !== null && cost > 0) {
       transactionsWithCosts += 1;
-      const margin = safePercentage(subtractMoney(revenue, cost), revenue);
-      sumMarginsWithCosts = addMoney(sumMarginsWithCosts, margin);
+      sumMarginsWithCosts = addMoney(sumMarginsWithCosts, safePercentage(subtractMoney(revenue, cost), revenue));
     }
-
-    totalTransactions += 0;
   }
+  return { transactionsWithCosts, sumMarginsWithCosts };
+}
 
-  totalGrossProfit = subtractMoney(totalRevenue, totalCOGS);
-  const marginPercent = totalRevenue > 0
-    ? safePercentage(totalGrossProfit, totalRevenue)
-    : 0;
+function buildProfitSummary(
+  revenue: number,
+  cogs: number,
+  totalTransactions: number,
+  margins: ProfitMarginStats,
+  period: ProfitPeriod
+): ProfitSummary {
+  const totalGrossProfit = subtractMoney(revenue, cogs);
+  const marginPercent = revenue > 0 ? safePercentage(totalGrossProfit, revenue) : 0;
   const averageTransaction = totalTransactions > 0
-    ? roundMoney(divideMoney(totalRevenue, totalTransactions))
+    ? roundMoney(divideMoney(revenue, totalTransactions))
     : 0;
-  const averageMargin = transactionsWithCosts > 0
-    ? roundMoney(divideMoney(sumMarginsWithCosts, transactionsWithCosts))
+  const averageMargin = margins.transactionsWithCosts > 0
+    ? roundMoney(divideMoney(margins.sumMarginsWithCosts, margins.transactionsWithCosts))
     : 0;
   const costCoveragePercent = totalTransactions > 0
-    ? roundMoney((transactionsWithCosts / totalTransactions) * 100)
+    ? roundMoney((margins.transactionsWithCosts / totalTransactions) * 100)
     : 0;
 
   return {
-    period: { start: startDate, end: endDate },
-    revenue: roundMoney(totalRevenue),
-    cogs: roundMoney(totalCOGS),
+    period,
+    revenue: roundMoney(revenue),
+    cogs: roundMoney(cogs),
     grossProfit: roundMoney(totalGrossProfit),
     marginPercent,
     transactionCount: totalTransactions,
     averageTransaction,
     averageMargin,
-    transactionsWithCosts,
+    transactionsWithCosts: margins.transactionsWithCosts,
     costCoveragePercent,
   };
+}
+
+/** JS-side stats over slim rows (used when the window is fetched once, A2). */
+function profitStatsFromRows(rows: SlimCostRow[]): {
+  revenue: number;
+  cogs: number;
+  count: number;
+} & ProfitMarginStats {
+  let revenue = 0;
+  let cogs = 0;
+  let count = 0;
+  for (const transaction of rows) {
+    revenue = addMoney(revenue, decimalToNumber(transaction.subtotal));
+    cogs = addMoney(cogs, transaction.totalCost ? decimalToNumber(transaction.totalCost) : 0);
+    count += 1;
+  }
+  return { revenue, cogs, count, ...marginStatsFromRows(rows) };
+}
+
+// A4: one status filter everywhere — voided transactions only are excluded.
+const REVENUE_STATUS_FILTER = { not: 'voided' } as const;
+
+export const getProfitSummary = async (
+  startDate: string,
+  endDate: string,
+  settings?: SettingsConfig
+): Promise<ProfitSummary> => {
+  const { start, end } = computePeriodDates(startDate, endDate, settings);
+  const where = {
+    createdAt: { gte: start, lte: end },
+    status: REVENUE_STATUS_FILTER,
+  };
+
+  const [aggregates, rows] = await Promise.all([
+    db.transaction.aggregate({
+      where,
+      _sum: { subtotal: true, totalCost: true },
+      _count: { _all: true },
+    }),
+    db.transaction.findMany({
+      where,
+      select: { subtotal: true, totalCost: true },
+    }),
+  ]);
+
+  const revenue = decimalToNumber(aggregates._sum.subtotal ?? 0);
+  const cogs = decimalToNumber(aggregates._sum.totalCost ?? 0);
+  const totalTransactions = aggregates._count._all ?? 0;
+
+  return buildProfitSummary(
+    revenue,
+    cogs,
+    totalTransactions,
+    marginStatsFromRows(rows),
+    { start: startDate, end: endDate }
+  );
 };
 
-export const getProfitComparison = async (
-  startDate: string,
-  endDate: string
-): Promise<ProfitComparison> => {
-  const current = await getProfitSummary(startDate, endDate);
-  const { prevStart, prevEnd } = computePreviousPeriod(startDate, endDate);
-  const previous = await getProfitSummary(prevStart, prevEnd);
-
+function buildProfitComparison(current: ProfitSummary, previous: ProfitSummary): ProfitComparison {
   const revenueChange = roundMoney(subtractMoney(current.revenue, previous.revenue));
   const revenueChangePercent = safePercentage(revenueChange, previous.revenue);
   const cogsChange = roundMoney(subtractMoney(current.cogs, previous.cogs));
@@ -814,34 +943,24 @@ export const getProfitComparison = async (
       marginChangePp,
     },
   };
+}
+
+export const getProfitComparison = async (
+  startDate: string,
+  endDate: string,
+  settings?: SettingsConfig
+): Promise<ProfitComparison> => {
+  const current = await getProfitSummary(startDate, endDate, settings);
+  const { prevStart, prevEnd } = computePreviousPeriod(startDate, endDate);
+  const previous = await getProfitSummary(prevStart, prevEnd, settings);
+
+  return buildProfitComparison(current, previous);
 };
 
-export const getMarginByCategory = async (
-  startDate: string,
-  endDate: string
-): Promise<CategoryMargin[]> => {
-  const { start, end } = computePeriodDates(startDate, endDate);
-
-  const [transactions, products] = await Promise.all([
-    db.transaction.findMany({
-      where: {
-        createdAt: { gte: start, lte: end },
-        status: { in: [...CONSUMED_TRANSACTION_STATUSES] },
-      },
-    }),
-    db.product.findMany({
-      include: { category: true },
-    }),
-  ]);
-
-  const productMap = new Map<number, { categoryId: number; categoryName: string }>();
-  for (const product of products) {
-    productMap.set(product.id, {
-      categoryId: product.categoryId,
-      categoryName: product.category?.name || 'Uncategorized',
-    });
-  }
-
+function computeMarginByCategory(
+  rows: Array<SlimCostRow & { id: number; discount: unknown; items: unknown }>,
+  productMap: Map<number, { categoryId: number; categoryName: string }>
+): CategoryMargin[] {
   const categoryMap = new Map<number, {
     categoryId: number;
     categoryName: string;
@@ -851,7 +970,7 @@ export const getMarginByCategory = async (
     itemsSold: number;
   }>();
 
-  for (const transaction of transactions) {
+  for (const transaction of rows) {
     const items = parseTransactionItems(transaction);
     const fallbackFactor = legacyDiscountFactor(decimalToNumber(transaction.discount), items);
     const subtotal = decimalToNumber(transaction.subtotal);
@@ -932,52 +1051,57 @@ export const getMarginByCategory = async (
 
   results.sort((a, b) => b.revenue - a.revenue);
   return results;
-};
+}
 
-export const getMarginByProduct = async (
+export const getMarginByCategory = async (
   startDate: string,
   endDate: string,
-  limit?: number
-): Promise<ProductMargin[]> => {
-  const { start, end } = computePeriodDates(startDate, endDate);
+  settings?: SettingsConfig
+): Promise<CategoryMargin[]> => {
+  const { start, end } = computePeriodDates(startDate, endDate, settings);
 
-  const [transactions, variants] = await Promise.all([
+  const [transactions, products] = await Promise.all([
     db.transaction.findMany({
       where: {
         createdAt: { gte: start, lte: end },
-        status: { in: [...CONSUMED_TRANSACTION_STATUSES] },
+        status: REVENUE_STATUS_FILTER,
       },
-      include: { transactionItems: true },
+      select: {
+        id: true,
+        subtotal: true,
+        totalCost: true,
+        discount: true,
+        items: true, // legacy Json fallback for transactions without rows
+      },
     }),
-    db.productVariant.findMany({
-      include: {
-        product: {
-          include: { category: true },
-        },
-      },
+    // A1: slim id/name/category-only projection
+    db.product.findMany({
+      select: { id: true, categoryId: true, category: { select: { name: true } } },
     }),
   ]);
 
-  const variantMap = new Map<number, {
+  const productMap = new Map<number, { categoryId: number; categoryName: string }>();
+  for (const product of products) {
+    productMap.set(product.id, {
+      categoryId: product.categoryId,
+      categoryName: product.category?.name || 'Uncategorized',
+    });
+  }
+
+  return computeMarginByCategory(transactions, productMap);
+};
+
+function computeMarginByProduct(
+  rows: Array<{ subtotal: unknown; discount: unknown; items: unknown; transactionItems?: Array<{ productId: number; variantId: number; totalCost: unknown }> }>,
+  variantMap: Map<number, {
     productId: number;
     productName: string;
     variantName: string;
     categoryId: number;
     categoryName: string;
     theoreticalCost: number | null;
-  }>();
-
-  for (const variant of variants) {
-    variantMap.set(variant.id, {
-      productId: variant.productId,
-      productName: variant.product?.name || 'Unknown',
-      variantName: variant.name,
-      categoryId: variant.product?.categoryId || 0,
-      categoryName: variant.product?.category?.name || 'Uncategorized',
-      theoreticalCost: variant.theoreticalCost ? decimalToNumber(variant.theoreticalCost) : null,
-    });
-  }
-
+  }>
+): ProductMargin[] {
   const productMetricsMap = new Map<string, {
     productId: number;
     productName: string;
@@ -991,7 +1115,7 @@ export const getMarginByProduct = async (
     hasCostData: boolean;
   }>();
 
-  for (const transaction of transactions) {
+  for (const transaction of rows) {
     const items = parseTransactionItems(transaction);
     const fallbackFactor = legacyDiscountFactor(decimalToNumber(transaction.discount), items);
 
@@ -1001,9 +1125,9 @@ export const getMarginByProduct = async (
     const storedCostRows = new Map<string, { totalCost: number | null }[]>();
     for (const ti of transaction.transactionItems ?? []) {
       const rowKey = `${ti.productId}_${ti.variantId}`;
-      const rows = storedCostRows.get(rowKey) ?? [];
-      rows.push({ totalCost: ti.totalCost != null ? decimalToNumber(ti.totalCost) : null });
-      storedCostRows.set(rowKey, rows);
+      const rowList = storedCostRows.get(rowKey) ?? [];
+      rowList.push({ totalCost: ti.totalCost != null ? decimalToNumber(ti.totalCost) : null });
+      storedCostRows.set(rowKey, rowList);
     }
 
     // Net-of-VAT per-item revenue (A3): Σ per transaction === tx.subtotal in inclusive mode
@@ -1075,45 +1199,88 @@ export const getMarginByProduct = async (
   }
 
   results.sort((a, b) => b.revenue - a.revenue);
+  return results;
+}
+
+export const getMarginByProduct = async (
+  startDate: string,
+  endDate: string,
+  limit?: number,
+  settings?: SettingsConfig
+): Promise<ProductMargin[]> => {
+  const { start, end } = computePeriodDates(startDate, endDate, settings);
+
+  const [transactions, variants] = await Promise.all([
+    db.transaction.findMany({
+      where: {
+        createdAt: { gte: start, lte: end },
+        status: REVENUE_STATUS_FILTER,
+      },
+      select: {
+        id: true,
+        subtotal: true,
+        discount: true,
+        items: true, // legacy Json fallback for transactions without rows
+        transactionItems: {
+          select: {
+            productId: true,
+            variantId: true,
+            totalCost: true, // at-sale stored line cost
+          },
+        },
+      },
+    }),
+    // A1: slim catalog projection
+    db.productVariant.findMany({
+      select: {
+        id: true,
+        productId: true,
+        name: true,
+        theoreticalCost: true,
+        product: {
+          select: { name: true, categoryId: true, category: { select: { name: true } } },
+        },
+      },
+    }),
+  ]);
+
+  const variantMap = new Map<number, {
+    productId: number;
+    productName: string;
+    variantName: string;
+    categoryId: number;
+    categoryName: string;
+    theoreticalCost: number | null;
+  }>();
+
+  for (const variant of variants) {
+    variantMap.set(variant.id, {
+      productId: variant.productId,
+      productName: variant.product?.name || 'Unknown',
+      variantName: variant.name,
+      categoryId: variant.product?.categoryId || 0,
+      categoryName: variant.product?.category?.name || 'Uncategorized',
+      theoreticalCost: variant.theoreticalCost ? decimalToNumber(variant.theoreticalCost) : null,
+    });
+  }
+
+  const results = computeMarginByProduct(transactions, variantMap);
   return limit ? results.slice(0, limit) : results;
 };
 
-export const getMarginTrend = async (
-  startDate: string,
-  endDate: string
-): Promise<MarginTrendPoint[]> => {
-  const start = new Date(`${startDate}T00:00:00Z`);
-  const end = new Date(`${endDate}T23:59:59.999Z`);
-
-  // Build day list using UTC date strings to match the UTC query window
-  const days: string[] = [];
-  const current = new Date(start);
-  while (current <= end) {
-    days.push(current.toISOString().slice(0, 10));
-    current.setUTCDate(current.getUTCDate() + 1);
-  }
-
-  // Single query for the entire period
-  const transactions = await db.transaction.findMany({
-    where: {
-      createdAt: { gte: start, lte: end },
-      status: { in: [...CONSUMED_TRANSACTION_STATUSES] },
-    },
-    select: {
-      createdAt: true,
-      subtotal: true,
-      totalCost: true,
-    },
-  });
-
-  // Group by day using UTC date strings so buckets match the query window
+function computeMarginTrend(
+  rows: Array<SlimCostRow & { createdAt: Date | string }>,
+  days: string[],
+  config: BusinessDayConfig
+): MarginTrendPoint[] {
+  // A3: bucket by business day (server-local), one bucket per business day
   const dayMap = new Map<string, { revenue: number; cogs: number; count: number }>();
   for (const day of days) {
     dayMap.set(day, { revenue: 0, cogs: 0, count: 0 });
   }
 
-  for (const tx of transactions) {
-    const dayKey = tx.createdAt.toISOString().slice(0, 10);
+  for (const tx of rows) {
+    const dayKey = businessDayKeyOf(new Date(tx.createdAt), config);
     const entry = dayMap.get(dayKey);
     if (!entry) continue;
 
@@ -1141,31 +1308,147 @@ export const getMarginTrend = async (
   }
 
   return trend;
+}
+
+export const getMarginTrend = async (
+  startDate: string,
+  endDate: string,
+  settings?: SettingsConfig
+): Promise<MarginTrendPoint[]> => {
+  const config = businessDayConfig(settings);
+  const { start, end } = computePeriodDates(startDate, endDate, settings);
+
+  // Single query for the entire period (A1: slim projection)
+  const transactions = await db.transaction.findMany({
+    where: {
+      createdAt: { gte: start, lte: end },
+      status: REVENUE_STATUS_FILTER,
+    },
+    select: {
+      createdAt: true,
+      subtotal: true,
+      totalCost: true,
+    },
+  });
+
+  return computeMarginTrend(transactions, businessDayKeys(startDate, endDate), config);
 };
+
+// A2: slim projection shared by every dashboard sub-report (window fetched once)
+const dashboardTxSelect = {
+  id: true,
+  createdAt: true,
+  subtotal: true,
+  totalCost: true,
+  discount: true,
+  items: true, // legacy Json fallback for transactions without rows
+  transactionItems: {
+    select: {
+      productId: true,
+      variantId: true,
+      productName: true,
+      price: true,
+      quantity: true,
+      effectiveTaxRate: true,
+      totalCost: true,
+    },
+  },
+} as const;
 
 export const getProfitDashboard = async (
   startDate: string,
-  endDate: string
+  endDate: string,
+  settings?: SettingsConfig
 ): Promise<ProfitDashboardData> => {
-  const [summary, byCategory, byProduct, trend] = await Promise.all([
-    getProfitSummary(startDate, endDate),
-    getMarginByCategory(startDate, endDate),
-    getMarginByProduct(startDate, endDate),
-    getMarginTrend(startDate, endDate),
+  const config = businessDayConfig(settings);
+  const { start, end } = computePeriodDates(startDate, endDate, settings);
+  const { prevStart, prevEnd } = computePreviousPeriod(startDate, endDate);
+  const prevWindow = computePeriodDates(prevStart, prevEnd, settings);
+
+  // A2: exactly TWO window fetches — the slim current-period projection shared
+  // by all sub-reports, plus the slim comparison-period rows. Catalog lookups
+  // are id/name/category projections, not window queries.
+  const [currentRows, previousRows, products, variants] = await Promise.all([
+    db.transaction.findMany({
+      where: {
+        createdAt: { gte: start, lte: end },
+        status: REVENUE_STATUS_FILTER,
+      },
+      select: dashboardTxSelect,
+    }),
+    db.transaction.findMany({
+      where: {
+        createdAt: { gte: prevWindow.start, lte: prevWindow.end },
+        status: REVENUE_STATUS_FILTER,
+      },
+      select: { subtotal: true, totalCost: true },
+    }),
+    db.product.findMany({
+      select: { id: true, categoryId: true, category: { select: { name: true } } },
+    }),
+    db.productVariant.findMany({
+      select: {
+        id: true,
+        productId: true,
+        name: true,
+        theoreticalCost: true,
+        product: {
+          select: { name: true, categoryId: true, category: { select: { name: true } } },
+        },
+      },
+    }),
   ]);
 
-  let comparison: ProfitComparison | null;
-  try {
-    comparison = await getProfitComparison(startDate, endDate);
-  } catch {
-    comparison = null;
+  const productMap = new Map<number, { categoryId: number; categoryName: string }>();
+  for (const product of products) {
+    productMap.set(product.id, {
+      categoryId: product.categoryId,
+      categoryName: product.category?.name || 'Uncategorized',
+    });
   }
+
+  const variantMap = new Map<number, {
+    productId: number;
+    productName: string;
+    variantName: string;
+    categoryId: number;
+    categoryName: string;
+    theoreticalCost: number | null;
+  }>();
+  for (const variant of variants) {
+    variantMap.set(variant.id, {
+      productId: variant.productId,
+      productName: variant.product?.name || 'Unknown',
+      variantName: variant.name,
+      categoryId: variant.product?.categoryId || 0,
+      categoryName: variant.product?.category?.name || 'Uncategorized',
+      theoreticalCost: variant.theoreticalCost ? decimalToNumber(variant.theoreticalCost) : null,
+    });
+  }
+
+  const currentStats = profitStatsFromRows(currentRows);
+  const summary = buildProfitSummary(
+    currentStats.revenue,
+    currentStats.cogs,
+    currentStats.count,
+    currentStats,
+    { start: startDate, end: endDate }
+  );
+
+  const prevStats = profitStatsFromRows(previousRows);
+  const previous = buildProfitSummary(
+    prevStats.revenue,
+    prevStats.cogs,
+    prevStats.count,
+    prevStats,
+    { start: prevStart, end: prevEnd }
+  );
 
   return {
     summary,
-    comparison,
-    byCategory,
-    byProduct,
-    trend,
+    comparison: buildProfitComparison(summary, previous),
+    byCategory: computeMarginByCategory(currentRows, productMap),
+    byProduct: computeMarginByProduct(currentRows, variantMap),
+    trend: computeMarginTrend(currentRows, businessDayKeys(startDate, endDate), config),
   };
 };
