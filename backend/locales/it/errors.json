@@ -270,7 +270,8 @@
     "fetchFailed": "Impossibile recuperare le chiusure giornaliere",
     "fetchOneFailed": "Impossibile recuperare la chiusura giornaliera",
     "createFailed": "Impossibile creare la chiusura giornaliera",
-    "missingRequiredFields": "Campi obbligatori mancanti: closedAt o userId"
+    "missingRequiredFields": "Campi obbligatori mancanti: closedAt o userId",
+    "invalidDays": "Parametro days non valido: deve essere un numero intero tra 1 e 90"
   },
   "rooms": {
     "notFound": "Sala non trovata",

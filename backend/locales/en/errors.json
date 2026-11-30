@@ -270,7 +270,8 @@
     "fetchFailed": "Failed to fetch daily closings",
     "fetchOneFailed": "Failed to fetch daily closing",
     "createFailed": "Failed to create daily closing",
-    "missingRequiredFields": "Missing required fields: closedAt or userId"
+    "missingRequiredFields": "Missing required fields: closedAt or userId",
+    "invalidDays": "Invalid days parameter: must be an integer between 1 and 90"
   },
   "rooms": {
     "notFound": "Room not found",

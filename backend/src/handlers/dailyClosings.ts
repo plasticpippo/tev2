@@ -10,24 +10,111 @@ import { resolveUserIdByPublicId } from '../services/userLookup';
 
 export const dailyClosingsRouter = express.Router();
 
+// ---------------------------------------------------------------------------
+// GET response cache — same 30s TTL pattern as handlers/analytics.ts (same
+// ANALYTICS_CACHE_TTL env, same key composition incl. tenant+role+user+query,
+// same X-Cache header) so both dashboards behave identically. Auth middleware
+// always runs before a cached response is served.
+// ---------------------------------------------------------------------------
+const CACHE_TTL_SECONDS = (() => {
+  const n = parseInt(process.env.ANALYTICS_CACHE_TTL?.trim() || '30', 10);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+})();
+// ponytail: fixed ceiling of 256 entries (oldest-inserted evicted); raise or
+// move to env only if tenant×endpoint×query cardinality ever approaches it.
+const CACHE_MAX_ENTRIES = 256;
+const cache = new Map<string, { status: number; body: string; cachedAt: number }>();
+
+const tenantKeyOf = (req: Request): string => {
+  const publicId = (req as any).tenant?.publicId;
+  if (publicId !== undefined) return String(publicId);
+  try {
+    return String(getTenantContext());
+  } catch {
+    return 'none';
+  }
+};
+
+const cacheKeyOf = (req: Request): string => {
+  const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?') + 1) : '';
+  return [
+    tenantKeyOf(req),
+    req.user?.role ?? '',
+    String(req.user?.publicId ?? req.user?.id ?? ''),
+    req.method,
+    req.baseUrl + req.path,
+    query.split('&').filter(Boolean).sort().join('&'),
+  ].join('|');
+};
+
+const withClosingsCache = (
+  handler: (req: Request, res: Response) => Promise<void>
+): ((req: Request, res: Response) => Promise<void>) => {
+  return async (req, res) => {
+    if (CACHE_TTL_SECONDS <= 0 || req.method !== 'GET') {
+      await handler(req, res);
+      return;
+    }
+    const key = cacheKeyOf(req);
+    const hit = cache.get(key);
+    if (hit) {
+      if (Date.now() - hit.cachedAt < CACHE_TTL_SECONDS * 1000) {
+        res.status(hit.status).set('X-Cache', 'hit').type('application/json').send(hit.body);
+        return;
+      }
+      cache.delete(key); // lazy TTL eviction on access
+    }
+    const origJson = res.json.bind(res);
+    res.json = (payload: any) => {
+      res.set('X-Cache', 'miss');
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        cache.delete(key); // re-insert to refresh eviction order
+        cache.set(key, { status: res.statusCode, body: JSON.stringify(payload), cachedAt: Date.now() });
+        if (cache.size > CACHE_MAX_ENTRIES) {
+          const oldest = cache.keys().next().value;
+          if (oldest !== undefined) cache.delete(oldest);
+        }
+      }
+      return origJson(payload);
+    };
+    await handler(req, res);
+  };
+};
+
 // GET /api/daily-closings - Get all daily closings (with optional filters)
-dailyClosingsRouter.get('/', authenticateToken, async (req: Request, res: Response) => {
+dailyClosingsRouter.get('/', authenticateToken, withClosingsCache(async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
     const { userId, dateFrom, dateTo } = req.query;
+
+    // Optional days window: integer 1-90 (default when absent: no extra
+    // filter, i.e. current behavior). Garbage → 400 (query trust boundary).
+    let daysCutoff: Date | undefined;
+    if (req.query.days !== undefined) {
+      const n = Number(req.query.days);
+      if (!Number.isInteger(n) || n < 1 || n > 90) {
+        res.status(400).json({ error: t('errors:dailyClosings.invalidDays') });
+        return;
+      }
+      daysCutoff = new Date(Date.now() - n * 24 * 60 * 60 * 1000);
+    }
 
     // Build filter object
     const filter: any = {};
     if (userId) {
       filter.userId = Number(userId);
     }
-    if (dateFrom || dateTo) {
+    if (dateFrom || dateTo || daysCutoff) {
       filter.closedAt = {};
       if (dateFrom) {
         filter.closedAt.gte = new Date(dateFrom as string);
       }
       if (dateTo) {
         filter.closedAt.lte = new Date(dateTo as string);
+      }
+      // days and an explicit dateFrom combine: the later bound wins
+      if (daysCutoff && (!filter.closedAt.gte || filter.closedAt.gte < daysCutoff)) {
+        filter.closedAt.gte = daysCutoff;
       }
     }
 
@@ -40,25 +127,26 @@ dailyClosingsRouter.get('/', authenticateToken, async (req: Request, res: Respon
       }
     });
 
-    // For each daily closing, fetch only the necessary user data safely
-    const result: DailyClosing[] = await Promise.all(dailyClosings.map(async (closing: any) => {
-      // Fetch only the safe user data we need
-      const user = await db.user.findUnique({
-        where: { id: closing.userId },
-        select: {
-          id: true,
-          name: true
-        }
-      });
+    // One batched lookup for all referenced users (kills the per-row N+1)
+    const userIds = [...new Set(dailyClosings.map((closing: any) => closing.userId))];
+    const users = userIds.length
+      ? await db.user.findMany({
+          where: { id: { in: userIds } },
+          select: {
+            id: true,
+            name: true
+          }
+        })
+      : [];
+    const userNames = new Map(users.map(u => [u.id, u.name]));
 
-      return {
-        id: closing.id,
-        createdAt: closing.createdAt.toISOString(),
-        closedAt: closing.closedAt.toISOString(),
-        summary: closing.summary as any,
-        userId: closing.userId,
-        userName: user?.name || t('common:unknownUser')
-      };
+    const result: DailyClosing[] = dailyClosings.map((closing: any) => ({
+      id: closing.id,
+      createdAt: closing.createdAt.toISOString(),
+      closedAt: closing.closedAt.toISOString(),
+      summary: closing.summary as any,
+      userId: closing.userId,
+      userName: userNames.get(closing.userId) || t('common:unknownUser')
     }));
 
     res.json(result);
@@ -68,7 +156,7 @@ dailyClosingsRouter.get('/', authenticateToken, async (req: Request, res: Respon
     });
     res.status(500).json({ error: t('errors:dailyClosings.fetchFailed') });
   }
-});
+}));
 
 // GET /api/daily-closings/:id - Get a specific daily closing
 dailyClosingsRouter.get('/:id', authenticateToken, async (req: Request, res: Response) => {
