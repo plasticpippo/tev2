@@ -23,7 +23,7 @@ export const analyticsRouter = express.Router();
 // stale — data changes (new sales, refunds) appear only after expiry.
 // ---------------------------------------------------------------------------
 const CACHE_TTL_SECONDS = (() => {
-  const n = parseInt(process.env.ANALYTICS_CACHE_TTL ?? '30', 10);
+  const n = parseInt(process.env.ANALYTICS_CACHE_TTL?.trim() || '30', 10);
   return Number.isFinite(n) && n > 0 ? n : 0;
 })();
 // ponytail: fixed ceiling of 256 entries (oldest-inserted evicted); raise or
