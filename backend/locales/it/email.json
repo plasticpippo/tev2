@@ -1,4 +1,8 @@
 {
+  "expiryWarning": {
+    "subject": "AssoPOS — l'accesso per {{tenantName}} scade tra {{days}} giorni",
+    "body": "La finestra di accesso per {{tenantName}} scade tra {{days}} giorni. Dopo la scadenza questa istanza di AssoPOS non sarà più accessibile. Contatta il tuo fornitore per estendere l'accesso prima della scadenza."
+  },
   "receipt": {
     "subject": "Ricevuta {{receiptNumber}} da {{businessName}}",
     "greeting": "Gentile {{name}},",

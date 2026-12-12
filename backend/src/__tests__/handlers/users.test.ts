@@ -331,3 +331,65 @@ describe('GET /api/users/:id — numeric legacy id rejected (400)', () => {
     expect(res.body).not.toHaveProperty('password');
   });
 });
+
+// Contract (expiry warnings): BOTH login tails resolve the tenant row, so the
+// response carries tenantAccessUntil (ISO) — null when the tenant has no
+// accessUntil. Banner data for the frontend; never on tenant-info (pre-auth).
+describe('POST /api/users/login — tenantAccessUntil on login responses', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  const ACCESS = new Date('2027-01-20T00:00:00Z');
+  const tenantRow = (accessUntil: Date | null) => ({
+    id: 1, publicId: PUB1, slug: 't1', name: 'Tenant One', status: 'ACTIVE', accessUntil,
+  });
+  const userRow = {
+    id: 9, publicId: PUB2, username: 'owner', role: 'Admin',
+    password: '$2a$12$abcdefghijklmnopqrstuvABCDEFGHIJKLMNOPQRSTUVWXYZ012',
+    tenantId: 1, totpEnabled: false, totpSecret: null,
+  };
+
+  it('owner email login carries tenantAccessUntil (ISO)', async () => {
+    mockedPrisma.user.findFirst.mockResolvedValue(userRow as any);
+    mockedPrisma.tenant.findUnique.mockResolvedValue(tenantRow(ACCESS) as any);
+    const compareSpy = jest.spyOn(realCompare, 'comparePassword').mockResolvedValue(true);
+
+    const res = await request(app)
+      .post('/api/users/login')
+      .send({ username: 'owner@example.com', password: 'pw' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.tenantAccessUntil).toBe('2027-01-20T00:00:00.000Z');
+    compareSpy.mockRestore();
+  });
+
+  it('staff username login carries tenantAccessUntil (ISO)', async () => {
+    mockedPrisma.settings.findUnique.mockResolvedValue(null as any);
+    mockedPrisma.user.findFirst.mockResolvedValue(userRow as any);
+    mockedPrisma.tenant.findUnique.mockResolvedValue(tenantRow(ACCESS) as any);
+    const compareSpy = jest.spyOn(realCompare, 'comparePassword').mockResolvedValue(true);
+
+    const res = await request(app)
+      .post('/api/users/login')
+      .send({ username: 'owner', password: 'pw' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.tenantAccessUntil).toBe('2027-01-20T00:00:00.000Z');
+    compareSpy.mockRestore();
+  });
+
+  it('tenant without accessUntil → tenantAccessUntil null', async () => {
+    mockedPrisma.user.findFirst.mockResolvedValue(userRow as any);
+    mockedPrisma.tenant.findUnique.mockResolvedValue(tenantRow(null) as any);
+    const compareSpy = jest.spyOn(realCompare, 'comparePassword').mockResolvedValue(true);
+
+    const res = await request(app)
+      .post('/api/users/login')
+      .send({ username: 'owner@example.com', password: 'pw' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.tenantAccessUntil).toBeNull();
+    compareSpy.mockRestore();
+  });
+});

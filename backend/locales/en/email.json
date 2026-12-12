@@ -1,4 +1,8 @@
 {
+  "expiryWarning": {
+    "subject": "AssoPOS — access for {{tenantName}} expires in {{days}} days",
+    "body": "The access window for {{tenantName}} expires in {{days}} days. Once it expires, this AssoPOS instance becomes inaccessible. Contact your provider to extend access before the deadline."
+  },
   "receipt": {
     "subject": "Receipt {{receiptNumber}} from {{businessName}}",
     "greeting": "Dear {{name}},",

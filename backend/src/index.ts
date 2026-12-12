@@ -12,6 +12,7 @@ import { isCloudMode } from './services/tenantContext';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import i18n, { initI18n } from './i18n';
 import { initializeScheduler, stopScheduler } from './services/businessDayScheduler';
+import { startExpiryWarningSweeper, stopExpiryWarningSweeper } from './services/expiryNotifier';
 import { initializeEmailWorker, stopEmailWorker } from './services/emailQueueWorker';
 import { initializeGenerationWorker, stopGenerationWorker } from './services/generationQueueWorker';
 import { closeBrowser } from './services/pdfService';
@@ -309,6 +310,9 @@ const startServer = async () => {
     initializeScheduler();
     initializeEmailWorker();
     initializeGenerationWorker();
+    // Expiry warning emails are a cloud-only concern (tenants with an
+    // accessUntil window; single-tenant installs have none).
+    if (process.env.CLOUD_MODE === '1') startExpiryWarningSweeper();
     
     const HOST = process.env.HOST || '0.0.0.0';
 
@@ -331,6 +335,7 @@ const SERVER_CLOSE_TIMEOUT_MS = 5_000;
 const gracefulShutdown = async (): Promise<void> => {
   logInfo('Received shutdown signal, stopping services...');
   stopScheduler();
+  stopExpiryWarningSweeper();
   stopEmailWorker();
   stopBackupJobReaper();
 

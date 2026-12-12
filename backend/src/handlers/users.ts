@@ -778,7 +778,9 @@ const loginWithUser = async (
       ...userDTO,
       token,
       tenantSlug: tenant?.slug,
-      tenantName: tenant?.name
+      tenantName: tenant?.name,
+      // Access-window close date for the owner banner (ISO, null = no expiry).
+      tenantAccessUntil: tenant?.accessUntil instanceof Date ? tenant.accessUntil.toISOString() : null
     });
   } catch (error) {
     logError(error instanceof Error ? error : 'Error during login', {
@@ -1067,7 +1069,14 @@ const finishStaffSessionLogin = async (
       correlationId: (req as any).correlationId,
       ...(auditReason ? { reason: auditReason } : {})
     });
-    res.json({ ...toUserDTO(user), token, tenantSlug: tenant?.slug, tenantName: tenant?.name });
+    res.json({
+      ...toUserDTO(user),
+      token,
+      tenantSlug: tenant?.slug,
+      tenantName: tenant?.name,
+      // Access-window close date for the owner banner (ISO, null = no expiry).
+      tenantAccessUntil: tenant?.accessUntil instanceof Date ? tenant.accessUntil.toISOString() : null
+    });
   } catch (error) {
     logError(error instanceof Error ? error : 'Error during staff login', {
       correlationId: (req as any).correlationId,
@@ -1170,7 +1179,14 @@ usersRouter.post('/login/totp', totpRateLimiter, async (req: Request, res: Respo
     logAuthEvent('LOGIN', user.id, user.username, true, {
       correlationId: (req as any).correlationId
     });
-    res.json({ ...toUserDTO(user), token, tenantSlug: tenant?.slug, tenantName: tenant?.name });
+    res.json({
+      ...toUserDTO(user),
+      token,
+      tenantSlug: tenant?.slug,
+      tenantName: tenant?.name,
+      // Access-window close date for the owner banner (ISO, null = no expiry).
+      tenantAccessUntil: tenant?.accessUntil instanceof Date ? tenant.accessUntil.toISOString() : null
+    });
   } catch (error: any) {
     if (error?.status === 401) {
       return res.status(401).json({ error: req.t ? req.t('auth.invalidCredentials') : 'Invalid credentials' });
