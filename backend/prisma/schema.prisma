@@ -435,13 +435,13 @@ model Device {
   lastUserId Int?  @map("last_user_id")
   lastSeenAt DateTime? @map("last_seen_at")
   lastIp    String? @map("last_ip")
-  userAgent String?
-  tillId    Int?
+  userAgent String? @map("user_agent")
+  tillId    Int?    @map("till_id")
 
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) @map("created_at")
 
   tenant   Tenant @relation(fields: [tenantId], references: [id])
-  tenantId Int
+  tenantId Int    @map("tenant_id")
 
   lastUser User? @relation(fields: [lastUserId], references: [id], onDelete: SetNull)
   till     Till? @relation(fields: [tillId], references: [id], onDelete: SetNull)
