@@ -315,3 +315,96 @@ describe('PaymentModal success toast (P2)', () => {
     expect(screen.queryByText(/Payment received/)).not.toBeInTheDocument();
   });
 });
+
+// ------------------- Idempotency-key stability (duplicate-charge guard) -------------------
+// The key must be generated ONCE per payment intent: a retry of the identical
+// intent after an ambiguous failure replays the SAME key (backend
+// @@unique([tenantId, idempotencyKey]) absorbs the duplicate); a changed
+// intent or a definitive success gets a fresh key.
+
+describe('PaymentModal idempotency-key stability (plain cart flow)', () => {
+  beforeEach(() => {
+    localStorage.setItem('i18nextLng', 'en');
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  // Resolving undefined = the parent caught the network error and kept the
+  // modal open (ambiguous failure from the modal's perspective).
+  const renderIdemModal = (onConfirmPayment = vi.fn().mockResolvedValue(undefined)) => {
+    const utils = render(
+      <ToastProvider>
+        <PaymentModal {...props} isOpen onConfirmPayment={onConfirmPayment} />
+        <ToastContainer />
+      </ToastProvider>
+    );
+    return { onConfirmPayment, rerender: utils.rerender };
+  };
+
+  // First attempt: open the cash step and enter the tendered amount...
+  const openCashAndTender = async (tendered = '20') => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Pay with CASH' }));
+    const input = await screen.findByLabelText('Amount Received');
+    fireEvent.change(input, { target: { value: tendered } });
+  };
+  // ...then confirm (the cash step stays open after an ambiguous failure).
+  const confirm = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Pay with CASH' }));
+  };
+  const tender = (value: string) => {
+    fireEvent.change(screen.getByLabelText('Amount Received'), { target: { value } });
+  };
+
+  it('retry after an ambiguous failure reuses the SAME idempotency key', async () => {
+    const { onConfirmPayment } = renderIdemModal();
+
+    await openCashAndTender();
+    await confirm();
+    await waitFor(() => expect(onConfirmPayment).toHaveBeenCalledTimes(1));
+    const key1 = onConfirmPayment.mock.calls[0][4];
+
+    // Same intent (same items/method/tip/amount) → same key
+    await confirm();
+    await waitFor(() => expect(onConfirmPayment).toHaveBeenCalledTimes(2));
+    expect(onConfirmPayment.mock.calls[1][4]).toBe(key1);
+  });
+
+  it('after a successful payment an identical new payment gets a DIFFERENT key', async () => {
+    const { onConfirmPayment, rerender } = renderIdemModal();
+
+    await openCashAndTender();
+    await confirm();
+    await waitFor(() => expect(onConfirmPayment).toHaveBeenCalledTimes(1));
+    const key1 = onConfirmPayment.mock.calls[0][4];
+
+    // Definitive success: the parent closes the modal, then it reopens for
+    // the next order with identical items — the key must NOT be replayed.
+    rerender(<ToastProvider><PaymentModal {...props} isOpen={false} onConfirmPayment={onConfirmPayment} /></ToastProvider>);
+    rerender(<ToastProvider><PaymentModal {...props} isOpen onConfirmPayment={onConfirmPayment} /></ToastProvider>);
+
+    await openCashAndTender();
+    await confirm();
+    await waitFor(() => expect(onConfirmPayment).toHaveBeenCalledTimes(2));
+    expect(onConfirmPayment.mock.calls[1][4]).toBeTruthy();
+    expect(onConfirmPayment.mock.calls[1][4]).not.toBe(key1);
+  });
+
+  it('changing the tip between attempts produces a different key', async () => {
+    const { onConfirmPayment } = renderIdemModal();
+
+    await openCashAndTender();
+    await confirm();
+    await waitFor(() => expect(onConfirmPayment).toHaveBeenCalledTimes(1));
+    const key1 = onConfirmPayment.mock.calls[0][4];
+
+    // Intent changed (tip 0 → 1, total €20 → €21) → new key even though the
+    // modal never closed; top the tendered amount up to cover the new total.
+    fireEvent.click(screen.getByRole('button', { name: 'Increase tip' }));
+    tender('30');
+    await confirm();
+    await waitFor(() => expect(onConfirmPayment).toHaveBeenCalledTimes(2));
+    expect(onConfirmPayment.mock.calls[1][4]).not.toBe(key1);
+  });
+});

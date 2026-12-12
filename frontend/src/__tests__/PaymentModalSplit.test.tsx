@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { vi, beforeEach, afterEach, describe, it, expect, beforeAll } from 'vitest';
 import { PaymentModal } from '../../components/PaymentModal';
@@ -575,5 +575,59 @@ describe('PaymentModal split success toast (P2)', () => {
 
     await waitFor(() => expect(screen.getByRole('button', { name: /Pay with CASH/ })).toBeEnabled());
     expect(screen.queryByText(/Payment received/)).not.toBeInTheDocument();
+  });
+});
+
+// ------------------- Idempotency-key stability (duplicate-charge guard) -------------------
+// All split modes must route through the same per-intent key mechanism:
+// identical intent after a failure → SAME key; changed intent/success → new key.
+
+describe('PaymentModal idempotency-key stability (split modes)', () => {
+  beforeEach(() => {
+    localStorage.setItem('i18nextLng', 'en');
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it('table items mode: failure retry of the identical intent reuses the SAME key', async () => {
+    const onPayOrderItems = vi.fn().mockResolvedValue(null);
+    renderSplit(undefined, onPayOrderItems);
+
+    fireEvent.click(await screen.findByText(/big × 1/));
+    fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+    await waitFor(() => expect(onPayOrderItems).toHaveBeenCalledTimes(1));
+    const key1 = onPayOrderItems.mock.calls[0][1].idempotencyKey;
+
+    // Selection preserved after failure → identical intent → same key
+    fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+    await waitFor(() => expect(onPayOrderItems).toHaveBeenCalledTimes(2));
+    expect(onPayOrderItems.mock.calls[1][1].idempotencyKey).toBe(key1);
+  });
+
+  it('equal parts mode (cart partial): failure retry reuses the SAME key, success resets it', async () => {
+    const onConfirmPartialPayment = vi.fn()
+      .mockResolvedValueOnce(false)  // ambiguous failure
+      .mockResolvedValueOnce(true);  // retry succeeds
+    renderCartPartial(undefined, onConfirmPartialPayment);
+    await switchTo('Equal parts');
+
+    fireEvent.click(await screen.findByRole('button', { name: /Pay with CARD/ }));
+    await waitFor(() => expect(onConfirmPartialPayment).toHaveBeenCalledTimes(1));
+    const key1 = onConfirmPartialPayment.mock.calls[0][3];
+
+    // Same parts intent → same key
+    fireEvent.click(await screen.findByRole('button', { name: /Pay with CARD/ }));
+    await waitFor(() => expect(onConfirmPartialPayment).toHaveBeenCalledTimes(2));
+    expect(onConfirmPartialPayment.mock.calls[1][3]).toBe(key1);
+
+    // Definitive success → the NEXT part payment is a new intent (new key),
+    // even though the remaining props are unchanged (success reset the ref).
+    // Wait out the 600ms post-success double-tap lockout first.
+    await act(async () => { await new Promise(r => setTimeout(r, 650)); });
+    fireEvent.click(await screen.findByRole('button', { name: /Pay with CARD/ }));
+    await waitFor(() => expect(onConfirmPartialPayment).toHaveBeenCalledTimes(3));
+    expect(onConfirmPartialPayment.mock.calls[2][3]).not.toBe(key1);
   });
 });

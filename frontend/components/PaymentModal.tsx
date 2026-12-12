@@ -70,6 +70,20 @@ interface TableCheckLike {
   items: OrderItem[];
 }
 
+// Stable signature of a payment intent: mode + items (sorted by id) + method
+// + tip + amount (in cents). Two identical intents → identical signature;
+// any change to the intent → a different one.
+function intentSignature(
+  mode: string,
+  items: Array<{ id: number | string; quantity: number }>,
+  method: string,
+  tip: number,
+  amount: number
+): string {
+  const itemsPart = items.map(i => `${i.id}:${i.quantity}`).sort().join('|');
+  return JSON.stringify([mode, itemsPart, method, Math.round(tip * 100), Math.round(amount * 100)]);
+}
+
 // Touch POS: use most of the screen on wide displays, sane on mobile.
 const MODAL_SHELL = 'bg-slate-800 rounded-lg shadow-xl border border-slate-700 flex flex-col w-full sm:w-[92vw] md:max-w-2xl lg:max-w-4xl max-h-[92vh] p-4 sm:p-6';
 
@@ -120,6 +134,21 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   // Split paths toast inline off their real boolean results instead.
   const paymentInFlightRef = useRef(false);
   const paidAmountRef = useRef(0);
+  // Idempotency-key stability: generate the key ONCE per payment intent and
+  // reuse it while the intent is unresolved. Regenerating inside the confirm
+  // handler (old bug) defeated backend idempotency whenever a response was
+  // lost after the server committed — the user-tap retry carried a fresh key
+  // and the backend (@@unique([tenantId, idempotencyKey])) never fired →
+  // second real charge. Failure (network OR server 4xx) keeps the key: a
+  // retry of the identical intent must replay the same key; a changed intent
+  // (new signature) naturally gets a new one.
+  const paymentKeyRef = useRef<{ sig: string; key: string } | null>(null);
+  const getStableKey = (sig: string, items: Array<{ id: number | string; quantity: number }>): string => {
+    if (paymentKeyRef.current?.sig === sig) return paymentKeyRef.current.key;
+    const key = generateIdempotencyKey(items);
+    paymentKeyRef.current = { sig, key };
+    return key;
+  };
 
   useEffect(() => {
     if (isOpen) {
@@ -128,6 +157,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     }
     if (paymentInFlightRef.current) {
       paymentInFlightRef.current = false;
+      // Definitive whole-cart success: the next payment is a new intent.
+      paymentKeyRef.current = null;
       addToast(t('payment.paymentReceived', { amount: formatCurrency(paidAmountRef.current) }), 'success');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -197,6 +228,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       setSplitTab(isTableSplit ? 'items' : 'cart');
       setCashStepOpen(false);
       setTenderedInput('');
+      // New session (reopened modal / new check): no key carries over.
+      paymentKeyRef.current = null;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, tableOrder?.checkId]);
@@ -358,7 +391,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         const payItems = splitTab === 'parts' ? partsCoverage.items : payingUnits;
         const amount = splitTab === 'parts' ? partsCoverage.total : sumItemsTotal(payingUnits);
         if (amount <= 0 || remainingItems.length === 0) return;
-        const idempotencyKey = generateIdempotencyKey(payItems);
+        const idempotencyKey = getStableKey(
+          intentSignature(splitTab, payItems, paymentMethod, tip, amount),
+          payItems
+        );
         let ok = false;
         if (isTableSplit) {
           const result = await onPayOrderItems!(tableOrder!.checkId, {
@@ -382,6 +418,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           );
         }
         if (!ok) return; // failure: stay open, no state change
+        // Definitive success: the next part is a new intent.
+        paymentKeyRef.current = null;
         // Paid lines are dropped when the parent refreshes its items — no
         // local subtraction (double-subtraction bug).
         setPayingUnits([]);
@@ -395,7 +433,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       if (isTableSplit) {
         if (!canConfirmSplit || remainingItems.length === 0) return;
         // One Confirm = one POST /:id/pay for exactly the covered lines.
-        const idempotencyKey = generateIdempotencyKey(coverage.items);
+        const idempotencyKey = getStableKey(
+          intentSignature('items', coverage.items, paymentMethod, tip, paymentAmount),
+          coverage.items
+        );
         const result = await onPayOrderItems!(tableOrder!.checkId, {
           items: coverage.items,
           amount: paymentAmount,
@@ -405,6 +446,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           issueReceipt,
         });
         if (!result) return; // failure: context toasted; stay open to retry
+        // Definitive success: the next payment is a new intent.
+        paymentKeyRef.current = null;
         // Parent refreshes the check; nothing to subtract locally.
         setSelectedIds(new Set());
         setAmountInput('');
@@ -413,7 +456,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         return;
       }
 
-      const idempotencyKey = generateIdempotencyKey(orderItems);
+      const idempotencyKey = getStableKey(
+        intentSignature('cart', orderItems, paymentMethod, tip, finalTotal),
+        orderItems
+      );
       // Success signal: the parent closes the modal only when executePayment
       // succeeded; a failure leaves it open (no toast — see the isOpen effect).
       paidAmountRef.current = finalTotal;
