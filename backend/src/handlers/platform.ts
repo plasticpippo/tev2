@@ -20,9 +20,13 @@ import {
   createTenant,
   updateTenant,
   resetTenantAdminPassword,
+  archiveTenant,
+  listErasureLog,
   recordAudit,
   listAudit,
 } from '../services/platformService';
+import { getTenantByPublicId } from '../services/tenantService';
+import { buildTenantExport } from '../services/tenantExport';
 
 validateJwtSecret();
 const JWT_SECRET = process.env.JWT_SECRET!;
@@ -82,7 +86,9 @@ const createTenantSchema = z.object({
 
 const updateTenantSchema = z
   .object({
-    status: z.enum(['ACTIVE', 'DISABLED']).optional(),
+    // ARCHIVED is parseable only so the guard below can answer 409 with the
+    // archive-flow instruction (a bare zod rejection would be a 400).
+    status: z.enum(['ACTIVE', 'DISABLED', 'ARCHIVED']).optional(),
     accessUntil: z.string().datetime().nullable().optional(),
   })
   .refine((d) => d.status !== undefined || d.accessUntil !== undefined, {
@@ -180,15 +186,71 @@ platformRouter.post('/tenants', platformAuth, async (req: Request, res: Response
 platformRouter.patch('/tenants/:id', platformAuth, async (req: Request, res: Response) => {
   const body = parseOr400(updateTenantSchema, req, res);
   if (body === undefined) return;
+  // The archive route is the only way INTO archived (export-first is
+  // mandatory server-side, not a UI convention). PATCHing OUT of archived
+  // (→ACTIVE, reactivation) IS allowed and clears archivedAt.
+  if ((body as { status?: string }).status === 'ARCHIVED') {
+    return res.status(409).json({ error: 'Use POST /api/platform/tenants/:id/archive — export-first archiving is mandatory' });
+  }
   // :id is the tenant's publicId UUID; numeric/legacy ids fail closed with 400.
   const id = req.params.id;
   if (!/^[0-9a-fA-F-]{36}$/.test(id)) return res.status(400).json({ error: 'Invalid tenant id' });
   try {
-    const tenant = await updateTenant(id, body as { status?: 'ACTIVE' | 'DISABLED'; accessUntil?: string | null });
+    const tenant = await updateTenant(id, body as { status?: 'ACTIVE' | 'DISABLED' | 'ARCHIVED'; accessUntil?: string | null });
     // Status/accessUntil changes must be live on the next request, not after
     // the host-resolution cache TTL (pentest F-10).
     clearTenantCache();
     res.json(tenant);
+  } catch (error) {
+    fail(res, error);
+  }
+});
+
+const PUBLIC_ID_RE = /^[0-9a-fA-F-]{36}$/;
+
+// POST /api/platform/tenants/:id/export — the operator's sanctioned way to run
+// a tenant's data-portability export for ANOTHER tenant (the tenant-side
+// /api/backup/local/tenant-export reads the caller's own ALS context and
+// fails closed on the admin host). Works on ARCHIVED tenants too (the
+// pre-erasure copy), as long as the tenant still exists.
+platformRouter.post('/tenants/:id/export', platformAuth, async (req: Request, res: Response) => {
+  const id = req.params.id;
+  if (!PUBLIC_ID_RE.test(id)) return res.status(400).json({ error: 'Invalid tenant id' });
+  try {
+    const tenant = await getTenantByPublicId(id);
+    if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+    const doc = await buildTenantExport(tenant.id);
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Content-Disposition', `attachment; filename=${doc.filename}`);
+    res.json(doc.data);
+  } catch (error) {
+    fail(res, error);
+  }
+});
+
+// POST /api/platform/tenants/:id/archive — export-first offboarding: the
+// export runs internally and ONLY a successful one archives (failure → 502,
+// tenant unchanged). Sets ARCHIVED + archivedAt, audits TENANT_ARCHIVED.
+// The export document is returned in the response — the operator stores it
+// (it is the pre-erasure record and the tenant's data-portability copy).
+platformRouter.post('/tenants/:id/archive', platformAuth, async (req: Request, res: Response) => {
+  const id = req.params.id;
+  if (!PUBLIC_ID_RE.test(id)) return res.status(400).json({ error: 'Invalid tenant id' });
+  try {
+    const { tenant, export: doc } = await archiveTenant(id);
+    res.json({ tenant, export: doc.data, filename: doc.filename });
+  } catch (error) {
+    fail(res, error);
+  }
+});
+
+// GET /api/platform/erasure-log?limit=50 — pseudonymous erasure tombstones
+// (GDPR Art. 17 provability). platformAuth-masked like every other route here.
+platformRouter.get('/erasure-log', platformAuth, async (req: Request, res: Response) => {
+  const raw = Number.parseInt(String(req.query.limit ?? ''), 10);
+  const clampedLimit = Number.isInteger(raw) ? Math.min(Math.max(raw, 1), 200) : 50;
+  try {
+    res.json({ entries: await listErasureLog(clampedLimit) });
   } catch (error) {
     fail(res, error);
   }

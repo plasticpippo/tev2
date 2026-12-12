@@ -6,6 +6,11 @@ import { usersRouter } from '../../handlers/users';
 import { prisma } from '../../prisma';
 import * as passwordUtils from '../../utils/password';
 import * as tokenBlacklistService from '../../services/tokenBlacklistService';
+import { anonymizeUser } from '../../services/erasureService';
+
+jest.mock('../../services/erasureService', () => ({
+  anonymizeUser: jest.fn(),
+}));
 
 jest.mock('../../prisma', () => ({
   prisma: mockDeep<PrismaClient>(),
@@ -171,29 +176,60 @@ describe('PUT /api/users/:id — password policy (item 16)', () => {
   });
 });
 
-describe('DELETE /api/users/:id — self-delete guard', () => {
+describe('DELETE + POST /api/users/:id(/anonymize) — GDPR erasure replaces hard delete', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     currentCallerRole = 'ADMIN';
+    (anonymizeUser as jest.Mock).mockResolvedValue(undefined);
+    mockedPrisma.user.count.mockResolvedValue(1);
   });
 
-  it('rejects an admin deleting their own account (400, no deletion)', async () => {
+  it('rejects an admin erasing their own account (400, no erasure)', async () => {
     mockedPrisma.user.findUnique.mockResolvedValue({ id: 1, publicId: PUB1 } as any);
     const res = await request(app).delete(`/api/users/${PUB1}`);
 
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('users.cannotDeleteSelf');
-    expect(mockedPrisma.user.delete).not.toHaveBeenCalled();
+    expect(anonymizeUser).not.toHaveBeenCalled();
   });
 
-  it('still allows deleting another user (204)', async () => {
-    mockedPrisma.user.findUnique.mockResolvedValue({ id: 2, publicId: PUB2, username: 'bob' } as any);
-    mockedPrisma.user.delete.mockResolvedValue({ id: 2 } as any);
+  it('returns 204 and anonymizes (row stays) — no more user.delete, no Restrict-FK 500', async () => {
+    // FK-referenced user: audit history, transactions... erasure never breaks an FK.
+    mockedPrisma.user.findUnique.mockResolvedValue({
+      id: 2, publicId: PUB2, username: 'bob', role: 'Cashier',
+    } as any);
 
     const res = await request(app).delete(`/api/users/${PUB2}`);
 
     expect(res.status).toBe(204);
-    expect(mockedPrisma.user.delete).toHaveBeenCalledWith({ where: { id: 2 } });
+    expect(anonymizeUser).toHaveBeenCalledWith(expect.any(Number), 2, '1');
+    expect(mockedPrisma.user.delete).not.toHaveBeenCalled();
+  });
+
+  it('POST /api/users/:id/anonymize erases with the same guards (204)', async () => {
+    mockedPrisma.user.findUnique.mockResolvedValue({ id: 2, publicId: PUB2, role: 'Cashier' } as any);
+
+    const res = await request(app).post(`/api/users/${PUB2}/anonymize`);
+
+    expect(res.status).toBe(204);
+    expect(anonymizeUser).toHaveBeenCalledWith(expect.any(Number), 2, '1');
+  });
+
+  it('refuses to erase the last remaining admin (400)', async () => {
+    mockedPrisma.user.findUnique.mockResolvedValue({ id: 2, publicId: PUB2, role: 'Admin' } as any);
+    mockedPrisma.user.count.mockResolvedValue(0);
+
+    const res = await request(app).post(`/api/users/${PUB2}/anonymize`);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('users.cannotEraseLastAdmin');
+    expect(anonymizeUser).not.toHaveBeenCalled();
+  });
+
+  it('numeric legacy id → 400 without touching the service', async () => {
+    const res = await request(app).delete('/api/users/123');
+    expect(res.status).toBe(400);
+    expect(anonymizeUser).not.toHaveBeenCalled();
   });
 });
 

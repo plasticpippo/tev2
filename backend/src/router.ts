@@ -33,6 +33,8 @@ import { receiptsRouter } from './handlers/receiptHandler';
 import { invoicesRouter } from './handlers/invoiceHandler';
 import { costManagementRouter } from './handlers/costManagement';
 import { backupRouter } from './handlers/backup';
+// Starts the CLOUD_MODE-only retention sweep (module-level interval, unref'd).
+import { stopErasureSweep } from './services/erasureSweep';
 import { platformRouter } from './handlers/platform';
 
 export const router = express.Router();

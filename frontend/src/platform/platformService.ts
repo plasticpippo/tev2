@@ -64,9 +64,11 @@ export interface Tenant {
   slug: string;
   name: string;
   timezone: string;
-  status: 'ACTIVE' | 'DISABLED';
+  status: 'ACTIVE' | 'DISABLED' | 'ARCHIVED';
   createdAt: string;
   accessUntil: string | null;
+  /** Set when the tenant is ARCHIVED (offboarding anchor). */
+  archivedAt: string | null;
   staffCount: number;
   lastUsedAt: string | null;
   admins: PlatformAdmin[];
@@ -123,3 +125,27 @@ export const resetAdminPassword = (tenantId: string, userId: string, newPassword
     method: 'POST',
     body: JSON.stringify({ newPassword }),
   });
+
+// Archive = export-first offboarding (the backend refuses PATCH to ARCHIVED):
+// returns { tenant, export, filename } — the operator stores the export doc.
+export const archiveTenant = (id: string): Promise<{ tenant: Tenant; export: Record<string, unknown>; filename: string }> =>
+  platformFetch(`/api/platform/tenants/${id}/archive`, { method: 'POST' });
+
+// Reactivation is the sanctioned PATCH out of ARCHIVED (clears archivedAt).
+export const reactivateTenant = (id: string): Promise<any> =>
+  platformFetch(`/api/platform/tenants/${id}`, { method: 'PATCH', body: JSON.stringify({ status: 'ACTIVE' }) });
+
+export interface ErasureEntry {
+  id: number;
+  scope: 'TENANT' | 'USER' | 'CUSTOMER';
+  /** Tenant publicId (UUID string) or null. */
+  tenantId: string | null;
+  /** Pseudonymous ref only — never a name/email. */
+  pseudonymousRef: string;
+  erasedAt: string;
+  performedBy: string;
+  details: string | null;
+}
+
+export const listErasureLog = async (limit = 50): Promise<ErasureEntry[]> =>
+  (await platformFetch(`/api/platform/erasure-log?limit=${limit}`)).entries;

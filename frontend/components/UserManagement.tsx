@@ -254,7 +254,9 @@ export const UserManagement: React.FC<UserManagementProps> = ({ users, transacti
               onClick={() => setDeletingUser(user)}
               className="btn btn-danger btn-sm"
             >
-              {t('buttons.delete', { ns: 'common' })}
+              {/* GDPR: this is erasure (anonymize), not a hard delete — the row
+                  stays pseudonymous so receipt/audit history stays consistent. */}
+              {t('users.removeAnonymize')}
             </button>
           )}
         </div>

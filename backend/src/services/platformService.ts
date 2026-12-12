@@ -9,6 +9,7 @@ import { hashPassword } from '../utils/password';
 import { runAsTenant } from './tenantContext';
 import { clearTenantCache } from '../middleware/tenant';
 import { logWarn } from '../utils/logger';
+import { buildTenantExport, TENANT_EXPORT_MODELS } from './tenantExport';
 
 /** Slugs that collide with control-plane hosts — never tenant-assignable. */
 export const RESERVED_SLUGS = ['admin', 'www', 'app', 'api'];
@@ -40,6 +41,8 @@ export interface TenantListItem {
   timezone: string;
   status: string;
   accessUntil: Date | null;
+  /** Set when the tenant is ARCHIVED (operator sees the offboarding state). */
+  archivedAt: Date | null;
   createdAt: Date;
   staffCount: number;
   admins: { id: string; username: string; name: string; email: string | null }[];
@@ -89,6 +92,7 @@ export const listTenants = async (): Promise<TenantListItem[]> => {
     timezone: t.timezone,
     status: t.status,
     accessUntil: t.accessUntil,
+    archivedAt: t.archivedAt ?? null,
     createdAt: t.createdAt,
     staffCount: staffByTenant.get(t.id) ?? 0,
     admins: (adminsByTenant.get(t.id) ?? []).map(({ publicId, username, name, email }) => ({ id: publicId, username, name, email })),
@@ -214,11 +218,17 @@ export const createTenant = async (input: CreateTenantInput) => {
 
 export const updateTenant = async (
   publicId: string,
-  data: { status?: 'ACTIVE' | 'DISABLED'; accessUntil?: string | null }
+  data: { status?: 'ACTIVE' | 'DISABLED' | 'ARCHIVED'; accessUntil?: string | null }
 ) => {
   const model = requireTenantModel();
   const update: Record<string, unknown> = {};
-  if (data.status !== undefined) update['status'] = data.status;
+  if (data.status !== undefined) {
+    update['status'] = data.status;
+    // Reactivation clears the archive anchor (a fresh ARCHIVED cycle needs a
+    // fresh archivedAt from the archive route; a plain status flip must not
+    // leave a stale anchor behind).
+    if (data.status === 'ACTIVE') update['archivedAt'] = null;
+  }
   if (data.accessUntil !== undefined) {
     update['accessUntil'] = data.accessUntil === null ? null : new Date(data.accessUntil);
   }
@@ -235,8 +245,14 @@ export const updateTenant = async (
   // One audit row per completed mutation: a PATCH carrying both status and
   // accessUntil writes two rows (tenantName is the snapshot from the updated row).
   if (data.status !== undefined && before?.status !== data.status) {
+    // ARCHIVED→ACTIVE is the sanctioned reactivation path (the archive route
+    // itself is the only way INTO archived — PATCH refuses it upstream).
+    const action =
+      data.status === 'DISABLED' ? 'TENANT_SUSPENDED'
+      : before?.status === 'ARCHIVED' ? 'TENANT_REACTIVATED'
+      : 'TENANT_REENABLED';
     await recordAudit({
-      action: data.status === 'DISABLED' ? 'TENANT_SUSPENDED' : 'TENANT_REENABLED',
+      action,
       tenantId: tenant.id,
       tenantName: tenant.name,
     });
@@ -291,4 +307,65 @@ export const resetTenantAdminPassword = async (tenantPublicId: string, userPubli
   clearTenantCache();
   // detail is the username only — never the password.
   await recordAudit({ action: 'ADMIN_PASSWORD_RESET', tenantId, tenantName: tenant?.name ?? null, detail: `username=${user.username}` });
+};
+
+/**
+ * Export-first offboarding: run the tenant export, and ONLY if it succeeded
+ * set status ARCHIVED + archivedAt. Export-first is enforced server-side —
+ * the generic PATCH cannot bypass it (409 upstream). Returns the archived
+ * row plus the export document (the pre-erasure record / data-portability
+ * copy the operator stores).
+ */
+export const archiveTenant = async (publicId: string) => {
+  const model = requireTenantModel();
+  const existing = await (model as any).findUnique({ where: { publicId } });
+  if (!existing) {
+    throw new PlatformError(404, 'Tenant not found');
+  }
+  if (existing.status === 'ARCHIVED') {
+    throw new PlatformError(409, 'Tenant is already archived');
+  }
+
+  // (a) export-first: a failed export (throw, or every model skipped) leaves
+  // the tenant untouched with a 502.
+  let doc: TenantExportResult;
+  try {
+    doc = await buildTenantExport(existing.id);
+    if (doc.skipped.length >= TENANT_EXPORT_MODELS.length) {
+      throw new Error('every model was skipped');
+    }
+  } catch (err) {
+    logWarn(`[archive] export failed for tenant ${existing.id}: ${err instanceof Error ? err.message : err}`);
+    throw new PlatformError(502, 'Tenant export failed — tenant not archived');
+  }
+
+  // (b) compensating semantics: archive + anchor in one row update.
+  const tenant = await (model as any).update({
+    where: { id: existing.id },
+    data: { status: 'ARCHIVED', archivedAt: new Date() },
+  });
+  clearTenantCache();
+
+  // (c) audit.
+  await recordAudit({ action: 'TENANT_ARCHIVED', tenantId: tenant.id, tenantName: tenant.name, detail: `slug=${tenant.slug}` });
+  return { tenant, export: doc };
+};
+
+export interface TenantExportResult {
+  data: Record<string, unknown>;
+  skipped: string[];
+  filename: string;
+}
+
+/** Newest-first erasure tombstones for the console (pseudonymous rows only). */
+export const listErasureLog = async (limit: number) => {
+  try {
+    return await prisma.erasureLog.findMany({
+      orderBy: [{ erasedAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+    });
+  } catch {
+    // Pre-migration DBs have no erasure_logs table — the console still loads.
+    return [];
+  }
 };

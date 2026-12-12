@@ -14,7 +14,7 @@ interface TenantModel {
 const tenantModel = (): TenantModel | null =>
   (prisma as unknown as { tenant?: TenantModel }).tenant ?? null;
 
-export const TENANT_STATUS = { ACTIVE: 'ACTIVE', DISABLED: 'DISABLED' } as const;
+export const TENANT_STATUS = { ACTIVE: 'ACTIVE', DISABLED: 'DISABLED', ARCHIVED: 'ARCHIVED' } as const;
 
 export interface TenantRow {
   id: number;
@@ -25,19 +25,22 @@ export interface TenantRow {
   status: string;
   /** Access window: when in the past the tenant is locked out. Null = no expiry. */
   accessUntil: Date | null;
+  /** When the tenant was archived (export-first offboarding). Null = never. */
+  archivedAt?: Date | null;
 }
 
 /**
- * Pure access decision: DISABLED tenants and tenants whose accessUntil has
- * passed are indistinguishable from unknown tenants (same 404 'Unknown
- * tenant' response — no tenant-exists oracle). Exported for unit testing.
+ * Pure access decision: DISABLED/ARCHIVED tenants and tenants whose
+ * accessUntil has passed are indistinguishable from unknown tenants (same
+ * 404 'Unknown tenant' response — no tenant-exists oracle). Exported for
+ * unit testing.
  */
 export const isTenantBlocked = (
   tenant: Pick<TenantRow, 'status' | 'accessUntil'> | null,
   now: Date = new Date()
 ): boolean => {
   if (!tenant) return true;
-  if (tenant.status === TENANT_STATUS.DISABLED) return true;
+  if (tenant.status === TENANT_STATUS.DISABLED || tenant.status === TENANT_STATUS.ARCHIVED) return true;
   // undefined (field absent, e.g. test mocks / pre-migration rows) = no expiry, same as null
   return tenant.accessUntil != null && tenant.accessUntil.getTime() <= now.getTime();
 };

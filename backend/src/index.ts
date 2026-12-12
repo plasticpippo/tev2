@@ -16,6 +16,7 @@ import { initializeEmailWorker, stopEmailWorker } from './services/emailQueueWor
 import { initializeGenerationWorker, stopGenerationWorker } from './services/generationQueueWorker';
 import { closeBrowser } from './services/pdfService';
 import { stopBackupJobReaper } from './handlers/backup';
+import { stopErasureSweep } from './services/erasureSweep';
 import dotenv from 'dotenv';
 import path from 'path';
 
@@ -333,6 +334,7 @@ const gracefulShutdown = async (): Promise<void> => {
   stopScheduler();
   stopEmailWorker();
   stopBackupJobReaper();
+  stopErasureSweep();
 
   // Drain the in-flight generation batch (bounded) so no queue row is
   // stranded in 'processing'

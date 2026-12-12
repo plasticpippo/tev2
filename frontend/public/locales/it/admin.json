@@ -269,7 +269,8 @@
         "inactive": "Inattivo",
         "lastLogin": "Ultimo Accesso",
         "neverLoggedIn": "Mai effettuato l'accesso",
-        "confirmDelete": "Sei sicuro di voler eliminare l'utente \"{{name}}\"?",
+        "removeAnonymize": "Rimuovi (anonimizza)",
+        "confirmDelete": "Rimuovere e anonimizzare l'utente \"{{name}}\"? I suoi dati personali (email, nome, PIN) vengono cancellati; le transazioni passate restano per i registri fiscali.",
         "noUsers": "Nessun utente trovato",
         "passwordChanged": "Password modificata con successo",
         "validation": {

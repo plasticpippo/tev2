@@ -10,7 +10,7 @@ import { backupUpload } from '../middleware/upload';
 import { logError, logInfo } from '../utils/logger';
 import { db } from '../db';
 import { getTenantContext, runAsTenant } from '../services/tenantContext';
-import { getTenantById } from '../services/tenantService';
+import { buildTenantExport } from '../services/tenantExport';
 import { listActiveTenants } from '../services/tenantList';
 import '../types';
 
@@ -33,57 +33,13 @@ backupRouter.use((req, res, next) => {
   next();
 });
 
-// Every Prisma model with a tenantId column (walked from schema.prisma, minus
-// Tenant itself). Client property = model name with a lowercased first letter.
-// Reads go through the request-scoped `db` proxy, so each findMany() is
-// automatically scoped to the calling tenant — never raw prisma/$queryRaw here.
-const TENANT_OWNED_MODELS = [
-  'user', 'revokedToken', 'product', 'productVariant', 'stockConsumption',
-  'stockConsumptionVersion', 'stockConsumptionLedger', 'category',
-  'transaction', 'transactionItem', 'room', 'table', 'tableCheck', 'tab',
-  'till', 'stockItem', 'stockAdjustment', 'orderActivityLog', 'settings',
-  'taxRate', 'dailyClosing', 'orderSession', 'variantLayout', 'sharedLayout',
-  'sharedLayoutPosition', 'customer', 'receipt', 'emailQueue',
-  'receiptAuditLog', 'receiptGenerationQueue', 'invoice',
-  'invoiceGenerationQueue', 'costHistory', 'inventoryCount',
-  'inventoryCountItem', 'varianceReport', 'varianceReportItem',
-  'transactionAuditLog', 'backupJob',
-];
-
 // GET /api/backup/local/tenant-export — manual backup for cloud tenants:
 // one JSON document of the calling tenant's own data. Allowed in CLOUD_MODE
-// (exempted from the 501 gate above).
+// (exempted from the 501 gate above). The export body lives in
+// services/tenantExport.ts (shared with the platform export/archive routes).
 backupRouter.get('/local/tenant-export', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const tenantId = getTenantContext();
-  const data: Record<string, unknown> = {};
-  const skipped: string[] = [];
-
-  // Promise.all per chunk so every model is queried but the fan-out stays
-  // bounded within one request. A failing model is skipped, not fatal.
-  const CHUNK = 8;
-  for (let i = 0; i < TENANT_OWNED_MODELS.length; i += CHUNK) {
-    await Promise.all(TENANT_OWNED_MODELS.slice(i, i + CHUNK).map(async (model) => {
-      try {
-        data[model] = await (db as any)[model].findMany();
-      } catch {
-        skipped.push(model);
-      }
-    }));
-  }
-  if (skipped.length) data._skipped = skipped;
-
-  logInfo('Tenant-scoped backup export created', {
-    correlationId: (req as any).correlationId,
-    tenantId,
-    models: TENANT_OWNED_MODELS.length - skipped.length,
-    skipped: skipped.length,
-  });
-
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const now = new Date();
-  // Filename carries the tenant's PUBLIC id; Int id only as a pre-merge fallback.
-  const tenantPublicId = (await getTenantById(tenantId))?.publicId ?? String(tenantId);
-  const filename = `assopos-${tenantPublicId}-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.json`;
+  const { data, filename } = await buildTenantExport(tenantId, (req as any).correlationId);
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Content-Disposition', `attachment; filename=${filename}`);
   res.json(data);

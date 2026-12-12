@@ -5,6 +5,8 @@ import { requireAdmin } from '../middleware/authorization';
 import * as customerService from '../services/customerService';
 import { db } from '../db';
 import { logError, logDataAccess } from '../utils/logger';
+import { anonymizeCustomer } from '../services/erasureService';
+import { getTenantContext } from '../services/tenantContext';
 
 import {
   CreateCustomerInput,
@@ -334,6 +336,33 @@ customersRouter.patch('/:id/toggle-status', authenticateToken, async (req: Reque
       correlationId: (req as any).correlationId,
     });
     res.status(500).json({ error: t('customers.updateStatusFailed') });
+  }
+});
+
+// POST /api/customers/:id/anonymize — explicit GDPR erasure (Art. 17):
+// soft-delete only HIDES the customer; this NULLS every PII column (name →
+// 'Deleted Customer', contacts/fiscal/notes → null) and writes the erasure
+// tombstone. Admin-only, complements the DELETE soft-delete above.
+customersRouter.post('/:id/anonymize', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const { id } = req.params;
+    const customerId = Number(id);
+    if (!Number.isInteger(customerId)) {
+      return res.status(400).json({ error: t('customers.notFound') });
+    }
+
+    await anonymizeCustomer(getTenantContext(), customerId, String(req.user?.id ?? 'unknown'));
+
+    logDataAccess('customer', customerId, 'ANONYMIZE', req.user?.id, req.user?.username);
+
+    res.status(204).send();
+  } catch (error) {
+    const status = typeof (error as { status?: number })?.status === 'number' ? (error as { status: number }).status : 500;
+    logError(error instanceof Error ? error : 'Error anonymizing customer', {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(status).json({ error: status === 404 ? t('customers.notFound') : t('customers.anonymizeFailed') });
   }
 });
 

@@ -17,21 +17,30 @@
     "actions": "Actions"
   },
   "status": {
-    "active": "Active",
-    "suspended": "Suspended",
-    "expired": "Expired"
+   "active": "Active",
+   "suspended": "Suspended",
+   "expired": "Expired",
+   "archived": "Archived"
   },
   "actions": {
-    "suspend": "Suspend",
-    "reenable": "Re-enable",
-    "setAccess": "Set access",
-    "resetPassword": "Reset password"
+   "suspend": "Suspend",
+   "reenable": "Re-enable",
+   "reactivate": "Reactivate",
+   "archive": "Archive",
+   "setAccess": "Set access",
+   "resetPassword": "Reset password"
   },
   "confirm": {
-    "suspendTitle": "Suspend client",
-    "suspendMsg": "Suspend \"{{name}}\"? Its users will not be able to log in until you re-enable it.",
-    "enableTitle": "Re-enable client",
-    "enableMsg": "Re-enable \"{{name}}\"? Its users will be able to log in again."
+   "suspendTitle": "Suspend client",
+   "suspendMsg": "Suspend \"{{name}}\"? Its users will not be able to log in until you re-enable it.",
+   "enableTitle": "Re-enable client",
+   "enableMsg": "Re-enable \"{{name}}\"? Its users will be able to log in again.",
+   "reactivateTitle": "Reactivate client",
+   "reactivateMsg": "Reactivate \"{{name}}\"? Users will be able to log in again. If the retention sweep has already run, the venue comes back empty (erased data stays erased)."
+  },
+  "archive": {
+   "title": "Archive \"{{name}}\"",
+   "msg": "Archive \"{{name}}\"? A full data export runs first (kept as the tenant's data-portability copy — store it like a backup), then the tenant is archived and its users lose access. Data is kept for the retention window (default 90 days), after which it is anonymized. Erased data ages out of backups with the 30-day backup rotation. Reactivation is possible until the sweep runs."
   },
   "access": {
     "title": "Access for {{name}}",
@@ -64,12 +73,14 @@
     "required": "This field is required."
   },
   "toasts": {
-    "clientCreated": "Client created.",
-    "suspended": "Client suspended.",
-    "reenabled": "Client re-enabled.",
-    "accessSet": "Access expiry updated.",
-    "accessRemoved": "Access expiry removed.",
-    "passwordReset": "Password reset."
+   "clientCreated": "Client created.",
+   "suspended": "Client suspended.",
+   "reenabled": "Client re-enabled.",
+   "reactivated": "Client reactivated.",
+   "archived": "Client archived. Export document returned — store it with your backups.",
+   "accessSet": "Access expiry updated.",
+   "accessRemoved": "Access expiry removed.",
+   "passwordReset": "Password reset."
   },
   "search": {
     "placeholder": "Search by name or identifier…",
@@ -77,21 +88,34 @@
     "expiringCount": "Expiring ≤ 7 days ({{count}})"
   },
   "audit": {
-    "sectionTitle": "Recent activity",
-    "empty": "No activity recorded yet.",
-    "error": "Could not load the activity log.",
-    "actions": {
-      "TENANT_CREATED": "Client created",
-      "TENANT_SUSPENDED": "Client suspended",
-      "TENANT_REENABLED": "Client re-enabled",
-      "ACCESS_SET": "Access expiry set",
-      "ACCESS_REMOVED": "Access expiry removed",
-      "ADMIN_PASSWORD_RESET": "Admin password reset",
-      "OPERATOR_LOGIN": "Operator sign-in"
-    }
+   "sectionTitle": "Recent activity",
+   "empty": "No activity recorded yet.",
+   "error": "Could not load the activity log.",
+   "actions": {
+    "TENANT_CREATED": "Client created",
+    "TENANT_SUSPENDED": "Client suspended",
+    "TENANT_REENABLED": "Client re-enabled",
+    "TENANT_REACTIVATED": "Client reactivated",
+    "TENANT_ARCHIVED": "Client archived",
+    "TENANT_ERASED": "Client data erased (retention sweep)",
+    "ACCESS_SET": "Access expiry set",
+    "ACCESS_REMOVED": "Access expiry removed",
+    "ADMIN_PASSWORD_RESET": "Admin password reset",
+    "OPERATOR_LOGIN": "Operator sign-in"
+   }
+  },
+  "erasure": {
+   "sectionTitle": "Erasure log",
+   "empty": "No erasures recorded yet.",
+   "error": "Could not load the erasure log.",
+   "scope": {
+    "TENANT": "Tenant data",
+    "USER": "User",
+    "CUSTOMER": "Customer"
+   }
   },
   "errors": {
-    "load": "Could not load the client list.",
-    "generic": "Something went wrong. Please try again."
+   "load": "Could not load the client list.",
+   "generic": "Something went wrong. Please try again."
   }
-}
+  }

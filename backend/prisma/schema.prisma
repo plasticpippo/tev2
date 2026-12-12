@@ -10,6 +10,9 @@ datasource db {
 enum TenantStatus {
   ACTIVE
   DISABLED
+  /// Offboarded: export-first archive; blocked (masked 404) until/reactivation
+  /// or the retention sweep anonymizes the tenant's data.
+  ARCHIVED
 }
 
 model Tenant {
@@ -25,6 +28,9 @@ model Tenant {
   /// When set and in the past, the tenant is locked out (served 404) — used for
   /// trial periods / prepaid access windows. Null = no expiry.
   accessUntil DateTime? @map("access_until")
+  /// When the tenant was archived (export-first offboarding). Anchors the
+  /// retention sweep: data is anonymized once archivedAt passes the window.
+  archivedAt DateTime? @map("archived_at")
 
   users User[]
   revokedTokens RevokedToken[]
@@ -1215,4 +1221,22 @@ model PlatformAuditLog {
   createdAt  DateTime @default(now())
 
   @@map("platform_audit_logs")
+}
+
+/// GDPR erasure tombstone (Art. 17 provability). Global model, NOT in
+/// TENANT_MODELS: rows are pseudonymous (publicIds — never names/emails),
+/// carry no FKs and are written fire-and-forget like PlatformAuditLog.
+model ErasureLog {
+  id              Int      @id @default(autoincrement())
+  /// TENANT | USER | CUSTOMER
+  scope           String
+  tenantId        Int?
+  /// The erased subject's publicId (or the tenant's) — never a name/email.
+  pseudonymousRef String
+  erasedAt        DateTime @default(now()) @map("erased_at")
+  /// Operator/admin publicId or 'sweep'.
+  performedBy     String
+  details         String?
+
+  @@map("erasure_logs")
 }
