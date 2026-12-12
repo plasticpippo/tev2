@@ -834,6 +834,9 @@
             "avgTx": "Tx Media",
             "total": "Totale",
             "exportCsv": "CSV",
+            "exportSales": "Esporta vendite (CSV)",
+            "exportSalesTooLarge": "Troppe transazioni per un solo export — restringi l'intervallo di date.",
+            "exportSalesError": "Esportazione delle vendite non riuscita.",
             "heatmap": "Intensità Vendite (giorno × ora)",
             "heatmapAria": "Mappa di intensità vendite: giorno della settimana per ora del giorno",
             "fetchError": "Caricamento dei dati di dettaglio non riuscito."

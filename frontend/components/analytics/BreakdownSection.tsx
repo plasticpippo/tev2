@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { format, subDays } from 'date-fns';
 import type { Transaction, Settings } from '@shared/types';
 import { formatCurrency } from '../../utils/formatting';
-import { fetchPaymentMix, fetchStaffPerformance, fetchTillSales } from '../../services/analyticsService';
+import { fetchPaymentMix, fetchStaffPerformance, fetchTillSales, fetchSalesExport } from '../../services/analyticsService';
+import { useToast } from '../../contexts/ToastContext';
 import type { PaymentMixResult, StaffPerformanceItem, TillSalesItem } from '../../services/analyticsService';
 
 export type DateRange = 'today' | 'week' | 'month' | 'year' | 'custom';
@@ -124,10 +125,12 @@ const cell = (v: string | number, i: number) => (
 
 export const BreakdownSection: React.FC<BreakdownSectionProps> = ({ transactions, dateRange, selectedDate }) => {
   const { t, i18n } = useTranslation('admin');
+  const { addToast } = useToast();
   const [paymentMix, setPaymentMix] = useState<PaymentMixResult | null>(null);
   const [staff, setStaff] = useState<StaffPerformanceItem[]>([]);
   const [tills, setTills] = useState<TillSalesItem[]>([]);
   const [failed, setFailed] = useState(false);
+  const [exportingSales, setExportingSales] = useState(false);
 
   const { startDate, endDate } = rangeToParams(dateRange, selectedDate);
   const rangeLabel = dateRange === 'custom' ? format(selectedDate, 'yyyy-MM-dd') : dateRange;
@@ -180,9 +183,47 @@ export const BreakdownSection: React.FC<BreakdownSectionProps> = ({ transactions
 
   const exportLabel = t('analytics.breakdown.exportCsv');
 
+  // Server-built raw sales CSV (voids included) — separate from the per-table
+  // client-side toCsv exports above.
+  const handleExportSales = async () => {
+    setExportingSales(true);
+    try {
+      const lang = i18n.language?.startsWith('it') ? 'it' : 'en';
+      const res = await fetchSalesExport(startDate, endDate, lang);
+      if (res.status === 400) {
+        addToast(t('analytics.breakdown.exportSalesTooLarge'), 'warning');
+        return;
+      }
+      if (!res.ok) {
+        addToast(t('analytics.breakdown.exportSalesError'), 'error');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `assoPOS-sales-${startDate}_${endDate}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      addToast(t('analytics.breakdown.exportSalesError'), 'error');
+    } finally {
+      setExportingSales(false);
+    }
+  };
+
   return (
     <section aria-label={t('analytics.breakdown.title')}>
-      <h3 className="text-lg font-bold text-slate-300 mb-2">{t('analytics.breakdown.title')}</h3>
+      <div className="flex justify-between items-center mb-2">
+        <h3 className="text-lg font-bold text-slate-300">{t('analytics.breakdown.title')}</h3>
+        <button
+          onClick={handleExportSales}
+          disabled={exportingSales}
+          className="px-2 py-1 text-xs bg-slate-700 hover:bg-slate-600 rounded transition text-white disabled:opacity-50"
+        >
+          {t('analytics.breakdown.exportSales')}
+        </button>
+      </div>
       {failed && <p className="text-red-400 text-sm mb-2">{t('analytics.breakdown.fetchError')}</p>}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <BreakdownTable

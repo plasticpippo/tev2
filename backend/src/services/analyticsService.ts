@@ -68,8 +68,9 @@ function businessDayKeys(startDate: string, endDate: string): string[] {
   return keys;
 }
 
-/** The business-day label a transaction timestamp belongs to. */
-function businessDayKeyOf(createdAt: Date, config: BusinessDayConfig): string {
+/** The business-day label a transaction timestamp belongs to. (Also used by
+ *  the raw sales export.) */
+export function businessDayKeyOf(createdAt: Date, config: BusinessDayConfig): string {
   const { hours, minutes } = parseTimeString(config.businessDayEndHour || config.autoStartTime);
   const d = new Date(createdAt);
   // Business day D runs [D@HH:MM, D+1@HH:MM): a timestamp earlier in the

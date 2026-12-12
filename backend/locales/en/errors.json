@@ -229,7 +229,10 @@
     "failedToFetchProfitDashboard": "Failed to fetch profit dashboard",
     "failedToFetchPaymentMix": "Failed to fetch payment mix",
     "failedToFetchStaffPerformance": "Failed to fetch staff performance",
-    "failedToFetchTillSales": "Failed to fetch till sales"
+    "failedToFetchTillSales": "Failed to fetch till sales",
+    "exportTooLarge": "Too many transactions to export (over 50,000). Narrow the date range and try again.",
+    "exportRangeTooWide": "Date range too wide. Maximum 366 days.",
+    "failedToFetchSalesExport": "Failed to export sales"
   },
   "settings": {
     "notFound": "Settings not found",
