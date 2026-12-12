@@ -6,7 +6,8 @@
     "invalidOrExpiredToken": "Token non valido o scaduto",
     "pinRequired": "Il PIN è obbligatorio",
     "pinInvalid": "PIN non valido",
-    "invalidResetToken": "Token di reimpostazione non valido o scaduto"
+    "invalidResetToken": "Token di reimpostazione non valido o scaduto",
+    "deviceRevoked": "Questo dispositivo è stato disabilitato dal tuo amministratore"
   },
   "validation": {
     "required": "Questo campo è obbligatorio",
@@ -459,5 +460,16 @@
     "invalidVoidStatus": "Solo le transazioni completate o omaggio possono essere annullate",
     "voidFailed": "Annullamento transazione fallito",
     "negativeDiscount": "Lo sconto non può essere negativo"
+  },
+  "devices": {
+    "fetchFailed": "Recupero dispositivi non riuscito",
+    "updateFailed": "Aggiornamento dispositivo non riuscito",
+    "invalidName": "Il nome del dispositivo non può essere vuoto",
+    "invalidStatus": "Lo stato deve essere ACTIVE o BANNED",
+    "nothingToUpdate": "Niente da aggiornare",
+    "log": {
+      "fetchError": "Recupero elenco dispositivi non riuscito",
+      "updateError": "Aggiornamento dispositivo non riuscito"
+    }
   }
 }

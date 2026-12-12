@@ -387,7 +387,8 @@
             "backup": "Backup",
             "email": "Email",
             "receipt": "Receipt from Payment",
-            "security": "Security"
+            "security": "Security",
+            "devices": "Devices"
         },
         "tax": {
             "title": "Tax Settings",
@@ -634,6 +635,31 @@
             "passwordRequireUppercase": "Require at least one uppercase letter",
             "passwordRequireSymbol": "Require at least one symbol",
             "passwordPolicyScopeNote": "Applies to new and changed passwords only; existing passwords are not affected."
+        },
+        "devices": {
+            "title": "Devices",
+            "description": "Terminals that have connected to this business. Banning a device rejects its next request; an active session continues until token expiry or a password reset. The device id is not a credential: a modified client can omit it — combine a ban with a user password reset for a hard kill.",
+            "name": "Name",
+            "status": "Status",
+            "lastSeen": "Last seen",
+            "lastUser": "Last user",
+            "lastIp": "Last IP",
+            "actions": "Actions",
+            "active": "Active",
+            "banned": "Banned",
+            "never": "Never",
+            "rename": "Rename",
+            "ban": "Ban",
+            "restore": "Restore",
+            "banConfirm": "Ban \"{{name}}\"? Its next request from that terminal will be rejected and the terminal will be logged out. Any session already active continues until token expiry or a password reset. You can restore it at any time.",
+            "restoreConfirm": "Restore \"{{name}}\"? The terminal will be able to connect again on its next request.",
+            "empty": "No devices have connected yet. Terminals register automatically on their first request after login.",
+            "loadFailed": "Failed to load devices.",
+            "retry": "Retry",
+            "renameSuccess": "Device renamed.",
+            "banSuccess": "Device banned. Its next request will be rejected.",
+            "restoreSuccess": "Device restored.",
+            "updateFailed": "Failed to update the device."
         }
     },
     "itemisedConsumption": {

@@ -33,6 +33,7 @@ import { receiptsRouter } from './handlers/receiptHandler';
 import { invoicesRouter } from './handlers/invoiceHandler';
 import { costManagementRouter } from './handlers/costManagement';
 import { backupRouter } from './handlers/backup';
+import { devicesRouter } from './handlers/devices';
 import { platformRouter } from './handlers/platform';
 
 export const router = express.Router();
@@ -61,6 +62,7 @@ router.use('/receipts', receiptsRouter);
 router.use('/invoices', invoicesRouter);
 router.use('/cost-management', costManagementRouter);
 router.use('/backup', backupRouter);
+router.use('/devices', devicesRouter);
 // Platform console: tenant middleware only lets the admin host through here.
 router.use('/platform', platformRouter);
 

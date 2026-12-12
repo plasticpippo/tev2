@@ -4,6 +4,7 @@
 // JSON object under PERSISTED_STATE_KEY as { v: 1, ...state }; on load every
 // field is validated and anything corrupt falls back to fresh state.
 import type { User } from '@shared/types';
+import { generateUUIDv4 } from './idempotency';
 
 // The login response embeds the JWT in the user object (not part of the
 // shared User shape).
@@ -21,7 +22,7 @@ const LEGACY_KEYS = [
 ] as const;
 
 export interface PersistedState {
-  v: 1;
+  v: 2;
   currentUser: StoredUser | null;
   authToken: string | null;
   assignedTillId: number | null;
@@ -36,11 +37,25 @@ export interface PersistedState {
   // screen. In single-tenant/self-hosted these stay null and nothing changes.
   tenantSlug: string | null;
   tenantName: string | null;
+  // Client-generated UUID identifying this installation to the backend's
+  // device registry (sent as X-Device-Id). Not a secret, not a credential.
+  // Generated on first load when absent; old envelopes upgrade in place.
+  deviceId: string | null;
+}
+
+// Same 36-char shape the backend's isPublicId guard uses — anything else is
+// corrupt and gets regenerated.
+const DEVICE_ID_RE = /^[0-9a-fA-F-]{36}$/;
+
+function newDeviceId(): string {
+  return typeof crypto !== 'undefined' && crypto.randomUUID
+    ? crypto.randomUUID()
+    : generateUUIDv4();
 }
 
 function freshState(): PersistedState {
   return {
-    v: 1,
+    v: 2,
     currentUser: null,
     authToken: null,
     assignedTillId: null,
@@ -49,6 +64,7 @@ function freshState(): PersistedState {
     recentCustomerIds: [],
     tenantSlug: null,
     tenantName: null,
+    deviceId: null,
   };
 }
 
@@ -78,7 +94,7 @@ function validate(raw: unknown): PersistedState | null {
   }
 
   return {
-    v: 1,
+    v: 2,
     currentUser,
     authToken: typeof o.authToken === 'string' ? o.authToken : null,
     assignedTillId: typeof o.assignedTillId === 'number' ? o.assignedTillId : null,
@@ -87,6 +103,9 @@ function validate(raw: unknown): PersistedState | null {
     recentCustomerIds,
     tenantSlug: typeof o.tenantSlug === 'string' ? o.tenantSlug : null,
     tenantName: typeof o.tenantName === 'string' ? o.tenantName : null,
+    // Envelopes without deviceId (v1) upgrade in place on next write; corrupt
+    // values fall back to null → regenerated on load.
+    deviceId: typeof o.deviceId === 'string' && DEVICE_ID_RE.test(o.deviceId) ? o.deviceId : null,
   };
 }
 
@@ -127,6 +146,20 @@ function legacyToState(key: string, value: string, state: Partial<PersistedState
 // load: legacy values are folded into the envelope only when the envelope has
 // no valid data of its own.
 export function loadPersistedState(): PersistedState {
+  const state = loadValidatedState();
+  // Device id is born here: first load without one generates it and upgrades
+  // the stored envelope in place (best-effort — private mode just regenerates
+  // per session). Stable afterwards, so the backend sees one device per install.
+  if (!state.deviceId) {
+    state.deviceId = newDeviceId();
+    try {
+      localStorage.setItem(PERSISTED_STATE_KEY, JSON.stringify(state));
+    } catch { /* storage unavailable: in-memory id for this session */ }
+  }
+  return state;
+}
+
+function loadValidatedState(): PersistedState {
   let migrated: Partial<PersistedState> = {};
   for (const key of LEGACY_KEYS) {
     try {
@@ -170,6 +203,6 @@ export function updatePersistedState(patch: Partial<Omit<PersistedState, 'v'>>):
 // Persist the given fields (whole-state envelope write).
 export function savePersistedState(state: Omit<PersistedState, 'v'>): void {
   try {
-    localStorage.setItem(PERSISTED_STATE_KEY, JSON.stringify({ v: 1, ...state }));
+    localStorage.setItem(PERSISTED_STATE_KEY, JSON.stringify({ v: 2, ...state }));
   } catch { /* storage full/unavailable: persistence is best-effort */ }
 }

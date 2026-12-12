@@ -18,7 +18,7 @@ export const TENANT_MODELS = [
   'SharedLayoutPosition', 'Customer', 'Receipt', 'EmailQueue', 'ReceiptAuditLog',
   'ReceiptGenerationQueue', 'Invoice', 'InvoiceGenerationQueue', 'CostHistory',
   'InventoryCount', 'InventoryCountItem', 'VarianceReport', 'VarianceReportItem',
-  'TransactionAuditLog', 'BackupJob', 'PasswordResetToken',
+  'TransactionAuditLog', 'BackupJob', 'PasswordResetToken', 'Device',
 ] as const;
 
 const SCOPED_OPS = new Set([

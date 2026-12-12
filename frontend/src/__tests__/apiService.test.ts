@@ -54,7 +54,7 @@ const expectMutationCall = (endpoint: string, init: Record<string, unknown>) =>
   expect(fetchMock).toHaveBeenCalledWith(
     expect.stringContaining(endpoint),
     expect.objectContaining({
-      headers: { 'Content-Type': 'application/json' },
+      headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
       credentials: 'include',
       ...init
     })

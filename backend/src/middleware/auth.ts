@@ -2,7 +2,10 @@ import { Request, Response, NextFunction } from 'express';
 import { jwtVerify } from 'jose';
 import { isTokenRevoked } from '../services/tokenBlacklistService';
 import { validateJwtSecret } from '../utils/jwtSecretValidation';
-import { logAuthEvent, logSecurityAlert } from '../utils/logger';
+import { logAuthEvent, logSecurityAlert, logWarn } from '../utils/logger';
+import { isPublicId } from '../services/userLookup';
+import { db } from '../db';
+import { getTenantContext } from '../services/tenantContext';
 import '../types';
 
 // Validate JWT_SECRET at module load time - fail fast if invalid
@@ -21,6 +24,60 @@ export interface TokenPayload {
   /** PUBLIC tenant id (UUID string), when the tenant middleware resolved one. */
   tenantId?: string;
 }
+
+// ---------------------------------------------------------------------
+// Device registry (metadata, not a trust gate). The X-Device-Id header is
+// a client-generated UUID: the ONLY auth decision made here is the BANNED
+// metadata check — hard revocation of a stolen session stays tokensRevokedAt.
+// Rate limiters stay per-IP: NEVER key a limiter on device id (an attacker
+// rotates free buckets per fake id; NAT'd venues share one budget).
+// ponytail: throttle is an in-memory Map — per-replica only, fine at one
+// replica; worst case with >1 replicas is an extra throttled write per hit.
+// ---------------------------------------------------------------------
+const DEVICE_WRITE_THROTTLE_MS = 60_000;
+const deviceWriteAt = new Map<string, number>();
+
+/** Test hook: clear the throttle map between tests. */
+export const resetDeviceRegistryState = (): void => { deviceWriteAt.clear(); };
+
+const handleDeviceRegistry = async (req: Request): Promise<void> => {
+  const headerDeviceId = req.headers['x-device-id'];
+  // Non-conforming values are IGNORED, never 4xx: old FE builds (no header)
+  // and malformed headers must keep working unchanged.
+  if (typeof headerDeviceId !== 'string' || !isPublicId(headerDeviceId)) return;
+
+  const tenantId = getTenantContext();
+  const device = await db.device.findFirst({ where: { clientDeviceId: headerDeviceId } });
+
+  if (device?.status === 'BANNED') {
+    const err = new Error('deviceRevoked') as Error & { deviceRevoked?: boolean };
+    err.deviceRevoked = true;
+    throw err;
+  }
+
+  const now = Date.now();
+  const throttleKey = `${tenantId}:${headerDeviceId}`;
+  const lastWrite = deviceWriteAt.get(throttleKey);
+  if (device && lastWrite !== undefined && now - lastWrite < DEVICE_WRITE_THROTTLE_MS) return;
+
+  deviceWriteAt.set(throttleKey, now);
+  if (deviceWriteAt.size > 10_000) deviceWriteAt.clear(); // ponytail: crude bound, devices/tenant are tens
+
+  const seen = { lastSeenAt: new Date(), lastUserId: req.user!.id, lastIp: req.ip, userAgent: req.headers['user-agent'] };
+  if (!device) {
+    await db.device.create({
+      data: {
+        tenantId,
+        clientDeviceId: headerDeviceId,
+        name: `Device ${headerDeviceId.slice(0, 8)}`,
+        status: 'ACTIVE',
+        ...seen,
+      },
+    });
+  } else {
+    await db.device.update({ where: { id: device.id }, data: seen });
+  }
+};
 
 export const authenticateToken = async (req: Request, res: Response, next: NextFunction) => {
   const t = req.t?.bind(req) || ((key: string) => key);
@@ -145,6 +202,23 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
       username: payload.username as string,
       role: payload.role as string
     };
+
+    // Device registry: runs AFTER successful token validation. A banned
+    // device's NEXT request is rejected; an active session/token itself is
+    // unaffected (banning does NOT revoke live tokens — combine with a user
+    // password reset / tokensRevokedAt for a hard kill).
+    try {
+      await handleDeviceRegistry(req);
+    } catch (error) {
+      if ((error as { deviceRevoked?: boolean }).deviceRevoked) {
+        return res.status(401).json({ error: t('errors.auth.deviceRevoked') });
+      }
+      // Registration is metadata, never a trust gate: log and continue.
+      logWarn('Device registry update failed (request continues)', {
+        correlationId: (req as any).correlationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
 
     next();
   } catch (error) {
