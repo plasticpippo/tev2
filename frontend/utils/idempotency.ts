@@ -1,8 +1,9 @@
 /**
  * Generates a RFC 4122 compliant UUID v4
  * Used as fallback when crypto.randomUUID is not available (e.g., non-HTTPS contexts)
+ * Exported for persistState deviceId generation.
  */
-function generateUUIDv4(): string {
+export function generateUUIDv4(): string {
   // Use crypto.getRandomValues if available (supported in all modern browsers)
   if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
     const bytes = new Uint8Array(16);

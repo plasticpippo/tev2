@@ -6,7 +6,8 @@
     "invalidOrExpiredToken": "Invalid or expired token",
     "pinRequired": "A PIN is required",
     "pinInvalid": "Invalid PIN",
-    "invalidResetToken": "Invalid or expired reset token"
+    "invalidResetToken": "Invalid or expired reset token",
+    "deviceRevoked": "This device has been disabled by your administrator"
   },
   "validation": {
     "required": "This field is required",
@@ -467,5 +468,16 @@
     "getSettingsFailed": "Failed to retrieve backup settings. Please try again later.",
     "scheduleRequired": "Schedule settings are required",
     "saveSettingsFailed": "Failed to save backup settings. Please try again later."
+  },
+  "devices": {
+    "fetchFailed": "Failed to fetch devices",
+    "updateFailed": "Failed to update device",
+    "invalidName": "Device name must not be empty",
+    "invalidStatus": "Status must be ACTIVE or BANNED",
+    "nothingToUpdate": "Nothing to update",
+    "log": {
+      "fetchError": "Device list fetch failed",
+      "updateError": "Device update failed"
+    }
   }
 }

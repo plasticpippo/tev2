@@ -14,6 +14,7 @@ import { TaxSettings } from '../TaxSettings';
 import { ReceiptSettings } from '../ReceiptSettings';
 import { EmailSettings } from '../EmailSettings';
 import { BackupSettings } from '../settings/backup';
+import { DevicesSettings } from './views/DevicesSettings';
 import { TableProvider } from '../TableContext';
 import TableErrorBoundary from '../TableErrorBoundary';
 import * as settingApi from '../../services/settingService';
@@ -264,6 +265,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
                   <Route path="email" element={<EmailSettings settings={settings.email} onUpdate={handleEmailUpdate} />} />
                   <Route path="security" element={<SecuritySettingsView login={settings.login} onLoginUpdate={handleLoginSettingsUpdate} passwordPolicy={settings.passwordPolicy} onPasswordPolicyUpdate={handlePasswordPolicyUpdate} />} />
                   <Route path="backup" element={<BackupSettings />} />
+                  <Route path="devices" element={<DevicesSettings currentUserRole={currentUser.role} />} />
                 </Route>
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>

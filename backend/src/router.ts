@@ -35,6 +35,7 @@ import { costManagementRouter } from './handlers/costManagement';
 import { backupRouter } from './handlers/backup';
 // Starts the CLOUD_MODE-only retention sweep (module-level interval, unref'd).
 import { stopErasureSweep } from './services/erasureSweep';
+import { devicesRouter } from './handlers/devices';
 import { platformRouter } from './handlers/platform';
 
 export const router = express.Router();
@@ -63,6 +64,7 @@ router.use('/receipts', receiptsRouter);
 router.use('/invoices', invoicesRouter);
 router.use('/cost-management', costManagementRouter);
 router.use('/backup', backupRouter);
+router.use('/devices', devicesRouter);
 // Platform console: tenant middleware only lets the admin host through here.
 router.use('/platform', platformRouter);
 

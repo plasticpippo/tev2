@@ -72,6 +72,7 @@ model Tenant {
   transactionAuditLogs TransactionAuditLog[]
   backupJobs BackupJob[]
   passwordResetTokens PasswordResetToken[]
+  devices Device[]
 }
 
 model User {
@@ -107,6 +108,7 @@ model User {
   voidedInvoices Invoice[] @relation("InvoiceVoidedBy")
   receiptFromPaymentDefault Boolean?
   passwordResetTokens PasswordResetToken[]
+  devices Device[]
 
   // Profitability Analytics Relations
   costHistory CostHistory[]
@@ -419,10 +421,41 @@ model Tab {
   @@map("tabs")
 }
 
+model Device {
+  id   Int    @id @default(autoincrement())
+  /// Public identifier exposed at every trust boundary (wire id — follows the
+  /// Tenant/User publicId rule). The Int id never leaves the backend.
+  publicId String @unique @default(uuid()) @map("public_id")
+  /// Client-generated UUID from the FE (persistState envelope / X-Device-Id).
+  /// Not a secret, not a credential — a lookup key for metadata only.
+  clientDeviceId String @map("client_device_id")
+  name   String
+  /// ACTIVE | BANNED — string column on purpose (no enum migration games).
+  status String @default("ACTIVE")
+  lastUserId Int?  @map("last_user_id")
+  lastSeenAt DateTime? @map("last_seen_at")
+  lastIp    String? @map("last_ip")
+  userAgent String?
+  tillId    Int?
+
+  createdAt DateTime @default(now())
+
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+  tenantId Int
+
+  lastUser User? @relation(fields: [lastUserId], references: [id], onDelete: SetNull)
+  till     Till? @relation(fields: [tillId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@unique([tenantId, clientDeviceId])
+  @@map("devices")
+}
+
 model Till {
   id Int @id @default(autoincrement())
   name String
   variantLayouts VariantLayout[]
+  devices Device[]
 
   tenantId Int
   tenant Tenant @relation(fields: [tenantId], references: [id])

@@ -438,7 +438,8 @@
             "backup": "Backup",
             "email": "Email",
             "receipt": "Ricevuta da Pagamento",
-            "security": "Sicurezza"
+            "security": "Sicurezza",
+            "devices": "Dispositivi"
         },
         "tax": {
             "title": "Impostazioni Fiscali",
@@ -685,6 +686,31 @@
             "passwordRequireUppercase": "Richiedi almeno una lettera maiuscola",
             "passwordRequireSymbol": "Richiedi almeno un simbolo",
             "passwordPolicyScopeNote": "Si applica solo alle password nuove e modificate; le password esistenti non sono interessate."
+        },
+        "devices": {
+            "title": "Dispositivi",
+            "description": "Terminali collegati a questa attività. Il blocco di un dispositivo rifiuta la sua prossima richiesta; una sessione già attiva continua fino alla scadenza del token o a un reset della password. L'id del dispositivo non è una credenziale: un client modificato può ometterlo — combina il blocco con un reset della password dell'utente per un blocco totale.",
+            "name": "Nome",
+            "status": "Stato",
+            "lastSeen": "Ultima attività",
+            "lastUser": "Ultimo utente",
+            "lastIp": "Ultimo IP",
+            "actions": "Azioni",
+            "active": "Attivo",
+            "banned": "Bloccato",
+            "never": "Mai",
+            "rename": "Rinomina",
+            "ban": "Blocca",
+            "restore": "Ripristina",
+            "banConfirm": "Bloccare \"{{name}}\"? La prossima richiesta da quel terminale verrà rifiutata e il terminale verrà disconnesso. Una sessione già attiva continua fino alla scadenza del token o a un reset della password. Puoi ripristinarlo in qualsiasi momento.",
+            "restoreConfirm": "Ripristinare \"{{name}}\"? Il terminale potrà riconnettersi alla sua prossima richiesta.",
+            "empty": "Nessun dispositivo connesso finora. I terminali si registrano automaticamente alla prima richiesta dopo il login.",
+            "loadFailed": "Recupero dei dispositivi non riuscito.",
+            "retry": "Riprova",
+            "renameSuccess": "Dispositivo rinominato.",
+            "banSuccess": "Dispositivo bloccato. La sua prossima richiesta verrà rifiutata.",
+            "restoreSuccess": "Dispositivo ripristinato.",
+            "updateFailed": "Aggiornamento del dispositivo non riuscito."
         }
     },
     "itemisedConsumption": {

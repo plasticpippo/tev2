@@ -609,7 +609,10 @@ export type AuditEventType =
   | 'API_ACCESS'
   | 'DATABASE_ACCESS'
   | 'FILE_ACCESS'
-  | 'NETWORK_ACCESS';
+  | 'NETWORK_ACCESS'
+  | 'DEVICE_BANNED'
+  | 'DEVICE_RENAMED'
+  | 'DEVICE_RESTORED';
 
 /**
  * Audit log entry structure

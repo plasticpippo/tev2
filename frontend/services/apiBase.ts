@@ -117,6 +117,13 @@ export const getAuthHeaders = (includeContentType: boolean = true): Record<strin
 
   const headers: Record<string, string> = {};
 
+  // Device registry id (client-generated UUID from the envelope): lets the
+  // backend auto-register/track this installation and enforce a ban. Omitted
+  // until generated (first load) — old builds without it are unaffected.
+  if (persisted.deviceId) {
+    headers['X-Device-Id'] = persisted.deviceId;
+  }
+
   // Only set Content-Type for JSON requests (not for FormData uploads)
   if (includeContentType) {
     headers['Content-Type'] = 'application/json';
