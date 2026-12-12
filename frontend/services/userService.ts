@@ -163,6 +163,36 @@ export const getStaffList = async (token: string): Promise<Array<{ id: string; n
   return response.json();
 };
 
+// Self-service password reset (pre-auth, tenant-scoped by slug header —
+// same envelope as login/unlock; no auth token storage changes).
+export const requestPasswordReset = async (username: string): Promise<{ ok: boolean }> => {
+  const response = await fetch(apiUrl('/api/users/password/forgot'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...tenantSlugHeaders() },
+    credentials: 'include',
+    body: JSON.stringify({ username }),
+  });
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw loginError(response, errorData.error || i18n.t('api.httpError', { status: response.status }));
+  }
+  return response.json();
+};
+
+export const resetPassword = async (username: string, token: string, newPassword: string): Promise<{ ok: boolean }> => {
+  const response = await fetch(apiUrl('/api/users/password/reset'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...tenantSlugHeaders() },
+    credentials: 'include',
+    body: JSON.stringify({ username, token, newPassword }),
+  });
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw loginError(response, errorData.error || i18n.t('api.httpError', { status: response.status }));
+  }
+  return response.json();
+};
+
 const APEX_DOMAIN = 'assopos.cloud';
 
 // True on the bare cloud apex (no tenant subdomain): assopos.cloud itself or

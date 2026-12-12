@@ -5,7 +5,8 @@
     "tokenRevoked": "Il token è stato revocato",
     "invalidOrExpiredToken": "Token non valido o scaduto",
     "pinRequired": "Il PIN è obbligatorio",
-    "pinInvalid": "PIN non valido"
+    "pinInvalid": "PIN non valido",
+    "invalidResetToken": "Token di reimpostazione non valido o scaduto"
   },
   "validation": {
     "required": "Questo campo è obbligatorio",

@@ -26,6 +26,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [pin, setPin] = useState('');
+  // Self-service password reset views: forgot (request email) and reset
+  // (spend the emailed token). The reset view is reached via the email link
+  // `#reset=<token>` or from the forgot confirmation.
+  const [resetView, setResetView] = useState<'login' | 'forgot' | 'reset'>('login');
+  const [resetToken, setResetToken] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [notice, setNotice] = useState('');
   const [staffList, setStaffList] = useState<Array<{ id: string; name: string; role: string }>>([]);
   // Tenant's staff login mode. Defaults to the classic form while tenant-info
   // is loading or unreachable.
@@ -48,6 +55,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
     return tenantSlug ? { slug: tenantSlug, name: tenantName } : null;
   });
   const { closeKeyboard } = useVirtualKeyboard();
+
+  useEffect(() => {
+    // Email link `<spa-origin>/#reset=<token>` opens the reset form with the
+    // token prefilled; the hash is consumed so a re-render never re-triggers.
+    const m = window.location.hash.match(/^#reset=(.*)$/);
+    if (m) {
+      setResetToken(decodeURIComponent(m[1] || ''));
+      setResetView('reset');
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -162,6 +180,46 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
     } finally { setIsLoading(false); }
   };
 
+  // Self-service password reset: step 1 asks for the email; the response is
+  // ALWAYS the same confirmation (the backend gives no account oracle).
+  const handleForgot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(''); setNotice(''); setIsLoading(true);
+    try {
+      await userApi.requestPasswordReset(username);
+      setNotice(t('password.resetEmailSent'));
+    } catch (err: any) {
+      setError(err.status === 429 ? rateLimitMessage(t, err.retryAfter)
+        : err.status >= 500 ? t('errors.serverError') : t('errors.loginFailed'));
+    } finally { setIsLoading(false); }
+  };
+
+  // Step 2: spend the emailed token. Success → message + back to login.
+  const handleReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(''); setNotice('');
+    if (password !== confirmPassword) {
+      setError(t('password.mismatch'));
+      return;
+    }
+    setIsLoading(true);
+    try {
+      await userApi.resetPassword(username, resetToken, password);
+      setResetView('login');
+      setResetToken(''); setPassword(''); setConfirmPassword(''); setUsername('');
+      setNotice(t('password.resetSuccess'));
+    } catch (err: any) {
+      setError(err.status === 401 ? t('errors.invalidResetToken')
+        : err.status === 429 ? rateLimitMessage(t, err.retryAfter)
+        : err.status >= 500 ? t('errors.serverError') : t('errors.loginFailed'));
+    } finally { setIsLoading(false); }
+  };
+
+  const backToLogin = () => {
+    setResetView('login'); setResetToken(''); setPassword(''); setConfirmPassword('');
+    setError(''); setNotice('');
+  };
+
   // STAGE 1 (unlock): OWNER/ADMIN password login. The token goes into React
   // state only; the password field is cleared immediately.
   const handleUnlock = async (e: React.FormEvent) => {
@@ -222,6 +280,105 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
   const submitCls = isCompanyLogin
     ? 'w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 text-lg rounded-md transition disabled:bg-slate-600 disabled:cursor-wait'
     : 'w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-3 text-lg rounded-md transition disabled:bg-slate-600 disabled:cursor-wait';
+
+  const forgotForm = (
+    <form onSubmit={handleForgot} className="space-y-4">
+      <p className="text-center text-slate-300 text-sm">{t('password.resetInstructions')}</p>
+      <div>
+        <label className="block text-slate-400 mb-1">{t('login.username')}</label>
+        <VKeyboardInput
+          autoOpenOnMount
+          k-type="full"
+          type="text"
+          autoComplete="username"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          className={`w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 ${fieldFocus} focus:outline-none transition`}
+        />
+      </div>
+      <button
+        type="submit"
+        disabled={isLoading || !username}
+        className={submitCls}
+      >
+        {isLoading ? t('login.loggingIn') : t('password.sendResetLink')}
+      </button>
+      {error && <p className="text-red-500 text-center mt-2">{error}</p>}
+      <button
+        type="button"
+        onClick={backToLogin}
+        className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
+      >
+        ← {t('login.title')}
+      </button>
+    </form>
+  );
+
+  const resetForm = (
+    <form onSubmit={handleReset} className="space-y-4">
+      <p className="text-center text-slate-300 text-sm">{t('password.reset')}</p>
+      <div>
+        <label className="block text-slate-400 mb-1">{t('login.username')}</label>
+        <VKeyboardInput
+          autoOpenOnMount
+          k-type="full"
+          type="text"
+          autoComplete="username"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          className={`w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 ${fieldFocus} focus:outline-none transition`}
+        />
+      </div>
+      <div>
+        <label className="block text-slate-400 mb-1">{t('password.resetToken')}</label>
+        <VKeyboardInput
+          k-type="full"
+          type="text"
+          autoComplete="off"
+          value={resetToken}
+          onChange={(e) => setResetToken(e.target.value)}
+          className={`w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 ${fieldFocus} focus:outline-none transition`}
+        />
+      </div>
+      <div>
+        <label className="block text-slate-400 mb-1">{t('password.new')}</label>
+        <VKeyboardInput
+          k-type="full"
+          type="password"
+          autoComplete="new-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          className={`w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 ${fieldFocus} focus:outline-none transition`}
+        />
+      </div>
+      <div>
+        <label className="block text-slate-400 mb-1">{t('password.confirm')}</label>
+        <VKeyboardInput
+          k-type="full"
+          type="password"
+          autoComplete="new-password"
+          value={confirmPassword}
+          onChange={(e) => setConfirmPassword(e.target.value)}
+          className={`w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 ${fieldFocus} focus:outline-none transition`}
+        />
+      </div>
+      <button
+        type="submit"
+        disabled={isLoading || !username || !resetToken || !password}
+        className={submitCls}
+      >
+        {isLoading ? t('login.loggingIn') : t('password.reset')}
+      </button>
+      {error && <p className="text-red-500 text-center mt-2">{error}</p>}
+      <button
+        type="button"
+        onClick={backToLogin}
+        className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
+      >
+        ← {t('login.title')}
+      </button>
+    </form>
+  );
 
   const cloudSvg = (
     <svg fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24" aria-hidden>
@@ -297,6 +454,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
         {isLoading ? t('login.loggingIn') : t('login.loginButton')}
       </button>
       {error && <p className="text-red-500 text-center mt-2">{error}</p>}
+      {binding && (
+        <button
+          type="button"
+          onClick={() => { setError(''); setNotice(''); setResetView('forgot'); }}
+          className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
+        >
+          {t('login.forgotPassword')}
+        </button>
+      )}
       {binding && (
         <button
           type="button"
@@ -484,7 +650,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
 
   const loginBody = (
     <>
-      {pendingToken ? totpForm : staffForms}
+      {notice && <p className="text-emerald-500 text-center mb-2">{notice}</p>}
+      {pendingToken ? totpForm : resetView === 'forgot' ? forgotForm : resetView === 'reset' ? resetForm : staffForms}
     </>
   );
 

@@ -65,6 +65,7 @@ model Tenant {
   varianceReportItems VarianceReportItem[]
   transactionAuditLogs TransactionAuditLog[]
   backupJobs BackupJob[]
+  passwordResetTokens PasswordResetToken[]
 }
 
 model User {
@@ -99,7 +100,8 @@ model User {
   issuedInvoices Invoice[] @relation("InvoiceIssuedBy")
   voidedInvoices Invoice[] @relation("InvoiceVoidedBy")
   receiptFromPaymentDefault Boolean?
-  
+  passwordResetTokens PasswordResetToken[]
+
   // Profitability Analytics Relations
   costHistory CostHistory[]
   inventoryCounts InventoryCount[]
@@ -1178,6 +1180,28 @@ model BackupJob {
   @@index([tenantId])
   @@index([status, startedAt])
   @@map("backup_jobs")
+}
+
+// Self-service password reset: one email-delivered token per request, stored
+// sha256-hashed (NOT unique — single-use is enforced by usedAt, so a reused
+// or spent token simply never matches an unused row). User deletion cascades.
+model PasswordResetToken {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  /// sha256 hex of the emailed token — the plaintext token never touches the DB.
+  tokenHash String   @db.VarChar(64)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  tenantId Int
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  @@index([tenantId])
+  @@index([tokenHash])
+  @@index([userId])
+  @@map("password_reset_tokens")
 }
 
 /// Control-plane audit trail for platform-operator actions. No FK on
