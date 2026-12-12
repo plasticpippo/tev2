@@ -26,6 +26,11 @@ describe('isTenantBlocked — DISABLED + accessUntil expiry', () => {
     expect(isTenantBlocked({ status: 'DISABLED', accessUntil: new Date('2999-01-01T00:00:00.000Z') }, now)).toBe(true);
   });
 
+  it('ARCHIVED tenant is blocked regardless of accessUntil (masked 404 parity)', () => {
+    expect(isTenantBlocked({ status: 'ARCHIVED', accessUntil: null }, now)).toBe(true);
+    expect(isTenantBlocked({ status: 'ARCHIVED', accessUntil: new Date('2999-01-01T00:00:00.000Z') }, now)).toBe(true);
+  });
+
   it('missing tenant is blocked (fail closed)', () => {
     expect(isTenantBlocked(null, now)).toBe(true);
   });

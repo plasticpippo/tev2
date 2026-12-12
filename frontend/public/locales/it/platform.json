@@ -19,11 +19,14 @@
   "status": {
     "active": "Attivo",
     "suspended": "Sospeso",
-    "expired": "Scaduto"
+    "expired": "Scaduto",
+    "archived": "Archiviato"
   },
   "actions": {
     "suspend": "Sospendi",
     "reenable": "Riattiva",
+    "reactivate": "Riapri",
+    "archive": "Archivia",
     "setAccess": "Imposta accesso",
     "resetPassword": "Reimposta password"
   },
@@ -31,7 +34,13 @@
     "suspendTitle": "Sospendi cliente",
     "suspendMsg": "Sospendere \"{{name}}\"? I suoi utenti non potranno accedere finché non lo riattivi.",
     "enableTitle": "Riattiva cliente",
-    "enableMsg": "Riattivare \"{{name}}\"? I suoi utenti potranno di nuovo accedere."
+    "enableMsg": "Riattivare \"{{name}}\"? I suoi utenti potranno di nuovo accedere.",
+    "reactivateTitle": "Riapri cliente",
+    "reactivateMsg": "Riaprire \"{{name}}\"? Gli utenti potranno di nuovo accedere. Se la pulizia per retention ha già provveduto, il locale torna vuoto (i dati cancellati restano cancellati)."
+  },
+  "archive": {
+    "title": "Archivia \"{{name}}\"",
+    "msg": "Archiviare \"{{name}}\"? Prima viene eseguito un export completo dei dati (la copia per la portabilità dei dati del cliente: conservala come un backup), poi il cliente viene archiviato e i suoi utenti perdono l'accesso. I dati restano per il periodo di retention (predefinito 90 giorni), dopodiché vengono anonimizzati. I dati cancellati escono dai backup con la rotazione di 30 giorni. La riapertura è possibile finché la pulizia non è passata."
   },
   "access": {
     "title": "Accesso per {{name}}",
@@ -67,6 +76,8 @@
     "clientCreated": "Cliente creato.",
     "suspended": "Cliente sospeso.",
     "reenabled": "Cliente riattivato.",
+    "reactivated": "Cliente riaperto.",
+    "archived": "Cliente archiviato. Il documento di export è stato restituito: conservalo con i tuoi backup.",
     "accessSet": "Scadenza dell'accesso aggiornata.",
     "accessRemoved": "Scadenza dell'accesso rimossa.",
     "passwordReset": "Password reimpostata."
@@ -84,10 +95,23 @@
       "TENANT_CREATED": "Cliente creato",
       "TENANT_SUSPENDED": "Cliente sospeso",
       "TENANT_REENABLED": "Cliente riattivato",
+      "TENANT_REACTIVATED": "Cliente riaperto",
+      "TENANT_ARCHIVED": "Cliente archiviato",
+      "TENANT_ERASED": "Dati del cliente cancellati (pulizia retention)",
       "ACCESS_SET": "Scadenza dell'accesso impostata",
       "ACCESS_REMOVED": "Scadenza dell'accesso rimossa",
       "ADMIN_PASSWORD_RESET": "Password amministratore reimpostata",
       "OPERATOR_LOGIN": "Accesso operatore"
+    }
+  },
+  "erasure": {
+    "sectionTitle": "Registro delle cancellazioni",
+    "empty": "Nessuna cancellazione registrata.",
+    "error": "Impossibile caricare il registro delle cancellazioni.",
+    "scope": {
+      "TENANT": "Dati del cliente",
+      "USER": "Utente",
+      "CUSTOMER": "Cliente"
     }
   },
   "errors": {

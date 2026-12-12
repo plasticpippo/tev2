@@ -13,17 +13,22 @@ import {
   setTenantStatus,
   setAccessUntil,
   resetAdminPassword,
+  archiveTenant,
+  reactivateTenant,
+  listErasureLog,
   type Tenant,
   type AuditEntry,
+  type ErasureEntry,
   type NewTenantInput,
 } from './platformService';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SLUG_PATTERN = /^[a-z0-9-]+$/;
 
-type TenantStatus = 'active' | 'suspended' | 'expired';
+type TenantStatus = 'active' | 'suspended' | 'expired' | 'archived';
 
 const statusOf = (tenant: Tenant, now: Date): TenantStatus => {
+  if (tenant.status === 'ARCHIVED') return 'archived';
   if (tenant.status === 'DISABLED') return 'suspended';
   if (tenant.accessUntil && new Date(tenant.accessUntil) < now) return 'expired';
   return 'active';
@@ -33,6 +38,7 @@ const STATUS_BADGE: Record<TenantStatus, string> = {
   active: 'bg-green-900/50 text-green-300',
   suspended: 'bg-red-900/50 text-red-300',
   expired: 'bg-orange-900/50 text-orange-300',
+  archived: 'bg-purple-900/50 text-purple-300',
 };
 
 export default function TenantConsole() {
@@ -45,6 +51,8 @@ export default function TenantConsole() {
   const [busy, setBusy] = useState(false);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [auditError, setAuditError] = useState<string | null>(null);
+  const [erasure, setErasure] = useState<ErasureEntry[]>([]);
+  const [erasureError, setErasureError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [expiringOnly, setExpiringOnly] = useState(false);
 
@@ -52,6 +60,7 @@ export default function TenantConsole() {
   const [confirmTenant, setConfirmTenant] = useState<Tenant | null>(null);
   const [accessTenant, setAccessTenant] = useState<Tenant | null>(null);
   const [resetTenant, setResetTenant] = useState<Tenant | null>(null);
+  const [archivingTenant, setArchivingTenant] = useState<Tenant | null>(null);
   const [showNewClient, setShowNewClient] = useState(false);
 
   // Access modal state
@@ -74,12 +83,18 @@ export default function TenantConsole() {
     } finally {
       setLoading(false);
     }
-    // Audit is secondary: a failed fetch must not break the tenant list.
+    // Audit + erasure log are secondary: a failed fetch must not break the tenant list.
     try {
       setAudit(await listAudit());
       setAuditError(null);
     } catch (_err) {
       setAuditError(t('audit.error'));
+    }
+    try {
+      setErasure(await listErasureLog());
+      setErasureError(null);
+    } catch (_err) {
+      setErasureError(t('erasure.error'));
     }
   }, [t]);
 
@@ -183,15 +198,35 @@ export default function TenantConsole() {
       header: t('columns.actions'),
       render: (tenant) => {
         const suspended = tenant.status === 'DISABLED';
+        const archived = tenant.status === 'ARCHIVED';
         return (
           <div className="flex flex-wrap gap-2">
-            <button
-              className="text-xs px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-100"
-              disabled={busy}
-              onClick={() => setConfirmTenant(tenant)}
-            >
-              {suspended ? t('actions.reenable') : t('actions.suspend')}
-            </button>
+            {archived ? (
+              <button
+                className="text-xs px-2 py-1 rounded bg-purple-800 hover:bg-purple-700 text-purple-100"
+                disabled={busy}
+                onClick={() => setConfirmTenant(tenant)}
+              >
+                {t('actions.reactivate')}
+              </button>
+            ) : (
+              <>
+                <button
+                  className="text-xs px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-100"
+                  disabled={busy}
+                  onClick={() => setConfirmTenant(tenant)}
+                >
+                  {suspended ? t('actions.reenable') : t('actions.suspend')}
+                </button>
+                <button
+                  className="text-xs px-2 py-1 rounded bg-amber-800 hover:bg-amber-700 text-amber-100"
+                  disabled={busy}
+                  onClick={() => setArchivingTenant(tenant)}
+                >
+                  {t('actions.archive')}
+                </button>
+              </>
+            )}
             <button
               className="text-xs px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-100"
               disabled={busy}
@@ -295,27 +330,76 @@ export default function TenantConsole() {
         </ul>
       )}
 
-      {/* Suspend / re-enable confirmation */}
+      {/* Erasure tombstones: pseudonymous refs only (never names/emails). */}
+      <h2 className="text-lg font-semibold mt-8 mb-3 text-slate-100">{t('erasure.sectionTitle')}</h2>
+      {erasureError ? (
+        <p className="text-sm text-red-400">{erasureError}</p>
+      ) : erasure.length === 0 ? (
+        <p className="text-sm text-slate-500">{t('erasure.empty')}</p>
+      ) : (
+        <ul className="space-y-1">
+          {erasure.map((entry) => (
+            <li key={entry.id} className="text-sm text-slate-300">
+              {fmtDateTime(entry.erasedAt)} ·{' '}
+              <span className="font-medium text-slate-100">{t(`erasure.scope.${entry.scope}`, entry.scope)}</span>
+              {' · '}
+              <code className="text-xs text-slate-400">{entry.pseudonymousRef}</code>
+              {entry.performedBy ? ` · ${entry.performedBy}` : ''}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {/* Suspend / re-enable / reactivate confirmation */}
       <ConfirmationModal
         show={!!confirmTenant}
-        title={confirmTenant?.status === 'DISABLED' ? t('confirm.enableTitle') : t('confirm.suspendTitle')}
+        title={
+          confirmTenant?.status === 'ARCHIVED' ? t('confirm.reactivateTitle')
+          : confirmTenant?.status === 'DISABLED' ? t('confirm.enableTitle')
+          : t('confirm.suspendTitle')
+        }
         message={
           confirmTenant
-            ? t(confirmTenant.status === 'DISABLED' ? 'confirm.enableMsg' : 'confirm.suspendMsg', { name: confirmTenant.name })
+            ? t(
+                confirmTenant.status === 'ARCHIVED' ? 'confirm.reactivateMsg'
+                : confirmTenant.status === 'DISABLED' ? 'confirm.enableMsg'
+                : 'confirm.suspendMsg',
+                { name: confirmTenant.name },
+              )
             : ''
         }
-        confirmButtonType={confirmTenant?.status === 'DISABLED' ? 'primary' : 'danger'}
+        confirmButtonType={confirmTenant?.status === 'DISABLED' || confirmTenant?.status === 'ARCHIVED' ? 'primary' : 'danger'}
         disabled={busy}
         onCancel={() => setConfirmTenant(null)}
         onConfirm={async () => {
           if (!confirmTenant) return;
           const target = confirmTenant;
-          const enabling = target.status === 'DISABLED';
+          const mode = target.status === 'ARCHIVED' ? 'reactivate' : target.status === 'DISABLED' ? 'enable' : 'suspend';
           setConfirmTenant(null);
-          await run(
-            () => setTenantStatus(target.id, enabling ? 'ACTIVE' : 'DISABLED'),
-            t(enabling ? 'toasts.reenabled' : 'toasts.suspended'),
-          );
+          if (mode === 'reactivate') {
+            await run(() => reactivateTenant(target.id), t('toasts.reactivated'));
+          } else {
+            await run(
+              () => setTenantStatus(target.id, mode === 'enable' ? 'ACTIVE' : 'DISABLED'),
+              t(mode === 'enable' ? 'toasts.reenabled' : 'toasts.suspended'),
+            );
+          }
+        }}
+      />
+
+      {/* Archive confirmation — export-first + retention semantics */}
+      <ConfirmationModal
+        show={!!archivingTenant}
+        title={t('archive.title', { name: archivingTenant?.name ?? '' })}
+        message={t('archive.msg', { name: archivingTenant?.name ?? '' })}
+        confirmButtonType="danger"
+        disabled={busy}
+        onCancel={() => setArchivingTenant(null)}
+        onConfirm={async () => {
+          if (!archivingTenant) return;
+          const target = archivingTenant;
+          setArchivingTenant(null);
+          await run(() => archiveTenant(target.id), t('toasts.archived'));
         }}
       />
 

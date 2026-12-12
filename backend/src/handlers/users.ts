@@ -20,6 +20,7 @@ import { getTenantById, getTenantByPublicId, isTenantBlocked } from '../services
 import { isPublicId, resolveUserIdByPublicId } from '../services/userLookup';
 import { generateTotpSecret, totpKeyUri, verifyTotp } from '../services/totpService';
 import { isPinLocked, recordPinFailure, resetPinFailures } from '../services/pinLockout';
+import { anonymizeUser } from '../services/erasureService';
 import { createHash, randomBytes } from 'crypto';
 import QRCode from 'qrcode';
 
@@ -410,43 +411,72 @@ usersRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =
   }
 });
 
-// DELETE /api/users/:id - Delete a user
-usersRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
+// GDPR erasure shared by DELETE /:id and POST /:id/anonymize: erasure (the
+// row STAYS, pseudonymous) replaced the old hard delete — a hard db.user.delete
+// 500s today on Restrict-FK audit history (TransactionAuditLog etc.), which is
+// exactly the history-heavy case GDPR erasure targets. Erasure never breaks an
+// FK, so the 500 class is gone. Same route path + 204 shape as before; the
+// semantics changed, self/last-admin guards kept.
+const eraseTargetUser = async (req: Request, res: Response): Promise<void> => {
   const t = req.t.bind(req);
   try {
     const { id } = req.params;
 
     if (!isPublicId(id)) {
-      return res.status(400).json({ error: t('users.notFound') });
+      return void res.status(400).json({ error: t('users.notFound') });
     }
 
-    // Resolve by publicId: self-delete guard + delete both run on the Int id.
+    // Resolve by publicId: self guard + erasure both run on the Int id.
     const existing = await db.user.findUnique({ where: { publicId: id } });
     if (!existing) {
-      return res.status(404).json({ error: t('users.notFound') });
+      return void res.status(404).json({ error: t('users.notFound') });
     }
 
-    // An admin deleting their own account can leave the tenant without any
+    // An admin erasing their own account can leave the tenant without any
     // admin (last-admin lockout) — refuse at this choke point.
     if (existing.id === req.user?.id) {
-      return res.status(400).json({ error: t('users.cannotDeleteSelf') });
+      return void res.status(400).json({ error: t('users.cannotDeleteSelf') });
     }
 
-    // Log user deletion event
-    logDataAccess('user', existing.id, 'DELETE', req.user?.id, req.user?.username);
+    // Last-admin guard: anonymize keeps the row but zeroes the password/pin —
+    // the only remaining admin must not end up unloggable.
+    if (existing.role === 'Admin' || existing.role === 'ADMIN') {
+      const otherAdmins = await db.user.count({
+        where: { role: { in: ['Admin', 'ADMIN'] }, id: { not: existing.id } },
+      });
+      if (otherAdmins === 0) {
+        return void res.status(400).json({ error: t('users.cannotEraseLastAdmin') });
+      }
+    }
 
-    await db.user.delete({
-      where: { id: existing.id }
-    });
+    logDataAccess('user', existing.id, 'ANONYMIZE', req.user?.id, req.user?.username);
+
+    // Compensates by revoking sessions: tokensRevokedAt=now inside
+    // anonymizeUser kills every live JWT for the erased account.
+    await anonymizeUser(getTenantContext(), existing.id, String(req.user?.id ?? 'unknown'));
+
+    logAuditEvent('USER_ANONYMIZED', 'User anonymized (GDPR erasure) via admin', {
+      targetUserId: existing.id,
+      correlationId: (req as any).correlationId,
+    }, 'high', { userId: req.user?.id, username: req.user?.username });
 
     res.status(204).send();
   } catch (error) {
-    logError(error instanceof Error ? error : 'Error deleting user', {
+    logError(error instanceof Error ? error : 'Error anonymizing user', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('users.deleteFailed') });
+    res.status(500).json({ error: t('users.anonymizeFailed') });
   }
-});
+};
+
+// DELETE /api/users/:id — now anonymize-with-204 (GDPR erasure, NOT a hard
+// delete; see eraseTargetUser above for why). FE keeps calling this route.
+usersRouter.delete('/:id', authenticateToken, requireAdmin, eraseTargetUser);
+
+// POST /api/users/:id/anonymize — explicit individual-erasure route with the
+// same guards (explicit verb for audits/runbooks; DELETE is kept for the
+// existing FE button).
+usersRouter.post('/:id/anonymize', authenticateToken, requireAdmin, eraseTargetUser);
 
 // POST /api/users/login - Login endpoint
 // Limiter is dispatched per request: email identifier → owner bucket

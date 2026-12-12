@@ -28,9 +28,19 @@ vi.mock('../platform/platformService', () => ({
   setTenantStatus: vi.fn(),
   setAccessUntil: vi.fn(),
   resetAdminPassword: vi.fn(),
+  archiveTenant: vi.fn(),
+  reactivateTenant: vi.fn(),
+  listErasureLog: vi.fn(),
 }));
 
-import { listTenants } from '../platform/platformService';
+import {
+  listTenants,
+  archiveTenant,
+  reactivateTenant,
+  listErasureLog,
+} from '../platform/platformService';
+import enPlatform from '../../public/locales/en/platform.json';
+import itPlatform from '../../public/locales/it/platform.json';
 
 const tenants = [
   {
@@ -41,6 +51,7 @@ const tenants = [
     status: 'ACTIVE' as const,
     createdAt: '2026-01-01T00:00:00Z',
     accessUntil: null,
+    archivedAt: null,
     staffCount: 3,
     lastUsedAt: '2026-10-01T00:00:00Z',
     admins: [],
@@ -50,6 +61,9 @@ const tenants = [
 describe('TenantConsole', () => {
   beforeEach(() => {
     vi.mocked(listTenants).mockResolvedValue(tenants);
+    vi.mocked(listErasureLog).mockResolvedValue([
+      { id: 1, scope: 'USER', tenantId: '1', pseudonymousRef: '11111111-1111-4111-8111-111111111111', erasedAt: '2026-12-01T00:00:00Z', performedBy: 'sweep', details: null },
+    ]);
   });
 
   it('loads tenants into the table and suspend opens a confirmation', async () => {
@@ -66,6 +80,66 @@ describe('TenantConsole', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'actions.suspend' })[0]);
     expect(screen.getByText('confirm.suspendMsg')).toBeInTheDocument();
+  });
+
+  it('archive action opens the retention-semantics confirm, then archives', async () => {
+    vi.mocked(archiveTenant).mockResolvedValue({
+      tenant: { ...tenants[0], status: 'ARCHIVED' },
+      export: {},
+      filename: 'assopos-x.json',
+    });
+
+    render(
+      <ToastProvider>
+        <TenantConsole />
+      </ToastProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole('button', { name: 'actions.archive' }))[0]);
+    // Confirm dialog opens with the retention-semantics copy key; the actual
+    // wording (export-first, 90d retention, 30d backup rotation) is asserted
+    // against the real locale files below (the test t() stub echoes keys).
+    expect(screen.getByText('archive.title')).toBeInTheDocument();
+    expect(screen.getByText('archive.msg')).toBeInTheDocument();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const en = (enPlatform as any).archive.msg as string;
+    expect(en).toMatch(/export/i);
+    expect(en).toMatch(/90 days/);
+    expect(en).toMatch(/backup rotation/i);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect(((itPlatform as any).archive.msg as string)).toMatch(/90 giorni/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'buttons.confirm' }));
+    expect(archiveTenant).toHaveBeenCalledWith('1');
+  });
+
+  it('renders archived rows with a Reactivate action that calls reactivateTenant', async () => {
+    vi.mocked(listTenants).mockResolvedValue([{ ...tenants[0], status: 'ARCHIVED', archivedAt: '2026-11-01T00:00:00Z' }]);
+    vi.mocked(reactivateTenant).mockResolvedValue({});
+
+    render(
+      <ToastProvider>
+        <TenantConsole />
+      </ToastProvider>,
+    );
+
+    expect(await screen.findAllByText('status.archived').then((els) => els.length)).toBeGreaterThan(0);
+    fireEvent.click(screen.getAllByRole('button', { name: 'actions.reactivate' })[0]);
+    expect(screen.getByText('confirm.reactivateMsg')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'buttons.confirm' }));
+    expect(reactivateTenant).toHaveBeenCalledWith('1');
+  });
+
+  it('shows the erasure log (pseudonymous refs only)', async () => {
+    render(
+      <ToastProvider>
+        <TenantConsole />
+      </ToastProvider>,
+    );
+
+    expect(await screen.findByText('erasure.sectionTitle')).toBeInTheDocument();
+    expect(screen.getByText('erasure.scope.USER')).toBeInTheDocument();
+    expect(screen.getByText('11111111-1111-4111-8111-111111111111')).toBeInTheDocument();
   });
 });
 

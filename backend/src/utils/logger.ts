@@ -584,6 +584,7 @@ export type AuditEventType =
   | 'USER_CREATED'
   | 'USER_UPDATED'
   | 'USER_DELETED'
+  | 'USER_ANONYMIZED'
   | 'USER_ROLE_CHANGED'
   | 'PERMISSION_GRANTED'
   | 'PERMISSION_REVOKED'
@@ -1118,7 +1119,7 @@ export function logAuthEvent(
 export function logDataAccess(
   resourceType: string,
   resourceId: string | number,
-  action: 'READ' | 'CREATE' | 'UPDATE' | 'DELETE' | 'EXPORT' | 'IMPORT',
+  action: 'READ' | 'CREATE' | 'UPDATE' | 'DELETE' | 'EXPORT' | 'IMPORT' | 'ANONYMIZE',
   userId?: string | number,
   username?: string
 ): void {

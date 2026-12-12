@@ -13,7 +13,8 @@
     "updateFailed": "Impossibile aggiornare il cliente",
     "deleteFailed": "Impossibile eliminare il cliente",
     "validationFailed": "Validazione non riuscita",
-    "invalidVatNumber": "Partita IVA non valida"
+    "invalidVatNumber": "Partita IVA non valida",
+    "anonymizeFailed": "Anonimizzazione del cliente non riuscita"
   },
   "receipts": {
     "fetchFailed": "Impossibile recuperare le ricevute",
@@ -73,6 +74,8 @@
     "cannotViewVoidedPdf": "Impossibile visualizzare il PDF delle fatture annullate"
   },
   "users": {
-    "cannotDeleteSelf": "Non puoi eliminare il tuo account."
+    "cannotDeleteSelf": "Non puoi eliminare il tuo account.",
+    "cannotEraseLastAdmin": "Impossibile anonimizzare l'ultimo amministratore di questo locale.",
+    "anonymizeFailed": "Anonimizzazione dell'utente non riuscita"
   }
 }

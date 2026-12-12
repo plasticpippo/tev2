@@ -219,7 +219,8 @@
         "inactive": "Inactive",
         "lastLogin": "Last Login",
         "neverLoggedIn": "Never logged in",
-        "confirmDelete": "Are you sure you want to delete the user \"{{name}}\"?",
+        "removeAnonymize": "Remove (anonymize)",
+        "confirmDelete": "Remove and anonymize the user \"{{name}}\"? Their personal data (email, name, PIN) is erased; past transactions are kept for fiscal records.",
         "noUsers": "No users found",
         "passwordChanged": "Password changed successfully",
         "validation": {

@@ -13,7 +13,8 @@
     "updateFailed": "Failed to update customer",
     "deleteFailed": "Failed to delete customer",
     "validationFailed": "Validation failed",
-    "invalidVatNumber": "Invalid VAT number"
+    "invalidVatNumber": "Invalid VAT number",
+    "anonymizeFailed": "Failed to anonymize customer"
   },
   "receipts": {
     "fetchFailed": "Failed to fetch receipts",
@@ -73,6 +74,8 @@
     "cannotViewVoidedPdf": "Cannot view PDF for voided invoices"
   },
   "users": {
-    "cannotDeleteSelf": "You cannot delete your own account."
+    "cannotDeleteSelf": "You cannot delete your own account.",
+    "cannotEraseLastAdmin": "Cannot erase the last administrator of this venue.",
+    "anonymizeFailed": "Failed to anonymize user"
   }
 }

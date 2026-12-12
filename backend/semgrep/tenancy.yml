@@ -68,6 +68,11 @@ rules:
         - "**/src/services/tenantList.ts"
         - "**/src/services/platformService.ts"  # platform console: cross-tenant by design
         - "**/src/services/expiryNotifier.ts"   # expiry warning sweep: cross-tenant Tenant/User reads, same control-plane pattern
+        # GDPR erasure control plane: raw prisma ONLY for the global Tenant row
+        # (sweep status recheck) + ErasureLog tombstones; every tenant-owned
+        # write goes through `db` inside runAsTenant (see erasureService.ts).
+        - "**/src/services/erasureService.ts"
+        - "**/src/services/erasureSweep.ts"
     # Generic pattern-regex: the typed pattern `import { ..., prisma, ... } from $P`
     # matches nothing on semgrep 1.176 (braced ellipsis is not supported), so the
     # old rule silently matched zero imports. Regex catches every import form.
