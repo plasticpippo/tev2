@@ -5,7 +5,8 @@
     "tokenRevoked": "Token has been revoked",
     "invalidOrExpiredToken": "Invalid or expired token",
     "pinRequired": "A PIN is required",
-    "pinInvalid": "Invalid PIN"
+    "pinInvalid": "Invalid PIN",
+    "invalidResetToken": "Invalid or expired reset token"
   },
   "validation": {
     "required": "This field is required",

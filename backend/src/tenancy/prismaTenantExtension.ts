@@ -7,7 +7,7 @@ import { getTenantContext, isCloudMode } from '../services/tenantContext';
  * time); the tenant-schema merge adds tenantId to each of these.
  *
  * NOTE: models NOT in this list are unscoped — keep in sync when models are
- * added. Currently 38 tenant-owned models + Tenant = 39 total.
+ * added. Currently 39 tenant-owned models + Tenant = 40 total.
  */
 export const TENANT_MODELS = [
   'User', 'RevokedToken', 'Product', 'ProductVariant', 'StockConsumption',
@@ -18,7 +18,7 @@ export const TENANT_MODELS = [
   'SharedLayoutPosition', 'Customer', 'Receipt', 'EmailQueue', 'ReceiptAuditLog',
   'ReceiptGenerationQueue', 'Invoice', 'InvoiceGenerationQueue', 'CostHistory',
   'InventoryCount', 'InventoryCountItem', 'VarianceReport', 'VarianceReportItem',
-  'TransactionAuditLog', 'BackupJob',
+  'TransactionAuditLog', 'BackupJob', 'PasswordResetToken',
 ] as const;
 
 const SCOPED_OPS = new Set([

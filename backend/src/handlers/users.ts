@@ -10,6 +10,8 @@ import { isAdminRole, isValidRole } from '../middleware/authorization';
 import { requireAdmin } from '../middleware/authorization';
 import { authRateLimiter, loginRateLimiter, totpRateLimiter } from '../middleware/rateLimiter';
 import { revokeToken, revokeAllUserTokens } from '../services/tokenBlacklistService';
+import { sendEmail } from '../services/emailService';
+import { recordAudit } from '../services/platformService';
 import { z } from 'zod';
 import { validateJwtSecret } from '../utils/jwtSecretValidation';
 import { logError, logAuthEvent, logDataAccess, logAuditEvent, logSecurityAlert } from '../utils/logger';
@@ -18,7 +20,7 @@ import { getTenantById, getTenantByPublicId, isTenantBlocked } from '../services
 import { isPublicId, resolveUserIdByPublicId } from '../services/userLookup';
 import { generateTotpSecret, totpKeyUri, verifyTotp } from '../services/totpService';
 import { isPinLocked, recordPinFailure, resetPinFailures } from '../services/pinLockout';
-import { createHash } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import QRCode from 'qrcode';
 
 // Validate JWT_SECRET at module load time - fail fast if invalid
@@ -879,6 +881,140 @@ usersRouter.post('/unlock', loginRateLimiter, async (req: Request, res: Response
       correlationId: (req as any).correlationId,
     });
     res.status(500).json({ error: t('users.loginFailed') });
+  }
+});
+
+/**
+ * Self-service password reset (email-token flow). Both routes are PRE-AUTH,
+ * tenant-scoped (slug header / subdomain), rate-limited like /login, and give
+ * no account oracle: forgot always answers 200 { ok: true }; reset answers
+ * one generic 401 for unknown user, unknown/expired/used token alike.
+ * Tokens are single-use (usedAt, not unique) sha256 hex digests; the plaintext
+ * token exists only in the email.
+ */
+const RESET_TOKEN_TTL_MS = 45 * 60 * 1000;
+const sha256Hex = (value: string): string => createHash('sha256').update(value).digest('hex');
+// Burn cost for the "miss" paths so responses cost the same as the hit path.
+const burnResetHash = (): string => sha256Hex(randomBytes(32).toString('hex'));
+
+// POST /api/users/password/forgot — step 1: request a reset token by email.
+usersRouter.post('/password/forgot', loginRateLimiter, async (req: Request, res: Response) => {
+  try {
+    const { username } = req.body as { username?: unknown };
+    // Operator-injection guard, same style as /login.
+    if (!username || typeof username !== 'string') {
+      return res.status(400).json({ error: req.t('auth.missingCredentials') });
+    }
+    const user = await db.user.findFirst({
+      where: { OR: [{ username }, { email: username.toLowerCase() }] },
+    });
+    if (user?.email) {
+      const token = randomBytes(32).toString('hex');
+      // One active token per user: spend previous unused ones on each issue.
+      await db.passwordResetToken.updateMany({
+        where: { userId: user.id, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+      await db.passwordResetToken.create({
+        data: {
+          tenantId: getTenantContext(),
+          userId: user.id,
+          tokenHash: sha256Hex(token),
+          expiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS),
+        },
+      });
+      await recordAudit({
+        action: 'PASSWORD_RESET_REQUESTED',
+        tenantId: req.tenantId ?? null,
+        tenantName: req.tenant?.name ?? null,
+        detail: `username=${user.username}`,
+      });
+      const baseUrl = process.env.URL || 'http://localhost:3001';
+      const resetLink = `${baseUrl}/#reset=${token}`;
+      // ponytail: direct sendEmail instead of EmailQueue — the queue is
+      // receipt-bound (required receiptId FK, worker mirrors status onto the
+      // Receipt row); queueing reset emails needs a schema change that is out
+      // of scope here. Per-tenant SMTP config still applies. Upgrade path:
+      // make EmailQueue.receiptId nullable + guard worker receipt updates.
+      void sendEmail({
+        to: user.email,
+        subject: 'AssoPOS — password reset',
+        text: `A password reset was requested for your account.\n\nReset link: ${resetLink}\n\nThe link is valid for 45 minutes. If you did not request this, ignore this email.`,
+        html: `<p>A password reset was requested for your account.</p><p><a href="${resetLink}">Reset your password</a></p><p>Or use this token: <code>${token}</code></p><p>The link is valid for 45 minutes. If you did not request this, ignore this email.</p>`,
+      }).catch((error) => {
+        logError(error instanceof Error ? error : 'Password reset email failed', {
+          correlationId: (req as any).correlationId,
+        });
+      });
+    } else {
+      // No account / no email: burn the same hash cost, send nothing.
+      burnResetHash();
+    }
+    // Identical body whether or not the user exists — no account oracle.
+    return res.status(200).json({ ok: true });
+  } catch (error) {
+    logError(error instanceof Error ? error : 'Error requesting password reset', {
+      correlationId: (req as any).correlationId,
+    });
+    return res.status(500).json({ error: req.t('users.loginFailed') });
+  }
+});
+
+// POST /api/users/password/reset — step 2: spend the token, set the new
+// password, kill every existing session for the user (tokensRevokedAt bump,
+// same as the platform console reset).
+usersRouter.post('/password/reset', loginRateLimiter, async (req: Request, res: Response) => {
+  try {
+    const { username, token, newPassword } = req.body as Record<string, unknown>;
+    if (!username || !token || !newPassword
+      || typeof username !== 'string' || typeof token !== 'string' || typeof newPassword !== 'string') {
+      return res.status(400).json({ error: req.t('auth.missingCredentials') });
+    }
+    // Same password policy as every other password-setting site.
+    const passwordError = await validatePassword(newPassword);
+    if (passwordError) {
+      return res.status(400).json({ error: passwordError });
+    }
+    const user = await db.user.findFirst({
+      where: { OR: [{ username }, { email: username.toLowerCase() }] },
+    });
+    const resetToken = user
+      ? await db.passwordResetToken.findFirst({
+          where: {
+            userId: user.id,
+            tokenHash: sha256Hex(token),
+            usedAt: null,
+            expiresAt: { gt: new Date() },
+          },
+        })
+      : null;
+    if (!user || !resetToken) {
+      // Unknown user, wrong/expired/already-used token: one generic 401 —
+      // no oracle distinction. Cross-tenant tokens fail-closed here too: the
+      // scoped lookup never sees another tenant's rows.
+      burnResetHash();
+      return res.status(401).json({ error: req.t('auth.invalidResetToken') });
+    }
+    await db.passwordResetToken.update({
+      where: { id: resetToken.id },
+      data: { usedAt: new Date() },
+    });
+    await db.user.update({
+      where: { id: user.id },
+      data: { password: await hashPassword(newPassword), tokensRevokedAt: new Date() },
+    });
+    await recordAudit({
+      action: 'PASSWORD_RESET_COMPLETED',
+      tenantId: req.tenantId ?? null,
+      tenantName: req.tenant?.name ?? null,
+      detail: `username=${user.username} ip=${req.ip ?? 'unknown'}`,
+    });
+    return res.status(200).json({ ok: true });
+  } catch (error) {
+    logError(error instanceof Error ? error : 'Error resetting password', {
+      correlationId: (req as any).correlationId,
+    });
+    return res.status(500).json({ error: req.t('users.loginFailed') });
   }
 });
 
