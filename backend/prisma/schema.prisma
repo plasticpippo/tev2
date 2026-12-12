@@ -78,7 +78,7 @@ model User {
   password String
   role String
   email String? @map("email")
-  totpSecret String? @map("totp_secret")
+  totpSecret String? @db.VarChar(255) @map("totp_secret")
   totpEnabled Boolean @default(false) @map("totp_enabled")
   // Staff PIN login: bcrypt HASH of a 4-6 digit PIN. Null = no PIN set
   // (user cannot log in in PIN mode). Never returned by any DTO.
@@ -1187,16 +1187,16 @@ model BackupJob {
 // or spent token simply never matches an unused row). User deletion cascades.
 model PasswordResetToken {
   id        Int      @id @default(autoincrement())
-  userId    Int
+  userId    Int      @map("user_id")
   /// sha256 hex of the emailed token — the plaintext token never touches the DB.
-  tokenHash String   @db.VarChar(64)
-  expiresAt DateTime
-  usedAt    DateTime?
-  createdAt DateTime @default(now())
+  tokenHash String   @db.VarChar(64) @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime @default(now()) @map("created_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  tenantId Int
+  tenantId Int @map("tenant_id")
   tenant Tenant @relation(fields: [tenantId], references: [id])
   @@index([tenantId])
   @@index([tokenHash])
