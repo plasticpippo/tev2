@@ -1,4 +1,9 @@
 {
+  "expiryBanner": {
+    "expiresIn_one": "L'accesso scade tra {{count}} giorno",
+    "expiresIn_other": "L'accesso scade tra {{count}} giorni",
+    "dismiss": "Ignora avviso"
+  },
   "productGrid": {
     "title": "Prodotti",
     "all": "Tutti",

@@ -14,7 +14,7 @@ declare global {
       };
       layout?: VariantLayout | SharedLayout;
       tenantId?: number;
-      tenant?: { id: number; publicId: string; slug: string; name: string; status: string };
+      tenant?: { id: number; publicId: string; slug: string; name: string; status: string; accessUntil: Date | null };
     }
   }
 }

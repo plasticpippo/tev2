@@ -36,6 +36,9 @@ export interface PersistedState {
   // screen. In single-tenant/self-hosted these stay null and nothing changes.
   tenantSlug: string | null;
   tenantName: string | null;
+  // Tenant access-window close date (ISO) from the login response — drives the
+  // owner's amber expiry banner. Null = no window / old envelope without it.
+  tenantAccessUntil: string | null;
 }
 
 function freshState(): PersistedState {
@@ -49,6 +52,7 @@ function freshState(): PersistedState {
     recentCustomerIds: [],
     tenantSlug: null,
     tenantName: null,
+    tenantAccessUntil: null,
   };
 }
 
@@ -87,6 +91,8 @@ function validate(raw: unknown): PersistedState | null {
     recentCustomerIds,
     tenantSlug: typeof o.tenantSlug === 'string' ? o.tenantSlug : null,
     tenantName: typeof o.tenantName === 'string' ? o.tenantName : null,
+    // Optional: envelopes persisted before this field existed stay valid.
+    tenantAccessUntil: typeof o.tenantAccessUntil === 'string' ? o.tenantAccessUntil : null,
   };
 }
 

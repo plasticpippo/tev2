@@ -127,6 +127,7 @@ export const login = async (username: string, password: string, opts: LoginOptio
       authToken: (userData as any).token ?? null,
       tenantSlug: (userData as any).tenantSlug ?? null,
       tenantName: (userData as any).tenantName ?? null,
+      tenantAccessUntil: (userData as any).tenantAccessUntil ?? null,
     });
     return userData;
   } catch (error) {
@@ -246,6 +247,7 @@ export const loginTotp = async (pendingToken: string, code: string): Promise<Use
       authToken: (userData as any).token ?? null,
       tenantSlug: (userData as any).tenantSlug ?? null,
       tenantName: (userData as any).tenantName ?? null,
+      tenantAccessUntil: (userData as any).tenantAccessUntil ?? null,
     });
     return userData;
   } catch (error) {

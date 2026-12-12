@@ -14,6 +14,7 @@ import { TillSetupScreen } from './TillSetupScreen';
 import { VirtualKeyboard } from './VirtualKeyboard';
 import { TablesTabsModal } from './TablesTabsModal';
 import { loadPersistedState } from '../utils/persistState';
+import { ExpiryBanner } from './ExpiryBanner';
 
 export const MainPOSInterface: React.FC = () => {
   const { t } = useTranslation(['pos', 'common']);
@@ -182,6 +183,8 @@ export const MainPOSInterface: React.FC = () => {
   return (
     <PosShellWithLayout assignedTillId={assignedTillId ?? null}>
       <div className="w-screen h-dvh bg-slate-800 text-white flex flex-col p-4 gap-4 min-w-[320px]">
+        {/* Access-window warning: admin/owner only, header area near the tenant badge. */}
+        <ExpiryBanner role={currentUser?.role} />
         <main className="flex-grow flex flex-col lg:flex-row gap-4 overflow-hidden min-h-0">
           {assignedTillId ? (
             <>

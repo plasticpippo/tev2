@@ -1,4 +1,9 @@
 {
+  "expiryBanner": {
+    "expiresIn_one": "Access expires in {{count}} day",
+    "expiresIn_other": "Access expires in {{count}} days",
+    "dismiss": "Dismiss warning"
+  },
   "productGrid": {
     "title": "Products",
     "all": "All",
