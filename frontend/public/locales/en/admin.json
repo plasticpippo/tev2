@@ -835,6 +835,9 @@
             "avgTx": "Avg Tx",
             "total": "Total",
             "exportCsv": "CSV",
+            "exportSales": "Export sales (CSV)",
+            "exportSalesTooLarge": "Too many transactions for one export — narrow the date range.",
+            "exportSalesError": "Sales export failed.",
             "heatmap": "Sales Intensity (day x hour)",
             "heatmapAria": "Sales intensity heatmap: day of week by hour of day",
             "fetchError": "Failed to load breakdown data."

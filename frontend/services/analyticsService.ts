@@ -118,6 +118,15 @@ export const fetchStaffPerformance = (startDate: string, endDate: string): Promi
 export const fetchTillSales = (startDate: string, endDate: string): Promise<TillSalesItem[]> =>
   fetchRangeReport<TillSalesItem[]>('till-sales', startDate, endDate);
 
+// Raw sales-ledger export: the SERVER builds the CSV (transaction rows, voids
+// included) — not the client-side Breakdown table CSV. Returns the raw
+// Response so the caller can branch on 400 (tooLarge) vs blob-download.
+export const fetchSalesExport = async (startDate: string, endDate: string, lang: string): Promise<Response> => {
+  const params = new URLSearchParams({ from: startDate, to: endDate, lang });
+  const url = apiUrl(`/api/analytics/export/sales?${params.toString()}`);
+  return fetch(url, { method: 'GET', headers: getAuthHeaders() });
+};
+
 export const fetchTopPerformers = async (
   params: AnalyticsParams = {}
 ): Promise<ProductPerformanceResult> => {

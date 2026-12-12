@@ -229,7 +229,10 @@
     "failedToFetchProfitDashboard": "Recupero dashboard profitti fallito",
     "failedToFetchPaymentMix": "Recupero composizione pagamenti fallito",
     "failedToFetchStaffPerformance": "Recupero performance personale fallito",
-    "failedToFetchTillSales": "Recupero vendite per cassa fallito"
+    "failedToFetchTillSales": "Recupero vendite per cassa fallito",
+    "exportTooLarge": "Troppe transazioni da esportare (oltre 50.000). Restringi l'intervallo di date e riprova.",
+    "exportRangeTooWide": "Intervallo di date troppo ampio. Massimo 366 giorni.",
+    "failedToFetchSalesExport": "Esportazione delle vendite non riuscita"
   },
   "settings": {
     "notFound": "Impostazioni non trovate",

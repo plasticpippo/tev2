@@ -6,6 +6,7 @@ import { logError } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
 import { getTenantContext } from '../services/tenantContext';
+import { countRawSales, getRawSalesRows, buildSalesCsv, MAX_EXPORT_ROWS } from '../services/salesExport';
 
 export const analyticsRouter = express.Router();
 
@@ -542,3 +543,59 @@ analyticsRouter.get('/profit-dashboard', authenticateToken, requireAdmin, withAn
     res.status(500).json({ error: t('errors:analytics.failedToFetchProfitDashboard') });
   }
 }));
+
+// ============================================================================
+// RAW SALES EXPORT (accountant ledger)
+// ============================================================================
+
+const EXPORT_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const EXPORT_MAX_RANGE_DAYS = 366;
+
+// GET /api/analytics/export/sales?from=YYYY-MM-DD&to=YYYY-MM-DD[&lang=en|it]
+// Transaction-level CSV for accountants. Deliberately NOT wrapped in
+// withAnalyticsCache: an export must reflect transactions written seconds ago,
+// not the last polled snapshot.
+analyticsRouter.get('/export/sales', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const { from, to, lang } = req.query;
+
+    if (!from || !to || typeof from !== 'string' || typeof to !== 'string') {
+      res.status(400).json({ error: 'from and to query parameters are required (YYYY-MM-DD)' });
+      return;
+    }
+    if (!EXPORT_DATE_REGEX.test(from) || !EXPORT_DATE_REGEX.test(to)) {
+      res.status(400).json({ error: t('errors:analytics.invalidDateFormat') });
+      return;
+    }
+    if (new Date(from) > new Date(to)) {
+      res.status(400).json({ error: 'from must be before or equal to to' });
+      return;
+    }
+    const rangeDays = (new Date(to).getTime() - new Date(from).getTime()) / 86400000;
+    if (rangeDays > EXPORT_MAX_RANGE_DAYS) {
+      res.status(400).json({ error: t('errors:analytics.exportRangeTooWide') });
+      return;
+    }
+
+    const settings = await businessDaySettings();
+    const count = await countRawSales(from, to, settings);
+    if (count > MAX_EXPORT_ROWS) {
+      res.status(400).json({ error: t('errors:analytics.exportTooLarge') });
+      return;
+    }
+
+    const rows = await getRawSalesRows(from, to, settings);
+    const csv = buildSalesCsv(rows, lang === 'it' ? 'it' : 'en');
+    res.status(200)
+      .set('Content-Type', 'text/csv; charset=utf-8')
+      .set('Content-Disposition', `attachment; filename="assopos-sales-${from}_${to}.csv"`)
+      .send(csv);
+  } catch (error) {
+    logError(error instanceof Error ? error : 'Error exporting sales CSV', {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(500).json({ error: t('errors:analytics.failedToFetchSalesExport') });
+  }
+});
+
