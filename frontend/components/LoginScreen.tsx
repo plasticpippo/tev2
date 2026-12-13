@@ -32,6 +32,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
   const [resetView, setResetView] = useState<'login' | 'forgot' | 'reset'>('login');
   const [resetToken, setResetToken] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  // Unbound machines: the company slug the user typed on the forgot form to
+  // bind the device before the tenant-scoped reset request can go out.
+  const [companySlug, setCompanySlug] = useState('');
   const [notice, setNotice] = useState('');
   const [staffList, setStaffList] = useState<Array<{ id: string; name: string; role: string }>>([]);
   // Tenant's staff login mode. Defaults to the classic form while tenant-info
@@ -186,6 +189,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
     e.preventDefault();
     setError(''); setNotice(''); setIsLoading(true);
     try {
+      if (!binding) {
+        // Unbound machine (apex-domain company login): the reset endpoints are
+        // tenant-scoped and 404 without the slug header, so bind the device
+        // from the slug the user typed on the form first — no fetch without one.
+        if (!companySlug) return;
+        updatePersistedState({ tenantSlug: companySlug, tenantName: companySlug });
+        setBinding({ slug: companySlug, name: companySlug });
+      }
       await userApi.requestPasswordReset(username);
       setNotice(t('password.resetEmailSent'));
     } catch (err: any) {
@@ -217,6 +228,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
 
   const backToLogin = () => {
     setResetView('login'); setResetToken(''); setPassword(''); setConfirmPassword('');
+    setCompanySlug('');
     setError(''); setNotice('');
   };
 
@@ -296,9 +308,25 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
           className={`w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 ${fieldFocus} focus:outline-none transition`}
         />
       </div>
+      {!binding && (
+        // Unbound: the slug is required to scope the reset request — the
+        // inline company-bind step for the apex-domain owner-email login.
+        <div>
+          <label className="block text-slate-400 mb-1">{t('company.bound')}</label>
+          <VKeyboardInput
+            k-type="full"
+            type="text"
+            autoComplete="organization"
+            value={companySlug}
+            onChange={(e) => setCompanySlug(e.target.value)}
+            className={`w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 ${fieldFocus} focus:outline-none transition`}
+          />
+          <p className="text-slate-500 text-xs mt-1">{t('company.slugPrompt')}</p>
+        </div>
+      )}
       <button
         type="submit"
-        disabled={isLoading || !username}
+        disabled={isLoading || !username || (!binding && !companySlug)}
         className={submitCls}
       >
         {isLoading ? t('login.loggingIn') : t('password.sendResetLink')}
@@ -454,15 +482,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
         {isLoading ? t('login.loggingIn') : t('login.loginButton')}
       </button>
       {error && <p className="text-red-500 text-center mt-2">{error}</p>}
-      {binding && (
-        <button
-          type="button"
-          onClick={() => { setError(''); setNotice(''); setResetView('forgot'); }}
-          className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
-        >
-          {t('login.forgotPassword')}
-        </button>
-      )}
+      {/* Forgot is reachable from both the bound staff login and the unbound
+          company (owner-email) login; unbound users bind via the slug field
+          on the forgot form itself. */}
+      <button
+        type="button"
+        onClick={() => { setError(''); setNotice(''); setResetView('forgot'); }}
+        className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
+      >
+        {t('login.forgotPassword')}
+      </button>
       {binding && (
         <button
           type="button"
