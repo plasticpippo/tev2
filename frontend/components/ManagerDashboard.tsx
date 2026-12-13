@@ -9,6 +9,7 @@ import { TotalSalesTicker } from './dashboard/TotalSalesTicker';
 import { TillStatus } from './dashboard/TillStatus';
 import { UnifiedOpenTabs } from './dashboard/UnifiedOpenTabs';
 import { DailyClosingButton } from './DailyClosingButton';
+import { OfflineSalesPanel } from './OfflineSalesPanel';
 
 interface ManagerDashboardProps {
     transactions: Transaction[];
@@ -84,6 +85,9 @@ return (
                 <div className="lg:col-span-3 h-full flex flex-col gap-6 overflow-hidden">
                     <TillStatus tills={tills} transactions={transactions} users={users} settings={settings} />
                     <UnifiedOpenTabs tabs={tabs} />
+                    {/* Offline reconciliation (contract §9): queued sales with
+                        Retry / Discard (discard is Admin-only, reason required). */}
+                    <OfflineSalesPanel currentUserRole={currentUser.role} />
                 </div>
             </div>
         </div>

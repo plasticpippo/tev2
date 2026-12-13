@@ -121,6 +121,20 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const [discountReason, setDiscountReason] = useState('');
   const [discountOpen, setDiscountOpen] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  // Offline mode (contract §9): while the device is offline the cart flow is
+  // limited to cash/recorded-card walk-in sales, documents are disabled, and
+  // table settlement is blocked with explicit messaging. Live-tracked so a
+  // mid-payment outage flips the UI without reopening the modal.
+  const [offline, setOffline] = useState(() => navigator.onLine === false);
+  useEffect(() => {
+    const update = () => setOffline(navigator.onLine === false);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
   const [documentChoice, setDocumentChoice] = useState<PaymentDocumentChoice>('none');
   const [customerQuery, setCustomerQuery] = useState('');
   const [customerResults, setCustomerResults] = useState<Customer[]>([]);
@@ -319,7 +333,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
   // Split-session view is the table flow always, or the cart flow once a
   // split mode is picked (the 'cart' tab goes back to the whole-cart view).
-  const showSplitSession = isTableSplit || (cartPartialAvailable && splitTab !== 'cart');
+  // Offline: walk-in whole-cart sales only (contract §3.1) — split sessions
+  // and table settlement are online-only.
+  const showSplitSession = !offline && (isTableSplit || (cartPartialAvailable && splitTab !== 'cart'));
 
   const handleDiscountChange = (value: number) => {
     // Validate: discount cannot exceed totalBeforeTip
@@ -486,6 +502,13 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     ...(invoicesEnabled ? [{ value: 'invoice' as const, label: t('payment.documentInvoice'), activeClass: 'bg-blue-600 text-white' }] : []),
   ];
 
+  // Offline confirm labels (contract §9): "Sell (offline)" / "Vendi (offline)".
+  const cashLabel = offline ? t('offline.sellOffline') : t('payment.payWithCash');
+  const cardLabel = offline ? t('offline.sellOffline') : t('payment.payWithCard');
+  // Table settlement is online-only (contract §3.1) — offline table flow shows
+  // the degraded message instead of the confirm buttons.
+  const tableOfflineBlocked = offline && isTableSplit;
+
   // Hard lockout for 600ms after a successful split payment.
   const lockoutAfterPayment = () => {
     lockoutUntilRef.current = Date.now() + 600;
@@ -512,10 +535,13 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                 key={option.value}
                 type="button"
                 onClick={() => setDocumentChoice(option.value)}
+                disabled={offline}
                 className={`flex-1 min-h-11 py-2 px-2 rounded-md font-semibold text-sm border transition ${
-                  documentChoice === option.value
-                    ? `${option.activeClass} border-transparent`
-                    : 'bg-slate-900 text-slate-300 border-slate-600 hover:bg-slate-700'
+                  offline
+                    ? 'bg-slate-900/60 text-slate-500 border-slate-700 cursor-not-allowed'
+                    : documentChoice === option.value
+                      ? `${option.activeClass} border-transparent`
+                      : 'bg-slate-900 text-slate-300 border-slate-600 hover:bg-slate-700'
                 }`}
                 aria-pressed={documentChoice === option.value}
               >
@@ -523,6 +549,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               </button>
             ))}
           </div>
+          {offline && (
+            <p className="text-amber-400 text-xs mt-1" role="alert">{t('offline.documentsOffline')}</p>
+          )}
         </div>
       )}
       {allowReceiptFromPaymentModal && invoicesEnabled && documentChoice === 'invoice' && customersEnabled && (
@@ -881,7 +910,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           <button onClick={handleClose} className="text-slate-400 hover:text-white text-3xl w-11 h-11 min-h-11 min-w-11 flex items-center justify-center rounded-full hover:bg-slate-700 transition" aria-label={t('payment.close')}>&times;</button>
         </div>
 
-        {cartPartialAvailable && renderSwitcher()}
+        {cartPartialAvailable && !offline && renderSwitcher()}
 
         <div className="flex-grow overflow-y-auto pb-4">
           <div className="md:grid md:grid-cols-2 md:gap-6">
@@ -1003,8 +1032,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         </div>
 
         <div className="pt-4 border-t border-slate-700 flex-shrink-0">
-          {documentControls}
-          {cashStepOpen ? (
+          {tableOfflineBlocked && (
+            <p className="text-amber-400 text-sm mb-3" role="alert">{t('offline.connectionRequiredToSettle')}</p>
+          )}
+          {!tableOfflineBlocked && documentControls}
+          {!tableOfflineBlocked && (cashStepOpen ? (
             <div>
               <label className="block text-slate-400 text-sm mb-1" htmlFor="cash-tendered-input">
                 {t('payment.amountReceived')}
@@ -1058,7 +1090,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   aria-label={t('payment.payWithCash')}
                   className={`flex-1 ${!canConfirmCash || isProcessing ? 'bg-gray-500 cursor-not-allowed' : 'bg-green-600 hover:bg-green-500'} text-white font-bold py-4 text-lg rounded-md transition min-h-11`}
                 >
-                  {isProcessing ? t('payment.processingShort') : t('payment.payWithCash')}
+                  {isProcessing ? t('payment.processingShort') : cashLabel}
                 </button>
                 <button
                   type="button"
@@ -1083,7 +1115,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                 </svg>
               )}
-              {isProcessing ? (documentChoice !== 'none' ? t('payment.processingWithDocument') : t('payment.processingShort')) : t('payment.payWithCash')}
+              {isProcessing ? (documentChoice !== 'none' && !offline ? t('payment.processingWithDocument') : t('payment.processingShort')) : cashLabel}
             </button>
             <button
               onClick={() => handlePayment('Card')}
@@ -1096,10 +1128,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                 </svg>
               )}
-              {isProcessing ? (documentChoice !== 'none' ? t('payment.processingWithDocument') : t('payment.processingShort')) : t('payment.payWithCard')}
+              {isProcessing ? (documentChoice !== 'none' && !offline ? t('payment.processingWithDocument') : t('payment.processingShort')) : cardLabel}
             </button>
           </div>
-          )}
+          ))}
         </div>
       </div>
     </div>

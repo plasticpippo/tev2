@@ -8,6 +8,7 @@ import type {
 import * as api from '../services/apiService';
 import { subscribeToUpdates, isAuthTokenReady } from '../services/apiBase';
 import { loadPersistedState, updatePersistedState } from '../utils/persistState';
+import { saveOfflineCatalog } from '../utils/offlineStore';
 import { useSessionContext } from './SessionContext';
 import { useToast } from './ToastContext';
 
@@ -182,6 +183,15 @@ export const GlobalDataProvider: React.FC<GlobalDataProviderProps> = ({ children
         products, categories, users, tills, settings, transactions, tabs,
         stockItems, stockAdjustments, orderActivityLogs, rooms, tables, tableChecks, taxRates
       });
+
+      // Refresh the offline catalog snapshot (contract §5): only the
+      // sale-relevant collections — NO users/staff list, NO customer PII.
+      // Fire-and-forget: offline support must never block the online UI.
+      void saveOfflineCatalog({
+        tenantSlug: loadPersistedState().tenantSlug,
+        fetchedAt: Date.now(),
+        products, categories, taxRates, settings, tables,
+      }).catch(() => { /* quota/private mode: offline stays unavailable */ });
 
       // Show user-facing notification if some services failed
       if (failures.length > 0) {
