@@ -61,17 +61,28 @@ export const apiUrl = (path: string): string => {
   return `${API_BASE_URL}/${cleanPath}`;
 };
 
-// Helper function to decode JWT token to check if it's expired
-const isTokenExpired = (token: string): boolean => {
+// Helper function to decode a JWT's exp claim as epoch ms (null if invalid).
+const decodeJwtExpMs = (token: string): number | null => {
   try {
     const payload = JSON.parse(atob(token.split('.')[1]));
-    const currentTime = Math.floor(Date.now() / 1000);
-    // Check token expiry based on actual expiration time (no buffer)
-    return payload.exp < currentTime;
+    return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
   } catch (_e) {
-    // If we can't decode the token, assume it's invalid/expired
-    return true;
+    return null;
   }
+};
+
+// Helper function to decode JWT token to check if it's expired
+const isTokenExpired = (token: string): boolean => {
+  const exp = decodeJwtExpMs(token);
+  // If we can't decode the token, assume it's invalid/expired
+  return exp === null || exp < Date.now();
+};
+
+// Usable for OFFLINE work: not expired and not expiring within bufferMs
+// (contract: 30-min default buffer). Read-only check — never wipes/redirects.
+export const isTokenUsable = (token: string, bufferMs: number = 30 * 60 * 1000): boolean => {
+  const exp = decodeJwtExpMs(token);
+  return exp !== null && exp - Date.now() > bufferMs;
 };
 
 // CSRF token cookie name (must match backend)
@@ -103,8 +114,11 @@ export const getAuthHeaders = (includeContentType: boolean = true): Record<strin
   const persisted = loadPersistedState();
   let token = persisted.authToken;
 
-  // Check if token exists and is expired
-  if (token && isTokenExpired(token)) {
+  // Check if token exists and is expired. While the device is OFFLINE the
+  // wipe+redirect is suppressed (contract §8): an expired token mid-outage
+  // must not kick the cashier off the till; the offline gate blocks new
+  // offline sales instead and the queue is preserved.
+  if (token && isTokenExpired(token) && navigator.onLine !== false) {
     console.log(i18n.t('api.tokenExpired'));
     updatePersistedState({ authToken: null, currentUser: null });
     token = null;
@@ -135,8 +149,8 @@ export const getAuthHeaders = (includeContentType: boolean = true): Record<strin
   } else {
     // Fallback: check if currentUser contains a token
     if (persisted.currentUser?.token) {
-      // Check if this token is also expired
-      if (isTokenExpired(persisted.currentUser.token)) {
+      // Check if this token is also expired (same offline suppression as above)
+      if (isTokenExpired(persisted.currentUser.token) && navigator.onLine !== false) {
         updatePersistedState({ authToken: null, currentUser: null });
 
         // Redirect to login if on a protected route

@@ -9,7 +9,10 @@ import { useToast } from './ToastContext';
 import { apiUrl, getAuthHeaders } from '../services/apiBase';
 import { computeOrderTotals } from '../utils/orderTotals';
 import { subtractQuantities } from '../utils/splitPayment';
-import type { OrderItem, PaymentDocumentChoice, TransactionDocumentInfo } from '../../shared/types';
+import type { OrderItem, PaymentDocumentChoice, TaxSettings, TransactionDocumentInfo } from '../../shared/types';
+import { loadPersistedState } from '../utils/persistState';
+import { captureOfflineSale, checkOfflineSaleGate, isOffline } from '../utils/offline';
+import { getOfflineCatalog } from '../utils/offlineStore';
 
 interface PaymentContextType {
   handleConfirmPayment: (paymentMethod: string, tip: number, discount: number, discountReason: string, idempotencyKey: string, issueReceipt?: boolean, documentChoice?: PaymentDocumentChoice, invoiceCustomerId?: number) => Promise<void>;
@@ -90,43 +93,16 @@ export const PaymentProvider: React.FC<PaymentProviderProps> = ({ children }) =>
     try {
       // Same validated computation the payment modal displays — what the user
       // sees is exactly what is charged (invalid items excluded, tax rates
-      // coerced to 0 instead of NaN-poisoning the totals).
-      const { subtotal, tax } = computeOrderTotals(itemsToPay, appData.settings.tax);
-
-      // Validate that all items have names before saving transaction
-      const validItems = itemsToPay.filter(item => item.name && item.name.trim() !== '');
-      let itemsToSave = itemsToPay;
-
-      if (validItems.length !== itemsToPay.length) {
-        console.warn(t('paymentContext.invalidItemNames'));
-        // Fix items without names
-        itemsToSave = itemsToPay.map(item => ({
-          ...item,
-          name: item.name && item.name.trim() !== '' ? item.name : t('paymentContext.itemFallbackName', { variantId: item.variantId })
-        }));
-      }
+      // coerced to 0 instead of NaN-poisoning the totals). Shared with the
+      // offline capture path so the queued payload matches byte-for-byte.
+      const payload = buildProcessPaymentPayload(
+        itemsToPay, appData.settings.tax, paymentMethod, tip, discount,
+        discountReason, idempotencyKey, issueReceipt, documentChoice, invoiceCustomerId
+      );
 
       // Use atomic payment processing - handles transaction + stock + session + tab in one call
       // If ANY step fails, ALL changes are rolled back
-      const result = await processPayment({
-        items: itemsToSave,
-        subtotal: subtotal,
-        tax: tax,
-        tip: tip,
-        paymentMethod: paymentMethod,
-        userId: currentUser.id,
-        userName: currentUser.name,
-        tillId: assignedTillId,
-        tillName: currentTillName,
-        discount: discount,
-        discountReason: discountReason || undefined,
-        activeTabId: activeTab?.id,
-        activeTableCheckId: activeTableCheck?.id,
-        idempotencyKey: idempotencyKey,
-        issueReceipt: issueReceipt,
-        issueDocument: documentChoice,
-        invoiceCustomerId: invoiceCustomerId
-      });
+      const result = await processPayment(payload);
 
       // process-payment returns receipt/invoice as TransactionDocumentInfo
       const issuedDocument: TransactionDocumentInfo | null =
@@ -176,7 +152,115 @@ export const PaymentProvider: React.FC<PaymentProviderProps> = ({ children }) =>
     }
   };
 
+  // Shared payload construction for the process-payment call. Used by both
+  // the online path (executePayment) and the offline capture path so the
+  // queued payload is byte-identical to what would have been posted.
+  const buildProcessPaymentPayload = (
+    itemsToPay: OrderItem[],
+    taxSettings: TaxSettings,
+    paymentMethod: string,
+    tip: number,
+    discount: number,
+    discountReason: string,
+    idempotencyKey: string,
+    issueReceipt?: boolean,
+    documentChoice?: PaymentDocumentChoice,
+    invoiceCustomerId?: number
+  ) => {
+    // Validate that all items have names before saving transaction
+    const validItems = itemsToPay.filter(item => item.name && item.name.trim() !== '');
+    let itemsToSave = itemsToPay;
+
+    if (validItems.length !== itemsToPay.length) {
+      console.warn(t('paymentContext.invalidItemNames'));
+      // Fix items without names
+      itemsToSave = itemsToPay.map(item => ({
+        ...item,
+        name: item.name && item.name.trim() !== '' ? item.name : t('paymentContext.itemFallbackName', { variantId: item.variantId })
+      }));
+    }
+
+    // Totals: same validated computation the payment modal displays — what the
+    // user sees is exactly what is charged (invalid items excluded, tax rates
+    // coerced to 0 instead of NaN-poisoning the totals).
+    const { subtotal, tax } = computeOrderTotals(itemsToSave, taxSettings);
+
+    return {
+      items: itemsToSave,
+      subtotal: subtotal,
+      tax: tax,
+      tip: tip,
+      paymentMethod: paymentMethod,
+      userId: currentUser!.id,
+      userName: currentUser!.name,
+      tillId: assignedTillId!,
+      tillName: currentTillName,
+      discount: discount,
+      discountReason: discountReason || undefined,
+      activeTabId: activeTab?.id,
+      activeTableCheckId: activeTableCheck?.id,
+      idempotencyKey: idempotencyKey,
+      issueReceipt: issueReceipt,
+      issueDocument: documentChoice,
+      invoiceCustomerId: invoiceCustomerId
+    };
+  };
+
+  // Offline capture (contract §6): queue the exact process-payment payload in
+  // IndexedDB BEFORE showing success, then close the modal like a normal
+  // payment. Walk-in cart sales only — no tab/check binding, no documents.
+  const queueOfflinePayment = async (
+    paymentMethod: string,
+    tip: number,
+    discount: number,
+    discountReason: string,
+    idempotencyKey: string
+  ): Promise<void> => {
+    const gate = await checkOfflineSaleGate();
+    if (!gate.ok) {
+      addToast(t(`pos:offline.${gate.reason}`), 'error', 7000);
+      return;
+    }
+    if (!currentUser || !assignedTillId) {
+      addToast(t(assignedTillId ? 'errors:api.auth.authenticationFailed' : 'errors:api.transactions.noTillAssigned'), 'error', 7000);
+      return;
+    }
+    // Tax settings: in-memory appData first (live session), catalog snapshot
+    // as fallback (reload during outage). Server recomputes totals anyway.
+    const catalog = await getOfflineCatalog(loadPersistedState().tenantSlug);
+    const taxSettings = appData.settings?.tax ?? catalog?.settings?.tax ?? null;
+    if (!taxSettings) {
+      addToast(t('errors:general.loadFailed'), 'error', 7000);
+      return;
+    }
+    const payload = buildProcessPaymentPayload(
+      orderItems, taxSettings, paymentMethod, tip, discount, discountReason, idempotencyKey,
+      undefined, 'none', undefined
+    );
+    // Walk-in cart sale: strip tab/check binding (contract §3.6).
+    delete payload.activeTabId;
+    delete payload.activeTableCheckId;
+
+    const queued = await captureOfflineSale(
+      payload as Record<string, unknown>,
+      idempotencyKey,
+      loadPersistedState().tenantSlug
+    );
+    if (!queued.ok) {
+      addToast(t('pos:offline.bufferFull'), 'error', 7000);
+      return;
+    }
+    clearOrder(false);
+    setIsPaymentModalOpen(false);
+    addToast(t('pos:offline.queuedToast'), 'success', 7000);
+  };
+
   const handleConfirmPayment = async (paymentMethod: string, tip: number, discount: number, discountReason: string, idempotencyKey: string, issueReceipt?: boolean, documentChoice?: PaymentDocumentChoice, invoiceCustomerId?: number) => {
+    // Offline: queue and close — no network attempt, no lost-response gap.
+    if (isOffline()) {
+      await queueOfflinePayment(paymentMethod, tip, discount, discountReason, idempotencyKey);
+      return;
+    }
     const paid = await executePayment(orderItems, paymentMethod, tip, discount, discountReason, idempotencyKey, issueReceipt, documentChoice, invoiceCustomerId);
     if (!paid) return;
     clearOrder(false);
