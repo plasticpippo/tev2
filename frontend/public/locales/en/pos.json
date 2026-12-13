@@ -319,5 +319,28 @@
     "tablesTab": "Tables",
     "tabsTab": "Tabs",
     "sentToTab": "Order sent to {{tab}} · {{total}}"
+  },
+  "offline": {
+    "banner": "Offline — pending sales: {{count}}",
+    "lastSynced": "Last synced {{time}}",
+    "sellOffline": "Sell (offline)",
+    "documentsOffline": "Documents need a connection — the receipt/invoice will be issued when this sale syncs",
+    "queuedToast": "Sale saved offline — it will sync automatically when back online",
+    "syncedToast": "{{count}} sales synced",
+    "sessionExpired": "Session expired — reconnect to continue",
+    "catalogMissing": "No offline catalog available — connect once to enable offline sales",
+    "catalogTooOld": "Catalog too old — reconnect to sync before selling offline",
+    "bufferFull": "Offline buffer full — reconnect to sync pending sales",
+    "connectionRequiredToSettle": "Connection required to settle the check",
+    "reloginRequired": "Session expired — please log in again to sync pending sales",
+    "panelTitle": "Offline sales",
+    "panelEmpty": "No queued offline sales",
+    "statusPending": "Pending",
+    "statusFailed": "Failed",
+    "retry": "Retry",
+    "discard": "Discard",
+    "discardReasonLabel": "Discard reason (required)",
+    "discardReasonRequired": "Reason is required",
+    "discardedToast": "Queued sale discarded"
   }
 }

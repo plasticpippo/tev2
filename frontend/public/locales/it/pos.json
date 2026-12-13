@@ -319,5 +319,28 @@
     "tablesTab": "Tavoli",
     "tabsTab": "Conti",
     "sentToTab": "Ordine inviato a {{tab}} · {{total}}"
+  },
+  "offline": {
+    "banner": "Offline — vendite in coda: {{count}}",
+    "lastSynced": "Ultima sincronizzazione {{time}}",
+    "sellOffline": "Vendi (offline)",
+    "documentsOffline": "I documenti richiedono una connessione — scontrino/fattura emessi alla sincronizzazione della vendita",
+    "queuedToast": "Vendita salvata offline — verrà sincronizzata automaticamente al ricollegamento",
+    "syncedToast": "{{count}} vendite sincronizzate",
+    "sessionExpired": "Sessione scaduta — riconnettersi per continuare",
+    "catalogMissing": "Nessun catalogo offline — connettersi una volta per abilitare le vendite offline",
+    "catalogTooOld": "Catalogo troppo vecchio — riconnettersi per sincronizzare prima di vendere offline",
+    "bufferFull": "Buffer offline pieno — riconnettersi per sincronizzare le vendite in coda",
+    "connectionRequiredToSettle": "Connessione richiesta per chiudere la comanda",
+    "reloginRequired": "Sessione scaduta — effettuare di nuovo il login per sincronizzare le vendite in coda",
+    "panelTitle": "Vendite offline",
+    "panelEmpty": "Nessuna vendita offline in coda",
+    "statusPending": "In coda",
+    "statusFailed": "Fallita",
+    "retry": "Riprova",
+    "discard": "Scarta",
+    "discardReasonLabel": "Motivo scarto (obbligatorio)",
+    "discardReasonRequired": "Il motivo è obbligatorio",
+    "discardedToast": "Vendita in coda scartata"
   }
 }
