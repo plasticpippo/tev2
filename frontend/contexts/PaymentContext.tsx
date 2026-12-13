@@ -216,6 +216,12 @@ export const PaymentProvider: React.FC<PaymentProviderProps> = ({ children }) =>
     discountReason: string,
     idempotencyKey: string
   ): Promise<void> => {
+    // Table-bound carts must settle online: queueing offline would strip the
+    // tab binding below (walk-in sale) while the tab stays open → double charge.
+    if (activeTab || activeTableCheck) {
+      addToast(t('pos:offline.connectionRequiredToSettle'), 'error', 7000);
+      return;
+    }
     const gate = await checkOfflineSaleGate();
     if (!gate.ok) {
       addToast(t(`pos:offline.${gate.reason}`), 'error', 7000);

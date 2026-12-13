@@ -1,16 +1,33 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { vi, beforeEach, describe, it, expect } from 'vitest';
+import { vi, beforeAll, beforeEach, describe, it, expect } from 'vitest';
 import { PaymentProvider, usePaymentContext } from '../../contexts/PaymentContext';
 import { processPayment } from '../../services/transactionService';
+import { captureOfflineSale, checkOfflineSaleGate, isOffline } from '../../utils/offline';
+import { getOfflineCatalog } from '../../utils/offlineStore';
 import type { OrderItem } from '../../../shared/types';
 
 // Initialize react-i18next explicitly: nothing else in this file's import
 // graph pulls in the i18n module.
-import '../i18n';
+import i18n from '../i18n';
+
+beforeAll(async () => {
+  await i18n.loadNamespaces('pos');
+});
 
 vi.mock('../../services/transactionService', () => ({
   processPayment: vi.fn(),
+}));
+
+// Offline utils mocked so the offline queue path is deterministic; defaults
+// keep the online-path tests below on the regular flow.
+vi.mock('../../utils/offline', () => ({
+  isOffline: vi.fn(() => false),
+  checkOfflineSaleGate: vi.fn(),
+  captureOfflineSale: vi.fn(),
+}));
+vi.mock('../../utils/offlineStore', () => ({
+  getOfflineCatalog: vi.fn(),
 }));
 
 vi.mock('../../contexts/SessionContext', () => ({
@@ -22,6 +39,7 @@ vi.mock('../../contexts/SessionContext', () => ({
 
 // Cart state is a plain mutable so tests can seed the cart before rendering.
 let mockOrderItems: OrderItem[] = [];
+let mockActiveTab: object | null = null;
 const setOrderItems = vi.fn((updaterOrValue: OrderItem[] | ((prev: OrderItem[]) => OrderItem[])) => {
   mockOrderItems = typeof updaterOrValue === 'function' ? updaterOrValue(mockOrderItems) : updaterOrValue;
 });
@@ -32,7 +50,7 @@ vi.mock('../../contexts/OrderContext', () => ({
     get orderItems() { return mockOrderItems; },
     setOrderItems,
     clearOrder,
-    activeTab: null,
+    get activeTab() { return mockActiveTab; },
     activeTableCheck: null,
   }),
 }));
@@ -70,7 +88,7 @@ const item = (id: string, qty: number, price = 10): OrderItem => ({
 // Probe: calls handleConfirmPartialPayment with the ids passed via data
 // attribute and reports the returned boolean in the DOM.
 const Probe: React.FC<{ payIds: string[] }> = ({ payIds }) => {
-  const { handleConfirmPartialPayment } = usePaymentContext();
+  const { handleConfirmPartialPayment, handleConfirmPayment } = usePaymentContext();
   const [result, setResult] = React.useState<string>('');
   return (
     <div>
@@ -83,6 +101,14 @@ const Probe: React.FC<{ payIds: string[] }> = ({ payIds }) => {
       >
         pay
       </button>
+      <button
+        onClick={async () => {
+          await handleConfirmPayment('Cash', 0, 0, '', 'offline-key');
+          setResult('confirmed');
+        }}
+      >
+        confirm
+      </button>
       <span data-testid="result">{result}</span>
     </div>
   );
@@ -90,6 +116,30 @@ const Probe: React.FC<{ payIds: string[] }> = ({ payIds }) => {
 
 const renderProvider = (payIds: string[]) =>
   render(<PaymentProvider><Probe payIds={payIds} /></PaymentProvider>);
+
+describe('queueOfflinePayment (offline capture)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('refuses to queue a table-bound cart and fires the settle toast', async () => {
+    // Once-only so the implementation default (offline=false) is restored for
+    // the online-path suites below.
+    vi.mocked(isOffline).mockReturnValueOnce(true);
+    mockActiveTab = { id: 'tab-1' };
+    mockOrderItems = [item('a', 2)];
+    renderProvider(['a']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'confirm' }));
+
+    await waitFor(() => expect(screen.getByTestId('result').textContent).toBe('confirmed'));
+    expect(addToast).toHaveBeenCalledWith('Connection required to settle the check', 'error', 7000);
+    expect(vi.mocked(captureOfflineSale)).not.toHaveBeenCalled();
+    expect(vi.mocked(checkOfflineSaleGate)).not.toHaveBeenCalled();
+    expect(clearOrder).not.toHaveBeenCalled();
+    expect(setIsPaymentModalOpen).not.toHaveBeenCalled();
+  });
+});
 
 describe('handleConfirmPartialPayment', () => {
   beforeEach(() => {
