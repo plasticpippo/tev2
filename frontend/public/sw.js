@@ -12,7 +12,7 @@ const CURRENT_CACHES = [SHELL_CACHE, ASSET_CACHE, UPLOAD_CACHE];
 
 async function precacheShell() {
   const cache = await caches.open(SHELL_CACHE);
-  const urls = ['/', '/index.html', '/admin.html'];
+  const urls = ['/', '/index.html'];
   try {
     const manifest = await fetch('/.vite/manifest.json', { credentials: 'same-origin' })
       .then(r => (r.ok ? r.json() : null));
