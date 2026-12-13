@@ -36,3 +36,14 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     </I18nLoader>
   </React.StrictMode>,
 );
+
+// Offline app shell (contract §4): register /sw.js unless the kill switch is
+// set. `?sw=off` skips registration AND unregisters any active SW, so a
+// rollback redeploy takes effect without a new SW version.
+if ('serviceWorker' in navigator) {
+  if (window.location.search.indexOf('sw=off') !== -1) {
+    navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => { void r.unregister(); }));
+  } else {
+    window.addEventListener('load', () => { void navigator.serviceWorker.register('/sw.js'); });
+  }
+}

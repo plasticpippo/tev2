@@ -19,6 +19,7 @@ export default defineConfig(({ mode }) => {
     react()
   ],
   build: {
+    manifest: true,
     rollupOptions: {
       input: {
         // index must stay first: it is the default POS entry.

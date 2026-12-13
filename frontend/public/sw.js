@@ -1,0 +1,81 @@
+// AssoPOS service worker — hand-rolled (no workbox, contract §4).
+// Precaches the HTML shells plus the hashed Vite assets listed in the build
+// manifest (/.vite/manifest.json); runtime-caches immutable /assets/* and
+// /uploads/* (logos). NEVER caches /api/* or any authenticated response.
+// Contains no secrets — cache logic only. Bump VERSION to evict old caches
+// on update (activate deletes every cache not in CURRENT_CACHES).
+const VERSION = 'v1';
+const SHELL_CACHE = `assopos-shell-${VERSION}`;
+const ASSET_CACHE = `assopos-assets-${VERSION}`;
+const UPLOAD_CACHE = `assopos-uploads-${VERSION}`;
+const CURRENT_CACHES = [SHELL_CACHE, ASSET_CACHE, UPLOAD_CACHE];
+
+async function precacheShell() {
+  const cache = await caches.open(SHELL_CACHE);
+  const urls = ['/', '/index.html', '/admin.html'];
+  try {
+    const manifest = await fetch('/.vite/manifest.json', { credentials: 'same-origin' })
+      .then(r => (r.ok ? r.json() : null));
+    if (manifest) {
+      for (const entry of Object.values(manifest)) {
+        const e = entry;
+        if (e.file) urls.push('/' + e.file);
+        if (e.css) urls.push(...e.css.map(c => '/' + c));
+        if (e.assets) urls.push(...e.assets.map(a => '/' + a));
+      }
+    }
+  } catch { /* manifest missing (old build): shells only */ }
+  await cache.addAll(urls);
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(precacheShell().then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names.filter(n => !CURRENT_CACHES.includes(n)).map(n => caches.delete(n)));
+    await self.clients.claim();
+  })());
+});
+
+async function cacheFirst(req, cacheName) {
+  const cached = await caches.match(req);
+  if (cached) return cached;
+  const res = await fetch(req);
+  if (res.ok) {
+    const cache = await caches.open(cacheName);
+    cache.put(req, res.clone());
+  }
+  return res;
+}
+
+// Navigation: network first (fresh deploy wins), cached shell as fallback.
+async function networkFirstShell(req) {
+  try {
+    return await fetch(req);
+  } catch {
+    const cache = await caches.open(SHELL_CACHE);
+    return (await cache.match(req)) || (await cache.match('/index.html')) || Response.error();
+  }
+}
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return; // authenticated/tenant data — never cached
+  if (url.pathname.startsWith('/uploads/')) {
+    event.respondWith(cacheFirst(req, UPLOAD_CACHE));
+    return;
+  }
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(cacheFirst(req, ASSET_CACHE));
+    return;
+  }
+  if (req.mode === 'navigate') {
+    event.respondWith(networkFirstShell(req));
+  }
+});
