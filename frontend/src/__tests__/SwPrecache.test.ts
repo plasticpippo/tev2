@@ -7,7 +7,10 @@ import { resolve } from 'node:path';
 const swSource = readFileSync(resolve(process.cwd(), 'public/sw.js'), 'utf-8');
 
 describe('sw.js precache list', () => {
-  it('does not reference admin paths (masked on tenant host, install would fail)', () => {
-    expect(swSource).not.toMatch(/admin/i);
+  it('filters admin-host paths out of the precache list (masked on tenant host, install would fail)', () => {
+    // comments may legitimately mention admin masking — assert the actual
+    // runtime guards, not the absence of the word in the source.
+    expect(swSource).toContain("u !== '/admin.html'");
+    expect(swSource).toContain("!u.startsWith('/assets/admin-')");
   });
 });
