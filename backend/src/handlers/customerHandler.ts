@@ -17,15 +17,17 @@ import {
 
 const nullableOptional = (schema: z.ZodString) => schema.nullable().optional();
 const createCustomerSchema = z.object({
-  name: z.string().min(1, "Name is required").max(200),
-  email: z.string().email("Invalid email format").max(255).nullable().or(z.literal('')).optional(),
+  // columns are varchar(191) — clamp here so overlong input 400s instead of
+  // blowing up in Prisma with a 500 (no @db.VarChar decorators in schema.prisma)
+  name: z.string().min(1, "Name is required").max(191),
+  email: z.string().email("Invalid email format").max(191).nullable().or(z.literal('')).optional(),
   phone: nullableOptional(z.string().max(50)),
   vatNumber: nullableOptional(z.string().max(50)),
-  address: nullableOptional(z.string().max(500)),
+  address: nullableOptional(z.string().max(191)),
   city: nullableOptional(z.string().max(100)),
   postalCode: nullableOptional(z.string().max(20)),
   country: nullableOptional(z.string().max(100)),
-  notes: nullableOptional(z.string().max(1000)),
+  notes: nullableOptional(z.string().max(191)),
 });
 
 const validateVATNumber = (vat: string | undefined): boolean => {
@@ -216,6 +218,19 @@ customersRouter.put('/:id', authenticateToken, async (req: Request, res: Respons
     }
 
     const { name, email, phone, vatNumber, address, city, postalCode, country, notes, isActive } = req.body;
+
+    // PUT has no zod schema; every string column is varchar(191), so reject
+    // overlong values here rather than letting Prisma throw a 500
+    const stringFields: Record<string, unknown> = { name, email, phone, vatNumber, address, city, postalCode, country, notes };
+    const overlong = Object.entries(stringFields).find(
+      ([, v]) => typeof v === 'string' && (v as string).length > 191
+    );
+    if (overlong) {
+      return res.status(400).json({
+        error: t('customers.validationFailed'),
+        details: [{ path: [overlong[0]], message: 'String must contain at most 191 character(s)' }],
+      });
+    }
 
     // Validate VAT if provided
     if (vatNumber !== undefined && vatNumber !== null && vatNumber !== '' && !validateVATNumber(vatNumber)) {
