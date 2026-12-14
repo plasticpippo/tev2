@@ -56,7 +56,19 @@ tillsRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res:
     if (!validation.isValid) {
       return res.status(400).json({ error: t('tills.validationFailed'), details: validation.errors });
     }
-    
+
+    // Duplicate-name guard: tills are selected by name in the POS UI, so two
+    // rows with the same name in one tenant make the wrong till selectable.
+    // db is tenant-scoped, so findMany only sees this tenant's rows; MySQL has
+    // no Prisma case-insensitive filter, so compare in JS (tenant till count is small).
+    const existing = await db.till.findMany({ select: { id: true, name: true } });
+    const duplicate = existing.some(
+      (till) => till.name.trim().toLowerCase() === name.trim().toLowerCase()
+    );
+    if (duplicate) {
+      return res.status(400).json({ error: t('tills.duplicateName') });
+    }
+
     const till = await db.till.create({
       data: {
         tenantId: getTenantContext(),
@@ -85,6 +97,18 @@ tillsRouter.put('/:id', authenticateToken, requireAdmin, async (req: Request, re
       const nameError = validateTillName(name);
       if (nameError) {
         return res.status(400).json({ error: t('tills.validationFailed'), details: [nameError] });
+      }
+
+      // Same duplicate-name guard as create, excluding the till's own id so a
+      // no-op rename to its current name still succeeds.
+      const existing = await db.till.findMany({ select: { id: true, name: true } });
+      const duplicate = existing.some(
+        (till) =>
+          till.id !== Number(id) &&
+          till.name.trim().toLowerCase() === name.trim().toLowerCase()
+      );
+      if (duplicate) {
+        return res.status(400).json({ error: t('tills.duplicateName') });
       }
     }
     

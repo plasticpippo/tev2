@@ -94,7 +94,8 @@
   },
   "tills": {
     "notFound": "Till not found",
-    "inUse": "Till is still referenced by transactions, checks, tabs or layouts and cannot be deleted"
+    "inUse": "Till is still referenced by transactions, checks, tabs or layouts and cannot be deleted",
+    "duplicateName": "A till with this name already exists"
   },
   "tables": {
     "notFound": "Table not found",

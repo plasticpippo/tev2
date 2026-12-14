@@ -94,7 +94,8 @@
   },
   "tills": {
     "notFound": "Cassa non trovata",
-    "inUse": "La cassa è ancora referenziata da transazioni, check, tab o layout e non può essere eliminata"
+    "inUse": "La cassa è ancora referenziata da transazioni, check, tab o layout e non può essere eliminata",
+    "duplicateName": "Una cassa con questo nome esiste già"
   },
   "tables": {
     "notFound": "Tavolo non trovato",
