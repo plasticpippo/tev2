@@ -311,7 +311,8 @@ describe('PaymentModal split-payment (table order)', () => {
   });
 
   it('pay single items: every tap accumulates one unit; right-pane tap removes one; clear empties', async () => {
-    const { onPayOrderItems, rerender } = renderSplit({ orderItems: [mk('pizza', 4, 3)] });
+    const pizza = [mk('pizza', 4, 3)];
+    const { onPayOrderItems, rerender } = renderSplit({ orderItems: pizza, tableOrder: { checkId: 'c1', items: pizza } });
     await switchTo('Pay single items');
 
     // Left pane shows 3 × pizza with a per-unit chip; tap twice → 2 units

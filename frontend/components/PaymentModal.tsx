@@ -109,12 +109,13 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   // Cart flow gains the split modes only when the parent can settle partials.
   const cartPartialAvailable = !isTableSplit && !!onConfirmPartialPayment;
 
-  // Remaining unpaid lines: the PARENT is authoritative. After a partial
-  // payment the parent refreshes its items (cart flow: setOrderItems(remainder);
-  // table flow: refreshed tableOrder items) and this prop updates. A local
-  // paid-units ledger subtracted the same units a second time once the
-  // refresh landed (paid items vanished / outstanding under-reported).
-  const remainingItems = orderItems;
+  // Remaining unpaid lines: the PARENT is authoritative. Cart flow: the parent
+  // setOrderItems(remainder)s after each partial payment. Table flow: the cart
+  // `orderItems` prop is the SNAPSHOT taken when the check was loaded and is
+  // never refreshed (only activeTableCheck is, after each POST /:id/pay) — so
+  // the live remaining lines come from the refreshed tableOrder.items
+  // (recon RED2: equal-parts paid already-paid lines → 409 ITEM_QUANTITY).
+  const remainingItems = isTableSplit && tableOrder ? tableOrder.items : orderItems;
 
   const [tip, setTip] = useState(0);
   const [discount, setDiscount] = useState(0);
