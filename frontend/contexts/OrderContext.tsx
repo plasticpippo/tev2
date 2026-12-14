@@ -26,6 +26,37 @@ interface OrderContextType {
 
 const OrderContext = createContext<OrderContextType | undefined>(undefined);
 
+// Variant/quantity tally: session items carry client-side line ids, check/tab
+// items carry their own — only variantId + quantity identify content.
+const tallyByVariant = (items: OrderItem[]): Map<number, number> => {
+  const m = new Map<number, number>();
+  for (const it of Array.isArray(items) ? items : []) {
+    m.set(it.variantId, (m.get(it.variantId) ?? 0) + it.quantity);
+  }
+  return m;
+};
+
+const sameTally = (a: Map<number, number>, b: Map<number, number>): boolean => {
+  if (a.size !== b.size) return false;
+  for (const [vid, q] of a) {
+    if (b.get(vid) !== q) return false;
+  }
+  return true;
+};
+
+// True when `items` are exactly the lines of an open table check or bar tab.
+// A cart that mirrors an open order came from the order-session (Load
+// check/tab persists them for payment) — restoring it as a free-standing cart
+// lets a table tap auto-send the mirrored lines into the open check again.
+const cartMirrorsOpenOrder = (items: OrderItem[], checks: TableCheck[], tabs: Tab[]): boolean => {
+  if (items.length === 0) return false;
+  const t = tallyByVariant(items);
+  return (
+    checks.some(c => c.status !== 'paid' && sameTally(t, tallyByVariant(c.items))) ||
+    tabs.some(tb => sameTally(t, tallyByVariant(tb.items)))
+  );
+};
+
 interface OrderProviderProps {
   children: React.ReactNode;
 }
@@ -41,8 +72,12 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
   // This prevents saves during the initial load without relying on timeouts
   const isInitialLoadRef = useRef(false);
 
+  // Items restored from the order-session on the latest boot, awaiting the
+  // open-check/tab mirror reconciliation (see the effect after clearOrder).
+  const pendingRestoreRef = useRef<OrderItem[] | null>(null);
+
   const { currentUser } = useSessionContext();
-  const { appData, maxMakableByVariantId } = useGlobalDataContext();
+  const { appData, isLoading: isDataLoading, maxMakableByVariantId } = useGlobalDataContext();
   const { addToast } = useToast();
 
   // Helper function to resolve the effective tax rate for a variant
@@ -80,14 +115,17 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
             taxRateName: item.taxRateName || 'Standard',
             taxRatePercent: item.taxRatePercent || Math.round((Number(item.effectiveTaxRate) || 0) * 100),
           }));
+          pendingRestoreRef.current = sanitizedItems;
           setOrderItems(sanitizedItems);
           } else {
           // No session found: cart stays empty
+          pendingRestoreRef.current = null;
           setOrderItems([]);
         }
         } catch (error) {
           if (cancelled) return;
           console.error(t('orderContext.failedToLoadSession'), error);
+          pendingRestoreRef.current = null;
           setOrderItems([]);
         } finally {
           if (!cancelled) {
@@ -256,7 +294,36 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
     setOrderItems([]);
     setActiveTab(null);
     setActiveTableCheck(null);
+    // Clear the server session immediately. The debounced empty-save below
+    // leaves a 500ms window (a reload/reboot kills the pending timer) where
+    // items already sent to a check/tab or just paid survive server-side and
+    // come back as 'Current Order' on boot — the next table tap then
+    // auto-sent them into the open check again (duplicate billing). The
+    // debounced save re-writes [] idempotently afterwards.
+    api.saveOrderSession([]).catch((error) => {
+      console.error(t('orderContext.failedToSaveEmptySession'), error);
+    });
   };
+
+  // Boot-restore reconciliation: a session restored from the server may be
+  // the mirror of an open table check or bar tab — Load check/tab persists
+  // those lines into the session so payment can settle them, so a reload
+  // while a check is open resurrected them as a free-standing cart, and the
+  // next table tap auto-sent them into the open check (items and total
+  // exactly doubled). Once the data sweep has landed, drop a restored cart
+  // that exactly mirrors an open check/tab and clear its session.
+  // ponytail: exact-match only — a session saved from a check mirror plus
+  // extra lines added afterwards still restores; a session "bound to
+  // checkId" field on the order-session row would close that gap.
+  useEffect(() => {
+    const restored = pendingRestoreRef.current;
+    if (!restored || !currentUser || isDataLoading) return;
+    pendingRestoreRef.current = null;
+    if (cartMirrorsOpenOrder(restored, appData.tableChecks, appData.tabs)) {
+      clearOrder(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderItems, currentUser, isDataLoading, appData.tableChecks, appData.tabs]);
 
   const value: OrderContextType = {
     orderItems,

@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppContext } from '../contexts/AppContext';
 import { LayoutProvider, useLayout } from '../src/contexts/LayoutContext';
 import { ProductGridLayout } from '../src/components/layout/ProductGridLayout';
+import * as api from '../services/apiService';
 
 import { LoginScreen } from './LoginScreen';
 import { OrderPanel } from './OrderPanel';
@@ -83,6 +84,26 @@ export const MainPOSInterface: React.FC = () => {
   const handlePayCheck = async (checkId: string) => {
     if (!(await handleLoadCheck(checkId))) return;
     setIsPaymentModalOpen(true);
+  };
+
+  // Paying a loaded table check goes through the table-pay endpoint, which
+  // never touches the editing cart or its order-session — after a full
+  // payout the check's lines kept sitting in both, and leaked into whatever
+  // consumed the cart next (a newly created tab seeded with the cart, an
+  // auto-send, or a boot restore). Track full settlement here: clear the
+  // session the moment the check settles (a reload before the modal closes
+  // must not resurrect paid items) and the cart when the modal closes (the
+  // fully-paid view still reads it).
+  const settledCheckIdRef = useRef<string | null>(null);
+  const handlePayOrderItemsSyncCart = async (checkId: string, payload: Parameters<typeof handlePayOrderItems>[1]) => {
+    const saved = await handlePayOrderItems(checkId, payload);
+    if (saved && (saved.status === 'paid' || saved.items.length === 0)) {
+      settledCheckIdRef.current = checkId;
+      api.saveOrderSession([]).catch((error) => {
+        console.error('Failed to clear order session after check payout:', error);
+      });
+    }
+    return saved;
   };
 
   // --- RENDER LOGIC ---
@@ -255,14 +276,23 @@ export const MainPOSInterface: React.FC = () => {
 
       <PaymentModal
         isOpen={isPaymentModalOpen}
-        onClose={() => setIsPaymentModalOpen(false)}
+        onClose={() => {
+          setIsPaymentModalOpen(false);
+          // A fully-settled check's lines are still in the editing cart (the
+          // table-pay endpoint never cleared it); drop them and their
+          // session residue now that the fully-paid view is gone.
+          if (settledCheckIdRef.current) {
+            settledCheckIdRef.current = null;
+            clearOrder(false);
+          }
+        }}
         orderItems={orderItems}
         taxSettings={appData.settings!.tax}
         settings={appData.settings}
         onConfirmPayment={handleConfirmPayment}
         onConfirmPartialPayment={handleConfirmPartialPayment}
         tableOrder={activeTableCheck ? { checkId: activeTableCheck.id, items: activeTableCheck.items } : null}
-        onPayOrderItems={handlePayOrderItems}
+        onPayOrderItems={handlePayOrderItemsSyncCart}
       />
 
       <TablesTabsModal
