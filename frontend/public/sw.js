@@ -1,7 +1,11 @@
 // AssoPOS service worker — hand-rolled (no workbox, contract §4).
 // Precaches the HTML shells plus the hashed Vite assets listed in the build
-// manifest (/.vite/manifest.json); runtime-caches immutable /assets/* and
-// /uploads/* (logos). NEVER caches /api/* or any authenticated response.
+// manifest (/.vite/manifest.json); admin-console entries are excluded (nginx
+// masks /admin.html and /assets/admin-* on the tenant host — they'd 404).
+// Each entry is cached individually: a masked/missing asset is logged and
+// skipped instead of failing the whole install (addAll is all-or-nothing).
+// Runtime-caches immutable /assets/* and /uploads/* (logos). NEVER caches
+// /api/* or any authenticated response.
 // Contains no secrets — cache logic only. Bump VERSION to evict old caches
 // on update (activate deletes every cache not in CURRENT_CACHES).
 const VERSION = 'v1';
@@ -25,7 +29,19 @@ async function precacheShell() {
       }
     }
   } catch { /* manifest missing (old build): shells only */ }
-  await cache.addAll(urls);
+  // Tenant host masks admin-console URLs (admin is a separate host): exclude
+  // them so no 404 ever enters the precache.
+  const urls2 = urls.filter(u => u !== '/admin.html' && !u.startsWith('/assets/admin-'));
+  // Per-URL puts: one masked/missing entry must not kill the whole install.
+  await Promise.all(urls2.map(async u => {
+    try {
+      const r = await fetch(u, { credentials: 'same-origin' });
+      if (r.ok) await cache.put(u, r);
+      else console.warn('[sw] precache skip', u, r.status);
+    } catch (e) {
+      console.warn('[sw] precache fail', u, e);
+    }
+  }));
 }
 
 self.addEventListener('install', (event) => {
