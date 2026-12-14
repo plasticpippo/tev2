@@ -1,7 +1,7 @@
 import { getTenantContext } from '../services/tenantContext';
 import express, { Request, Response } from 'express';
 import { db } from '../db';
-import type { OrderItem } from '../types';
+import type { OrderItem, TableCheckPayment } from '../types';
 import { Prisma, Transaction as PrismaTransaction } from '@prisma/client';
 import { logPaymentEvent, logError, logInfo, logDebug, logWarn } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
@@ -13,7 +13,7 @@ import { requireRole } from '../middleware/authorization';
 import { createReceiptFromPayment } from '../services/paymentModalReceiptService';
 import { calculateTransactionCost } from '../services/costCalculationService';
 import { CONSUMED_TRANSACTION_STATUSES, CONSUMED_TRANSACTION_STATUSES_MUTABLE } from '../utils/transaction';
-import { recomputeTableStatus } from '../utils/tableStatus';
+import { CHECK_STATUS, recomputeTableStatus } from '../utils/tableStatus';
 
 export const transactionsRouter = express.Router();
 
@@ -1662,6 +1662,63 @@ transactionsRouter.post(
               version: { increment: 1 },
             },
           });
+        }
+
+        // 5d. Table-check payment: undo the pay route's effect on the open
+        // check. The pay route (tableChecks.ts /:id/pay) removes the paid
+        // items from check.items, appends a payment row referencing this
+        // transaction and flips status to 'paid' on full payment. Voiding
+        // that transaction must restore the paid lines, drop the payment row
+        // and recompute the status — otherwise the customer's open order
+        // permanently loses the item and a fully-voided check stays 'paid'.
+        const paidCheck = await tx.tableCheck.findFirst({
+          where: {
+            payments: { array_contains: { transactionId: Number(id) } },
+          },
+        });
+
+        if (paidCheck) {
+          const priorPayments: TableCheckPayment[] = Array.isArray(paidCheck.payments)
+            ? (paidCheck.payments as unknown as TableCheckPayment[])
+            : [];
+          const remainingPayments = priorPayments.filter(p => p.transactionId !== Number(id));
+          const voidedPayment = priorPayments.find(p => p.transactionId === Number(id));
+          const currentItems: OrderItem[] = safeJsonParse<OrderItem[]>(paidCheck.items, [], {
+            id: paidCheck.id,
+            field: 'items',
+          });
+
+          // Inverse of the pay route's decrementItems: re-add the paid lines
+          // by item id (increment quantity on a surviving partial line, else
+          // push the stored item back).
+          for (const paidItem of voidedPayment?.items ?? []) {
+            const existing = currentItems.find(i => i.id === paidItem.id);
+            if (existing) {
+              existing.quantity += paidItem.quantity;
+            } else {
+              currentItems.push({ ...paidItem });
+            }
+          }
+
+          // Status per the pay route's semantics: 'paid' only when nothing is
+          // left to pay (live payments remain and no open items); all other
+          // combinations reopen the check.
+          const status =
+            remainingPayments.length === 0 || currentItems.length > 0
+              ? CHECK_STATUS.OPEN
+              : CHECK_STATUS.PAID;
+
+          await tx.tableCheck.update({
+            where: { id: paidCheck.id },
+            data: {
+              items: JSON.stringify(currentItems),
+              payments: remainingPayments as unknown as Prisma.InputJsonValue,
+              status,
+              version: { increment: 1 },
+            },
+          });
+
+          await recomputeTableStatus(tx, paidCheck.tableId);
         }
 
         // 6. Create audit log for transaction void
