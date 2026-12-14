@@ -18,9 +18,12 @@ describe('isApexHost', () => {
     ['API.assopos.cloud', true], // case-insensitive
     ['pippo.assopos.cloud', false], // tenant subdomain
     ['localhost', false],
-    ['127.0.0.1', false],
-    ['192.168.1.50', false],
+    // IPv4 literals: no tenant can resolve from a bare IP — skip the probe.
+    ['127.0.0.1', true],
+    ['192.168.1.50', true],
+    ['192.168.1.83', true], // raw-IP staging host from the sweep
     ['pos.example.com', false], // custom self-host domain: keep fetching
+    ['tenant.example.com', false],
   ])('%s -> %s', (host, expected) => {
     expect(isApexHost(host)).toBe(expected);
   });
@@ -41,6 +44,13 @@ describe('getTenantInfo', () => {
 
   it('skips the fetch on the apex and reports unbound', async () => {
     setLocation('assopos.cloud');
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ slug: 'x' }) });
+    await expect(getTenantInfo()).resolves.toEqual({});
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('skips the fetch on a raw-IP host and reports unbound', async () => {
+    setLocation('192.168.1.83');
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ slug: 'x' }) });
     await expect(getTenantInfo()).resolves.toEqual({});
     expect(fetchMock).not.toHaveBeenCalled();
