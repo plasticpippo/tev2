@@ -29,6 +29,19 @@ class ErrorBoundaryBase extends Component<Props, State> {
     this.setState({ hasError: false, error: null });
   };
 
+  // SPA is hash-routed: a crashed view latched hasError forever otherwise.
+  onHashChange = () => {
+    if (this.state.hasError) this.resetError();
+  };
+
+  componentDidMount() {
+    window.addEventListener('hashchange', this.onHashChange);
+  }
+
+  componentWillUnmount() {
+    window.removeEventListener('hashchange', this.onHashChange);
+  }
+
   render() {
     const { t } = this.props;
     
