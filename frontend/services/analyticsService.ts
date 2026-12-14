@@ -112,11 +112,12 @@ const fetchRangeReport = async <T>(path: string, startDate: string, endDate: str
 export const fetchPaymentMix = (startDate: string, endDate: string): Promise<PaymentMixResult> =>
   fetchRangeReport<PaymentMixResult>('payment-mix', startDate, endDate);
 
-export const fetchStaffPerformance = (startDate: string, endDate: string): Promise<StaffPerformanceItem[]> =>
-  fetchRangeReport<StaffPerformanceItem[]>('staff-performance', startDate, endDate);
+// API returns an { items: [...] } envelope — unwrap it, consumers expect arrays.
+export const fetchStaffPerformance = async (startDate: string, endDate: string): Promise<StaffPerformanceItem[]> =>
+  (await fetchRangeReport<{ items: StaffPerformanceItem[] }>('staff-performance', startDate, endDate)).items ?? [];
 
-export const fetchTillSales = (startDate: string, endDate: string): Promise<TillSalesItem[]> =>
-  fetchRangeReport<TillSalesItem[]>('till-sales', startDate, endDate);
+export const fetchTillSales = async (startDate: string, endDate: string): Promise<TillSalesItem[]> =>
+  (await fetchRangeReport<{ items: TillSalesItem[] }>('till-sales', startDate, endDate)).items ?? [];
 
 // Raw sales-ledger export: the SERVER builds the CSV (transaction rows, voids
 // included) — not the client-side Breakdown table CSV. Returns the raw
