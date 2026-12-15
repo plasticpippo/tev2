@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import i18n from '../src/i18n';
 import * as userApi from '../services/userService';
 import { loadPersistedState, updatePersistedState } from '../utils/persistState';
 import type { User } from '@shared/types';
@@ -49,6 +50,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
   const [totpCode, setTotpCode] = useState('');
   const [pendingToken, setPendingToken] = useState<string | null>(null);
   const [error, setError] = useState('');
+  // Stale-message guard: errors are stored as resolved (already-translated)
+  // strings, so a language switch would leave them in the old language —
+  // drop them and let the next submit regenerate in the current one.
+  useEffect(() => {
+    const clear = () => { setError(''); };
+    i18n.on('languageChanged', clear);
+    return () => { i18n.off('languageChanged', clear); };
+  }, []);
   const [isLoading, setIsLoading] = useState(false);
   // Machine binding: which company this device belongs to (apex-domain cloud).
   // Re-read on each render so a completed owner login (which sets it) shows

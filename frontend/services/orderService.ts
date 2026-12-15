@@ -91,7 +91,9 @@ export const updateOrderSessionStatus = async (status: 'logout' | 'complete' | '
     notifyUpdates();
     return updatedSession;
   } catch (error) {
-    console.error(i18n.t('orderService.errorUpdatingSessionStatus'), error);
+    // A 404 here is by-design (no active session — e.g. logout after the
+    // session already ended); the caller (SessionContext) warns if it matters.
+    console.debug(i18n.t('orderService.errorUpdatingSessionStatus'), error);
     throw error;
   }
 };
