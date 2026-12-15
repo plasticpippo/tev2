@@ -86,9 +86,9 @@ Options:
 
 Environment Variables:
     The script reads database credentials from the .env file:
-    - MYSQL_USER        Database username (default: assopos)
-    - MYSQL_PASSWORD    Database password (default: assoposdev)
-    - MYSQL_DB          Database name (default: bar_pos)
+    - POSTGRES_USER     Database username (default: assopos_user)
+    - POSTGRES_PASSWORD Database password (default: assopos_password)
+    - POSTGRES_DB       Database name (default: assopos)
 
 Output:
     - Local backup: ./backups/db_backup_YYYYMMDD_HHMMSS.sql[.gz]
@@ -124,9 +124,9 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$PROJECT_ROOT"
 
 # Default values (can be overridden by .env)
-MYSQL_USER="${MYSQL_USER:-assopos}"
-MYSQL_PASSWORD="${MYSQL_PASSWORD:-assoposdev}"
-MYSQL_DB="${MYSQL_DB:-bar_pos}"
+POSTGRES_USER="${POSTGRES_USER:-assopos_user}"
+POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-assopos_password}"
+POSTGRES_DB="${POSTGRES_DB:-assopos}"
 
 # Load environment variables from .env file if it exists
 load_env_file() {
@@ -158,9 +158,9 @@ load_env_file() {
         done < "$env_file"
         
         # Update database variables from environment
-        MYSQL_USER="${MYSQL_USER:-assopos}"
-        MYSQL_PASSWORD="${MYSQL_PASSWORD:-assoposdev}"
-        MYSQL_DB="${MYSQL_DB:-bar_pos}"
+        POSTGRES_USER="${POSTGRES_USER:-assopos_user}"
+        POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-assopos_password}"
+        POSTGRES_DB="${POSTGRES_DB:-assopos}"
         
         print_success "Environment loaded successfully"
     else
@@ -186,7 +186,7 @@ check_database_container() {
     print_success "Database container is running"
 }
 
-# Check the database reports ready
+# Check if pg_isready reports the database as ready
 check_database_ready() {
     print_info "Checking database connectivity..."
     
@@ -194,7 +194,7 @@ check_database_ready() {
     local attempt=0
     
     while [[ $attempt -lt $max_attempts ]]; do
-        if docker compose exec -T db mysqladmin ping -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" > /dev/null 2>&1; then
+        if docker compose exec -T db pg_isready -U "$POSTGRES_USER" > /dev/null 2>&1; then
             print_success "Database is ready to accept connections"
             return 0
         fi
@@ -302,7 +302,7 @@ create_cloud_archive() {
 AssoPOS Cloud Backup Archive
 Created: $(date -Iseconds)
 App Version: $(grep '^VERSION=' "$PROJECT_ROOT/VERSION" 2>/dev/null | cut -d'=' -f2 || echo "unknown")
-Database: $MYSQL_DB
+Database: $POSTGRES_DB
 DB Backup: $(basename "$db_backup_file")
 Contents:
   database/   - PostgreSQL dump file
@@ -425,8 +425,8 @@ main() {
     local backup_file="${backup_dir}/db_backup_${timestamp}.sql"
     
     print_header "STARTING DATABASE BACKUP"
-    print_info "Database: $MYSQL_DB"
-    print_info "User: $MYSQL_USER"
+    print_info "Database: $POSTGRES_DB"
+    print_info "User: $POSTGRES_USER"
     print_info "Timestamp: $timestamp"
     if [[ "$cloud" == "true" ]]; then
         print_info "Cloud upload: enabled"
@@ -438,7 +438,7 @@ main() {
         app_version=$(grep '^VERSION=' "$PROJECT_ROOT/VERSION" | cut -d'=' -f2)
     fi
     
-    # Run mysqldump inside the database container
+    # Run pg_dump inside the database container
     print_info "Creating database dump..."
     
     # Write backup metadata header
@@ -446,11 +446,11 @@ main() {
         echo "-- AssoPOS Database Backup"
         echo "-- App Version: $app_version"
         echo "-- Timestamp: $(date -Iseconds)"
-        echo "-- Database: $MYSQL_DB"
+        echo "-- Database: $POSTGRES_DB"
         echo ""
     } > "$backup_file"
     
-    if ! docker compose exec -T db mysqldump --single-transaction --no-tablespaces -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DB" >> "$backup_file" 2>/dev/null; then
+    if ! docker compose exec -T db pg_dump --no-owner --no-acl -U "$POSTGRES_USER" "$POSTGRES_DB" >> "$backup_file" 2>/dev/null; then
         print_error "Database backup failed!"
         print_info "Check if the database container is running and credentials are correct"
         [[ -f "$backup_file" ]] && rm -f "$backup_file"

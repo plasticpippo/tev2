@@ -144,7 +144,7 @@ export const createTaxRate = async (req: Request, res: Response) => {
 
     // Check for duplicate name (case-insensitive)
     const existing = await db.taxRate.findFirst({
-      where: { name: { equals: name.trim() } },
+      where: { name: { equals: name.trim(), mode: 'insensitive' } },
     });
 
     if (existing) {
@@ -221,7 +221,7 @@ export const updateTaxRate = async (req: Request, res: Response) => {
     if (name && name.trim().toLowerCase() !== existing.name.toLowerCase()) {
       const duplicate = await db.taxRate.findFirst({
         where: {
-          name: { equals: name.trim() },
+          name: { equals: name.trim(), mode: 'insensitive' },
           id: { not: Number(id) },
         },
       });

@@ -14,8 +14,8 @@ declare global {
 /**
  * Create Prisma client with optimized settings for 4GB RAM environment
  * 
- * For MySQL, connection pool parameters can be set in DATABASE_URL:
- * mysql://user:***@host:3306/db?connection_limit=5&pool_timeout=10
+ * Connection pool parameters can be set in DATABASE_URL:
+ * postgresql://user:***@host:5432/db?connection_limit=5&pool_timeout=10
  * 
  * The PrismaClient automatically manages connection pooling based on these parameters
  */

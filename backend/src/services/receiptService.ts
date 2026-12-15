@@ -356,7 +356,7 @@ export async function listReceipts(
   const where: Prisma.ReceiptWhereInput = {};
   
   if (filters.receiptNumber) {
-    where.receiptNumber = { contains: filters.receiptNumber };
+    where.receiptNumber = { contains: filters.receiptNumber, mode: 'insensitive' };
   }
   
   if (filters.transactionId) {
@@ -409,10 +409,10 @@ export async function listReceipts(
   
   if (filters.search) {
     where.OR = [
-      { receiptNumber: { contains: filters.search } },
+      { receiptNumber: { contains: filters.search, mode: 'insensitive' } },
       // MySQL JSON path must be rooted ($.name); bare 'name' → error 3143.
-      { customerSnapshot: { path: '$.name', string_contains: filters.search } },
-      { emailRecipient: { contains: filters.search } },
+      { customerSnapshot: { path: ['name'], string_contains: filters.search } },
+      { emailRecipient: { contains: filters.search, mode: 'insensitive' } },
     ];
   }
   

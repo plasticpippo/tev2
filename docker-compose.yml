@@ -8,19 +8,18 @@ services:
   # - Reservation: 512MB - Minimum guaranteed memory for PostgreSQL
   # - Total with limits: ~2.3GB leaves ~1.7GB for system overhead
   db:
-    image: mysql:8.0
+    image: postgres:15
     container_name: assopos_backend_db
     labels:
       app.name: "assopos-database"
       app.version: ${APP_VERSION:-dev}
       app.build_date: ${BUILD_DATE:-unknown}
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD must be set in .env}
-      MYSQL_DATABASE: ${MYSQL_DB:-bar_pos}
-      MYSQL_USER: ${MYSQL_USER:-assopos}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD must be set in .env}
+      POSTGRES_USER: ${POSTGRES_USER:-assopos_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-assopos}
     volumes:
-      - mysql_data:/var/lib/mysql
+      - postgres_data:/var/lib/postgresql/data
     restart: unless-stopped
     networks:
       - internal-network
@@ -31,7 +30,7 @@ services:
         reservations:
           memory: 512M
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u${MYSQL_USER:-assopos}", "-p${MYSQL_PASSWORD}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-assopos_user} -d ${POSTGRES_DB:-assopos}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -55,7 +54,7 @@ services:
       app.version: ${APP_VERSION:-dev}
       app.build_date: ${BUILD_DATE:-unknown}
     environment:
-      - DATABASE_URL=mysql://${MYSQL_USER:-assopos}:${MYSQL_PASSWORD}@db:3306/${MYSQL_DB:-bar_pos}?connection_limit=5&pool_timeout=10
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-assopos_user}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@db:5432/${POSTGRES_DB:-assopos}?connection_limit=5&pool_timeout=10
       - PORT=3001
       - HOST=0.0.0.0
       # Environment: development (detailed errors) or production (generic errors)
@@ -82,6 +81,7 @@ services:
       # Version tracking
       - APP_VERSION=${APP_VERSION:-dev}
       - BUILD_DATE=${BUILD_DATE:-unknown}
+      - MEGA_SIDECAR_API_KEY=${MEGA_SIDECAR_API_KEY:-}
       - CLOUD_MODE=${CLOUD_MODE:-}
       - TENANT_DOMAIN_SUFFIX=${TENANT_DOMAIN_SUFFIX:-}
       - ADMIN_URL=${ADMIN_URL:-}
@@ -231,6 +231,39 @@ services:
       timeout: 5s
       retries: 3
 
+  mega-sidecar:
+    build:
+      context: ./mega-sidecar
+      dockerfile: Dockerfile
+    container_name: assopos_mega_sidecar
+    labels:
+      app.name: "assopos-mega-sidecar"
+      app.version: ${APP_VERSION:-dev}
+      app.build_date: ${BUILD_DATE:-unknown}
+    environment:
+      - SIDECAR_API_KEY=${MEGA_SIDECAR_API_KEY:-}
+    volumes:
+      - mega_config:/root/.megaCmd
+      - cloud_backup_data:/backups
+    restart: unless-stopped
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    networks:
+      - internal-network
+      - external-network
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+        reservations:
+          memory: 64M
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3002/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
 networks:
   internal-network:
     internal: true
@@ -239,7 +272,8 @@ networks:
     driver: bridge
 
 volumes:
-  mysql_data:
+  postgres_data:
   uploads_data:
   storage_data:
+  mega_config:
   cloud_backup_data:

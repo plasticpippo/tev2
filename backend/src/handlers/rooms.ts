@@ -103,7 +103,7 @@ router.post('/', authenticateToken, requireAdmin, async (req: Request, res: Resp
     const existingRoomWithSameName = await db.room.findFirst({
       where: {
         name: {
-          equals: sanitizedName // Case insensitive comparison
+          equals: sanitizedName, mode: 'insensitive' // Case insensitive comparison
         }
       }
     });
@@ -184,7 +184,7 @@ router.put('/:id', authenticateToken, requireAdmin, async (req: Request, res: Re
       const existingRoomWithSameName = await db.room.findFirst({
         where: {
           name: {
-            equals: sanitizedName // Case insensitive comparison
+            equals: sanitizedName, mode: 'insensitive' // Case insensitive comparison
           },
           id: {
             not: id // Exclude current room from duplicate check

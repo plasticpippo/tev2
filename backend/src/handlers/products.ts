@@ -53,11 +53,11 @@ productsRouter.get('/search', authenticateToken, async (req: Request, res: Respo
     const products = await db.product.findMany({
       where: {
         OR: [
-          { name: { contains: searchQuery } },
+          { name: { contains: searchQuery, mode: 'insensitive' } },
           { 
             variants: { 
               some: { 
-                name: { contains: searchQuery } 
+                name: { contains: searchQuery, mode: 'insensitive' } 
               } 
             } 
           }

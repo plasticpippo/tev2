@@ -24,9 +24,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$PROJECT_ROOT"
 
-MYSQL_USER="${MYSQL_USER:-assopos}"
-MYSQL_PASSWORD="${MYSQL_PASSWORD:-assoposdev}"
-MYSQL_DB="${MYSQL_DB:-bar_pos}"
+POSTGRES_USER="${POSTGRES_USER:-assopos_user}"
+POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-assopos_password}"
+POSTGRES_DB="${POSTGRES_DB:-assopos}"
 
 readonly RED='\033[0;31m'
 readonly GREEN='\033[0;32m'
@@ -60,14 +60,14 @@ load_env() {
             export "$var_name"="$var_value"
         fi
     done < "$env_file"
-    MYSQL_USER="${MYSQL_USER:-assopos}"
-    MYSQL_PASSWORD="${MYSQL_PASSWORD:-assoposdev}"
-    MYSQL_DB="${MYSQL_DB:-bar_pos}"
+    POSTGRES_USER="${POSTGRES_USER:-assopos_user}"
+    POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-assopos_password}"
+    POSTGRES_DB="${POSTGRES_DB:-assopos}"
     ok "Environment loaded"
 }
 
-run_mysql() {
-    docker compose exec -T db mysql -u "$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DB" "$@"
+run_psql() {
+    docker compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"
 }
 
 run_backend_cmd() {
@@ -110,7 +110,7 @@ main() {
     # Step 1: Backup current _prisma_migrations
     info "Step 1: Backing up current _prisma_migrations table..."
     local backup_file="/tmp/migrations_backup_$(date +%Y%m%d_%H%M%S).csv"
-    if docker compose exec -T db mysql -u "$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DB" -B -e "SELECT * FROM _prisma_migrations;" > "$backup_file" 2>/dev/null; then
+    if run_psql -c "COPY _prisma_migrations TO STDOUT WITH CSV HEADER;" > "$backup_file" 2>/dev/null; then
         ok "Backup saved to $backup_file"
     else
         warn "Could not backup _prisma_migrations (table may not exist yet)"
@@ -118,7 +118,7 @@ main() {
 
     # Step 2: Clear _prisma_migrations
     info "Step 2: Clearing _prisma_migrations table..."
-    run_mysql -e "TRUNCATE TABLE _prisma_migrations;" > /dev/null 2>&1 || {
+    run_psql -c "TRUNCATE TABLE _prisma_migrations CASCADE;" > /dev/null 2>&1 || {
         err "Failed to truncate _prisma_migrations"
         exit 1
     }
@@ -164,7 +164,7 @@ main() {
 
     # Step 6: Final count
     local final_count
-    final_count=$(run_mysql -N -B -e \
+    final_count=$(run_psql -t -A -c \
         "SELECT COUNT(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL;" 2>/dev/null | tr -d ' ')
 
     info "Migration count in _prisma_migrations: ${final_count:-0}/${#migration_list[@]}"

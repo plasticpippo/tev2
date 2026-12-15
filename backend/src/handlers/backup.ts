@@ -18,7 +18,7 @@ const execFileAsync = promisify(execFile);
 export const backupRouter = Router();
 
 // CLOUD_MODE=1 gates the entire backup surface: cloud mode tenants get their
-// backups from ops (nightly mysqldump on the host), not from app endpoints.
+// backups from ops (nightly pg_dump on the host), not from app endpoints.
 // Applies to every route on this router, including /cloud/*.
 //
 // Read PER REQUEST (not captured at import) so tests can toggle CLOUD_MODE and
@@ -185,7 +185,7 @@ backupRouter.post('/local', authenticateToken, requireAdmin, async (req: Request
       return res.status(500).json({ error: t('errors.settings.databaseConfigNotFound') });
     }
 
-    const urlMatch = databaseUrl.match(/mysql:\/\/([^:]+):([^@]+)@([^:]+):(\d+)\/([^?]+)/);
+    const urlMatch = databaseUrl.match(/postgresql:\/\/([^:]+):([^@]+)@([^:]+):(\d+)\/([^?]+)/);
 
     if (!urlMatch) {
       return res.status(500).json({ error: t('errors.settings.invalidDatabaseConfig') });
@@ -209,19 +209,22 @@ backupRouter.post('/local', authenticateToken, requireAdmin, async (req: Request
       return res.status(500).json({ error: t('errors.settings.invalidDatabaseConfig') });
     }
 
-    const env = { ...process.env, MYSQL_PWD: password };
+    const env = { ...process.env, PGPASSWORD: password };
 
-    const dumpArgs = [
+    const pgDumpArgs = [
       '-h', safeHost,
       '-p', safePort,
-      '-u', safeUser,
-      '--single-transaction',
-      '--no-tablespaces',
-      safeDatabase,
+      '-U', safeUser,
+      '-d', safeDatabase,
+      '--format=p',
+      '--clean',
+      '--if-exists',
+      '--no-owner',
+      '--no-privileges'
     ];
 
     const { stdout, stderr, exitCode } = await new Promise<{ stdout: string; stderr: string; exitCode: number }>((resolve, reject) => {
-      const dump = spawn('mysqldump', dumpArgs, { env });
+      const dump = spawn('pg_dump', pgDumpArgs, { env });
 
       let stdout = '';
       let stderr = '';
@@ -244,7 +247,7 @@ backupRouter.post('/local', authenticateToken, requireAdmin, async (req: Request
     });
 
     if (exitCode !== 0) {
-      logError(`mysqldump failed with exit code ${exitCode}: ${stderr}`, { correlationId: (req as any).correlationId });
+      logError(`pg_dump failed with exit code ${exitCode}: ${stderr}`, { correlationId: (req as any).correlationId });
       return res.status(500).json({ error: t('errors.settings.backupFailed') });
     }
 
@@ -292,15 +295,14 @@ backupRouter.post('/local/full', authenticateToken, requireAdmin, async (req: Re
     dumpPath = path.join(backupDir, `db_backup_${timestamp}.sql`);
     stagingDir = path.join(backupDir, `_full_staging_${timestamp}`);
 
-    const env = { ...process.env, MYSQL_PWD: password };
-    const dumpArgs = [
-      '-h', host, '-p', port, '-u', user,
-      '--single-transaction', '--no-tablespaces',
-      database,
+    const env = { ...process.env, PGPASSWORD: password };
+    const pgDumpArgs = [
+      '-h', host, '-p', port, '-U', user, '-d', database,
+      '--format=p', '--clean', '--if-exists', '--no-owner', '--no-privileges',
     ];
 
     const dumpResult = await new Promise<{ exitCode: number; stderr: string }>((resolve, reject) => {
-      const dump = spawn('mysqldump', dumpArgs, { env });
+      const dump = spawn('pg_dump', pgDumpArgs, { env });
       const dumpStream = require('fs').createWriteStream(dumpPath!);
       let stderr = '';
       dump.stdout.pipe(dumpStream);
@@ -310,7 +312,7 @@ backupRouter.post('/local/full', authenticateToken, requireAdmin, async (req: Re
     });
 
     if (dumpResult.exitCode !== 0) {
-      logError(`mysqldump failed with exit code ${dumpResult.exitCode}: ${dumpResult.stderr}`, { correlationId: (req as any).correlationId });
+      logError(`pg_dump failed with exit code ${dumpResult.exitCode}: ${dumpResult.stderr}`, { correlationId: (req as any).correlationId });
       return res.status(500).json({ error: t('errors.settings.backupFailed') });
     }
 
@@ -385,7 +387,7 @@ const getRetention = async (): Promise<number> => {
 };
 
 const parseDatabaseUrl = (databaseUrl: string): { user: string; password: string; host: string; port: string; database: string } | null => {
-  const urlMatch = databaseUrl.match(/mysql:\/\/([^:]+):([^@]+)@([^:]+):(\d+)\/([^?]+)/);
+  const urlMatch = databaseUrl.match(/postgresql:\/\/([^:]+):([^@]+)@([^:]+):(\d+)\/([^?]+)/);
   if (!urlMatch) return null;
 
   const [, user, password, host, port, database] = urlMatch;
@@ -455,7 +457,7 @@ backupRouter.post('/restore/upload', authenticateToken, requireAdmin, backupUplo
   }
 
   const job = createJob('restore');
-  const env = { ...process.env, MYSQL_PWD: dbConfig.password };
+  const env = { ...process.env, PGPASSWORD: dbConfig.password };
 
   (async () => {
     try {
@@ -539,9 +541,9 @@ const applyMigrations = async (jobId: string): Promise<void> => {
           if (cfg) {
             try {
               const { stdout: nameOut } = await execFileAsync(
-                'mysql',
-                ['-h', cfg.host, '-P', cfg.port, '-u', cfg.user, cfg.database, '-N', '-B', '-e', 'SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL ORDER BY started_at DESC LIMIT 1;'],
-                { env: { ...process.env, MYSQL_PWD: cfg.password } }
+                'psql',
+                ['-h', cfg.host, '-p', cfg.port, '-U', cfg.user, '-d', cfg.database, '-t', '-A', '-c', 'SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL ORDER BY started_at DESC LIMIT 1;'],
+                { env: { ...process.env, PGPASSWORD: cfg.password } }
               );
               failedName = nameOut.trim();
             } catch { /* ignore */ }
@@ -571,9 +573,9 @@ const applyMigrations = async (jobId: string): Promise<void> => {
         if (cfg) {
           try {
             const { stdout: nameOut } = await execFileAsync(
-              'mysql',
-              ['-h', cfg.host, '-P', cfg.port, '-u', cfg.user, cfg.database, '-N', '-B', '-e', 'SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL ORDER BY started_at DESC LIMIT 1;'],
-              { env: { ...process.env, MYSQL_PWD: cfg.password } }
+              'psql',
+              ['-h', cfg.host, '-p', cfg.port, '-U', cfg.user, '-d', cfg.database, '-t', '-A', '-c', 'SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL ORDER BY started_at DESC LIMIT 1;'],
+              { env: { ...process.env, PGPASSWORD: cfg.password } }
             );
             blockedName = nameOut.trim();
           } catch { /* ignore */ }
@@ -612,19 +614,16 @@ const restoreFromSql = async (sourcePath: string, jobId: string, dbConfig: Retur
   try {
   updateJobStatus(jobId, 'running', 'Restoring database from SQL file...');
 
-  const mysqlArgs = [
+  const psqlArgs = [
     '-h', dbConfig!.host,
-    '-P', dbConfig!.port,
-    '-u', dbConfig!.user,
-    dbConfig!.database,
+    '-p', dbConfig!.port,
+    '-U', dbConfig!.user,
+    '-d', dbConfig!.database,
+    '-f', sqlPath,
   ];
 
   const result = await new Promise<{ exitCode: number; stdout: string; stderr: string }>((resolve, reject) => {
-    const sqlFs = require('fs');
-    const client = spawn('mysql', mysqlArgs, { env });
-    // Stream the file into the client instead of buffering it
-    const readStream = sqlFs.createReadStream(sqlPath);
-    readStream.pipe(client.stdin);
+    const client = spawn('psql', psqlArgs, { env });
 
     let stdout = '';
     let stderr = '';
@@ -649,7 +648,7 @@ const restoreFromSql = async (sourcePath: string, jobId: string, dbConfig: Retur
   });
 
   if (result.exitCode !== 0) {
-    throw new Error(`mysql failed with exit code ${result.exitCode}: ${result.stderr}`);
+    throw new Error(`psql failed with exit code ${result.exitCode}: ${result.stderr}`);
   }
 
     await applyMigrations(jobId);
@@ -667,13 +666,13 @@ const restoreFromSqlGz = async (sourcePath: string, jobId: string, dbConfig: Ret
     updateJobStatus(jobId, 'running', 'Restoring database from compressed SQL file...');
 
     const gunzip = spawn('gunzip', ['-c', gzPath], { env });
-    const mysqlArgs = [
+    const psqlArgs = [
       '-h', dbConfig!.host,
-      '-P', dbConfig!.port,
-      '-u', dbConfig!.user,
-      dbConfig!.database,
+      '-p', dbConfig!.port,
+      '-U', dbConfig!.user,
+      '-d', dbConfig!.database,
     ];
-    const client = spawn('mysql', mysqlArgs, { env });
+    const client = spawn('psql', psqlArgs, { env });
 
     (gunzip.stdout as any).pipe(client.stdin);
 
@@ -695,7 +694,7 @@ const restoreFromSqlGz = async (sourcePath: string, jobId: string, dbConfig: Ret
         if (code === 0) {
           resolve();
         } else {
-          reject(new Error(`mysql failed with exit code ${code}: ${stderr}`));
+          reject(new Error(`psql failed with exit code ${code}: ${stderr}`));
         }
       });
 
@@ -781,48 +780,31 @@ const restoreFromTarGz = async (sourcePath: string, jobId: string, dbConfig: Ret
     await fs.writeFile(sqlFilePath, sqlContent);
 
     updateJobStatus(jobId, 'running', 'Dropping existing database connections...');
-    // MySQL: no pg_terminate_backend equivalent needed - dropping the database
-    // implicitly disconnects its sessions. KILL leftover connections first so
-    // the DROP does not block on long-lived pool connections.
+    // Terminate backend sessions first so the DROP does not block on
+    // long-lived pool connections.
     await new Promise<void>((resolve, reject) => {
-      const killClient = spawn('mysql', [
-        '-h', dbConfig!.host, '-P', dbConfig!.port, '-u', dbConfig!.user,
-        '-N', '-B', '-e',
-        `SELECT CONCAT('KILL ', id, ';') FROM information_schema.processlist WHERE db = '${dbConfig!.database}';`,
-      ], { env });
-      let killOut = '';
-      killClient.stdout.on('data', (d) => { killOut += d.toString(); });
-      killClient.stderr.on('data', (d) => { updateJobStatus(jobId, 'running', d.toString()); });
-      killClient.on('close', (code) => {
-        if (code !== 0) return reject(new Error('Failed to list connections'));
-        if (!killOut.trim()) return resolve();
-        // Execute the generated KILL statements
-        const execKill = spawn('mysql', [
-          '-h', dbConfig!.host, '-P', dbConfig!.port, '-u', dbConfig!.user,
-          '-e', killOut.trim(),
-        ], { env });
-        execKill.on('close', () => resolve()); // best-effort: DROP handles stragglers
-        execKill.on('error', resolve);
-      });
-      killClient.on('error', reject);
+      const psql = spawn('psql', ['-h', dbConfig!.host, '-p', dbConfig!.port, '-U', dbConfig!.user, '-d', 'postgres', '-c', `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${dbConfig!.database}' AND pid <> pg_backend_pid();`], { env });
+      psql.on('close', (code) => code === 0 ? resolve() : reject(new Error('Failed to drop connections')));
+      psql.on('error', reject);
     });
 
-    updateJobStatus(jobId, 'running', 'Recreating database...');
+    updateJobStatus(jobId, 'running', 'Dropping existing database...');
     await new Promise<void>((resolve, reject) => {
-      const ddl = spawn('mysql', [
-        '-h', dbConfig!.host, '-P', dbConfig!.port, '-u', dbConfig!.user,
-        '-e', `DROP DATABASE IF EXISTS \`${dbConfig!.database}\`; CREATE DATABASE \`${dbConfig!.database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;`,
-      ], { env });
-      ddl.on('close', (code) => code === 0 ? resolve() : reject(new Error('Failed to recreate database')));
-      ddl.on('error', reject);
+      const psql = spawn('psql', ['-h', dbConfig!.host, '-p', dbConfig!.port, '-U', dbConfig!.user, '-d', 'postgres', '-c', `DROP DATABASE IF EXISTS ${dbConfig!.database};`], { env });
+      psql.on('close', (code) => code === 0 ? resolve() : reject(new Error('Failed to drop database')));
+      psql.on('error', reject);
+    });
+
+    updateJobStatus(jobId, 'running', 'Creating database...');
+    await new Promise<void>((resolve, reject) => {
+      const psql = spawn('psql', ['-h', dbConfig!.host, '-p', dbConfig!.port, '-U', dbConfig!.user, '-d', 'postgres', '-c', `CREATE DATABASE ${dbConfig!.database} TEMPLATE template0;`], { env });
+      psql.on('close', (code) => code === 0 ? resolve() : reject(new Error('Failed to create database')));
+      psql.on('error', reject);
     });
 
     updateJobStatus(jobId, 'running', 'Restoring database...');
     const sqlResult = await new Promise<{ exitCode: number; stdout: string; stderr: string }>((resolve, reject) => {
-      const client = spawn('mysql', ['-h', dbConfig!.host, '-P', dbConfig!.port, '-u', dbConfig!.user, dbConfig!.database], { env });
-      const sqlFs = require('fs');
-      const readStream = sqlFs.createReadStream(sqlFilePath!);
-      readStream.pipe(client.stdin);
+      const client = spawn('psql', ['-h', dbConfig!.host, '-p', dbConfig!.port, '-U', dbConfig!.user, '-d', dbConfig!.database, '-f', sqlFilePath!], { env });
 
       let stdout = '';
       let stderr = '';
@@ -842,7 +824,7 @@ const restoreFromTarGz = async (sourcePath: string, jobId: string, dbConfig: Ret
     });
 
     if (sqlResult.exitCode !== 0) {
-      throw new Error(`mysql failed with exit code ${sqlResult.exitCode}: ${sqlResult.stderr}`);
+      throw new Error(`psql failed with exit code ${sqlResult.exitCode}: ${sqlResult.stderr}`);
     }
 
     const volumesDir = path.join(extractDir, 'volumes');
@@ -891,7 +873,7 @@ const restoreFromTarGz = async (sourcePath: string, jobId: string, dbConfig: Ret
 
     updateJobStatus(jobId, 'running', 'Running ANALYZE...');
     await new Promise<void>((resolve, reject) => {
-      const client = spawn('mysql', ['-h', dbConfig!.host, '-P', dbConfig!.port, '-u', dbConfig!.user, dbConfig!.database, '-e', 'ANALYZE TABLE transactions, transaction_items, receipts, invoices, settings;'], { env });
+      const client = spawn('psql', ['-h', dbConfig!.host, '-p', dbConfig!.port, '-U', dbConfig!.user, '-d', dbConfig!.database, '-c', 'ANALYZE;'], { env });
       client.on('close', (code) => code === 0 ? resolve() : reject(new Error('ANALYZE failed')));
       client.on('error', reject);
     });
