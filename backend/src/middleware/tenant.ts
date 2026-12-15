@@ -58,6 +58,9 @@ export const tenantMiddleware = async (req: Request, res: Response, next: NextFu
   }
 
   if (!isCloudMode()) {
+    // Self-hosted: expose the implied tenant 1 on req as well — getTenantId()
+    // throws "tenant context missing" without it (cloud mode sets it below).
+    req.tenantId = 1;
     return runWithTenantContext(1, next);
   }
 
