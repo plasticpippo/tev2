@@ -17,6 +17,7 @@ import { BackupSettings } from '../settings/backup';
 import { DevicesSettings } from './views/DevicesSettings';
 import { TableProvider } from '../TableContext';
 import TableErrorBoundary from '../TableErrorBoundary';
+import { EmptyState } from '../ui/EmptyState';
 import * as settingApi from '../../services/settingService';
 
 const TransactionHistory = lazy(() => import('../TransactionHistory').then(m => ({ default: m.TransactionHistory })));
@@ -59,6 +60,25 @@ interface AdminPanelProps {
   assignedTillId: number | null;
   onSwitchToPos: () => void;
 }
+
+// Unknown hash routes (e.g. a mistyped deep link): show an explicit not-found
+// screen instead of silently redirecting to the dashboard, which hid bad links.
+const NotFoundRoute: React.FC<{ onSwitchToPos: () => void }> = ({ onSwitchToPos }) => {
+  const { t } = useTranslation();
+  return (
+    <EmptyState
+      message={t('general.notFound', { ns: 'errors' })}
+      action={
+        <button
+          onClick={onSwitchToPos}
+          className="bg-sky-600 hover:bg-sky-500 font-bold py-2 px-4 min-h-11 rounded-md transition"
+        >
+          {t('header.switchToPos', { ns: 'admin' })}
+        </button>
+      }
+    />
+  );
+};
 
 export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
   const {
@@ -267,7 +287,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
                   <Route path="backup" element={<BackupSettings />} />
                   <Route path="devices" element={<DevicesSettings currentUserRole={currentUser.role} />} />
                 </Route>
-                <Route path="*" element={<Navigate to="/" replace />} />
+                <Route path="*" element={<NotFoundRoute onSwitchToPos={onSwitchToPos} />} />
               </Routes>
             </Suspense>
           </main>

@@ -9,9 +9,9 @@ import type { SettingsOutletContext } from './SettingsView';
 
 interface GeneralSettingsViewProps {
   business?: BusinessSettings;
-  onBusinessInfoUpdate: (settings: BusinessSettings) => void;
+  onBusinessInfoUpdate: (settings: BusinessSettings) => void | Promise<void>;
   features?: Settings['features'];
-  onFeaturesUpdate: (features: NonNullable<Settings['features']>) => void;
+  onFeaturesUpdate: (features: NonNullable<Settings['features']>) => void | Promise<void>;
 }
 
 // Admin-set feature toggles. UI-gating only: a disabled feature hides its
@@ -19,7 +19,7 @@ interface GeneralSettingsViewProps {
 // open balance is orphaned. Backend routes are unaffected by design.
 const FeatureToggles: React.FC<{
   features: NonNullable<Settings['features']>;
-  onUpdate: (features: NonNullable<Settings['features']>) => void;
+  onUpdate: (features: NonNullable<Settings['features']>) => void | Promise<void>;
 }> = ({ features, onUpdate }) => {
   const { t } = useTranslation('admin');
   const { addToast } = useToast();
@@ -41,9 +41,14 @@ const FeatureToggles: React.FC<{
             type="button"
             role="switch"
             aria-checked={features[key]}
-            onClick={() => {
-              onUpdate({ ...features, [key]: !features[key] });
-              addToast(t('settings.autoSaveSuccess'), 'success');
+            onClick={async () => {
+              try {
+                // Await the real PUT so the success toast only shows on 2xx; a rejected save shows the error toast below.
+                await onUpdate({ ...features, [key]: !features[key] });
+                addToast(t('settings.autoSaveSuccess'), 'success');
+              } catch {
+                addToast(t('settings.unknownError'), 'error');
+              }
             }}
             className={`relative inline-flex h-7 w-14 items-center rounded-full transition min-h-11 md:min-h-0 ${
               features[key] ? 'bg-green-600' : 'bg-slate-600'

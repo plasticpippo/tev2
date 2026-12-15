@@ -148,8 +148,9 @@ describe('LoginScreen — forgot password from the unbound company login', () =>
   it('shows the forgot link on the unbound owner-email surface', () => {
     renderScreen();
     expect(screen.getByRole('button', { name: 'login.forgotPassword' })).toBeInTheDocument();
-    // The company (email) login is showing, not the bound staff login.
-    expect(screen.getByText('company.firstLoginHint')).toBeInTheDocument();
+    // The unbound company login is showing (neutral label, no i18n key yet),
+    // not the bound staff login whose label renders as 'login.username'.
+    expect(screen.getByText('Username or email')).toBeInTheDocument();
   });
 
   it('routes through company-bind: no fetch is fired without a slug', () => {

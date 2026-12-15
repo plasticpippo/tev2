@@ -131,7 +131,9 @@ export const login = async (username: string, password: string, opts: LoginOptio
     });
     return userData;
   } catch (error) {
-    console.error(i18n.t('userService.errorDuringLogin'), error);
+    // Expected outcomes (empty submit → 400, wrong password → 401) land here;
+    // LoginScreen surfaces them in the form. Not errors worth console.error noise.
+    console.debug(i18n.t('userService.errorDuringLogin'), error);
     throw error;
   }
 };
@@ -256,7 +258,9 @@ export const loginTotp = async (pendingToken: string, code: string): Promise<Use
     });
     return userData;
   } catch (error) {
-    console.error(i18n.t('userService.errorDuringLogin'), error);
+    // Same as login(): 401 on a wrong TOTP code is an expected outcome the
+    // form already displays — keep it out of console.error.
+    console.debug(i18n.t('userService.errorDuringLogin'), error);
     throw error;
   }
 };

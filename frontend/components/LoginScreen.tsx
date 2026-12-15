@@ -452,7 +452,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
   const passwordForm = (
     <form onSubmit={handleLogin} className="space-y-4">
       <div>
-        <label className="block text-slate-400 mb-1">{isCompanyLogin ? t('company.emailLabel') : t('login.username')}</label>
+        <label className="block text-slate-400 mb-1">{t('login.usernameOrEmail')}</label>
         <VKeyboardInput
           autoOpenOnMount
           k-type="full"
@@ -689,7 +689,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
       {/* Left branding panel */}
       <div className="hidden md:flex flex-col justify-center items-center flex-1 p-10">
         {React.cloneElement(cloudSvg, { className: 'w-24 h-24 text-sky-400' })}
-        <h1 className="text-5xl font-bold text-white mt-6">AssoPOS <span className="text-indigo-300">Cloud</span></h1>
+        <h1 className="text-5xl font-bold text-white mt-6">{t('login.title')}</h1>
         <p className="text-indigo-200/70 text-lg text-center max-w-md mt-4">{t('company.heroTagline')}</p>
       </div>
       {/* Right form panel */}
@@ -701,8 +701,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
           <div className="flex justify-center mb-2">
             {React.cloneElement(cloudSvg, { className: 'w-8 h-8 text-sky-400' })}
           </div>
-          <h2 className="text-center text-2xl font-bold text-white mb-1">AssoPOS Cloud</h2>
-          <p className="text-center text-slate-400 text-sm mb-6">{t('company.firstLoginHint')}</p>
+          {/* Neutral copy: this layout also serves non-cloud (unbound) machines
+              where the owner-email claim is wrong. Mode-conditional copy needs a
+              cloud/local signal the frontend does not have (see report). */}
+          <h2 className="text-center text-2xl font-bold text-white mb-6">{t('login.title')}</h2>
           {loginBody}
         </div>
       </div>

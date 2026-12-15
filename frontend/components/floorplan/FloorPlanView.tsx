@@ -70,6 +70,15 @@ interface TableInfo {
 
 const MIN_CHIP_SIZE = 56;
 
+// Chip elapsed label: raw minutes ('242522′') are unreadable, so render
+// '52m' / '4h 05m' / '3d 14h'. Minute precision matches the 60s re-render tick.
+const formatSeatedFor = (min: number | null): string => {
+  if (min == null) return '';
+  if (min >= 1440) return `${Math.floor(min / 1440)}d ${Math.floor((min % 1440) / 60)}h`;
+  if (min >= 60) return `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, '0')}m`;
+  return `${min}m`;
+};
+
 export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
   tables, rooms, tableChecks, tabs, activeTableCheck, currentUserRole,
   onCreateCheck, onUpdateCheck, onSaveCheck, onCloseCheck, onRequestBill,
@@ -346,7 +355,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
                         <>
                           <span className="text-xs font-extrabold">€{info.total.toFixed(0)}</span>
                           <span className="text-[10px] opacity-90">
-                            {info.checks.length > 1 && `${info.checks.length}·`}{seatedMin}′
+                            {info.checks.length > 1 && `${info.checks.length}·`}{formatSeatedFor(seatedMin)}
                           </span>
                         </>
                       )}

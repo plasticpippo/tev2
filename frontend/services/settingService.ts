@@ -16,11 +16,20 @@ export const getSettings = async (): Promise<Settings> => {
 
 export const saveSettings = async (settings: Settings): Promise<void> => {
   try {
+    // The receipt/invoice blocks are server-owned fiscal state: callers spread
+    // the Settings captured at page load, so a receipt issued meanwhile makes
+    // the stale currentNumber look like a decrease and the backend 409s the
+    // whole save ("Receipt counter cannot be decreased"). Nothing in the UI
+    // edits these blocks, and the backend keeps its stored values when a field
+    // is omitted (per-field merge) — strip them instead of echoing page state.
+    // (undefined fields are dropped by JSON.stringify.)
+    const body = { ...settings, receipt: undefined } as Settings & { invoice?: unknown };
+    delete body.invoice;
     const response = await fetch(apiUrl('/api/settings'), {
       method: 'PUT',
       headers: getAuthHeaders(),
       credentials: 'include',
-      body: JSON.stringify(settings)
+      body: JSON.stringify(body)
     });
     
     if (!response.ok) {

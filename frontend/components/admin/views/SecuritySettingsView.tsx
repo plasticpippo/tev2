@@ -11,14 +11,19 @@ type StaffLoginMode = (typeof modes)[number];
 // Staff login mode + owner session length (per-tenant, backend-enforced).
 const LoginSecuritySettings: React.FC<{
   login: NonNullable<Settings['login']>;
-  onUpdate: (login: NonNullable<Settings['login']>) => void;
+  onUpdate: (login: NonNullable<Settings['login']>) => void | Promise<void>;
 }> = ({ login, onUpdate }) => {
   const { t } = useTranslation('admin');
   const { addToast } = useToast();
 
-  const autoApply = (login: NonNullable<Settings['login']>) => {
-    onUpdate(login);
-    addToast(t('settings.autoSaveSuccess'), 'success');
+  const autoApply = async (login: NonNullable<Settings['login']>) => {
+    try {
+      // Await the real PUT so the success toast only shows on 2xx; a rejected save shows the error toast below.
+      await onUpdate(login);
+      addToast(t('settings.autoSaveSuccess'), 'success');
+    } catch {
+      addToast(t('settings.unknownError'), 'error');
+    }
   };
 
   return (
@@ -67,14 +72,19 @@ const LoginSecuritySettings: React.FC<{
 // Password policy (per-tenant, backend-enforced on new/changed passwords).
 const PasswordPolicySettings: React.FC<{
   policy: NonNullable<Settings['passwordPolicy']>;
-  onUpdate: (policy: NonNullable<Settings['passwordPolicy']>) => void;
+  onUpdate: (policy: NonNullable<Settings['passwordPolicy']>) => void | Promise<void>;
 }> = ({ policy, onUpdate }) => {
   const { t } = useTranslation('admin');
   const { addToast } = useToast();
 
-  const autoApply = (policy: NonNullable<Settings['passwordPolicy']>) => {
-    onUpdate(policy);
-    addToast(t('settings.autoSaveSuccess'), 'success');
+  const autoApply = async (policy: NonNullable<Settings['passwordPolicy']>) => {
+    try {
+      // Await the real PUT so the success toast only shows on 2xx; a rejected save shows the error toast below.
+      await onUpdate(policy);
+      addToast(t('settings.autoSaveSuccess'), 'success');
+    } catch {
+      addToast(t('settings.unknownError'), 'error');
+    }
   };
 
   const toggles = [
@@ -120,9 +130,9 @@ const PasswordPolicySettings: React.FC<{
 //          DELETE /api/users/me/totp with a code (disable).
 export const SecuritySettingsView: React.FC<{
   login?: Settings['login'];
-  onLoginUpdate: (login: NonNullable<Settings['login']>) => void;
+  onLoginUpdate: (login: NonNullable<Settings['login']>) => void | Promise<void>;
   passwordPolicy?: Settings['passwordPolicy'];
-  onPasswordPolicyUpdate: (policy: NonNullable<Settings['passwordPolicy']>) => void;
+  onPasswordPolicyUpdate: (policy: NonNullable<Settings['passwordPolicy']>) => void | Promise<void>;
 }> = ({ login, onLoginUpdate, passwordPolicy, onPasswordPolicyUpdate }) => {
   const { t } = useTranslation('auth');
   const [enrollment, setEnrollment] = useState<{ qrDataUrl: string; secret: string } | null>(null);

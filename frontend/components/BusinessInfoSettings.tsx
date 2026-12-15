@@ -6,7 +6,8 @@ import { LogoUploader } from './LogoUploader';
 interface BusinessInfoSettingsProps {
   /** The business block is optional in Settings — fields default to '' when absent */
   settings?: BusinessSettings;
-  onUpdate: (settings: BusinessSettings) => void;
+  /** Runs the real PUT (AdminPanel.handleSettingsUpdate) — awaited so save feedback reflects the server's answer */
+  onUpdate: (settings: BusinessSettings) => void | Promise<void>;
   /** Optional: reports local-edit dirtiness (settings page unsaved-changes guard) */
   onDirtyChange?: (dirty: boolean) => void;
 }
@@ -89,7 +90,9 @@ export const BusinessInfoSettings: React.FC<BusinessInfoSettingsProps> = ({ sett
         legalText: localValues.legalText.trim() || null,
       };
 
-      onUpdate(updatedSettings);
+      // Await the real PUT so the success message only shows on 2xx and a
+      // rejected save lands in the error box below.
+      await onUpdate(updatedSettings);
       onDirtyChange?.(false);
 
       setSaveResult({

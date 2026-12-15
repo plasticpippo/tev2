@@ -26,6 +26,17 @@ export default defineConfig(({ mode }) => {
         index: resolve(__dirname, 'index.html'),
         admin: resolve(__dirname, 'admin.html'),
       },
+      output: {
+        // Locale JSON chunks inherit their source basename (admin.json ->
+        // assets/admin-<hash>.js) and collide with the nginx admin host-gate
+        // (location ~ ^/assets/admin- { return 404; }), which must keep
+        // masking ONLY the platform-console ENTRY chunk. Prefix locale chunks
+        // so they escape the gate; everything else keeps the default naming.
+        chunkFileNames: (chunk) =>
+          (chunk.facadeModuleId ?? '').includes('/public/locales/')
+            ? 'assets/locales-[name]-[hash].js'
+            : 'assets/[name]-[hash].js',
+      },
     },
   },
   resolve: {
