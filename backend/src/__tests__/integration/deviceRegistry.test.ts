@@ -241,24 +241,33 @@ describe('Device routes (GET/PATCH /api/devices)', () => {
 });
 
 // The DB-level contract (SetNull on user delete, unique (tenantId, clientDeviceId))
-// lives in the hand-written migration — assert its SQL directly.
+// lives in the migration that creates the devices table — the hand-written one on
+// the MySQL tree (backtick SQL) or the PG port delta on the Postgres tree
+// (double-quoted SQL). Find it and match either quoting.
 describe('Device migration SQL', () => {
-  const sql = fs.readFileSync(
-    path.join(__dirname, '../../../prisma/migrations/20261212100000_device_registry/migration.sql'),
-    'utf8'
-  );
+  const migrationsDir = path.join(__dirname, '../../../prisma/migrations');
+  const migrationFile = fs
+    .readdirSync(migrationsDir)
+    .map((dir) => path.join(migrationsDir, dir, 'migration.sql'))
+    .filter((file) => fs.existsSync(file))
+    .find((file) => {
+      const text = fs.readFileSync(file, 'utf8');
+      return text.includes('CREATE TABLE `devices`') || text.includes('CREATE TABLE "devices"');
+    });
+  expect(migrationFile).toBeDefined();
+  const sql = fs.readFileSync(migrationFile as string, 'utf8');
 
   it('last_user_id FK is ON DELETE SET NULL (user deletion nulls lastUserId)', () => {
-    expect(sql).toMatch(/CONSTRAINT `devices_last_user_id_fkey` FOREIGN KEY \(`last_user_id`\) REFERENCES `users`\(`id`\) ON DELETE SET NULL/);
+    expect(sql).toMatch(/CONSTRAINT [`"]devices_last_user_id_fkey[`"] FOREIGN KEY \([`"]last_user_id[`"]\) REFERENCES [`"]users[`"]\([`"]id[`"]\) ON DELETE SET NULL/);
   });
 
   it('publicId unique; (tenantId, clientDeviceId) unique; tenantId indexed', () => {
-    expect(sql).toMatch(/UNIQUE INDEX `devices_public_id_key`\(`public_id`\)/);
-    expect(sql).toMatch(/UNIQUE INDEX `devices_tenant_id_client_device_id_key`\(`tenant_id`, `client_device_id`\)/);
-    expect(sql).toMatch(/INDEX `devices_tenant_id_idx`\(`tenant_id`\)/);
+    expect(sql).toMatch(/UNIQUE INDEX [`"]devices_public_id_key[`"](?: ON [`"]devices[`"])?\([`"]public_id[`"]\)/);
+    expect(sql).toMatch(/UNIQUE INDEX [`"]devices_tenant_id_client_device_id_key[`"](?: ON [`"]devices[`"])?\([`"]tenant_id[`"], [`"]client_device_id[`"]\)/);
+    expect(sql).toMatch(/INDEX [`"]devices_tenant_id_idx[`"](?: ON [`"]devices[`"])?\([`"]tenant_id[`"]\)/);
   });
 
   it('status defaults to ACTIVE', () => {
-    expect(sql).toMatch(/`status` VARCHAR\(191\) NOT NULL DEFAULT 'ACTIVE'/);
+    expect(sql).toMatch(/[`"]status[`"] (?:VARCHAR\(191\)|TEXT) NOT NULL DEFAULT 'ACTIVE'/);
   });
 });

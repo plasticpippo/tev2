@@ -28,7 +28,7 @@ async function generateNextInvoiceNumberInternal(tx: TransactionClient, tenantId
   // MySQL has no transaction-scoped advisory locks. Lock the settings row
   // itself: InnoDB holds the row lock until commit, serializing concurrent
   // callers (within the same tenant) exactly like the old pg advisory lock did.
-  await tx.$queryRaw`SELECT id FROM settings WHERE tenantId = ${tenantId} FOR UPDATE`;
+  await tx.$queryRaw`SELECT id FROM settings WHERE "tenantId" = ${tenantId} FOR UPDATE`;
 
   const settings = await tx.settings.findUnique({ where: { tenantId } });
 

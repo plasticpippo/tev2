@@ -34,7 +34,7 @@ export async function withDocumentTransactionLock<T>(
   // Explicit timeout: under contention the row-lock wait can exceed
   // Prisma's 5 s interactive-transaction default and turn into spurious 500s
   return await db.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM transactions WHERE id = ${transactionId} AND tenantId = ${tenantId} FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM transactions WHERE id = ${transactionId} AND "tenantId" = ${tenantId} FOR UPDATE`;
     return fn(tx);
   }, { timeout: 20_000, maxWait: 10_000 });
 }

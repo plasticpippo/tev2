@@ -19,7 +19,7 @@ async function generateNextReceiptNumberInternal(tx: TransactionClient, tenantId
   // itself: InnoDB holds the row lock until commit, so concurrent callers
   // (within the same tenant) serialize here exactly as the old pg advisory
   // lock did, and the read-compute-update below becomes race-free.
-  await tx.$queryRaw`SELECT id FROM settings WHERE tenantId = ${tenantId} FOR UPDATE`;
+  await tx.$queryRaw`SELECT id FROM settings WHERE "tenantId" = ${tenantId} FOR UPDATE`;
 
   const settings = await tx.settings.findUnique({ where: { tenantId } });
 
