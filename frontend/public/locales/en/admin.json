@@ -608,7 +608,7 @@
         "login": {
             "title": "Login & Security",
             "staffLoginMode": "Staff login mode",
-            "staffLoginModeDescription": "How internal staff authenticate on the till. The owner (company email) login always uses the password.",
+            "staffLoginModeDescription": "How internal staff authenticate on the till. Logging in with an email address always uses the password.",
             "modes": {
                 "PASSWORD": "Username + password",
                 "PIN": "Username + PIN",
@@ -621,12 +621,8 @@
                 "USER_LIST": "The till shows a button per staff member; tapping it logs in without any secret. Only for trusted venues.",
                 "USER_LIST_PIN": "The till shows a button per staff member; tapping it asks for that person's 4-6 digit PIN."
             },
-            "ownerTokenDays": "Owner session length",
-            "ownerTokenDaysDescription": "How long the owner (company email) stays logged in on a machine: from 1 to 7 days.",
-            "days": "{{count}} day",
-            "days_other": "{{count}} days",
             "pinNote": "Set each staff PIN from the Users screen. Staff without a PIN cannot log in in PIN mode.",
-            "nonPasswordWarning": "Admins won't be able to sign in with username and password anymore. From now on, only the owner can log in, using their company email (plus TOTP code if enabled). Choose with care."
+            "nonPasswordWarning": "Admins won't be able to sign in with username and password anymore. From now on, admins can only log in with their email address and password (plus TOTP code if enabled). Choose with care."
         },
         "security": {
             "passwordPolicy": "Password policy",

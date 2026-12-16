@@ -658,7 +658,7 @@
         "login": {
             "title": "Accesso e sicurezza",
             "staffLoginMode": "Modalità di accesso staff",
-            "staffLoginModeDescription": "Come si autenticano i dipendenti sul terminale. L'accesso del titolare (email aziendale) usa sempre la password.",
+            "staffLoginModeDescription": "Come si autenticano i dipendenti sul terminale. L'accesso con indirizzo email usa sempre la password.",
             "modes": {
                 "PASSWORD": "Nome utente + password",
                 "PIN": "Nome utente + PIN",
@@ -671,12 +671,8 @@
                 "USER_LIST": "Il terminale mostra un pulsante per ogni membro dello staff; toccandolo si accede senza alcun segreto. Solo per locali fidati.",
                 "USER_LIST_PIN": "Il terminale mostra un pulsante per ogni membro dello staff; toccandolo chiede il PIN di 4-6 cifre della persona."
             },
-            "ownerTokenDays": "Durata sessione titolare",
-            "ownerTokenDaysDescription": "Per quanto tempo il titolare (email aziendale) resta connesso su una macchina: da 1 a 7 giorni.",
-            "days": "{{count}} giorno",
-            "days_other": "{{count}} giorni",
             "pinNote": "Imposta il PIN di ogni dipendente dalla schermata Utenti. Chi non ha un PIN non può accedere in modalità PIN.",
-            "nonPasswordWarning": "Gli amministratori non potranno più accedere con nome utente e password. Da quel momento, potrà accedere solo il titolare, con la propria email aziendale (e il codice TOTP, se attivo). Scegli con attenzione."
+            "nonPasswordWarning": "Gli amministratori non potranno più accedere con nome utente e password. Da quel momento, gli amministratori potranno accedere solo con il proprio indirizzo email e password (e il codice TOTP, se attivo). Scegli con attenzione."
         },
         "security": {
             "passwordPolicy": "Criteri password",

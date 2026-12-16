@@ -8,7 +8,9 @@ const modes = ['PASSWORD', 'PIN', 'USER_LIST', 'USER_LIST_PIN'] as const;
 
 type StaffLoginMode = (typeof modes)[number];
 
-// Staff login mode + owner session length (per-tenant, backend-enforced).
+// Staff login mode (backend-enforced). The cloud-only "owner session length"
+// control is gone: ownerTokenDays only applied to the cloud owner-email login
+// path and never did anything on this single-tenant install.
 const LoginSecuritySettings: React.FC<{
   login: NonNullable<Settings['login']>;
   onUpdate: (login: NonNullable<Settings['login']>) => void | Promise<void>;
@@ -50,20 +52,6 @@ const LoginSecuritySettings: React.FC<{
         {login.staffLoginMode === 'PIN' && (
           <p className="text-amber-400 text-sm mt-1">{t('settings.login.pinNote')}</p>
         )}
-      </div>
-      <div>
-        <label htmlFor="owner-token-days" className="block text-white font-medium mb-1">{t('settings.login.ownerTokenDays')}</label>
-        <p className="text-slate-400 text-sm mb-2">{t('settings.login.ownerTokenDaysDescription')}</p>
-        <select
-          id="owner-token-days"
-          value={login.ownerTokenDays}
-          onChange={(e) => autoApply({ ...login, ownerTokenDays: Number(e.target.value) })}
-          className="w-full max-w-md p-3 bg-slate-800 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none"
-        >
-          {[1,2,3,4,5,6,7].map(d => (
-            <option key={d} value={d}>{t(d === 1 ? 'settings.login.days' : 'settings.login.days_other', { count: d })}</option>
-          ))}
-        </select>
       </div>
     </div>
   );
