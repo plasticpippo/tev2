@@ -360,7 +360,7 @@ describe('POST /api/users/login — operator-injection guards', () => {
       .send({ username: { contains: '' }, password: 'whatever' } as any);
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toBe('auth.missingCredentials');
+    expect(res.body.error).toBe('errors:auth.missingCredentials');
     expect(mockedPrisma.user.findFirst).not.toHaveBeenCalled();
   });
 });

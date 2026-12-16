@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { format } from 'date-fns';
+import { formatDateOnly } from '../../utils/formatting';
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Cell,
 } from 'recharts';
@@ -138,7 +138,7 @@ export const HourlySalesChart: React.FC<HourlySalesChartProps> = ({
           {t('hourlySalesChart.title')}
           {targetDate && (
             <span className="text-sm font-normal text-slate-400 ml-2">
-              {format(targetDate, 'MMM d, yyyy')}
+              {formatDateOnly(targetDate.toISOString())}
             </span>
           )}
         </h3>

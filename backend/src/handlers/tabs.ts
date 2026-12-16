@@ -57,10 +57,10 @@ tabsRouter.get('/', authenticateToken, async (req: Request, res: Response) => {
     });
     res.json(tabsWithParsedItems);
   } catch (error) {
-    logError(error instanceof Error ? error : t('tabs.log.fetchError'), {
+    logError(error instanceof Error ? error : t('errors:tabs.log.fetchError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('tabs.fetchFailed') });
+    res.status(500).json({ error: t('errors:tabs.fetchFailed') });
   }
 });
 
@@ -74,7 +74,7 @@ tabsRouter.get('/:id', authenticateToken, async (req: Request, res: Response) =>
     });
 
     if (!tab) {
-      return res.status(404).json({ error: t('tabs.notFound') });
+      return res.status(404).json({ error: t('errors:tabs.notFound') });
     }
 
     // Parse the items JSON string back to array
@@ -86,10 +86,10 @@ tabsRouter.get('/:id', authenticateToken, async (req: Request, res: Response) =>
 
     res.json(tabWithParsedItems);
   } catch (error) {
-    logError(error instanceof Error ? error : t('tabs.log.fetchOneError'), {
+    logError(error instanceof Error ? error : t('errors:tabs.log.fetchOneError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('tabs.fetchOneFailed') });
+    res.status(500).json({ error: t('errors:tabs.fetchOneFailed') });
   }
 });
 
@@ -97,7 +97,7 @@ tabsRouter.get('/:id', authenticateToken, async (req: Request, res: Response) =>
 tabsRouter.post('/', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    logInfo(t('tabs.log.createCalled'), {
+    logInfo(t('errors:tabs.log.createCalled'), {
       correlationId: (req as any).correlationId,
     });
     const { name, items, tillId, tillName } = req.body;
@@ -110,21 +110,21 @@ tabsRouter.post('/', authenticateToken, async (req: Request, res: Response) => {
     if (items && Array.isArray(items)) {
       for (const item of items) {
         if (!item.name || typeof item.name !== 'string' || item.name.trim() === '') {
-          logError(t('tabs.log.itemWithoutName'), {
+          logError(t('errors:tabs.log.itemWithoutName'), {
             correlationId: (req as any).correlationId,
           });
-          return res.status(400).json({ error: t('tabs.itemNameRequired') });
+          return res.status(400).json({ error: t('errors:tabs.itemNameRequired') });
         }
         if (!item.id || !item.variantId || !item.productId || typeof item.price !== 'number' || typeof item.quantity !== 'number') {
-          logError(t('tabs.log.itemInvalidProperties'), {
+          logError(t('errors:tabs.log.itemInvalidProperties'), {
             correlationId: (req as any).correlationId,
           });
-          return res.status(400).json({ error: t('tabs.itemInvalidProperties') });
+          return res.status(400).json({ error: t('errors:tabs.itemInvalidProperties') });
         }
       }
     }
 
-    logInfo(t('tabs.log.creating'), {
+    logInfo(t('errors:tabs.log.creating'), {
       correlationId: (req as any).correlationId,
     });
 
@@ -137,10 +137,10 @@ tabsRouter.post('/', authenticateToken, async (req: Request, res: Response) => {
         });
 
         if (existingTab) {
-          logInfo(t('tabs.log.duplicateNameDetected'), {
+          logInfo(t('errors:tabs.log.duplicateNameDetected'), {
             correlationId: (req as any).correlationId,
           });
-          throw new Error(t('tabs.duplicateName'));
+          throw new Error(t('errors:tabs.duplicateName'));
         }
       }
 
@@ -161,21 +161,21 @@ tabsRouter.post('/', authenticateToken, async (req: Request, res: Response) => {
       return newTab;
     });
 
-    logInfo(t('tabs.log.created'), {
+    logInfo(t('errors:tabs.log.created'), {
       correlationId: (req as any).correlationId,
     });
     res.status(201).json(tab);
   } catch (error) {
     if (error instanceof Error) {
-      if (error.message === t('tabs.duplicateName')) {
-        return res.status(409).json({ error: t('tabs.duplicateName') });
+      if (error.message === t('errors:tabs.duplicateName')) {
+        return res.status(409).json({ error: t('errors:tabs.duplicateName') });
       }
     }
 
-    logError(error instanceof Error ? error : t('tabs.log.createError'), {
+    logError(error instanceof Error ? error : t('errors:tabs.log.createError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('tabs.createFailed') });
+    res.status(500).json({ error: t('errors:tabs.createFailed') });
   }
 });
 
@@ -195,44 +195,44 @@ tabsRouter.put('/transfer', (req: Request, res: Response, next) => {
 
     // Validate required fields
     if (!sourceTabId || typeof sourceTabId !== 'number') {
-      return res.status(400).json({ error: t('tabs.sourceTabIdRequired') });
+      return res.status(400).json({ error: t('errors:tabs.sourceTabIdRequired') });
     }
 
     if (!destination || !destination.type) {
-      return res.status(400).json({ error: t('tabs.destinationRequired') });
+      return res.status(400).json({ error: t('errors:tabs.destinationRequired') });
     }
 
     if (!itemsToMove || !Array.isArray(itemsToMove) || itemsToMove.length === 0) {
-      return res.status(400).json({ error: t('tabs.itemsToMoveRequired') });
+      return res.status(400).json({ error: t('errors:tabs.itemsToMoveRequired') });
     }
 
     // Validate items array
     for (const item of itemsToMove) {
       if (!item.name || typeof item.name !== 'string' || item.name.trim() === '') {
-        return res.status(400).json({ error: t('tabs.itemNameRequired') });
+        return res.status(400).json({ error: t('errors:tabs.itemNameRequired') });
       }
       if (!item.id || !item.variantId || !item.productId || typeof item.price !== 'number' || typeof item.quantity !== 'number') {
-        return res.status(400).json({ error: t('tabs.itemInvalidProperties') });
+        return res.status(400).json({ error: t('errors:tabs.itemInvalidProperties') });
       }
     }
 
     // Validate destination
     if (destination.type === 'existing') {
       if (!destination.id || typeof destination.id !== 'number') {
-        return res.status(400).json({ error: t('tabs.destinationIdRequired') });
+        return res.status(400).json({ error: t('errors:tabs.destinationIdRequired') });
       }
     } else if (destination.type === 'new') {
       if (!destination.name || typeof destination.name !== 'string' || destination.name.trim() === '') {
-        return res.status(400).json({ error: t('tabs.nameRequired') });
+        return res.status(400).json({ error: t('errors:tabs.nameRequired') });
       }
       if (!destination.tillId || typeof destination.tillId !== 'number') {
-        return res.status(400).json({ error: t('tabs.tillIdRequired') });
+        return res.status(400).json({ error: t('errors:tabs.tillIdRequired') });
       }
       if (!destination.tillName || typeof destination.tillName !== 'string') {
-        return res.status(400).json({ error: t('tabs.tillNameRequired') });
+        return res.status(400).json({ error: t('errors:tabs.tillNameRequired') });
       }
     } else {
-      return res.status(400).json({ error: t('tabs.invalidDestinationType') });
+      return res.status(400).json({ error: t('errors:tabs.invalidDestinationType') });
     }
 
     // Execute atomic transfer within a transaction
@@ -243,7 +243,7 @@ tabsRouter.put('/transfer', (req: Request, res: Response, next) => {
       });
 
       if (!sourceTab) {
-        throw new Error(t('tabs.sourceTabNotFound'));
+        throw new Error(t('errors:tabs.sourceTabNotFound'));
       }
 
       let destinationTab;
@@ -254,7 +254,7 @@ tabsRouter.put('/transfer', (req: Request, res: Response, next) => {
         });
 
         if (existingTab) {
-          throw new Error(t('tabs.duplicateName'));
+          throw new Error(t('errors:tabs.duplicateName'));
         }
 
         // Create new destination tab
@@ -275,7 +275,7 @@ tabsRouter.put('/transfer', (req: Request, res: Response, next) => {
         });
 
         if (!destinationTab) {
-          throw new Error(t('tabs.destinationTabNotFound'));
+          throw new Error(t('errors:tabs.destinationTabNotFound'));
         }
       }
 
@@ -326,23 +326,23 @@ tabsRouter.put('/transfer', (req: Request, res: Response, next) => {
 
     res.json(result);
   } catch (error) {
-    logError(error instanceof Error ? error : t('tabs.log.transferError'), {
+    logError(error instanceof Error ? error : t('errors:tabs.log.transferError'), {
       correlationId: (req as any).correlationId,
     });
 
     if (error instanceof Error) {
-      if (error.message === t('tabs.duplicateName')) {
-        return res.status(409).json({ error: t('tabs.duplicateName') });
+      if (error.message === t('errors:tabs.duplicateName')) {
+        return res.status(409).json({ error: t('errors:tabs.duplicateName') });
       }
-      if (error.message === t('tabs.sourceTabNotFound')) {
-        return res.status(404).json({ error: t('tabs.sourceTabNotFound') });
+      if (error.message === t('errors:tabs.sourceTabNotFound')) {
+        return res.status(404).json({ error: t('errors:tabs.sourceTabNotFound') });
       }
-      if (error.message === t('tabs.destinationTabNotFound')) {
-        return res.status(404).json({ error: t('tabs.destinationTabNotFound') });
+      if (error.message === t('errors:tabs.destinationTabNotFound')) {
+        return res.status(404).json({ error: t('errors:tabs.destinationTabNotFound') });
       }
     }
 
-    res.status(500).json({ error: t('tabs.transferFailed') });
+    res.status(500).json({ error: t('errors:tabs.transferFailed') });
   }
 });
 
@@ -355,13 +355,13 @@ tabsRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =>
 
     // Validate version for optimistic locking
     if (version === undefined || typeof version !== 'number' || version < 0) {
-      return res.status(400).json({ error: t('validation.invalidFormat') });
+      return res.status(400).json({ error: t('errors:validation.invalidFormat') });
     }
 
     // Validate name if it's provided
     if (name !== undefined) {
       if (typeof name !== 'string' || name.trim() === '') {
-        return res.status(400).json({ error: t('tabs.nameNonEmpty') });
+        return res.status(400).json({ error: t('errors:tabs.nameNonEmpty') });
       }
     }
 
@@ -369,16 +369,16 @@ tabsRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =>
     if (items !== undefined && Array.isArray(items)) {
       for (const item of items) {
         if (!item.name || typeof item.name !== 'string' || item.name.trim() === '') {
-          logError(t('tabs.log.itemWithoutName'), {
+          logError(t('errors:tabs.log.itemWithoutName'), {
             correlationId: (req as any).correlationId,
           });
-          return res.status(400).json({ error: t('tabs.itemNameRequired') });
+          return res.status(400).json({ error: t('errors:tabs.itemNameRequired') });
         }
         if (!item.id || !item.variantId || !item.productId || typeof item.price !== 'number' || typeof item.quantity !== 'number') {
-          logError(t('tabs.log.itemInvalidProperties'), {
+          logError(t('errors:tabs.log.itemInvalidProperties'), {
             correlationId: (req as any).correlationId,
           });
-          return res.status(400).json({ error: t('tabs.itemInvalidProperties') });
+          return res.status(400).json({ error: t('errors:tabs.itemInvalidProperties') });
         }
       }
     }
@@ -394,7 +394,7 @@ tabsRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =>
         });
 
         if (duplicateTab) {
-          throw new Error(t('tabs.duplicateName'));
+          throw new Error(t('errors:tabs.duplicateName'));
         }
       }
 
@@ -420,9 +420,9 @@ tabsRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =>
       if (updateResult.count === 0) {
         const existingTab = await tx.tab.findFirst({ where: { id: Number(id) } });
         if (!existingTab) {
-          throw new Error(t('tabs.notFound'));
+          throw new Error(t('errors:tabs.notFound'));
         }
-        throw new Error(t('tabs.conflict'));
+        throw new Error(t('errors:tabs.conflict'));
       }
 
       // Fetch the updated tab
@@ -434,21 +434,21 @@ tabsRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =>
     res.json(tab);
   } catch (error) {
     if (error instanceof Error) {
-      if (error.message === t('tabs.duplicateName')) {
-        return res.status(409).json({ error: t('tabs.duplicateName') });
+      if (error.message === t('errors:tabs.duplicateName')) {
+        return res.status(409).json({ error: t('errors:tabs.duplicateName') });
       }
-      if (error.message === t('tabs.notFound')) {
-        return res.status(404).json({ error: t('tabs.notFound') });
+      if (error.message === t('errors:tabs.notFound')) {
+        return res.status(404).json({ error: t('errors:tabs.notFound') });
       }
-      if (error.message === t('tabs.conflict')) {
-        return res.status(409).json({ error: t('tabs.conflict') });
+      if (error.message === t('errors:tabs.conflict')) {
+        return res.status(409).json({ error: t('errors:tabs.conflict') });
       }
     }
 
-    logError(error instanceof Error ? error : t('tabs.log.updateError'), {
+    logError(error instanceof Error ? error : t('errors:tabs.log.updateError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('tabs.updateFailed') });
+    res.status(500).json({ error: t('errors:tabs.updateFailed') });
   }
 });
 
@@ -463,19 +463,19 @@ tabsRouter.post('/:id/items', authenticateToken, async (req: Request, res: Respo
     const { items } = req.body as { items?: OrderItemLike[] };
 
     if (!Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({ error: t('tabs.itemInvalidProperties') });
+      return res.status(400).json({ error: t('errors:tabs.itemInvalidProperties') });
     }
     for (const item of items) {
       if (!item.name || typeof item.name !== 'string' || item.name.trim() === '' ||
           !item.variantId || !item.productId || typeof item.price !== 'number' || typeof item.quantity !== 'number') {
-        return res.status(400).json({ error: t('tabs.itemInvalidProperties') });
+        return res.status(400).json({ error: t('errors:tabs.itemInvalidProperties') });
       }
     }
 
     const tab = await db.$transaction(async (tx) => {
       const existing = await tx.tab.findUnique({ where: { id: Number(id) } });
       if (!existing) {
-        throw new Error(t('tabs.notFound'));
+        throw new Error(t('errors:tabs.notFound'));
       }
 
       const currentItems: OrderItemLike[] = safeJsonParse(existing.items, [], { id: String(existing.id), field: 'items' });
@@ -493,13 +493,13 @@ tabsRouter.post('/:id/items', authenticateToken, async (req: Request, res: Respo
       createdAt: tab.createdAt.toISOString(),
     });
   } catch (error) {
-    if (error instanceof Error && error.message === t('tabs.notFound')) {
-      return res.status(404).json({ error: t('tabs.notFound') });
+    if (error instanceof Error && error.message === t('errors:tabs.notFound')) {
+      return res.status(404).json({ error: t('errors:tabs.notFound') });
     }
-    logError(error instanceof Error ? error : t('tabs.log.updateError'), {
+    logError(error instanceof Error ? error : t('errors:tabs.log.updateError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('tabs.updateFailed') });
+    res.status(500).json({ error: t('errors:tabs.updateFailed') });
   }
 });
 
@@ -515,7 +515,7 @@ tabsRouter.delete('/:id', authenticateToken, requireRole(['ADMIN', 'CASHIER']), 
       });
 
       if (!tab) {
-        throw new Error(t('tabs.notFound'));
+        throw new Error(t('errors:tabs.notFound'));
       }
 
       await tx.tab.delete({
@@ -525,14 +525,14 @@ tabsRouter.delete('/:id', authenticateToken, requireRole(['ADMIN', 'CASHIER']), 
 
     res.status(204).send();
   } catch (error) {
-    if (error instanceof Error && error.message === t('tabs.notFound')) {
-      return res.status(404).json({ error: t('tabs.notFound') });
+    if (error instanceof Error && error.message === t('errors:tabs.notFound')) {
+      return res.status(404).json({ error: t('errors:tabs.notFound') });
     }
 
-    logError(error instanceof Error ? error : t('tabs.log.deleteError'), {
+    logError(error instanceof Error ? error : t('errors:tabs.log.deleteError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('tabs.deleteFailed') });
+    res.status(500).json({ error: t('errors:tabs.deleteFailed') });
   }
 });
 

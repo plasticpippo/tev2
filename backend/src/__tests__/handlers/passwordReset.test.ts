@@ -187,7 +187,7 @@ describe('POST /api/users/password/forgot', () => {
       .set('X-Forwarded-For', '10.0.0.3')
       .send({ username: { $ne: null } });
     expect(res.status).toBe(400);
-    expect(res.body.error).toBe('auth.missingCredentials');
+    expect(res.body.error).toBe('errors:auth.missingCredentials');
     expect(fakeUser.findFirst).not.toHaveBeenCalled();
   });
 
@@ -279,7 +279,7 @@ describe('POST /api/users/password/reset', () => {
       .set('X-Forwarded-For', '10.0.1.2')
       .send({ username: 'alice', token: 'goodtoken', newPassword: 'NewPassword123!' });
     expect(res.status).toBe(401);
-    expect(res.body.error).toBe('auth.invalidResetToken');
+    expect(res.body.error).toBe('errors:auth.invalidResetToken');
     expect(mockedPrisma.user.update).not.toHaveBeenCalled();
   });
 
@@ -289,7 +289,7 @@ describe('POST /api/users/password/reset', () => {
       .set('X-Forwarded-For', '10.0.1.3')
       .send({ username: 'alice', token: 'goodtoken', newPassword: 'NewPassword123!' });
     expect(res.status).toBe(401);
-    expect(res.body.error).toBe('auth.invalidResetToken');
+    expect(res.body.error).toBe('errors:auth.invalidResetToken');
   });
 
   it('wrong token → 401', async () => {
@@ -298,7 +298,7 @@ describe('POST /api/users/password/reset', () => {
       .set('X-Forwarded-For', '10.0.1.4')
       .send({ username: 'alice', token: 'wrongtoken', newPassword: 'NewPassword123!' });
     expect(res.status).toBe(401);
-    expect(res.body.error).toBe('auth.invalidResetToken');
+    expect(res.body.error).toBe('errors:auth.invalidResetToken');
   });
 
   it('weak password → 400 (tenant policy, same as password change)', async () => {
@@ -316,7 +316,7 @@ describe('POST /api/users/password/reset', () => {
       .set('X-Forwarded-For', '10.0.1.6')
       .send({ username: { $ne: null }, token: 123, newPassword: 'NewPassword123!' });
     expect(res.status).toBe(400);
-    expect(res.body.error).toBe('auth.missingCredentials');
+    expect(res.body.error).toBe('errors:auth.missingCredentials');
     expect(fakeUser.findFirst).not.toHaveBeenCalled();
   });
 });
@@ -368,7 +368,7 @@ describe('password reset — cloud-mode tenant scoping', () => {
     const reset = await request(cloudApp).post('/api/users/password/reset')
       .set('x-tenant-slug', 'alpha').send({ username: 'carol', token, newPassword: 'NewPassword123!' });
     expect(reset.status).toBe(401);
-    expect(reset.body.error).toBe('auth.invalidResetToken');
+    expect(reset.body.error).toBe('errors:auth.invalidResetToken');
   });
 
   it('disabled tenant → masked 404 (tenant middleware blocks before the handler)', async () => {

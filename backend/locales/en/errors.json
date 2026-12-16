@@ -1,4 +1,9 @@
 {
+  "api": {
+    "success": {
+      "logoutSuccess": "Logged out successfully"
+    }
+  },
   "auth": {
     "noTokenProvided": "No token provided",
     "invalidCredentials": "Invalid username or password",
@@ -7,7 +12,11 @@
     "pinRequired": "A PIN is required",
     "pinInvalid": "Invalid PIN",
     "invalidResetToken": "Invalid or expired reset token",
-    "deviceRevoked": "This device has been disabled by your administrator"
+    "deviceRevoked": "This device has been disabled by your administrator",
+    "accessDenied": "Access denied",
+    "missingCredentials": "Missing credentials",
+    "tokenMissing": "Missing authentication token",
+    "userNotFound": "User not found"
   },
   "authorization": {
     "adminPrivilegesRequired": "Administrator privileges are required",
@@ -108,7 +117,20 @@
   "tills": {
     "notFound": "Till not found",
     "inUse": "Till is still referenced by transactions, checks, tabs or layouts and cannot be deleted",
-    "duplicateName": "A till with this name already exists"
+    "duplicateName": "A till with this name already exists",
+    "fetchFailed": "Failed to fetch tills",
+    "fetchOneFailed": "Failed to fetch till",
+    "createFailed": "Failed to create till",
+    "updateFailed": "Failed to update till",
+    "deleteFailed": "Failed to delete till",
+    "validationFailed": "Validation failed",
+    "log": {
+      "fetchError": "Error fetching tills",
+      "fetchOneError": "Error fetching till",
+      "createError": "Error creating till",
+      "updateError": "Error updating till",
+      "deleteError": "Error deleting till"
+    }
   },
   "tables": {
     "notFound": "Table not found",
@@ -324,6 +346,18 @@
     "deleteFailed": "Failed to delete room",
     "cannotDeleteWithTables": "Cannot delete room with {{count}} assigned table(s). Please delete or reassign tables first."
   },
+  "orderActivityLogs": {
+    "notFound": "Order activity log not found",
+    "fetchFailed": "Failed to fetch order activity logs",
+    "fetchOneFailed": "Failed to fetch order activity log",
+    "createFailed": "Failed to create order activity log",
+    "log": {
+      "fetchError": "Error fetching order activity logs",
+      "fetchOneError": "Error fetching order activity log",
+      "createError": "Error creating order activity log",
+      "parseDetailsError": "Error parsing order activity log details"
+    }
+  },
   "orderSessions": {
     "notFound": "Order session not found",
     "invalidData": "Invalid order session data",
@@ -358,8 +392,16 @@
   "consumptionReports": {
     "fetchFailed": "Failed to fetch itemised consumption report. Please try again later."
   },
+  "customers": {
+    "invalidEmailFormat": "Invalid email format",
+    "updateStatusFailed": "Failed to update customer status"
+  },
   "receipts": {
-    "notFound": "Receipt not found"
+    "notFound": "Receipt not found",
+    "emailQueueFetchFailed": "Failed to fetch the email queue",
+    "emailJobsFetchFailed": "Failed to fetch email jobs",
+    "emailResent": "Email resent successfully",
+    "emailResendFailed": "Failed to resend the email"
   },
   "costManagement": {
     "costDecimalLimit": "Cost must not exceed 6 decimal places",
@@ -495,7 +537,35 @@
     "voidFailed": "Failed to void transaction",
     "negativeDiscount": "Discount cannot be negative",
     "fetchConsumptionFailed": "Failed to fetch transaction consumption data",
-    "inventoryAuditFailed": "Failed to run inventory audit"
+    "inventoryAuditFailed": "Failed to run inventory audit",
+    "fetchFailed": "Failed to fetch transactions",
+    "fetchOneFailed": "Failed to fetch transaction",
+    "createFailed": "Failed to create transaction. Please check your data and try again.",
+    "itemsMustBeArray": "Items must be an array",
+    "itemNameRequired": "Item name is required",
+    "itemInvalidProperties": "Item has invalid properties",
+    "log": {
+      "fetchError": "Error fetching transactions",
+      "fetchOneError": "Error fetching transaction"
+    }
+  },
+  "users": {
+    "fetchFailed": "Failed to fetch users",
+    "fetchOneFailed": "Failed to fetch user",
+    "notFound": "User not found",
+    "passwordRequired": "Password is required",
+    "duplicateUsername": "A user with this username already exists",
+    "createFailed": "Failed to create user. Please check your data and try again.",
+    "updateFailed": "Failed to update user. Please check your data and try again.",
+    "loginFailed": "Login failed. Please try again later.",
+    "logoutFailed": "Logout failed. Please try again.",
+    "invalidId": "Invalid user ID",
+    "invalidReceiptPreference": "Invalid receipt preference",
+    "receiptPreferenceFetchFailed": "Failed to fetch receipt preference",
+    "receiptPreferenceUpdateFailed": "Failed to update receipt preference",
+    "revokeFailed": "Failed to revoke user tokens",
+    "tokensRevoked": "All tokens for this user have been revoked",
+    "userIdRequired": "User ID is required"
   },
   "backup": {
     "scheduleUpdateFailed": "Failed to update backup schedule. Please try again later.",

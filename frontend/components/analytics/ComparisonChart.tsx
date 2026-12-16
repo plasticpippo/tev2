@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
 } from 'recharts';
-import { formatCurrency } from '../../utils/formatting';
+import { formatCurrency, formatPercent } from '../../utils/formatting';
 import { CHART_THEME } from './chartTheme';
 
 interface HourlyDataPoint {
@@ -103,7 +103,7 @@ export const ComparisonChart: React.FC<ComparisonChartProps> = ({ data }) => {
             {/* A30: growth from a zero baseline is undefined — show '—' */}
             {data.period2.summary.totalSales === 0 ? ' (—)' : ` (${
               data.comparison.summaryDifference.totalSalesPercentChange >= 0 ? '+' : ''
-            }${data.comparison.summaryDifference.totalSalesPercentChange.toFixed(1)}%)`}
+            }${formatPercent(data.comparison.summaryDifference.totalSalesPercentChange)})`}
           </span>
         </div>
       </div>
@@ -135,7 +135,7 @@ export const ComparisonChart: React.FC<ComparisonChartProps> = ({ data }) => {
                 // Skip the delta when there is no baseline hour to compare against.
                 if (!entry || entry.period2 === 0) return label;
                 const sign = entry.percentChange >= 0 ? '+' : '';
-                return `${label} (${sign}${entry.percentChange.toFixed(0)}%)`;
+                return `${label} (${sign}${formatPercent(entry.percentChange, 0)})`;
               }}
             />
             <Legend

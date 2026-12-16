@@ -49,7 +49,7 @@ receiptsRouter.get('/pending', authenticateToken, async (req: Request, res: Resp
     const userRole = req.user?.role;
 
     if (!userId) {
-      return res.status(401).json({ error: t('auth.userNotFound') });
+      return res.status(401).json({ error: t('errors:auth.userNotFound') });
     }
 
     const isAdmin = isAdminRole(userRole);
@@ -145,7 +145,7 @@ receiptsRouter.get('/email-queue/overview', authenticateToken, requireAdmin, asy
     logError(error instanceof Error ? error : 'Error fetching email queue', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('receipts.emailQueueFetchFailed') });
+    res.status(500).json({ error: t('errors:receipts.emailQueueFetchFailed') });
   }
 });
 
@@ -158,7 +158,7 @@ receiptsRouter.post('/:id/retry', authenticateToken, requireRole(['ADMIN']), asy
     const userRole = req.user?.role;
 
     if (!userId) {
-      return res.status(401).json({ error: t('auth.userNotFound') });
+      return res.status(401).json({ error: t('errors:auth.userNotFound') });
     }
 
     const isAdmin = isAdminRole(userRole);
@@ -170,7 +170,7 @@ receiptsRouter.post('/:id/retry', authenticateToken, requireRole(['ADMIN']), asy
     }
 
     if (!isAdmin && receipt.issuedBy !== userId) {
-      return res.status(403).json({ error: t('auth.accessDenied') });
+      return res.status(403).json({ error: t('errors:auth.accessDenied') });
     }
 
     // 'pending' entries may be stuck (e.g. queued while no worker was running)
@@ -393,7 +393,7 @@ receiptsRouter.post('/', authenticateToken, requireRole(['ADMIN', 'CASHIER']), a
     const userId = req.user?.id;
 
     if (!userId) {
-      return res.status(401).json({ error: t('auth.userNotFound') });
+      return res.status(401).json({ error: t('errors:auth.userNotFound') });
     }
 
     const validation = createReceiptSchema.safeParse(req.body);
@@ -431,7 +431,7 @@ receiptsRouter.post('/', authenticateToken, requireRole(['ADMIN', 'CASHIER']), a
       return res.status(409).json({ error: t('receipts.alreadyExists') });
     }
     if (errorMessage.includes('Transaction not found')) {
-      return res.status(404).json({ error: t('transactions.notFound') });
+      return res.status(404).json({ error: t('errors:transactions.notFound') });
     }
 
     res.status(500).json({ error: t('receipts.createFailed') });
@@ -445,7 +445,7 @@ receiptsRouter.post('/:id/issue', authenticateToken, requireRole(['ADMIN', 'CASH
     const userId = req.user?.id;
 
     if (!userId) {
-      return res.status(401).json({ error: t('auth.userNotFound') });
+      return res.status(401).json({ error: t('errors:auth.userNotFound') });
     }
 
     const { customerId, notes } = req.body;
@@ -497,7 +497,7 @@ receiptsRouter.post('/:id/void', authenticateToken, requireAdmin, async (req: Re
     const userId = req.user?.id;
 
     if (!userId) {
-      return res.status(401).json({ error: t('auth.userNotFound') });
+      return res.status(401).json({ error: t('errors:auth.userNotFound') });
     }
 
     const { reason } = req.body;
@@ -555,7 +555,7 @@ receiptsRouter.put('/:id', authenticateToken, requireRole(['ADMIN', 'CASHIER']),
     const userId = req.user?.id;
 
     if (!userId) {
-      return res.status(401).json({ error: t('auth.userNotFound') });
+      return res.status(401).json({ error: t('errors:auth.userNotFound') });
     }
 
     const validation = updateReceiptSchema.safeParse(req.body);
@@ -789,7 +789,7 @@ receiptsRouter.post('/:id/email', authenticateToken, requireAdmin, async (req: R
     const userId = req.user?.id;
 
     if (!userId) {
-      return res.status(401).json({ error: t('auth.userNotFound') });
+      return res.status(401).json({ error: t('errors:auth.userNotFound') });
     }
 
     const { email, includePdf = true, message } = req.body;
@@ -887,7 +887,7 @@ receiptsRouter.get('/:id/email-jobs', authenticateToken, async (req: Request, re
     logError(error instanceof Error ? error : 'Error fetching email jobs', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('receipts.emailJobsFetchFailed') });
+    res.status(500).json({ error: t('errors:receipts.emailJobsFetchFailed') });
   }
 });
 
@@ -899,7 +899,7 @@ receiptsRouter.post('/:id/resend-email', authenticateToken, requireAdmin, async 
     const userId = req.user?.id;
 
     if (!userId) {
-      return res.status(401).json({ error: t('auth.userNotFound') });
+      return res.status(401).json({ error: t('errors:auth.userNotFound') });
     }
 
     const { email, message } = req.body;
@@ -935,7 +935,7 @@ receiptsRouter.post('/:id/resend-email', authenticateToken, requireAdmin, async 
     logDataAccess('receipt', Number(id), 'EXPORT', userId, req.user?.username);
 
     res.status(202).json({
-      message: t('receipts.emailResent'),
+      message: t('errors:receipts.emailResent'),
       job: result,
     });
   } catch (error) {
@@ -961,7 +961,7 @@ receiptsRouter.post('/:id/resend-email', authenticateToken, requireAdmin, async 
       return res.status(400).json({ error: t('receipts.invalidEmail') });
     }
 
-    res.status(500).json({ error: t('receipts.emailResendFailed') });
+    res.status(500).json({ error: t('errors:receipts.emailResendFailed') });
   }
 });
 

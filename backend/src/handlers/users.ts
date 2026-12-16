@@ -110,7 +110,7 @@ usersRouter.get('/', authenticateToken, async (req: Request, res: Response) => {
     logError(error instanceof Error ? error : 'Error fetching users', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('users.fetchFailed') });
+    res.status(500).json({ error: t('errors:users.fetchFailed') });
   }
 });
 
@@ -149,14 +149,14 @@ usersRouter.get('/:id', authenticateToken, async (req: Request, res: Response) =
     // :id is a publicId UUID now; non-uuid ids ('me', 'profile', legacy numeric
     // ids) hit this route — answer 400 instead of a Prisma 500/404.
     if (!isPublicId(id)) {
-      return res.status(400).json({ error: t('users.notFound') });
+      return res.status(400).json({ error: t('errors:users.notFound') });
     }
     const user = await db.user.findUnique({
       where: { publicId: id }
     });
     
     if (!user) {
-      return res.status(404).json({ error: t('users.notFound') });
+      return res.status(404).json({ error: t('errors:users.notFound') });
     }
     
     // Non-admins get the reference shape only (id + name); admins the full DTO
@@ -166,7 +166,7 @@ usersRouter.get('/:id', authenticateToken, async (req: Request, res: Response) =
     logError(error instanceof Error ? error : 'Error fetching user', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('users.fetchOneFailed') });
+    res.status(500).json({ error: t('errors:users.fetchOneFailed') });
   }
 });
 
@@ -177,7 +177,7 @@ usersRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res:
     const { name, username, password, role, email, pin } = req.body as Omit<User, 'id'> & { password: string; email?: string | null; pin?: string | null };
 
     if (!password) {
-      return res.status(400).json({ error: t('users.passwordRequired') });
+      return res.status(400).json({ error: t('errors:users.passwordRequired') });
     }
 
     const passwordError = await validatePassword(password);
@@ -211,7 +211,7 @@ usersRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res:
     });
     
     if (existingUser) {
-      return res.status(409).json({ error: t('users.duplicateUsername') });
+      return res.status(409).json({ error: t('errors:users.duplicateUsername') });
     }
     
     // Hash the password before storing
@@ -242,7 +242,7 @@ usersRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res:
     logError(error instanceof Error ? error : 'Error creating user', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('users.createFailed') });
+    res.status(500).json({ error: t('errors:users.createFailed') });
   }
 });
 
@@ -263,13 +263,13 @@ usersRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =
 
     // :id is a publicId UUID; anything else (legacy numeric ids included) is 400.
     if (!isPublicId(id)) {
-      return res.status(400).json({ error: t('users.notFound') });
+      return res.status(400).json({ error: t('errors:users.notFound') });
     }
 
     // Resolve the target user first: authorization compares Int ids internally.
     const target = await db.user.findUnique({ where: { publicId: id } });
     if (!target) {
-      return res.status(404).json({ error: t('users.notFound') });
+      return res.status(404).json({ error: t('errors:users.notFound') });
     }
 
     // Get authenticated user info
@@ -344,7 +344,7 @@ usersRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =
           select: { password: true },
         });
         if (!targetUser) {
-          return res.status(404).json({ error: t('users.notFound') });
+          return res.status(404).json({ error: t('errors:users.notFound') });
         }
 
         const currentPasswordValid = await comparePassword(currentPassword, targetUser.password);
@@ -410,7 +410,7 @@ usersRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =
     logError(error instanceof Error ? error : 'Error updating user', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('users.updateFailed') });
+    res.status(500).json({ error: t('errors:users.updateFailed') });
   }
 });
 
@@ -426,13 +426,13 @@ const eraseTargetUser = async (req: Request, res: Response): Promise<void> => {
     const { id } = req.params;
 
     if (!isPublicId(id)) {
-      return void res.status(400).json({ error: t('users.notFound') });
+      return void res.status(400).json({ error: t('errors:users.notFound') });
     }
 
     // Resolve by publicId: self guard + erasure both run on the Int id.
     const existing = await db.user.findUnique({ where: { publicId: id } });
     if (!existing) {
-      return void res.status(404).json({ error: t('users.notFound') });
+      return void res.status(404).json({ error: t('errors:users.notFound') });
     }
 
     // An admin erasing their own account can leave the tenant without any
@@ -503,7 +503,7 @@ usersRouter.post('/login', loginRateLimiter, (req: Request, res: Response, next:
     // staff-list endpoint exposes publicId/name/role but NOT usernames —
     // those are credentials).
     if (!username && !(listLogin && userId)) {
-      return res.status(400).json({ error: t('auth.missingCredentials') });
+      return res.status(400).json({ error: t('errors:auth.missingCredentials') });
     }
 
     // Operator-injection guard: a JSON body can smuggle Prisma filter
@@ -511,10 +511,10 @@ usersRouter.post('/login', loginRateLimiter, (req: Request, res: Response, next:
     // reach any findFirst where clause. Generic error on purpose: do not
     // reveal which field failed.
     if (username && typeof username !== 'string') {
-      return res.status(400).json({ error: t('auth.missingCredentials') });
+      return res.status(400).json({ error: t('errors:auth.missingCredentials') });
     }
     if (listLogin && userId && !isPublicId(userId)) {
-      return res.status(400).json({ error: t('auth.missingCredentials') });
+      return res.status(400).json({ error: t('errors:auth.missingCredentials') });
     }
 
     // Identifier may be a username or an email (owner accounts use email).
@@ -533,7 +533,7 @@ usersRouter.post('/login', loginRateLimiter, (req: Request, res: Response, next:
     let user: Awaited<ReturnType<typeof prisma.user.findFirst>> = null;
     if (isEmail) {
       if (!password) {
-        return res.status(400).json({ error: t('auth.missingCredentials') });
+        return res.status(400).json({ error: t('errors:auth.missingCredentials') });
       }
       user = await prisma.user.findFirst({
         where: { email: String(username).toLowerCase() }
@@ -551,7 +551,7 @@ usersRouter.post('/login', loginRateLimiter, (req: Request, res: Response, next:
             correlationId: (req as any).correlationId,
             reason: 'Tenant blocked'
           });
-          return void res.status(401).json({ error: t('auth.invalidCredentials') });
+          return void res.status(401).json({ error: t('errors:auth.invalidCredentials') });
         }
         // Re-scope the rest of the request (rehash below, audit lookups) to
         // the email's tenant. Owner token lifetime comes from the tenant's
@@ -570,7 +570,7 @@ usersRouter.post('/login', loginRateLimiter, (req: Request, res: Response, next:
 
       if (mode !== undefined && mode !== tenantMode) {
         // Requested intent doesn't match what the tenant actually runs.
-        return res.status(401).json({ error: t('auth.invalidCredentials') });
+        return res.status(401).json({ error: t('errors:auth.invalidCredentials') });
       }
       const credentialKind = staffModeConfig[tenantMode].kind;
 
@@ -587,10 +587,10 @@ usersRouter.post('/login', loginRateLimiter, (req: Request, res: Response, next:
             correlationId: (req as any).correlationId,
             reason: !listLogin ? 'List login without manager unlock' : 'Unlocker is not OWNER/ADMIN'
           });
-          return res.status(401).json({ error: t('auth.invalidCredentials') });
+          return res.status(401).json({ error: t('errors:auth.invalidCredentials') });
         }
         if (!userId || !isPublicId(userId)) {
-          return res.status(400).json({ error: t('auth.missingCredentials') });
+          return res.status(400).json({ error: t('errors:auth.missingCredentials') });
         }
         user = await db.user.findFirst({ where: { tenantId, publicId: userId } });
         if (!user || isAdminRole(user.role)) {
@@ -603,7 +603,7 @@ usersRouter.post('/login', loginRateLimiter, (req: Request, res: Response, next:
             correlationId: (req as any).correlationId,
             reason: user ? 'Admin attempted list login' : 'List-login target not found'
           });
-          return res.status(401).json({ error: t('auth.invalidCredentials') });
+          return res.status(401).json({ error: t('errors:auth.invalidCredentials') });
         }
         if (tenantMode === 'USER_LIST') {
           return finishStaffSessionLogin(req, res, user, t, 'list-login');
@@ -613,7 +613,7 @@ usersRouter.post('/login', loginRateLimiter, (req: Request, res: Response, next:
       }
 
       if (!password && !pin) {
-        return res.status(400).json({ error: t('auth.missingCredentials') });
+        return res.status(400).json({ error: t('errors:auth.missingCredentials') });
       }
 
       // USER_LIST_PIN already resolved the tapped user above; the other
@@ -628,7 +628,7 @@ usersRouter.post('/login', loginRateLimiter, (req: Request, res: Response, next:
         // PIN mode: staff MUST use a PIN. Password attempts in PIN mode get a
         // clean 401; admins can never PIN-login (they keep the owner path).
         if (pin === undefined || pin === null || String(pin) === '') {
-          return res.status(401).json({ error: t('auth.invalidCredentials') });
+          return res.status(401).json({ error: t('errors:auth.invalidCredentials') });
         }
         if (user && isAdminRole(user.role)) {
           logAuthEvent('FAILED_LOGIN', user.id, username, false, {
@@ -637,7 +637,7 @@ usersRouter.post('/login', loginRateLimiter, (req: Request, res: Response, next:
           });
           // Same timing cost as a real compare before rejecting.
           await comparePassword(String(pin), await DUMMY_PASSWORD_HASH);
-          return res.status(401).json({ error: t('auth.invalidCredentials') });
+          return res.status(401).json({ error: t('errors:auth.invalidCredentials') });
         }
         if (!user || !user.pin) {
           // Unknown user or no PIN set: burn a bcrypt compare for timing.
@@ -646,7 +646,7 @@ usersRouter.post('/login', loginRateLimiter, (req: Request, res: Response, next:
             correlationId: (req as any).correlationId,
             reason: user ? 'No PIN set' : 'User not found'
           });
-          return res.status(401).json({ error: t('auth.invalidCredentials') });
+          return res.status(401).json({ error: t('errors:auth.invalidCredentials') });
         }
         // Shared by both PIN paths: lock the
         // ACCOUNT before comparing — same generic 401 as a wrong PIN, no hint.
@@ -657,7 +657,7 @@ usersRouter.post('/login', loginRateLimiter, (req: Request, res: Response, next:
             correlationId: (req as any).correlationId,
             reason: 'PIN lockout active'
           });
-          return res.status(401).json({ error: t('auth.invalidCredentials') });
+          return res.status(401).json({ error: t('errors:auth.invalidCredentials') });
         }
         const pinValid = await comparePassword(String(pin), user.pin);
         if (!pinValid) {
@@ -666,7 +666,7 @@ usersRouter.post('/login', loginRateLimiter, (req: Request, res: Response, next:
             correlationId: (req as any).correlationId,
             reason: 'Invalid PIN'
           });
-          return res.status(401).json({ error: t('auth.invalidCredentials') });
+          return res.status(401).json({ error: t('errors:auth.invalidCredentials') });
         }
         resetPinFailures(user.id, user.tenantId ?? 1);
         return finishStaffSessionLogin(req, res, user, t, tenantMode === 'USER_LIST_PIN' ? 'list-login' : 'pin-login');
@@ -674,7 +674,7 @@ usersRouter.post('/login', loginRateLimiter, (req: Request, res: Response, next:
 
       // PASSWORD mode (or legacy request without a mode).
       if (!password) {
-        return res.status(400).json({ error: t('auth.missingCredentials') });
+        return res.status(400).json({ error: t('errors:auth.missingCredentials') });
       }
       user = await db.user.findFirst({
         where: { tenantId: req.tenantId ?? 1, username }
@@ -687,14 +687,14 @@ usersRouter.post('/login', loginRateLimiter, (req: Request, res: Response, next:
         correlationId: (req as any).correlationId,
         reason: 'Username login on unbound machine'
       });
-      return res.status(401).json({ error: t('auth.invalidCredentials') });
+      return res.status(401).json({ error: t('errors:auth.invalidCredentials') });
     }
     return loginWithUser(req, res, user, password, String(username), t);
   } catch (error) {
     logError(error instanceof Error ? error : 'Error during login', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('users.loginFailed') });
+    res.status(500).json({ error: t('errors:users.loginFailed') });
   }
 });
 
@@ -727,7 +727,7 @@ const loginWithUser = async (
         correlationId: (req as any).correlationId,
         reason: 'User not found'
       });
-      return void res.status(401).json({ error: t('auth.invalidCredentials') });
+      return void res.status(401).json({ error: t('errors:auth.invalidCredentials') });
     }
 
     // Compare password using bcrypt
@@ -739,7 +739,7 @@ const loginWithUser = async (
         correlationId: (req as any).correlationId,
         reason: 'Invalid password'
       });
-      return void res.status(401).json({ error: t('auth.invalidCredentials') });
+      return void res.status(401).json({ error: t('errors:auth.invalidCredentials') });
     }
 
     // Tenant row (for the JWT's tenant publicId claim + the response badge).
@@ -819,7 +819,7 @@ const loginWithUser = async (
     logError(error instanceof Error ? error : 'Error during login', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('users.loginFailed') });
+    res.status(500).json({ error: t('errors:users.loginFailed') });
   }
 };
 
@@ -845,7 +845,7 @@ const unlockWithUser = async (
       correlationId: (req as any).correlationId,
       reason: 'User not found'
     });
-    return void res.status(401).json({ error: t('auth.invalidCredentials') });
+    return void res.status(401).json({ error: t('errors:auth.invalidCredentials') });
   }
   if (!isAdminRole(user.role)) {
     // Compare and discard: same cost as a valid unlock, no validity oracle.
@@ -854,7 +854,7 @@ const unlockWithUser = async (
       correlationId: (req as any).correlationId,
       reason: 'Unlock requires OWNER/ADMIN'
     });
-    return void res.status(401).json({ error: t('auth.invalidCredentials') });
+    return void res.status(401).json({ error: t('errors:auth.invalidCredentials') });
   }
   return loginWithUser(req, res, user, password, identifier, t, tokenDays, 'manager-unlock');
 };
@@ -869,11 +869,11 @@ usersRouter.post('/unlock', loginRateLimiter, async (req: Request, res: Response
     const { username, password } = req.body as { username?: string; password?: string };
 
     if (!username || !password) {
-      return res.status(400).json({ error: t('auth.missingCredentials') });
+      return res.status(400).json({ error: t('errors:auth.missingCredentials') });
     }
     // Operator-injection guard (same as /login).
     if (typeof username !== 'string') {
-      return res.status(400).json({ error: t('auth.missingCredentials') });
+      return res.status(400).json({ error: t('errors:auth.missingCredentials') });
     }
 
     const isEmail = String(username).includes('@');
@@ -892,7 +892,7 @@ usersRouter.post('/unlock', loginRateLimiter, async (req: Request, res: Response
             correlationId: (req as any).correlationId,
             reason: 'Tenant blocked'
           });
-          return void res.status(401).json({ error: t('auth.invalidCredentials') });
+          return void res.status(401).json({ error: t('errors:auth.invalidCredentials') });
         }
         return runAsTenant(user.tenantId ?? 1, async () =>
           unlockWithUser(req, res, user!, String(password), username, t));
@@ -908,14 +908,14 @@ usersRouter.post('/unlock', loginRateLimiter, async (req: Request, res: Response
         correlationId: (req as any).correlationId,
         reason: 'Unlock on unbound machine'
       });
-      return void res.status(401).json({ error: t('auth.invalidCredentials') });
+      return void res.status(401).json({ error: t('errors:auth.invalidCredentials') });
     }
     return unlockWithUser(req, res, user, String(password), username, t);
   } catch (error) {
     logError(error instanceof Error ? error : 'Error during unlock', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('users.loginFailed') });
+    res.status(500).json({ error: t('errors:users.loginFailed') });
   }
 });
 
@@ -938,7 +938,7 @@ usersRouter.post('/password/forgot', loginRateLimiter, async (req: Request, res:
     const { username } = req.body as { username?: unknown };
     // Operator-injection guard, same style as /login.
     if (!username || typeof username !== 'string') {
-      return res.status(400).json({ error: req.t('auth.missingCredentials') });
+      return res.status(400).json({ error: req.t('errors:auth.missingCredentials') });
     }
     const user = await db.user.findFirst({
       where: { OR: [{ username }, { email: username.toLowerCase() }] },
@@ -991,7 +991,7 @@ usersRouter.post('/password/forgot', loginRateLimiter, async (req: Request, res:
     logError(error instanceof Error ? error : 'Error requesting password reset', {
       correlationId: (req as any).correlationId,
     });
-    return res.status(500).json({ error: req.t('users.loginFailed') });
+    return res.status(500).json({ error: req.t('errors:users.loginFailed') });
   }
 });
 
@@ -1003,7 +1003,7 @@ usersRouter.post('/password/reset', loginRateLimiter, async (req: Request, res: 
     const { username, token, newPassword } = req.body as Record<string, unknown>;
     if (!username || !token || !newPassword
       || typeof username !== 'string' || typeof token !== 'string' || typeof newPassword !== 'string') {
-      return res.status(400).json({ error: req.t('auth.missingCredentials') });
+      return res.status(400).json({ error: req.t('errors:auth.missingCredentials') });
     }
     // Same password policy as every other password-setting site.
     const passwordError = await validatePassword(newPassword);
@@ -1028,7 +1028,7 @@ usersRouter.post('/password/reset', loginRateLimiter, async (req: Request, res: 
       // no oracle distinction. Cross-tenant tokens fail-closed here too: the
       // scoped lookup never sees another tenant's rows.
       burnResetHash();
-      return res.status(401).json({ error: req.t('auth.invalidResetToken') });
+      return res.status(401).json({ error: req.t('errors:auth.invalidResetToken') });
     }
     await db.passwordResetToken.update({
       where: { id: resetToken.id },
@@ -1049,7 +1049,7 @@ usersRouter.post('/password/reset', loginRateLimiter, async (req: Request, res: 
     logError(error instanceof Error ? error : 'Error resetting password', {
       correlationId: (req as any).correlationId,
     });
-    return res.status(500).json({ error: req.t('users.loginFailed') });
+    return res.status(500).json({ error: req.t('errors:users.loginFailed') });
   }
 });
 
@@ -1114,7 +1114,7 @@ const finishStaffSessionLogin = async (
     logError(error instanceof Error ? error : 'Error during staff login', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('users.loginFailed') });
+    res.status(500).json({ error: t('errors:users.loginFailed') });
   }
 };
 
@@ -1124,7 +1124,7 @@ usersRouter.post('/login/totp', totpRateLimiter, async (req: Request, res: Respo
   try {
     const { pendingToken, code } = req.body;
     if (!pendingToken || !code) {
-      return res.status(400).json({ error: t('auth.missingCredentials') });
+      return res.status(400).json({ error: t('errors:auth.missingCredentials') });
     }
 
     const secret = new TextEncoder().encode(JWT_SECRET);
@@ -1132,18 +1132,18 @@ usersRouter.post('/login/totp', totpRateLimiter, async (req: Request, res: Respo
       .catch(() => { throw Object.assign(new Error('invalid'), { status: 401 }); });
 
     if (!payload.pending2fa) {
-      return res.status(401).json({ error: t('auth.invalidCredentials') });
+      return res.status(401).json({ error: t('errors:auth.invalidCredentials') });
     }
 
     // Claims are PUBLIC ids now; anything else is a legacy/foreign token.
     if (typeof payload.id !== 'string' || typeof payload.tenantId !== 'string') {
-      return res.status(401).json({ error: t('auth.invalidCredentials') });
+      return res.status(401).json({ error: t('errors:auth.invalidCredentials') });
     }
 
     // Re-scope to the pending token's tenant, resolved by its publicId claim.
     const tokenTenant = await getTenantByPublicId(payload.tenantId);
     if (!tokenTenant) {
-      return res.status(401).json({ error: t('auth.invalidCredentials') });
+      return res.status(401).json({ error: t('errors:auth.invalidCredentials') });
     }
     const user = await runAsTenant(tokenTenant.id, () =>
       db.user.findFirst({
@@ -1153,7 +1153,7 @@ usersRouter.post('/login/totp', totpRateLimiter, async (req: Request, res: Respo
       logAuthEvent('LOGIN_2FA_FAILED', user?.id, String(payload.username), false, {
         correlationId: (req as any).correlationId
       });
-      return res.status(401).json({ error: t('auth.invalidCredentials') });
+      return res.status(401).json({ error: t('errors:auth.invalidCredentials') });
     }
 
     // Same tenant-status gate as the owner email path: a pending 2FA token
@@ -1161,7 +1161,7 @@ usersRouter.post('/login/totp', totpRateLimiter, async (req: Request, res: Respo
     // or expired. Checked before the exchange; no hint it's the tenant.
     const tenant = await getTenantById(user.tenantId ?? 1);
     if (isTenantBlocked(tenant)) {
-      return res.status(401).json({ error: t('auth.invalidCredentials') });
+      return res.status(401).json({ error: t('errors:auth.invalidCredentials') });
     }
 
     // One-time pendingToken: hash it into the RevokedToken table on exchange,
@@ -1181,7 +1181,7 @@ usersRouter.post('/login/totp', totpRateLimiter, async (req: Request, res: Respo
       logSecurityAlert('TOTP_TOKEN_REPLAY', 'Replayed pending 2FA token rejected', {
         correlationId: (req as any).correlationId, userId: user.id, username: user.username
       }, 'high');
-      return res.status(401).json({ error: t('auth.invalidCredentials') });
+      return res.status(401).json({ error: t('errors:auth.invalidCredentials') });
     }
 
     // Owner (email-flagged) pending tokens inherit the tenant's
@@ -1222,12 +1222,12 @@ usersRouter.post('/login/totp', totpRateLimiter, async (req: Request, res: Respo
     });
   } catch (error: any) {
     if (error?.status === 401) {
-      return res.status(401).json({ error: req.t ? req.t('auth.invalidCredentials') : 'Invalid credentials' });
+      return res.status(401).json({ error: req.t ? req.t('errors:auth.invalidCredentials') : 'Invalid credentials' });
     }
     logError(error instanceof Error ? error : 'Error during 2FA login', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('users.loginFailed') });
+    res.status(500).json({ error: t('errors:users.loginFailed') });
   }
 });
 
@@ -1241,7 +1241,7 @@ usersRouter.get('/me/totp/status', authenticateToken, async (req: Request, res: 
       where: { id: req.user!.id },
       select: { totpEnabled: true },
     });
-    if (!me) return res.status(404).json({ error: t('auth.userNotFound') });
+    if (!me) return res.status(404).json({ error: t('errors:auth.userNotFound') });
     res.json({ totpEnabled: Boolean(me.totpEnabled) });
   } catch (error) {
     logError(error instanceof Error ? error : 'TOTP status check failed', {
@@ -1257,7 +1257,7 @@ usersRouter.get('/me/totp', authenticateToken, async (req: Request, res: Respons
   const t = req.t.bind(req);
   try {
     const me = await db.user.findFirst({ where: { id: req.user!.id } });
-    if (!me) return res.status(404).json({ error: t('auth.userNotFound') });
+    if (!me) return res.status(404).json({ error: t('errors:auth.userNotFound') });
     if (me.totpEnabled) {
       return res.status(400).json({ error: 'TOTP already enabled — disable it first' });
     }
@@ -1335,7 +1335,7 @@ usersRouter.post('/auth/logout', authenticateToken, async (req: Request, res: Re
     const authHeader = req.headers.authorization;
     
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({ error: t('auth.tokenMissing') });
+      return res.status(401).json({ error: t('errors:auth.tokenMissing') });
     }
 
     const token = authHeader.substring(7); // Remove 'Bearer ' prefix
@@ -1344,7 +1344,7 @@ usersRouter.post('/auth/logout', authenticateToken, async (req: Request, res: Re
     const userId = req.user?.id;
     
     if (!userId) {
-      return res.status(401).json({ error: t('auth.userNotFound') });
+      return res.status(401).json({ error: t('errors:auth.userNotFound') });
     }
 
     // Decode the JWT to get the expiration time
@@ -1363,12 +1363,12 @@ usersRouter.post('/auth/logout', authenticateToken, async (req: Request, res: Re
     });
 
     // Return success response
-    res.status(200).json({ message: t('api.success.logoutSuccess') });
+    res.status(200).json({ message: t('errors:api.success.logoutSuccess') });
   } catch (error) {
     logError(error instanceof Error ? error : 'Error during logout', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('users.logoutFailed') });
+    res.status(500).json({ error: t('errors:users.logoutFailed') });
   }
 });
 
@@ -1379,14 +1379,14 @@ usersRouter.get('/:id/receipt-preference', authenticateToken, async (req: Reques
     const { id } = req.params;
     // :id is a publicId UUID; legacy numeric ids fail closed with 400.
     if (!isPublicId(id)) {
-      return res.status(400).json({ error: t('users.invalidId') });
+      return res.status(400).json({ error: t('errors:users.invalidId') });
     }
     const target = await db.user.findUnique({
       where: { publicId: id },
       select: { id: true }
     });
     if (!target) {
-      return res.status(404).json({ error: t('users.notFound') });
+      return res.status(404).json({ error: t('errors:users.notFound') });
     }
     const authenticatedUserId = Number(req.user?.id);
     const authenticatedUserRole = req.user?.role;
@@ -1403,7 +1403,7 @@ usersRouter.get('/:id/receipt-preference', authenticateToken, async (req: Reques
     });
 
     if (!user) {
-      return res.status(404).json({ error: t('users.notFound') });
+      return res.status(404).json({ error: t('errors:users.notFound') });
     }
 
     res.json({ receiptFromPaymentDefault: user.receiptFromPaymentDefault });
@@ -1411,7 +1411,7 @@ usersRouter.get('/:id/receipt-preference', authenticateToken, async (req: Reques
     logError(error instanceof Error ? error : 'Error fetching receipt preference', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('users.receiptPreferenceFetchFailed') });
+    res.status(500).json({ error: t('errors:users.receiptPreferenceFetchFailed') });
   }
 });
 
@@ -1423,14 +1423,14 @@ usersRouter.put('/:id/receipt-preference', authenticateToken, async (req: Reques
     const { receiptFromPaymentDefault } = req.body;
     // :id is a publicId UUID; legacy numeric ids fail closed with 400.
     if (!isPublicId(id)) {
-      return res.status(400).json({ error: t('users.invalidId') });
+      return res.status(400).json({ error: t('errors:users.invalidId') });
     }
     const target = await db.user.findUnique({
       where: { publicId: id },
       select: { id: true }
     });
     if (!target) {
-      return res.status(404).json({ error: t('users.notFound') });
+      return res.status(404).json({ error: t('errors:users.notFound') });
     }
     const authenticatedUserId = Number(req.user?.id);
     const authenticatedUserRole = req.user?.role;
@@ -1442,7 +1442,7 @@ usersRouter.put('/:id/receipt-preference', authenticateToken, async (req: Reques
     }
 
     if (receiptFromPaymentDefault !== null && receiptFromPaymentDefault !== undefined && typeof receiptFromPaymentDefault !== 'boolean') {
-      return res.status(400).json({ error: t('users.invalidReceiptPreference') });
+      return res.status(400).json({ error: t('errors:users.invalidReceiptPreference') });
     }
 
     const existingUser = await db.user.findUnique({
@@ -1450,7 +1450,7 @@ usersRouter.put('/:id/receipt-preference', authenticateToken, async (req: Reques
     });
 
     if (!existingUser) {
-      return res.status(404).json({ error: t('users.notFound') });
+      return res.status(404).json({ error: t('errors:users.notFound') });
     }
 
     const user = await db.user.update({
@@ -1469,7 +1469,7 @@ usersRouter.put('/:id/receipt-preference', authenticateToken, async (req: Reques
     logError(error instanceof Error ? error : 'Error updating receipt preference', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('users.receiptPreferenceUpdateFailed') });
+    res.status(500).json({ error: t('errors:users.receiptPreferenceUpdateFailed') });
   }
 });
 
@@ -1482,19 +1482,19 @@ usersRouter.post('/auth/revoke-all', authenticateToken, requireAdmin, async (req
     // userId is a publicId now; resolve to the Int id the blacklist uses.
     const resolvedId = await resolveUserIdByPublicId(userId);
     if (!resolvedId) {
-      return res.status(400).json({ error: t('users.userIdRequired') });
+      return res.status(400).json({ error: t('errors:users.userIdRequired') });
     }
 
     // Revoke all tokens for the target user
     await revokeAllUserTokens(String(resolvedId));
     
     // Return success response
-    res.status(200).json({ message: t('users.tokensRevoked') });
+    res.status(200).json({ message: t('errors:users.tokensRevoked') });
   } catch (error) {
     logError(error instanceof Error ? error : 'Error revoking all tokens', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('users.revokeFailed') });
+    res.status(500).json({ error: t('errors:users.revokeFailed') });
   }
 });
 

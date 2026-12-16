@@ -1,4 +1,9 @@
 {
+  "api": {
+    "success": {
+      "logoutSuccess": "Logout effettuato con successo"
+    }
+  },
   "auth": {
     "noTokenProvided": "Nessun token fornito",
     "invalidCredentials": "Nome utente o password non validi",
@@ -7,7 +12,11 @@
     "pinRequired": "Il PIN è obbligatorio",
     "pinInvalid": "PIN non valido",
     "invalidResetToken": "Token di reimpostazione non valido o scaduto",
-    "deviceRevoked": "Questo dispositivo è stato disabilitato dal tuo amministratore"
+    "deviceRevoked": "Questo dispositivo è stato disabilitato dal tuo amministratore",
+    "accessDenied": "Accesso negato",
+    "missingCredentials": "Credenziali mancanti",
+    "tokenMissing": "Token di autenticazione mancante",
+    "userNotFound": "Utente non trovato"
   },
   "authorization": {
     "adminPrivilegesRequired": "Privilegi di amministratore richiesti",
@@ -108,7 +117,20 @@
   "tills": {
     "notFound": "Cassa non trovata",
     "inUse": "La cassa è ancora referenziata da transazioni, check, tab o layout e non può essere eliminata",
-    "duplicateName": "Una cassa con questo nome esiste già"
+    "duplicateName": "Una cassa con questo nome esiste già",
+    "fetchFailed": "Impossibile recuperare le casse",
+    "fetchOneFailed": "Impossibile recuperare la cassa",
+    "createFailed": "Impossibile creare la cassa",
+    "updateFailed": "Impossibile aggiornare la cassa",
+    "deleteFailed": "Impossibile eliminare la cassa",
+    "validationFailed": "Validazione non riuscita",
+    "log": {
+      "fetchError": "Errore nel recupero delle casse",
+      "fetchOneError": "Errore nel recupero della cassa",
+      "createError": "Errore nella creazione della cassa",
+      "updateError": "Errore nell'aggiornamento della cassa",
+      "deleteError": "Errore nell'eliminazione della cassa"
+    }
   },
   "tables": {
     "notFound": "Tavolo non trovato",
@@ -324,6 +346,18 @@
     "deleteFailed": "Impossibile eliminare la sala",
     "cannotDeleteWithTables": "Impossibile eliminare la sala con {{count}} tavolo/i assegnato/i. Eliminare o riassegnare prima i tavoli."
   },
+  "orderActivityLogs": {
+    "notFound": "Registro attività ordine non trovato",
+    "fetchFailed": "Impossibile recuperare i registri attività degli ordini",
+    "fetchOneFailed": "Impossibile recuperare il registro attività dell'ordine",
+    "createFailed": "Impossibile creare il registro attività dell'ordine",
+    "log": {
+      "fetchError": "Errore nel recupero dei registri attività degli ordini",
+      "fetchOneError": "Errore nel recupero del registro attività dell'ordine",
+      "createError": "Errore nella creazione del registro attività dell'ordine",
+      "parseDetailsError": "Errore nell'analisi dei dettagli del registro attività"
+    }
+  },
   "orderSessions": {
     "notFound": "Sessione ordine non trovata",
     "invalidData": "Dati sessione ordine non validi",
@@ -358,8 +392,16 @@
   "consumptionReports": {
     "fetchFailed": "Impossibile recuperare il report di consumo dettagliato. Riprova più tardi."
   },
+  "customers": {
+    "invalidEmailFormat": "Formato email non valido",
+    "updateStatusFailed": "Impossibile aggiornare lo stato del cliente"
+  },
   "receipts": {
-    "notFound": "Ricevuta non trovata"
+    "notFound": "Ricevuta non trovata",
+    "emailQueueFetchFailed": "Impossibile recuperare la coda di invio email",
+    "emailJobsFetchFailed": "Impossibile recuperare gli invii email",
+    "emailResent": "Email reinviata con successo",
+    "emailResendFailed": "Impossibile reinviare l'email"
   },
   "costManagement": {
     "costDecimalLimit": "Il costo non deve superare 6 cifre decimali",
@@ -495,7 +537,35 @@
     "voidFailed": "Annullamento transazione fallito",
     "negativeDiscount": "Lo sconto non può essere negativo",
     "fetchConsumptionFailed": "Impossibile recuperare i dati di consumo della transazione",
-    "inventoryAuditFailed": "Impossibile eseguire il controllo dell'inventario"
+    "inventoryAuditFailed": "Impossibile eseguire il controllo dell'inventario",
+    "fetchFailed": "Impossibile recuperare le transazioni",
+    "fetchOneFailed": "Impossibile recuperare la transazione",
+    "createFailed": "Impossibile creare la transazione. Controlla i dati e riprova.",
+    "itemsMustBeArray": "Gli articoli devono essere un array",
+    "itemNameRequired": "Il nome dell'articolo è obbligatorio",
+    "itemInvalidProperties": "L'articolo ha proprietà non valide",
+    "log": {
+      "fetchError": "Errore nel recupero delle transazioni",
+      "fetchOneError": "Errore nel recupero della transazione"
+    }
+  },
+  "users": {
+    "fetchFailed": "Impossibile recuperare gli utenti",
+    "fetchOneFailed": "Impossibile recuperare l'utente",
+    "notFound": "Utente non trovato",
+    "passwordRequired": "La password è obbligatoria",
+    "duplicateUsername": "Esiste già un utente con questo nome utente",
+    "createFailed": "Impossibile creare l'utente. Controlla i dati e riprova.",
+    "updateFailed": "Impossibile aggiornare l'utente. Controlla i dati e riprova.",
+    "loginFailed": "Accesso non riuscito. Riprova più tardi.",
+    "logoutFailed": "Logout non riuscito. Riprova.",
+    "invalidId": "ID utente non valido",
+    "invalidReceiptPreference": "Preferenza per le ricevute non valida",
+    "receiptPreferenceFetchFailed": "Impossibile recuperare la preferenza per le ricevute",
+    "receiptPreferenceUpdateFailed": "Impossibile aggiornare la preferenza per le ricevute",
+    "revokeFailed": "Impossibile revocare i token dell'utente",
+    "tokensRevoked": "Tutti i token di questo utente sono stati revocati",
+    "userIdRequired": "L'ID utente è obbligatorio"
   },
   "backup": {
     "scheduleUpdateFailed": "Impossibile aggiornare la pianificazione del backup. Riprova più tardi.",

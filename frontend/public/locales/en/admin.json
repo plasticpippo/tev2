@@ -798,6 +798,7 @@
             "noInventoryDeducted": "No inventory deducted - items have no recipe",
             "review": "Review: {{issues}}",
             "estimated": "(estimated)",
+            "from": "from",
             "issue": {
                 "orphanedReference": "Recipe reference missing - review the deduction",
                 "zeroDeduction": "No stock deducted for {{name}} - check its recipe"

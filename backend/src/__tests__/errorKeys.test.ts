@@ -17,6 +17,8 @@ const DOTTED_ALLOWLIST: string[] = [];
 
 const DOTTED_RE = /\bt\(\s*'(errors[.])[A-Za-z0-9_.]+'/g;
 const COLON_RE = /\bt\(\s*'errors:([A-Za-z0-9_.]+)'/g;
+// Bare dotted key (no explicit namespace): looked up in the default 'common' namespace.
+const BARE_RE = /\bt\(\s*'([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)'/g;
 
 const get = (o: unknown, p: string): unknown =>
   p.split('.').reduce<any>((a, k) => (a && typeof a === 'object' ? a[k] : undefined), o);
@@ -58,6 +60,27 @@ describe('backend error i18n keys (QA B8)', () => {
       COLON_RE.lastIndex = 0;
       while ((m = COLON_RE.exec(txt))) {
         if (get(errors, m[1]) === undefined) missing.push(`${m[1]} (${rel(f)})`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  // Guard (QA B8, bare keys): a dotted t('a.b') without a namespace is looked up in
+  // the default 'common' namespace, misses, and the API echoes the raw key to users.
+  // Every such key must exist in BOTH common.json locale files.
+  it.each(['en', 'it'])("every bare t('a.b') key used in backend/src resolves in %s/common.json", (lng) => {
+    const common = JSON.parse(
+      fs.readFileSync(path.join(BACKEND, 'locales', lng, 'common.json'), 'utf8')
+    );
+    const missing: string[] = [];
+    for (const f of files) {
+      const txt = fs.readFileSync(f, 'utf8');
+      let m: RegExpExecArray | null;
+      BARE_RE.lastIndex = 0;
+      while ((m = BARE_RE.exec(txt))) {
+        const key = m[1];
+        if (key.includes(':')) continue;
+        if (get(common, key) === undefined) missing.push(`${key} (${rel(f)})`);
       }
     }
     expect(missing).toEqual([]);

@@ -90,7 +90,7 @@ export const PaginationControls: React.FC<PaginationControlsProps> = ({
       <div className="mb-4 sm:mb-0">
         <span className="text-sm text-slate-400">
           {t('pagination.showingResults', {
-            from: (currentPage - 1) * currentLimit + 1,
+            from: metadata.totalCount === 0 ? 0 : (currentPage - 1) * currentLimit + 1,
             to: Math.min(currentPage * currentLimit, metadata.totalCount),
             total: metadata.totalCount
           })}

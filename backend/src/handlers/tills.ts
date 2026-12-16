@@ -17,10 +17,10 @@ tillsRouter.get('/', authenticateToken, async (req: Request, res: Response) => {
     const tills = await db.till.findMany();
     res.json(tills);
   } catch (error) {
-    logError(error instanceof Error ? error : t('tills.log.fetchError'), {
+    logError(error instanceof Error ? error : t('errors:tills.log.fetchError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('tills.fetchFailed') });
+    res.status(500).json({ error: t('errors:tills.fetchFailed') });
   }
 });
 
@@ -34,15 +34,15 @@ tillsRouter.get('/:id', authenticateToken, async (req: Request, res: Response) =
     });
     
     if (!till) {
-      return res.status(404).json({ error: t('tills.notFound') });
+      return res.status(404).json({ error: t('errors:tills.notFound') });
     }
     
     res.json(till);
   } catch (error) {
-    logError(error instanceof Error ? error : t('tills.log.fetchOneError'), {
+    logError(error instanceof Error ? error : t('errors:tills.log.fetchOneError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('tills.fetchOneFailed') });
+    res.status(500).json({ error: t('errors:tills.fetchOneFailed') });
   }
 });
 
@@ -55,7 +55,7 @@ tillsRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res:
     // Validate till data
     const validation = validateTill({ name });
     if (!validation.isValid) {
-      return res.status(400).json({ error: t('tills.validationFailed'), details: validation.errors });
+      return res.status(400).json({ error: t('errors:tills.validationFailed'), details: validation.errors });
     }
 
     // Duplicate-name guard: tills are selected by name in the POS UI, so two
@@ -67,7 +67,7 @@ tillsRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res:
       (till) => till.name.trim().toLowerCase() === name.trim().toLowerCase()
     );
     if (duplicate) {
-      return res.status(400).json({ error: t('tills.duplicateName') });
+      return res.status(400).json({ error: t('errors:tills.duplicateName') });
     }
 
     const till = await db.till.create({
@@ -79,10 +79,10 @@ tillsRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res:
     
     res.status(201).json(till);
   } catch (error) {
-    logError(error instanceof Error ? error : t('tills.log.createError'), {
+    logError(error instanceof Error ? error : t('errors:tills.log.createError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('tills.createFailed') });
+    res.status(500).json({ error: t('errors:tills.createFailed') });
   }
 });
 
@@ -97,7 +97,7 @@ tillsRouter.put('/:id', authenticateToken, requireAdmin, async (req: Request, re
     if (name !== undefined) {
       const nameError = validateTillName(name);
       if (nameError) {
-        return res.status(400).json({ error: t('tills.validationFailed'), details: [nameError] });
+        return res.status(400).json({ error: t('errors:tills.validationFailed'), details: [nameError] });
       }
 
       // Same duplicate-name guard as create, excluding the till's own id so a
@@ -109,7 +109,7 @@ tillsRouter.put('/:id', authenticateToken, requireAdmin, async (req: Request, re
           till.name.trim().toLowerCase() === name.trim().toLowerCase()
       );
       if (duplicate) {
-        return res.status(400).json({ error: t('tills.duplicateName') });
+        return res.status(400).json({ error: t('errors:tills.duplicateName') });
       }
     }
     
@@ -122,10 +122,10 @@ tillsRouter.put('/:id', authenticateToken, requireAdmin, async (req: Request, re
     
     res.json(till);
   } catch (error) {
-    logError(error instanceof Error ? error : t('tills.log.updateError'), {
+    logError(error instanceof Error ? error : t('errors:tills.log.updateError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('tills.updateFailed') });
+    res.status(500).json({ error: t('errors:tills.updateFailed') });
   }
 });
 
@@ -138,7 +138,7 @@ tillsRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request,
 
     const till = await db.till.findUnique({ where: { id: tillId } });
     if (!till) {
-      return res.status(404).json({ error: t('tills.notFound') });
+      return res.status(404).json({ error: t('errors:tills.notFound') });
     }
 
     // Guard: refuse to delete a till that still has transactions pointing at
@@ -152,7 +152,7 @@ tillsRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request,
     ]);
     if (txCount > 0 || checkCount > 0 || tabCount > 0 || layoutCount > 0) {
       return res.status(409).json({
-        error: t('tills.inUse'),
+        error: t('errors:tills.inUse'),
         details: {
           transactions: txCount,
           openChecks: checkCount,
@@ -192,10 +192,10 @@ tillsRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request,
     
     res.status(204).send();
   } catch (error) {
-    logError(error instanceof Error ? error : t('tills.log.deleteError'), {
+    logError(error instanceof Error ? error : t('errors:tills.log.deleteError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('tills.deleteFailed') });
+    res.status(500).json({ error: t('errors:tills.deleteFailed') });
   }
 });
 

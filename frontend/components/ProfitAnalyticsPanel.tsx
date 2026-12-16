@@ -4,7 +4,7 @@ import { format, subDays, startOfMonth, endOfMonth } from 'date-fns';
 import {
   ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
 } from 'recharts';
-import { formatCurrency, formatCost } from '../utils/formatting';
+import { formatCurrency, formatCost, formatPercent as formatPercentValue } from '../utils/formatting';
 import { isAuthTokenReady } from '../services/apiBase';
 import {
   fetchProfitDashboard,
@@ -33,10 +33,7 @@ const getDateRange = (range: DateRange): { startDate: string; endDate: string } 
   }
 };
 
-const formatPercent = (value: number | null | undefined): string => {
-  if (value === null || value === undefined || isNaN(value)) return '0.0%';
-  return `${value.toFixed(1)}%`;
-};
+const formatPercent = (value: number | null | undefined): string => formatPercentValue(value, 1);
 
 const marginColor = (margin: number | null | undefined): string => {
   if (margin === null || margin === undefined) return 'text-slate-400';
@@ -57,7 +54,7 @@ const ChangeIndicator: React.FC<{ value: number | null | undefined; suffix?: str
   return (
     <span className={`text-sm font-medium ${isPositive ? 'text-green-400' : 'text-red-400'}`}>
       {isPositive ? '+' : ''}
-      {value.toFixed(1)}
+      {value.toFixed(1).replace('.', ',')}
       {suffix}
     </span>
   );

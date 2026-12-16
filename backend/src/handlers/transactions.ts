@@ -879,7 +879,7 @@ transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADM
 
     // Validate required fields
     if (!items || !Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({ error: t('transactions.itemsMustBeArray') });
+      return res.status(400).json({ error: t('errors:transactions.itemsMustBeArray') });
     }
 
     if (!tillId) {
@@ -907,10 +907,10 @@ transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADM
     // Validate all items have required properties
     for (const item of items) {
       if (!item.name || typeof item.name !== 'string' || item.name.trim() === '') {
-        return res.status(400).json({ error: t('transactions.itemNameRequired') });
+        return res.status(400).json({ error: t('errors:transactions.itemNameRequired') });
       }
       if (!item.id || !item.variantId || !item.productId || typeof item.price !== 'number' || typeof item.quantity !== 'number') {
-        return res.status(400).json({ error: t('transactions.itemInvalidProperties') });
+        return res.status(400).json({ error: t('errors:transactions.itemInvalidProperties') });
       }
     }
 
@@ -980,7 +980,7 @@ transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADM
       }
     }
 
-    res.status(500).json({ error: t('transactions.createFailed') });
+    res.status(500).json({ error: t('errors:transactions.createFailed') });
   }
 });
 
@@ -1108,7 +1108,7 @@ transactionsRouter.get('/:id/consumption', authenticateToken, async (req: Reques
     });
 
     if (!transaction) {
-      return res.status(404).json({ error: t('transactions.notFound') });
+      return res.status(404).json({ error: t('errors:transactions.notFound') });
     }
 
     const items = safeJsonParse(transaction.items, [], { id: String(transaction.id), field: 'items' });
@@ -1421,10 +1421,10 @@ transactionsRouter.get('/', authenticateToken, async (req: Request, res: Respons
     });
     res.json(transactionsWithParsedItems);
   } catch (error) {
-    logError(error instanceof Error ? error : t('transactions.log.fetchError'), {
+    logError(error instanceof Error ? error : t('errors:transactions.log.fetchError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('transactions.fetchFailed') });
+    res.status(500).json({ error: t('errors:transactions.fetchFailed') });
   }
 });
 
@@ -1438,7 +1438,7 @@ transactionsRouter.get('/:id', authenticateToken, async (req: Request, res: Resp
     });
     
     if (!transaction) {
-      return res.status(404).json({ error: t('transactions.notFound') });
+      return res.status(404).json({ error: t('errors:transactions.notFound') });
     }
     
     // Parse the items JSON string back to array and convert Decimal to number
@@ -1455,10 +1455,10 @@ transactionsRouter.get('/:id', authenticateToken, async (req: Request, res: Resp
     
     res.json(transactionWithParsedItems);
   } catch (error) {
-    logError(error instanceof Error ? error : t('transactions.log.fetchOneError'), {
+    logError(error instanceof Error ? error : t('errors:transactions.log.fetchOneError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('transactions.fetchOneFailed') });
+    res.status(500).json({ error: t('errors:transactions.fetchOneFailed') });
   }
 });
 

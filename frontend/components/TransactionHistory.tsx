@@ -383,11 +383,11 @@ return (
                             >
                                 <div className="flex justify-between items-center">
                                     <span className="font-bold">{formatCurrency(tx.total)}</span>
-                                    <span className="text-xs text-slate-400">{tx.tillName}</span>
+                                    <span className={`text-xs ${selectedTransaction?.id === tx.id ? 'text-amber-100' : 'text-slate-400'}`}>{tx.tillName}</span>
                                 </div>
                                 <div className="flex justify-between items-center text-sm">
-                                    <span className="text-slate-300">{tx.userName} ({normalizePaymentMethod(tx.paymentMethod)})</span>
-                                    <span className="text-slate-400">{formatDate(tx.createdAt)}</span>
+                                    <span className={selectedTransaction?.id === tx.id ? 'text-white' : 'text-slate-300'}>{tx.userName} ({normalizePaymentMethod(tx.paymentMethod)})</span>
+                                    <span className={selectedTransaction?.id === tx.id ? 'text-amber-100' : 'text-slate-400'}>{formatDate(tx.createdAt)}</span>
                                 </div>
                 {tx.status === 'complimentary' && (
                   <div className="flex justify-between items-center text-xs mt-1">
@@ -487,7 +487,7 @@ return (
                                                     <div key={idx} className="flex justify-between text-xs text-slate-400">
                                                         <span>
                                                             {row.quantity} x {row.stockItemName}
-                                                            <span className="ml-2 text-slate-500">from {row.productName}/{row.variantName}</span>
+                                                            <span className="ml-2 text-slate-500">{t('transactions.details.from')} {row.productName}/{row.variantName}</span>
                                                             {row.estimated && (
                                                                 <span className="ml-2 text-amber-500">{t('transactions.details.estimated')}</span>
                                                             )}

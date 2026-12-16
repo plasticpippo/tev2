@@ -55,7 +55,13 @@ export const formatDate = (dateString: string): string => {
 
 /** Date without time, house style "20/04/2026" (same dd/mm/yyyy as formatDate). */
 export const formatDateOnly = (dateString: string): string => {
-    return new Date(dateString).toLocaleDateString(getLocale(), {
+    // A date-only ISO string ("2026-08-20") parses as UTC midnight; build it as a
+    // local date so the displayed day never shifts with the viewer's timezone.
+    const isoDate = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateString);
+    const date = isoDate
+        ? new Date(Number(isoDate[1]), Number(isoDate[2]) - 1, Number(isoDate[3]))
+        : new Date(dateString);
+    return date.toLocaleDateString(getLocale(), {
         day: '2-digit',
         month: '2-digit',
         year: 'numeric'

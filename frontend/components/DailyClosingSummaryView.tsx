@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DailyClosing } from '@shared/types';
 import { getDailyClosings } from '../services/dailyClosingService';
-import { formatCurrency, formatDate, normalizePaymentMethod } from '../utils/formatting';
+import { formatCurrency, formatDate, formatDateOnly, normalizePaymentMethod } from '../utils/formatting';
 import { tillLabelFromKey } from '../utils/tillSummary';
 import { DailyClosingDetailsModal } from './DailyClosingDetailsModal';
 import { format, subDays, startOfToday } from 'date-fns';
@@ -166,8 +166,8 @@ export const DailyClosingSummaryView: React.FC<DailyClosingSummaryViewProps> = (
       <div className="flex-shrink-0 mb-4">
         <FilterBar
           chips={[
-            ...(dateFilter ? [{ label: `${t('filterBar.from')} ${dateFilter}`, onRemove: () => { setDateFilter(''); setPreset('custom'); } }] : []),
-            ...(dateToFilter ? [{ label: `${t('filterBar.to')} ${dateToFilter}`, onRemove: () => { setDateToFilter(''); setPreset('custom'); } }] : []),
+            ...(dateFilter ? [{ label: `${t('filterBar.from')} ${formatDateOnly(dateFilter)}`, onRemove: () => { setDateFilter(''); setPreset('custom'); } }] : []),
+            ...(dateToFilter ? [{ label: `${t('filterBar.to')} ${formatDateOnly(dateToFilter)}`, onRemove: () => { setDateToFilter(''); setPreset('custom'); } }] : []),
           ]}
           onClearAll={dateFilter || dateToFilter ? () => { setDateFilter(''); setDateToFilter(''); setPreset('custom'); } : undefined}
         >

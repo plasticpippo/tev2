@@ -19,8 +19,9 @@ interface AdjustmentModalProps {
 }
 
 const AdjustmentModal: React.FC<AdjustmentModalProps> = ({ stockItems, currentUser, onClose, onSave, preselectedItemId }) => {
-    // declare the namespaces so t('validation:…') / t('errors:…') resolve instead of echoing the key
-    const { t } = useTranslation(['admin', 'validation', 'errors']);
+    // Labels come from common.json; declaring validation/errors makes
+    // t('validation:…') / t('errors:…') resolve instead of echoing the key.
+    const { t } = useTranslation(['common', 'validation', 'errors']);
     const [stockItemId, setStockItemId] = useState<string | ''>(preselectedItemId || '');
     const [quantity, setQuantity] = useState<number | ''>('');
     const [selectedUnitId, setSelectedUnitId] = useState<string>('base');

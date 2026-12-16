@@ -61,7 +61,7 @@ describe('tills duplicate name guard', () => {
     const res = await request(app).post('/api/tills').send({ name: 'Bar' });
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toBe('tills.duplicateName');
+    expect(res.body.error).toBe('errors:tills.duplicateName');
     expect(mockedDb.till.create).not.toHaveBeenCalled();
   });
 
@@ -69,7 +69,7 @@ describe('tills duplicate name guard', () => {
     const res = await request(app).post('/api/tills').send({ name: '  bAR ' });
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toBe('tills.duplicateName');
+    expect(res.body.error).toBe('errors:tills.duplicateName');
     expect(mockedDb.till.create).not.toHaveBeenCalled();
   });
 
@@ -89,7 +89,7 @@ describe('tills duplicate name guard', () => {
     const res = await request(app).put('/api/tills/1').send({ name: 'Sala' });
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toBe('tills.duplicateName');
+    expect(res.body.error).toBe('errors:tills.duplicateName');
     expect(mockedDb.till.update).not.toHaveBeenCalled();
   });
 

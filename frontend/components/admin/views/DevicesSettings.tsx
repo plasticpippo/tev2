@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import ConfirmationModal from '../../ConfirmationModal';
 import { useToast } from '../../../contexts/ToastContext';
 import { getDevices, renameDevice, setDeviceStatus, type DeviceInfo } from '../../../services/deviceService';
-import { loadPersistedState } from '../../../utils/persistState';
 import { formatDate } from '../../../utils/formatting';
 
 // Admin-only Devices panel (Settings → Devices): inventory of till terminals
@@ -20,10 +19,9 @@ export const DevicesSettings: React.FC<{ currentUserRole?: string }> = ({ curren
   const [editingPublicId, setEditingPublicId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [pendingStatusChange, setPendingStatusChange] = useState<DeviceInfo | null>(null);
-  // The persisted envelope's deviceId is what this terminal registers as
-  // (X-Device-Id) — the devices list keys rows by the same publicId.
-  const [currentDeviceId] = useState(() => loadPersistedState().deviceId);
-  const isCurrentDevice = (device: DeviceInfo): boolean => device.publicId === currentDeviceId;
+  // The backend flags the calling terminal (X-Device-Id match) — the registry's
+  // publicId is NOT the client device id, so comparing those never matched.
+  const isCurrentDevice = (device: DeviceInfo): boolean => device.isCurrent === true;
 
   const isAdmin = !currentUserRole || currentUserRole === 'Admin';
   const load = useCallback(async () => {

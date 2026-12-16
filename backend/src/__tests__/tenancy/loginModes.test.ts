@@ -265,7 +265,7 @@ describe('staff login modes', () => {
 
     // Indistinguishable from a wrong-password rejection (no tenant-status hint).
     expect(r.status).toBe(401);
-    expect(r.body).toEqual({ error: 'auth.invalidCredentials' });
+    expect(r.body).toEqual({ error: 'errors:auth.invalidCredentials' });
     // Only the timing-equalization dummy hash was touched — the owner's real
     // hash ('hash') was never compared, so validity never confirmed.
     const compares = (comparePassword as jest.Mock).mock.calls;
@@ -332,7 +332,7 @@ describe('staff login modes', () => {
       .send({ username: 'maria', pin: '1234', mode: 'PIN' });
     // Indistinguishable from a wrong-PIN rejection (no lock hint).
     expect(r.status).toBe(401);
-    expect(r.body).toEqual({ error: 'auth.invalidCredentials' });
+    expect(r.body).toEqual({ error: 'errors:auth.invalidCredentials' });
     // Real pin hash never compared — only the timing-equalization dummy.
     const compares = (comparePassword as jest.Mock).mock.calls;
     expect(compares).toHaveLength(1);
@@ -450,7 +450,7 @@ describe('staff login modes', () => {
     const r = await request(app).post('/api/users/unlock')
       .send({ username: 'maria', password: 'a-long-password' });
     expect(r.status).toBe(401);
-    expect(r.body).toEqual({ error: 'auth.invalidCredentials' });
+    expect(r.body).toEqual({ error: 'errors:auth.invalidCredentials' });
     expect(expirationTimes).toHaveLength(0);
   });
 
@@ -471,7 +471,7 @@ describe('staff login modes', () => {
     const r = await request(app).post('/api/users/unlock')
       .send({ username: 'admin-alpha', password: 'a-wrong-password' });
     expect(r.status).toBe(401);
-    expect(r.body).toEqual({ error: 'auth.invalidCredentials' });
+    expect(r.body).toEqual({ error: 'errors:auth.invalidCredentials' });
     expect(expirationTimes).toHaveLength(0);
   });
 

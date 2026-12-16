@@ -13,11 +13,15 @@ export const devicesRouter = express.Router();
 const maskedNotFound = (res: Response) =>
   res.status(404).json({ error: 'The requested resource was not found.', statusCode: 404 });
 
-const toDeviceDTO = (d: {
-  publicId: string; name: string; status: string;
-  lastSeenAt: Date | null; lastIp: string | null;
-  lastUser?: { name: string } | null; till?: { name: string } | null;
-}) => ({
+const toDeviceDTO = (
+  d: {
+    publicId: string; name: string; status: string;
+    lastSeenAt: Date | null; lastIp: string | null;
+    lastUser?: { name: string } | null; till?: { name: string } | null;
+    clientDeviceId?: string;
+  },
+  currentClientDeviceId?: string | null,
+) => ({
   publicId: d.publicId,
   name: d.name,
   status: d.status,
@@ -25,6 +29,8 @@ const toDeviceDTO = (d: {
   lastUserName: d.lastUser?.name ?? null,
   lastIp: d.lastIp,
   tillName: d.till?.name ?? null,
+  // The caller's own terminal (X-Device-Id): the UI marks it and never offers Ban.
+  isCurrent: !!currentClientDeviceId && d.clientDeviceId === currentClientDeviceId,
 });
 
 const INCLUDE = {
@@ -41,12 +47,13 @@ devicesRouter.get('/', authenticateToken, requireAdmin, async (req: Request, res
       include: INCLUDE,
       orderBy: [{ lastSeenAt: 'desc' }, { createdAt: 'desc' }],
     });
-    res.json(devices.map(toDeviceDTO));
+    const currentClientDeviceId = req.headers['x-device-id'];
+    res.json(devices.map((d) => toDeviceDTO(d, typeof currentClientDeviceId === 'string' ? currentClientDeviceId : null)));
   } catch (error) {
-    logError(error instanceof Error ? error : t('devices.log.fetchError'), {
+    logError(error instanceof Error ? error : t('errors:devices.log.fetchError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('devices.fetchFailed') });
+    res.status(500).json({ error: t('errors:devices.fetchFailed') });
   }
 });
 
@@ -62,13 +69,13 @@ devicesRouter.patch('/:publicId', authenticateToken, requireAdmin, async (req: R
     const { name, status } = req.body as { name?: unknown; status?: unknown };
 
     if (name === undefined && status === undefined) {
-      return res.status(400).json({ error: t('devices.nothingToUpdate') });
+      return res.status(400).json({ error: t('errors:devices.nothingToUpdate') });
     }
     if (name !== undefined && (typeof name !== 'string' || !name.trim())) {
-      return res.status(400).json({ error: t('devices.invalidName') });
+      return res.status(400).json({ error: t('errors:devices.invalidName') });
     }
     if (status !== undefined && status !== 'ACTIVE' && status !== 'BANNED') {
-      return res.status(400).json({ error: t('devices.invalidStatus') });
+      return res.status(400).json({ error: t('errors:devices.invalidStatus') });
     }
 
     // Scoped findFirst: a cross-tenant publicId is invisible here → same
@@ -107,9 +114,9 @@ devicesRouter.patch('/:publicId', authenticateToken, requireAdmin, async (req: R
 
     res.json(toDeviceDTO(updated));
   } catch (error) {
-    logError(error instanceof Error ? error : t('devices.log.updateError'), {
+    logError(error instanceof Error ? error : t('errors:devices.log.updateError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('devices.updateFailed') });
+    res.status(500).json({ error: t('errors:devices.updateFailed') });
   }
 });

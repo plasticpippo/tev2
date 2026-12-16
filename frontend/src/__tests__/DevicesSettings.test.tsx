@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { DevicesSettings } from '../../components/admin/views/DevicesSettings';
-import { updatePersistedState } from '../../utils/persistState';
 import type { DeviceInfo } from '../../services/deviceService';
 
 // CONTRACT-device-registry §FE3: admin-only Devices panel — list, inline
@@ -104,12 +103,11 @@ describe('DevicesSettings panel', () => {
     expect(mockedGetDevices).not.toHaveBeenCalled();
   });
 
-  // C19: the row matching the persisted envelope's deviceId is the terminal
-  // the admin is using — labelled "(this device)" and never offered a Ban.
+  // C19: the backend flags the calling terminal (isCurrent) — labelled
+  // "(this device)" and never offered a Ban.
   it('marks the current device and hides Ban on it', async () => {
-    updatePersistedState({ deviceId: 'cccccccc-3333-4ccc-8ccc-333333333333' });
     mockedGetDevices.mockResolvedValue([
-      device(),
+      device({ isCurrent: true }),
       // another ACTIVE device: Ban stays available there
       device({ publicId: 'eeeeeeee-5555-4eee-8eee-555555555555', name: 'Terrace tablet' }),
     ]);
@@ -123,8 +121,5 @@ describe('DevicesSettings panel', () => {
     const otherRow = screen.getByText('Terrace tablet').closest('tr')!;
     expect(within(otherRow).queryByText('settings.devices.thisDevice')).not.toBeInTheDocument();
     expect(within(otherRow).getByRole('button', { name: 'settings.devices.ban' })).toBeInTheDocument();
-
-    // Restore localStorage for the other tests (no device id => no marker).
-    updatePersistedState({ deviceId: null });
   });
 });

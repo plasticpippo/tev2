@@ -30,7 +30,7 @@ orderActivityLogsRouter.get('/', authenticateToken, async (req: Request, res: Re
             parsedDetails = JSON.parse(log.details);
           } catch (_e) {
             // If it looks like JSON but parsing fails, return as string
-            logWarn(t('orderActivityLogs.log.parseDetailsError'), {
+            logWarn(t('errors:orderActivityLogs.log.parseDetailsError'), {
               correlationId: (req as any).correlationId,
             });
             parsedDetails = log.details;
@@ -48,10 +48,10 @@ orderActivityLogsRouter.get('/', authenticateToken, async (req: Request, res: Re
     });
     res.json(logsWithParsedDetails);
   } catch (error) {
-    logError(error instanceof Error ? error : t('orderActivityLogs.log.fetchError'), {
+    logError(error instanceof Error ? error : t('errors:orderActivityLogs.log.fetchError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('orderActivityLogs.fetchFailed') });
+    res.status(500).json({ error: t('errors:orderActivityLogs.fetchFailed') });
   }
 });
 
@@ -65,7 +65,7 @@ orderActivityLogsRouter.get('/:id', authenticateToken, async (req: Request, res:
     });
     
     if (!orderActivityLog) {
-      return res.status(404).json({ error: t('orderActivityLogs.notFound') });
+      return res.status(404).json({ error: t('errors:orderActivityLogs.notFound') });
     }
     
     // Parse the details JSON string back to appropriate type
@@ -80,7 +80,7 @@ orderActivityLogsRouter.get('/:id', authenticateToken, async (req: Request, res:
             parsedDetails = JSON.parse(orderActivityLog.details);
           } catch (_e) {
             // If it looks like JSON but parsing fails, return as string
-            logWarn(t('orderActivityLogs.log.parseDetailsError'), {
+            logWarn(t('errors:orderActivityLogs.log.parseDetailsError'), {
               correlationId: (req as any).correlationId,
             });
             parsedDetails = orderActivityLog.details;
@@ -98,10 +98,10 @@ orderActivityLogsRouter.get('/:id', authenticateToken, async (req: Request, res:
     
     res.json(logWithParsedDetails);
   } catch (error) {
-    logError(error instanceof Error ? error : t('orderActivityLogs.log.fetchOneError'), {
+    logError(error instanceof Error ? error : t('errors:orderActivityLogs.log.fetchOneError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('orderActivityLogs.fetchOneFailed') });
+    res.status(500).json({ error: t('errors:orderActivityLogs.fetchOneFailed') });
   }
 });
 
@@ -115,7 +115,7 @@ orderActivityLogsRouter.post('/', authenticateToken, async (req: Request, res: R
     // internally (400 on malformed/unknown — same posture as the login guard).
     const resolvedUserId = await resolveUserIdByPublicId(userId);
     if (!resolvedUserId) {
-      return res.status(400).json({ error: t('orderActivityLogs.log.createError') });
+      return res.status(400).json({ error: t('errors:orderActivityLogs.log.createError') });
     }
 
     const orderActivityLog = await db.orderActivityLog.create({
@@ -132,10 +132,10 @@ orderActivityLogsRouter.post('/', authenticateToken, async (req: Request, res: R
     
     res.status(201).json(orderActivityLog);
   } catch (error) {
-    logError(error instanceof Error ? error : t('orderActivityLogs.log.createError'), {
+    logError(error instanceof Error ? error : t('errors:orderActivityLogs.log.createError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('orderActivityLogs.createFailed') });
+    res.status(500).json({ error: t('errors:orderActivityLogs.createFailed') });
   }
 });
 

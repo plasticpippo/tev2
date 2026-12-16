@@ -38,10 +38,10 @@ categoriesRouter.get('/', authenticateToken, async (req: Request, res: Response)
     });
     res.json(categories.map((c) => ({ ...c, visibleTillIds: unwrapJsonColumn(c.visibleTillIds) })));
   } catch (error) {
-    logError(error instanceof Error ? error : t('categories.log.fetchError'), {
+    logError(error instanceof Error ? error : t('errors:categories.log.fetchError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('categories.fetchFailed') });
+    res.status(500).json({ error: t('errors:categories.fetchFailed') });
   }
 });
 
@@ -61,15 +61,15 @@ categoriesRouter.get('/:id', authenticateToken, async (req: Request, res: Respon
     });
     
     if (!category) {
-      return res.status(404).json({ error: t('categories.notFound') });
+      return res.status(404).json({ error: t('errors:categories.notFound') });
     }
 
     res.json({ ...category, visibleTillIds: unwrapJsonColumn(category.visibleTillIds) });
   } catch (error) {
-    logError(error instanceof Error ? error : t('categories.log.fetchOneError'), {
+    logError(error instanceof Error ? error : t('errors:categories.log.fetchOneError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('categories.fetchOneFailed') });
+    res.status(500).json({ error: t('errors:categories.fetchOneFailed') });
   }
 });
 
@@ -82,14 +82,14 @@ categoriesRouter.post('/', authenticateToken, requireAdmin, async (req: Request,
     // Validate category data
     const validation = validateCategory({ name });
     if (!validation.isValid) {
-      return res.status(400).json({ error: t('categories.validationFailed'), details: validation.errors });
+      return res.status(400).json({ error: t('errors:categories.validationFailed'), details: validation.errors });
     }
     
     // Validate sortOrder if provided
     if (sortOrder !== undefined) {
       const sortOrderError = validateCategorySortOrder(sortOrder);
       if (sortOrderError) {
-        return res.status(400).json({ error: t('categories.validationFailed'), details: [sortOrderError] });
+        return res.status(400).json({ error: t('errors:categories.validationFailed'), details: [sortOrderError] });
       }
     }
 
@@ -98,7 +98,7 @@ categoriesRouter.post('/', authenticateToken, requireAdmin, async (req: Request,
       ? undefined
       : unwrapJsonColumn<number[]>(visibleTillIds as any);
     if (unwrappedVisibleTillIds !== undefined && !Array.isArray(unwrappedVisibleTillIds)) {
-      return res.status(400).json({ error: t('categories.validationFailed'), details: [t('errors:categories.invalidData')] });
+      return res.status(400).json({ error: t('errors:categories.validationFailed'), details: [t('errors:categories.invalidData')] });
     }
 
     // If sortOrder is not provided, compute max(sortOrder) + 1 over existing categories
@@ -139,10 +139,10 @@ categoriesRouter.post('/', authenticateToken, requireAdmin, async (req: Request,
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
       return res.status(409).json({ error: t('errors:categories.duplicateName') });
     }
-    logError(error instanceof Error ? error : t('categories.log.createError'), {
+    logError(error instanceof Error ? error : t('errors:categories.log.createError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('categories.createFailed') });
+    res.status(500).json({ error: t('errors:categories.createFailed') });
   }
 });
 
@@ -164,7 +164,7 @@ categoriesRouter.put('/:id', authenticateToken, requireAdmin, async (req: Reques
     if (name !== undefined) {
       const nameError = validateCategoryName(name);
       if (nameError) {
-        return res.status(400).json({ error: t('categories.validationFailed'), details: [nameError] });
+        return res.status(400).json({ error: t('errors:categories.validationFailed'), details: [nameError] });
       }
 
       const duplicate = await db.category.findFirst({
@@ -180,7 +180,7 @@ categoriesRouter.put('/:id', authenticateToken, requireAdmin, async (req: Reques
     if (sortOrder !== undefined) {
       const sortOrderError = validateCategorySortOrder(sortOrder);
       if (sortOrderError) {
-        return res.status(400).json({ error: t('categories.validationFailed'), details: [sortOrderError] });
+        return res.status(400).json({ error: t('errors:categories.validationFailed'), details: [sortOrderError] });
       }
     }
 
@@ -188,7 +188,7 @@ categoriesRouter.put('/:id', authenticateToken, requireAdmin, async (req: Reques
       ? undefined
       : unwrapJsonColumn<number[]>(visibleTillIds as any);
     if (unwrappedVisibleTillIds !== undefined && !Array.isArray(unwrappedVisibleTillIds)) {
-      return res.status(400).json({ error: t('categories.validationFailed'), details: [t('errors:categories.invalidData')] });
+      return res.status(400).json({ error: t('errors:categories.validationFailed'), details: [t('errors:categories.invalidData')] });
     }
 
     const data: any = {};
@@ -218,10 +218,10 @@ categoriesRouter.put('/:id', authenticateToken, requireAdmin, async (req: Reques
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
       return res.status(409).json({ error: t('errors:categories.duplicateName') });
     }
-    logError(error instanceof Error ? error : t('categories.log.updateError'), {
+    logError(error instanceof Error ? error : t('errors:categories.log.updateError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('categories.updateFailed') });
+    res.status(500).json({ error: t('errors:categories.updateFailed') });
   }
 });
 
@@ -266,10 +266,10 @@ categoriesRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Req
     
     res.status(204).send();
   } catch (error) {
-    logError(error instanceof Error ? error : t('categories.log.deleteError'), {
+    logError(error instanceof Error ? error : t('errors:categories.log.deleteError'), {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('categories.deleteFailedInUse') });
+    res.status(500).json({ error: t('errors:categories.deleteFailedInUse') });
   }
 });
 

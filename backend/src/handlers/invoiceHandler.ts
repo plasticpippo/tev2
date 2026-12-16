@@ -64,7 +64,7 @@ invoicesRouter.post('/', authenticateToken, requireRole(['ADMIN', 'CASHIER']), a
   try {
     const userId = req.user?.id;
     if (!userId) {
-      return res.status(401).json({ error: t('auth.userNotFound') });
+      return res.status(401).json({ error: t('errors:auth.userNotFound') });
     }
 
     const parsed = createInvoiceSchema.safeParse(req.body);
@@ -286,7 +286,7 @@ invoicesRouter.post('/:id/issue', authenticateToken, requireRole(['ADMIN', 'CASH
     }
     const userId = req.user?.id;
     if (!userId) {
-      return res.status(401).json({ error: t('auth.userNotFound') });
+      return res.status(401).json({ error: t('errors:auth.userNotFound') });
     }
 
     const parsed = issueInvoiceSchema.safeParse(req.body ?? {});
@@ -328,7 +328,7 @@ invoicesRouter.post('/:id/void', authenticateToken, requireAdmin, async (req: Re
     }
     const userId = req.user?.id;
     if (!userId) {
-      return res.status(401).json({ error: t('auth.userNotFound') });
+      return res.status(401).json({ error: t('errors:auth.userNotFound') });
     }
 
     const parsed = voidInvoiceSchema.safeParse(req.body);
@@ -481,7 +481,7 @@ invoicesRouter.post('/:id/retry', authenticateToken, requireRole(['ADMIN']), asy
     const userRole = req.user?.role;
 
     if (!userId) {
-      return res.status(401).json({ error: t('auth.userNotFound') });
+      return res.status(401).json({ error: t('errors:auth.userNotFound') });
     }
 
     const isAdmin = isAdminRole(userRole);
@@ -493,7 +493,7 @@ invoicesRouter.post('/:id/retry', authenticateToken, requireRole(['ADMIN']), asy
     }
 
     if (!isAdmin && invoice.issuedBy !== userId) {
-      return res.status(403).json({ error: t('auth.accessDenied') });
+      return res.status(403).json({ error: t('errors:auth.accessDenied') });
     }
 
     if (invoice.generationStatus !== 'failed' && invoice.generationStatus !== 'pending') {

@@ -12,6 +12,8 @@ export interface DeviceInfo {
   lastUserName: string | null;
   lastIp: string | null;
   tillName: string | null;
+  /** True for the terminal making the request (matched on X-Device-Id). */
+  isCurrent?: boolean;
 }
 
 const request = async (url: string, method: string, body?: unknown): Promise<any> => {

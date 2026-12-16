@@ -121,7 +121,7 @@ export class ValidationError extends ApplicationError {
  * Authentication error (401)
  */
 export class AuthenticationError extends ApplicationError {
-  constructor(message: string = i18n.t('errorHandler.authFailed'), details?: Record<string, any>) {
+  constructor(message: string = i18n.t('errors:errorHandler.authFailed'), details?: Record<string, any>) {
     super(
       message,
       401,
@@ -138,7 +138,7 @@ export class AuthenticationError extends ApplicationError {
  * Authorization error (403)
  */
 export class AuthorizationError extends ApplicationError {
-  constructor(message: string = i18n.t('errorHandler.accessDenied'), details?: Record<string, any>) {
+  constructor(message: string = i18n.t('errors:errorHandler.accessDenied'), details?: Record<string, any>) {
     super(
       message,
       403,
@@ -155,7 +155,7 @@ export class AuthorizationError extends ApplicationError {
  * Not found error (404)
  */
 export class NotFoundError extends ApplicationError {
-  constructor(message: string = i18n.t('errorHandler.resourceNotFound'), details?: Record<string, any>) {
+  constructor(message: string = i18n.t('errors:errorHandler.resourceNotFound'), details?: Record<string, any>) {
     super(
       message,
       404,
@@ -189,7 +189,7 @@ export class ConflictError extends ApplicationError {
  * Rate limit error (429)
  */
 export class RateLimitError extends ApplicationError {
-  constructor(message: string = i18n.t('errorHandler.tooManyRequests'), details?: Record<string, any>) {
+  constructor(message: string = i18n.t('errors:errorHandler.tooManyRequests'), details?: Record<string, any>) {
     super(
       message,
       429,
@@ -206,7 +206,7 @@ export class RateLimitError extends ApplicationError {
  * Internal server error (500)
  */
 export class InternalServerError extends ApplicationError {
-  constructor(message: string = i18n.t('errorHandler.internalServerError'), details?: Record<string, any>) {
+  constructor(message: string = i18n.t('errors:errorHandler.internalServerError'), details?: Record<string, any>) {
     super(
       message,
       500,
@@ -223,7 +223,7 @@ export class InternalServerError extends ApplicationError {
  * Database error (500)
  */
 export class DatabaseError extends ApplicationError {
-  constructor(message: string = i18n.t('errorHandler.databaseError'), details?: Record<string, any>) {
+  constructor(message: string = i18n.t('errors:errorHandler.databaseError'), details?: Record<string, any>) {
     super(
       message,
       500,
@@ -240,7 +240,7 @@ export class DatabaseError extends ApplicationError {
  * External service error (502/503)
  */
 export class ExternalServiceError extends ApplicationError {
-  constructor(message: string = i18n.t('errorHandler.externalServiceError'), details?: Record<string, any>) {
+  constructor(message: string = i18n.t('errors:errorHandler.externalServiceError'), details?: Record<string, any>) {
     super(
       message,
       502,

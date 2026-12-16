@@ -162,7 +162,7 @@ customersRouter.post('/', authenticateToken, async (req: Request, res: Response)
     const userId = req.user?.id;
 
     if (!userId) {
-      return res.status(401).json({ error: t('auth.userNotFound') });
+      return res.status(401).json({ error: t('errors:auth.userNotFound') });
     }
 
     const validation = createCustomerSchema.safeParse(req.body);
@@ -226,7 +226,7 @@ customersRouter.put('/:id', authenticateToken, async (req: Request, res: Respons
     const userId = req.user?.id;
 
     if (!userId) {
-      return res.status(401).json({ error: t('auth.userNotFound') });
+      return res.status(401).json({ error: t('errors:auth.userNotFound') });
     }
 
     const { name, email, phone, vatNumber, address, city, postalCode, country, notes, isActive } = req.body;
@@ -262,7 +262,7 @@ customersRouter.put('/:id', authenticateToken, async (req: Request, res: Respons
     if (email !== undefined && email !== null && email !== '') {
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(email)) {
-        return res.status(400).json({ error: t('customers.invalidEmailFormat') });
+        return res.status(400).json({ error: t('errors:customers.invalidEmailFormat') });
       }
       // Check uniqueness
       const isUnique = await customerService.checkEmailUniqueness(email, Number(id));
@@ -308,7 +308,7 @@ customersRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Requ
     const userId = req.user?.id;
 
     if (!userId) {
-      return res.status(401).json({ error: t('auth.userNotFound') });
+      return res.status(401).json({ error: t('errors:auth.userNotFound') });
     }
 
     const customer = await customerService.softDeleteCustomer(Number(id));
@@ -336,7 +336,7 @@ customersRouter.patch('/:id/toggle-status', authenticateToken, async (req: Reque
     const userId = req.user?.id;
 
     if (!userId) {
-      return res.status(401).json({ error: t('auth.userNotFound') });
+      return res.status(401).json({ error: t('errors:auth.userNotFound') });
     }
 
     // Get current customer
@@ -369,7 +369,7 @@ customersRouter.patch('/:id/toggle-status', authenticateToken, async (req: Reque
     logError(error instanceof Error ? error : 'Error toggling customer status', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('customers.updateStatusFailed') });
+    res.status(500).json({ error: t('errors:customers.updateStatusFailed') });
   }
 });
 

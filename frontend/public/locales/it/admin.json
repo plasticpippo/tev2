@@ -798,6 +798,7 @@
             "noInventoryDeducted": "Nessun scarico di inventario - gli articoli non hanno ricette",
             "review": "Da verificare: {{issues}}",
             "estimated": "(stimato)",
+            "from": "da",
             "issue": {
                 "orphanedReference": "Riferimento ricetta mancante - verifica lo scarico",
                 "zeroDeduction": "Nessuno scarico per {{name}} - controlla la sua ricetta"
