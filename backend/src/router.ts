@@ -2,12 +2,12 @@ import express from 'express';
 import { storagePathFor } from './services/pdfService';
 import fs from 'fs/promises';
 import path from 'path';
-import { prisma } from './prisma';
 import { db } from './db';
 import { isAdminHost } from './services/tenantContext';
 import { logError, logInfo } from './utils/logger';
 import { productsRouter } from './handlers/products';
-import { usersRouter, mapLegacyStaffLoginMode } from './handlers/users';
+import { usersRouter } from './handlers/users';
+import { tenantInfoHandler } from './handlers/tenantInfo';
 import { categoriesRouter } from './handlers/categories';
 import { settingsRouter } from './handlers/settings';
 import { transactionsRouter } from './handlers/transactions';
@@ -74,31 +74,7 @@ router.get('/health', (req, res) => {
 
 // Public tenant info — resolved by tenant middleware (bypasses auth, and is in
 // its bypass list so unresolvable hosts still get a clean JSON response here).
-router.get('/tenant-info', async (req, res) => {
-  if (!req.tenant) {
-    return res.status(404).json({ error: 'Unknown tenant' });
-  }
-  // staffLoginMode pre-auth: the login screen needs it before any token
-  // exists. Raw prisma lookup keyed by tenantId — this route can run outside
-  // the scoped-client paths, so don't rely on req-scoping here.
-  let staffLoginMode: string = 'PASSWORD';
-  try {
-    const settings = await prisma.settings.findUnique({
-      where: { tenantId: req.tenant.id },
-      select: { staffLoginMode: true },
-    });
-    if (settings?.staffLoginMode) staffLoginMode = mapLegacyStaffLoginMode(settings.staffLoginMode);
-  } catch (e) {
-    // Mode is cosmetic for the login screen; default rather than 500.
-    logError(e instanceof Error ? e : 'tenant-info settings lookup failed', {
-      correlationId: (req as any).correlationId,
-    });
-  }
-  // Pre-auth response is minimal by design (owner decision 2026-11-26: no
-  // tenant-identifying data pre-auth) — only what the login screen and
-  // BackupSettings strictly need. `name` is deliberately omitted.
-  res.json({ slug: req.tenant.slug, staffLoginMode, cloudMode: process.env.CLOUD_MODE === '1' });
-});
+router.get('/tenant-info', tenantInfoHandler);
 
 router.get('/health/pdfs', authenticateToken, requireAdmin, async (req, res) => {
   try {

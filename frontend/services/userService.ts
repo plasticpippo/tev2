@@ -196,33 +196,8 @@ export const resetPassword = async (username: string, token: string, newPassword
   return response.json();
 };
 
-const APEX_DOMAIN = 'assopos.cloud';
-
-// True when no tenant can ever resolve from this host: the bare cloud apex
-// (assopos.cloud or its www/app/api aliases), or an IPv4 literal. On the apex
-// /api/tenant-info always 404s ("Unknown tenant") and would log a console
-// error on every fresh load; on a raw IP (e.g. http://192.168.1.83 staging)
-// it 404s the same way — no tenant can ever be derived from a bare IP — so
-// the caller skips the fetch and treats the machine as unbound. Mirrors the
-// backend's apex rule in services/tenantContext.resolveSlugFromHost (labels
-// < 3, no <slug>.localhost exception here since localhost is never the apex).
-// ponytail: hardcodes the default suffix; a backend TENANT_DOMAIN_SUFFIX
-// override won't be mirrored — extend this when one exists.
-export const isApexHost = (hostname: string = window.location.hostname): boolean => {
-  const h = hostname.toLowerCase();
-  if (h === APEX_DOMAIN) return true;
-  // IPv4 literal (e.g. raw-IP staging like http://192.168.1.83): no tenant can
-  // resolve from a bare IP, so skip the probe instead of letting it 404.
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) return true;
-  const labels = h.split('.');
-  return labels.length === 3 && ['www', 'app', 'api'].includes(labels[0]) && h.endsWith(`.${APEX_DOMAIN}`);
-};
-
 // Pre-auth tenant info: staffLoginMode drives which login form to render.
-export const getTenantInfo = async (): Promise<{ slug?: string; name?: string; staffLoginMode?: string }> => {
-  // Bare apex: no tenant to resolve, the endpoint 404s by design — treat as
-  // unbound without the console noise.
-  if (isApexHost()) return {};
+export const getTenantInfo = async (): Promise<{ slug?: string; name?: string; staffLoginMode?: string; cloudMode?: boolean }> => {
   try {
     const response = await fetch(apiUrl('/api/tenant-info'), {
       headers: tenantSlugHeaders(),
