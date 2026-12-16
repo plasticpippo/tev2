@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '../src/i18n';
 import * as userApi from '../services/userService';
-import { loadPersistedState, updatePersistedState } from '../utils/persistState';
 import type { User } from '@shared/types';
 import { VKeyboardInput } from './VKeyboardInput';
 import { useVirtualKeyboard } from './VirtualKeyboardContext';
@@ -22,6 +21,9 @@ interface LoginScreenProps {
   currentTillName: string;
 }
 
+// Single-tenant install: there is no company (tenant) login or machine
+// binding step — every device belongs to the one tenant, so this is the
+// staff login only.
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillId, currentTillName }) => {
   const { t } = useTranslation('auth');
   const [username, setUsername] = useState('');
@@ -33,9 +35,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
   const [resetView, setResetView] = useState<'login' | 'forgot' | 'reset'>('login');
   const [resetToken, setResetToken] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  // Unbound machines: the company slug the user typed on the forgot form to
-  // bind the device before the tenant-scoped reset request can go out.
-  const [companySlug, setCompanySlug] = useState('');
   const [notice, setNotice] = useState('');
   const [staffList, setStaffList] = useState<Array<{ id: string; name: string; role: string }>>([]);
   // Tenant's staff login mode. Defaults to the classic form while tenant-info
@@ -59,13 +58,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
     return () => { i18n.off('languageChanged', clear); };
   }, []);
   const [isLoading, setIsLoading] = useState(false);
-  // Machine binding: which company this device belongs to (apex-domain cloud).
-  // Re-read on each render so a completed owner login (which sets it) shows
-  // the badge without a remount. Null on self-hosted / unbound machines.
-  const [binding, setBinding] = useState(() => {
-    const { tenantSlug, tenantName } = loadPersistedState();
-    return tenantSlug ? { slug: tenantSlug, name: tenantName } : null;
-  });
   const { closeKeyboard } = useVirtualKeyboard();
 
   useEffect(() => {
@@ -100,12 +92,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
     return () => { cancelled = true; };
   }, [unlockToken, staffMode]);
   useEffect(() => () => { setUnlockToken(null); setStaffList([]); }, []);
-  const switchCompany = () => {
-    // Unbind the machine: next login must be an owner email login.
-    updatePersistedState({ tenantSlug: null, tenantName: null });
-    setBinding(null);
-    setUsername(''); setPassword(''); setError('');
-  };
 
   const finishLogin = async (user: User) => {
     if (!assignedTillId) {
@@ -147,9 +133,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
         setPendingToken((result as any).pendingToken);
         return;
       }
-      // Owner email login may have (re)bound this machine — refresh the badge.
-      const { tenantSlug, tenantName } = loadPersistedState();
-      setBinding(tenantSlug ? { slug: tenantSlug, name: tenantName } : null);
       await finishLogin(result);
     } catch (err: any) {
       // Branch on the stable HTTP status set by userService.login
@@ -168,7 +151,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
         setError(t('errors.networkError'));
       }
     } finally {
-        setIsLoading(false);
+      setIsLoading(false);
     }
   };
 
@@ -182,8 +165,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
         setPendingToken((result as any).pendingToken);
         return;
       }
-      const { tenantSlug, tenantName } = loadPersistedState();
-      setBinding(tenantSlug ? { slug: tenantSlug, name: tenantName } : null);
       await finishLogin(result);
     } catch (err: any) {
       setError(err.status === 401 ? t('errors.invalidCredentials')
@@ -198,14 +179,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
     e.preventDefault();
     setError(''); setNotice(''); setIsLoading(true);
     try {
-      if (!binding) {
-        // Unbound machine (apex-domain company login): the reset endpoints are
-        // tenant-scoped and 404 without the slug header, so bind the device
-        // from the slug the user typed on the form first — no fetch without one.
-        if (!companySlug) return;
-        updatePersistedState({ tenantSlug: companySlug, tenantName: companySlug });
-        setBinding({ slug: companySlug, name: companySlug });
-      }
       await userApi.requestPasswordReset(username);
       setNotice(t('password.resetEmailSent'));
     } catch (err: any) {
@@ -237,7 +210,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
 
   const backToLogin = () => {
     setResetView('login'); setResetToken(''); setPassword(''); setConfirmPassword('');
-    setCompanySlug('');
     setError(''); setNotice('');
   };
 
@@ -264,8 +236,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
     setIsLoading(true);
     try {
       const result = await userApi.login('', '', { mode: 'USER_LIST', listLogin: true, userId: u.id, token: unlockToken });
-      const { tenantSlug, tenantName } = loadPersistedState();
-      setBinding(tenantSlug ? { slug: tenantSlug, name: tenantName } : null);
       await finishLogin(result);
     } catch (err: any) {
       setError(err.status === 401 ? t('errors.invalidCredentials')
@@ -281,8 +251,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
     setError(''); setIsLoading(true);
     try {
       const result = await userApi.login('', '', { mode: 'USER_LIST_PIN', pin, listLogin: true, userId: pinTarget.id, token: unlockToken });
-      const { tenantSlug, tenantName } = loadPersistedState();
-      setBinding(tenantSlug ? { slug: tenantSlug, name: tenantName } : null);
       await finishLogin(result);
     } catch (err: any) {
       setError(err.status === 401 ? t('errors.invalidCredentials')
@@ -291,16 +259,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
     } finally { setIsLoading(false); }
   };
 
-  // Unbound machine = the company (owner email) login on the apex domain.
-  // Give it its own look so owners can tell it apart from the staff login.
-  const isCompanyLogin = !binding;
-
-  // Shared-form styling: only the class strings branch on the variant, so the
-  // staff login keeps its amber look verbatim while the company login goes sky/indigo.
-  const fieldFocus = isCompanyLogin ? 'focus:ring-sky-500' : 'focus:ring-amber-500';
-  const submitCls = isCompanyLogin
-    ? 'w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 text-lg rounded-md transition disabled:bg-slate-600 disabled:cursor-wait'
-    : 'w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-3 text-lg rounded-md transition disabled:bg-slate-600 disabled:cursor-wait';
+  const fieldFocus = 'focus:ring-amber-500';
+  const submitCls = 'w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-3 text-lg rounded-md transition disabled:bg-slate-600 disabled:cursor-wait';
 
   const forgotForm = (
     <form onSubmit={handleForgot} className="space-y-4">
@@ -317,25 +277,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
           className={`w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 ${fieldFocus} focus:outline-none transition`}
         />
       </div>
-      {!binding && (
-        // Unbound: the slug is required to scope the reset request — the
-        // inline company-bind step for the apex-domain owner-email login.
-        <div>
-          <label className="block text-slate-400 mb-1">{t('company.bound')}</label>
-          <VKeyboardInput
-            k-type="full"
-            type="text"
-            autoComplete="organization"
-            value={companySlug}
-            onChange={(e) => setCompanySlug(e.target.value)}
-            className={`w-full p-3 bg-slate-900 text-white border border-slate-700 rounded-md focus:ring-2 ${fieldFocus} focus:outline-none transition`}
-          />
-          <p className="text-slate-500 text-xs mt-1">{t('company.slugPrompt')}</p>
-        </div>
-      )}
       <button
         type="submit"
-        disabled={isLoading || !username || (!binding && !companySlug)}
+        disabled={isLoading || !username}
         className={submitCls}
       >
         {isLoading ? t('login.loggingIn') : t('password.sendResetLink')}
@@ -417,13 +361,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
     </form>
   );
 
-  const cloudSvg = (
-    <svg fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24" aria-hidden>
-      {/* Cloud (was an emoji) */}
-      <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15a4.5 4.5 0 0 0 4.5 4.5h9.75a3.75 3.75 0 0 0 1.26-7.287 5.25 5.25 0 0 0-10.233-2.33A4.502 4.502 0 0 0 2.25 15Z" />
-    </svg>
-  );
-
   const totpForm = (
     <form onSubmit={handleTotp} className="space-y-4">
       <p className="text-center text-slate-300 text-sm">{t('totp.prompt')}</p>
@@ -465,7 +402,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
         <VKeyboardInput
           autoOpenOnMount
           k-type="full"
-          type={isCompanyLogin ? 'email' : 'text'}
+          type="text"
           autoComplete="username"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
@@ -491,9 +428,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
         {isLoading ? t('login.loggingIn') : t('login.loginButton')}
       </button>
       {error && <p className="text-red-500 text-center mt-2">{error}</p>}
-      {/* Forgot is reachable from both the bound staff login and the unbound
-          company (owner-email) login; unbound users bind via the slug field
-          on the forgot form itself. */}
       <button
         type="button"
         onClick={() => { setError(''); setNotice(''); setResetView('forgot'); }}
@@ -501,15 +435,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
       >
         {t('login.forgotPassword')}
       </button>
-      {binding && (
-        <button
-          type="button"
-          onClick={switchCompany}
-          className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
-        >
-          {t('company.switch')}
-        </button>
-      )}
     </form>
   );
 
@@ -550,15 +475,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
         {isLoading ? t('login.loggingIn') : t('login.loginButton')}
       </button>
       {error && <p className="text-red-500 text-center mt-2">{error}</p>}
-      {binding && (
-        <button
-          type="button"
-          onClick={switchCompany}
-          className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
-        >
-          {t('company.switch')}
-        </button>
-      )}
     </form>
   );
 
@@ -628,7 +544,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
         : staffMode === 'USER_LIST_PIN' && pinTarget
           ? pinPadForm
           : tapGrid}
-      {unlockToken && binding && (
+      {unlockToken && (
         <button
           type="button"
           onClick={() => { setUnlockToken(null); setStaffList([]); setPinTarget(null); }}
@@ -674,15 +590,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
         {isLoading ? t('login.loggingIn') : t('login.loginButton')}
       </button>
       {error && <p className="text-red-500 text-center mt-2">{error}</p>}
-      {binding && (
-        <button
-          type="button"
-          onClick={switchCompany}
-          className="w-full text-slate-400 hover:text-slate-200 text-sm underline"
-        >
-          {t('company.switch')}
-        </button>
-      )}
     </form>
   ) : passwordForm;
 
@@ -693,34 +600,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
     </>
   );
 
-  const companyLayout = (
-    <div className="fixed inset-0 flex z-50 bg-gradient-to-br from-indigo-950 via-slate-900 to-indigo-900">
-      {/* Left branding panel */}
-      <div className="hidden md:flex flex-col justify-center items-center flex-1 p-10">
-        {React.cloneElement(cloudSvg, { className: 'w-24 h-24 text-sky-400' })}
-        <h1 className="text-5xl font-bold text-white mt-6">{t('login.title')}</h1>
-        <p className="text-indigo-200/70 text-lg text-center max-w-md mt-4">{t('company.heroTagline')}</p>
-      </div>
-      {/* Right form panel */}
-      <div className="relative w-full md:w-[440px] flex flex-col justify-center items-center p-6 md:p-10 bg-slate-950/60 md:bg-slate-950/40">
-        <div className="absolute top-4 right-4">
-          <LanguageSwitcher />
-        </div>
-        <div className="w-full max-w-sm">
-          <div className="flex justify-center mb-2">
-            {React.cloneElement(cloudSvg, { className: 'w-8 h-8 text-sky-400' })}
-          </div>
-          {/* Neutral copy: this layout also serves non-cloud (unbound) machines
-              where the owner-email claim is wrong. Mode-conditional copy needs a
-              cloud/local signal the frontend does not have (see report). */}
-          <h2 className="text-center text-2xl font-bold text-white mb-6">{t('login.title')}</h2>
-          {loginBody}
-        </div>
-      </div>
-    </div>
-  );
-
-  const staffLayout = (
+  return (
     <div className="fixed inset-0 flex items-center justify-center z-50 p-4 bg-slate-900">
       <div className="w-full max-w-sm p-8 rounded-2xl shadow-2xl relative bg-slate-800 border border-slate-700">
         {/* Language Switcher in top right corner */}
@@ -728,9 +608,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
           <LanguageSwitcher />
         </div>
         <h2 className="text-center text-3xl font-bold text-amber-400 mb-2">{t('login.title')}</h2>
-        <p className="text-center text-slate-400 mb-1">
-          {t('company.bound')}: <span className="font-bold text-amber-300">{binding?.name || binding?.slug}</span>
-        </p>
         <p className="text-center text-slate-400 mb-6">
           {t('login.till')}: <span className={`font-bold ${assignedTillId ? 'text-white' : 'text-red-400'}`}>{currentTillName}</span>
         </p>
@@ -738,6 +615,4 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
       </div>
     </div>
   );
-
-  return isCompanyLogin ? companyLayout : staffLayout;
 };

@@ -3,7 +3,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { LoginScreen } from '../../components/LoginScreen';
-import { updatePersistedState } from '../../utils/persistState';
 
 vi.mock('react-i18next', () => ({
   initReactI18next: { type: '3rdParty', init: () => {} },
@@ -17,17 +16,6 @@ vi.mock('../../services/userService', () => ({
   getStaffList: vi.fn().mockResolvedValue([]),
   requestPasswordReset: vi.fn().mockResolvedValue({ ok: true }),
   resetPassword: vi.fn().mockResolvedValue({ ok: true }),
-}));
-
-// Persisted state is a mutable holder so tests can flip between a bound
-// machine (default) and an unbound apex-domain machine.
-const persist = vi.hoisted(() => ({
-  state: { tenantSlug: 'alpha' as string | null, tenantName: 'Alpha Bar' as string | null },
-}));
-
-vi.mock('../../utils/persistState', () => ({
-  loadPersistedState: () => persist.state,
-  updatePersistedState: vi.fn((patch: Record<string, unknown>) => { persist.state = { ...persist.state, ...patch }; }),
 }));
 
 // LanguageSwitcher reads i18n.language directly — stub it (covered by its own test).
@@ -52,7 +40,6 @@ const inputs = () => Array.from(document.querySelectorAll('input'));
 
 beforeEach(() => {
   vi.clearAllMocks();
-  persist.state = { tenantSlug: 'alpha', tenantName: 'Alpha Bar' };
   window.location.hash = '';
   vi.mocked(userApi.requestPasswordReset).mockResolvedValue({ ok: true });
   vi.mocked(userApi.resetPassword).mockResolvedValue({ ok: true });
@@ -60,6 +47,30 @@ beforeEach(() => {
 
 afterEach(() => {
   window.location.hash = '';
+});
+
+describe('LoginScreen — single-tenant staff login only', () => {
+  it('renders no company login: no bound-company badge, no switch-company link, text identifier field', () => {
+    renderScreen();
+    expect(screen.getByText('login.usernameOrEmail')).toBeInTheDocument();
+    expect(inputs()[0]).toHaveAttribute('type', 'text');
+    expect(screen.queryByText('company.switch')).toBeNull();
+    expect(screen.queryByText('company.bound')).toBeNull();
+  });
+
+  it('logs the user in straight from the password form — no company step', async () => {
+    const user = { id: 'pub-1', username: 'alice', role: 'Admin' };
+    vi.mocked(userApi.login).mockResolvedValue(user as any);
+    const onLogin = vi.fn();
+    render(<LoginScreen onLogin={onLogin} assignedTillId={1} currentTillName="Till 1" />);
+    fireEvent.change(inputs()[0], { target: { value: 'alice' } });
+    fireEvent.change(inputs()[1], { target: { value: 'secret' } });
+    fireEvent.click(screen.getByRole('button', { name: 'login.loginButton' }));
+    await waitFor(() => {
+      expect(userApi.login).toHaveBeenCalledWith('alice', 'secret');
+      expect(onLogin).toHaveBeenCalledWith(user);
+    });
+  });
 });
 
 describe('LoginScreen — forgot password', () => {
@@ -85,6 +96,17 @@ describe('LoginScreen — forgot password', () => {
     fireEvent.change(inputs()[0], { target: { value: 'alice' } });
     fireEvent.click(screen.getByRole('button', { name: 'password.sendResetLink' }));
     expect(await screen.findByText('errors.tooManyAttempts')).toBeInTheDocument();
+  });
+
+  it('asks for the username only — no company slug field', async () => {
+    renderScreen();
+    fireEvent.click(screen.getByRole('button', { name: 'login.forgotPassword' }));
+    expect(inputs().length).toBe(1);
+    fireEvent.change(inputs()[0], { target: { value: 'alice' } });
+    fireEvent.click(screen.getByRole('button', { name: 'password.sendResetLink' }));
+    await waitFor(() => {
+      expect(userApi.requestPasswordReset).toHaveBeenCalledWith('alice');
+    });
   });
 });
 
@@ -136,61 +158,5 @@ describe('LoginScreen — password reset', () => {
     fireEvent.click(screen.getByRole('button', { name: 'password.reset' }));
     expect(await screen.findByText('password.mismatch')).toBeInTheDocument();
     expect(userApi.resetPassword).not.toHaveBeenCalled();
-  });
-});
-
-describe('LoginScreen — forgot password from the unbound company login', () => {
-  beforeEach(() => {
-    // Apex-domain machine: no tenant bound.
-    persist.state = { tenantSlug: null, tenantName: null };
-  });
-
-  it('shows the forgot link on the unbound owner-email surface', () => {
-    renderScreen();
-    expect(screen.getByRole('button', { name: 'login.forgotPassword' })).toBeInTheDocument();
-    // The unbound company login is showing (neutral label, no i18n key yet),
-    // not the bound staff login whose label renders as 'login.username'.
-    expect(screen.getByText('Username or email')).toBeInTheDocument();
-  });
-
-  it('routes through company-bind: no fetch is fired without a slug', () => {
-    renderScreen();
-    fireEvent.click(screen.getByRole('button', { name: 'login.forgotPassword' }));
-    // The inline bind step is on the forgot form: slug field next to username.
-    expect(inputs().length).toBe(2);
-    fireEvent.change(inputs()[0], { target: { value: 'alice' } });
-    // No slug entered — submit is blocked, nothing is sent or bound.
-    fireEvent.click(screen.getByRole('button', { name: 'password.sendResetLink' }));
-    expect(userApi.requestPasswordReset).not.toHaveBeenCalled();
-    expect(vi.mocked(updatePersistedState)).not.toHaveBeenCalled();
-  });
-
-  it('binds the company from the slug, then sends the reset request', async () => {
-    renderScreen();
-    fireEvent.click(screen.getByRole('button', { name: 'login.forgotPassword' }));
-    fireEvent.change(inputs()[0], { target: { value: 'alice' } }); // username
-    fireEvent.change(inputs()[1], { target: { value: 'alpha-cafe' } }); // slug
-    fireEvent.click(screen.getByRole('button', { name: 'password.sendResetLink' }));
-
-    await waitFor(() => {
-      expect(updatePersistedState).toHaveBeenCalledWith({ tenantSlug: 'alpha-cafe', tenantName: 'alpha-cafe' });
-      expect(userApi.requestPasswordReset).toHaveBeenCalledWith('alice');
-    });
-    expect(await screen.findByText('password.resetEmailSent')).toBeInTheDocument();
-  });
-});
-
-describe('LoginScreen — forgot password stays direct on a bound machine', () => {
-  it('fetches with no bind step and no slug field', async () => {
-    // beforeEach left persist.state bound to alpha.
-    renderScreen();
-    fireEvent.click(screen.getByRole('button', { name: 'login.forgotPassword' }));
-    expect(inputs().length).toBe(1); // username only — no slug prompt
-    fireEvent.change(inputs()[0], { target: { value: 'alice' } });
-    fireEvent.click(screen.getByRole('button', { name: 'password.sendResetLink' }));
-    await waitFor(() => {
-      expect(userApi.requestPasswordReset).toHaveBeenCalledWith('alice');
-    });
-    expect(vi.mocked(updatePersistedState)).not.toHaveBeenCalled();
   });
 });
