@@ -165,7 +165,10 @@ services:
   # - Limit: 128MB - Nginx is lightweight and doesn't need much memory
   # - Reservation: 64MB - Minimum guaranteed memory
   nginx:
-    image: nginx:alpine
+    # Built locally: stock nginx:alpine + openssl for entrypoint cert generation
+    build:
+      context: ./nginx
+      dockerfile: Dockerfile
     container_name: assopos_nginx
     labels:
       app.name: "assopos-nginx"
@@ -173,8 +176,11 @@ services:
       app.build_date: ${BUILD_DATE:-unknown}
     ports:
       - "${NGINX_PORT:-80}:80"
+      - "443:443"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/templates/nginx.conf.template:ro
+      - ./nginx/docker-entrypoint.sh:/docker-entrypoint.sh:ro
+      - ./nginx/certs:/etc/nginx/ssl
       - ./nginx/docker-entrypoint.sh:/docker-entrypoint.sh:ro
     environment:
       - URL=${URL}
