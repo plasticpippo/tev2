@@ -25,7 +25,9 @@ export const LogoUploader: React.FC<LogoUploaderProps> = ({
   onUploadSuccess,
   onDeleteSuccess,
 }) => {
-  const { t } = useTranslation();
+  // Keys live in the admin namespace (logoUploader.*); without it every label
+  // fell back to the English inline defaults in the Italian admin.
+  const { t } = useTranslation('admin');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<UploadState>({
     isUploading: false,
@@ -43,11 +45,11 @@ export const LogoUploader: React.FC<LogoUploaderProps> = ({
     );
 
     if (!isValidType && !hasValidExtension) {
-      return t('logoUploader.error.invalidType', 'Invalid file type. Only PNG, JPG, and SVG are allowed.');
+      return t('logoUploader.invalidFileType');
     }
 
     if (file.size > MAX_FILE_SIZE) {
-      return t('logoUploader.error.fileTooLarge', 'File size exceeds 2MB limit.');
+      return t('logoUploader.fileSizeExceeds');
     }
 
     return null;
@@ -95,11 +97,11 @@ export const LogoUploader: React.FC<LogoUploaderProps> = ({
             setState(prev => ({
               ...prev,
               isUploading: false,
-              error: t('logoUploader.error.uploadFailed', 'Upload failed. Please try again.'),
+              error: t('logoUploader.uploadFailed'),
             }));
           }
         } else {
-          let errorMessage = t('logoUploader.error.uploadFailed', 'Upload failed. Please try again.');
+          let errorMessage = t('logoUploader.uploadFailed');
           try {
             const response = JSON.parse(xhr.responseText);
             errorMessage = response.error || errorMessage;
@@ -119,7 +121,7 @@ export const LogoUploader: React.FC<LogoUploaderProps> = ({
         setState(prev => ({
           ...prev,
           isUploading: false,
-          error: t('logoUploader.error.networkError', 'Network error. Please check your connection.'),
+          error: t('logoUploader.networkError'),
         }));
       });
 
@@ -135,7 +137,7 @@ export const LogoUploader: React.FC<LogoUploaderProps> = ({
       setState(prev => ({
         ...prev,
         isUploading: false,
-        error: t('logoUploader.error.uploadFailed', 'Upload failed. Please try again.'),
+        error: t('logoUploader.uploadFailed'),
       }));
     }
   }, [validateFile, t, onUploadSuccess, currentLogoPath]);
@@ -189,14 +191,14 @@ export const LogoUploader: React.FC<LogoUploaderProps> = ({
         setState(prev => ({
           ...prev,
           isDeleting: false,
-          error: errorData.error || t('logoUploader.error.deleteFailed', 'Failed to delete logo.'),
+          error: errorData.error || t('logoUploader.deleteFailed'),
         }));
       }
     } catch {
       setState(prev => ({
         ...prev,
         isDeleting: false,
-        error: t('logoUploader.error.networkError', 'Network error. Please check your connection.'),
+        error: t('logoUploader.networkError'),
       }));
     }
   }, [t, onDeleteSuccess]);
@@ -217,22 +219,22 @@ export const LogoUploader: React.FC<LogoUploaderProps> = ({
   return (
     <div className="space-y-4">
       <label className="block text-slate-300 font-medium">
-        {t('logoUploader.label', 'Business Logo')}
+        {t('logoUploader.businessLogo')}
       </label>
 
       {logoUrl && !state.isUploading && (
         <div className="relative inline-block">
           <img
             src={logoUrl}
-            alt={t('logoUploader.currentLogoAlt', 'Current business logo')}
+            alt={t('logoUploader.businessLogoAlt')}
             className="max-h-32 max-w-48 object-contain rounded-md border border-slate-600 bg-slate-700"
           />
           <button
             onClick={handleDelete}
             disabled={state.isDeleting}
             className="absolute -top-2 -right-2 bg-red-600 hover:bg-red-500 disabled:bg-red-800 disabled:cursor-not-allowed text-white rounded-full w-6 h-6 flex items-center justify-center text-sm font-bold transition-colors"
-            title={t('logoUploader.deleteTooltip', 'Remove logo')}
-            aria-label={t('logoUploader.deleteAria', 'Remove current logo')}
+            title={t('logoUploader.remove')}
+            aria-label={t('logoUploader.remove')}
           >
             x
           </button>
@@ -257,7 +259,7 @@ export const LogoUploader: React.FC<LogoUploaderProps> = ({
           }
           ${state.isUploading || state.isDeleting ? 'cursor-not-allowed opacity-50' : ''}
         `}
-        aria-label={t('logoUploader.dropzoneAria', 'Drag and drop or click to upload logo')}
+        aria-label={t('logoUploader.uploadAriaLabel')}
       >
         <input
           ref={fileInputRef}
@@ -293,12 +295,12 @@ export const LogoUploader: React.FC<LogoUploaderProps> = ({
           <div className="space-y-1">
             <div className="text-slate-300">
               {isDragOver
-                ? t('logoUploader.dropHere', 'Drop file here')
-                : t('logoUploader.dropzoneText', 'Drag and drop or click to upload')
+                ? t('logoUploader.dropHere')
+                : t('logoUploader.clickOrDrop')
               }
             </div>
             <div className="text-slate-500 text-sm">
-              {t('logoUploader.allowedFormats', 'SVG recommended (scales cleanly on receipts) — also PNG, JPG (max 2MB)')}
+              {t('logoUploader.allowedFormats')}
             </div>
           </div>
         )}

@@ -16,6 +16,12 @@ import {
 } from '../types/customer';
 
 const nullableOptional = (schema: z.ZodString) => schema.nullable().optional();
+// Light phone format: digits, spaces and +-(). only, 6..20 chars. Mirrors the
+// client-side rule in CustomerForm; empty/null stays allowed.
+export const isValidPhone = (phone: string | null | undefined): boolean => {
+  if (!phone) return true;
+  return /^[0-9+\-().\s]{6,20}$/.test(phone);
+};
 const createCustomerSchema = z.object({
   // columns are varchar(191) — clamp here so overlong input 400s instead of
   // blowing up in Prisma with a 500 (no @db.VarChar decorators in schema.prisma)
@@ -175,6 +181,12 @@ customersRouter.post('/', authenticateToken, async (req: Request, res: Response)
       });
     }
 
+    if (phone && !isValidPhone(phone)) {
+      return res.status(400).json({
+        error: t('customers.invalidPhone'),
+      });
+    }
+
     if (email) {
       const isUnique = await customerService.checkEmailUniqueness(email);
       if (!isUnique) {
@@ -236,6 +248,13 @@ customersRouter.put('/:id', authenticateToken, async (req: Request, res: Respons
     if (vatNumber !== undefined && vatNumber !== null && vatNumber !== '' && !validateVATNumber(vatNumber)) {
       return res.status(400).json({
         error: t('customers.invalidVatNumber'),
+      });
+    }
+
+    // Validate phone format if provided
+    if (phone !== undefined && phone !== null && phone !== '' && !isValidPhone(phone)) {
+      return res.status(400).json({
+        error: t('customers.invalidPhone'),
       });
     }
 

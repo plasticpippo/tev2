@@ -138,7 +138,7 @@ analyticsRouter.get('/product-performance', authenticateToken, requireAdmin, wit
     logError(error instanceof Error ? error : 'Error fetching product performance', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.analytics.productPerformance.fetchFailed') });
+    res.status(500).json({ error: t('errors:analytics.productPerformance.fetchFailed') });
   }
 }));
 
@@ -166,7 +166,7 @@ analyticsRouter.get('/top-performers', authenticateToken, requireAdmin, withAnal
     logError(error instanceof Error ? error : 'Error fetching top performers', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.analytics.topPerformers.fetchFailed') });
+    res.status(500).json({ error: t('errors:analytics.topPerformers.fetchFailed') });
   }
 }));
 
@@ -181,7 +181,7 @@ analyticsRouter.get('/hourly-sales', authenticateToken, requireAdmin, withAnalyt
     const { date } = req.query;
     
     if (!date || typeof date !== 'string') {
-      res.status(400).json({ error: t('errors.analytics.hourlySales.dateRequired') });
+      res.status(400).json({ error: t('errors:analytics.hourlySales.dateRequired') });
       return;
     }
     
@@ -196,7 +196,7 @@ analyticsRouter.get('/hourly-sales', authenticateToken, requireAdmin, withAnalyt
     const settings = await db.settings.findFirst();
     
     if (!settings) {
-      res.status(500).json({ error: t('errors.settings.notFound') });
+      res.status(500).json({ error: t('errors:settings.notFound') });
       return;
     }
     
@@ -210,7 +210,7 @@ analyticsRouter.get('/hourly-sales', authenticateToken, requireAdmin, withAnalyt
     logError(error instanceof Error ? error : 'Error fetching hourly sales', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.analytics.hourlySales.fetchFailed') });
+    res.status(500).json({ error: t('errors:analytics.hourlySales.fetchFailed') });
   }
 }));
 
@@ -232,7 +232,7 @@ analyticsRouter.get('/compare', authenticateToken, requireAdmin, withAnalyticsCa
       if (!startDate1 || !endDate1 || !startDate2 || !endDate2
         || typeof startDate1 !== 'string' || typeof endDate1 !== 'string'
         || typeof startDate2 !== 'string' || typeof endDate2 !== 'string') {
-        res.status(400).json({ error: t('errors.analytics.compare.datesRequired') });
+        res.status(400).json({ error: t('errors:analytics.compare.datesRequired') });
         return;
       }
       if (![startDate1, endDate1, startDate2, endDate2].every(d => dateRegex.test(d))) {
@@ -246,7 +246,7 @@ analyticsRouter.get('/compare', authenticateToken, requireAdmin, withAnalyticsCa
       params = [startDate1, endDate1, startDate2, endDate2];
     } else {
       if (!date1 || !date2 || typeof date1 !== 'string' || typeof date2 !== 'string') {
-        res.status(400).json({ error: t('errors.analytics.compare.datesRequired') });
+        res.status(400).json({ error: t('errors:analytics.compare.datesRequired') });
         return;
       }
 
@@ -261,7 +261,7 @@ analyticsRouter.get('/compare', authenticateToken, requireAdmin, withAnalyticsCa
     const settings = await db.settings.findFirst();
 
     if (!settings) {
-      res.status(500).json({ error: t('errors.settings.notFound') });
+      res.status(500).json({ error: t('errors:settings.notFound') });
       return;
     }
 
@@ -279,7 +279,7 @@ analyticsRouter.get('/compare', authenticateToken, requireAdmin, withAnalyticsCa
     logError(error instanceof Error ? error : 'Error comparing hourly sales', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.analytics.compare.fetchFailed') });
+    res.status(500).json({ error: t('errors:analytics.compare.fetchFailed') });
   }
 }));
 

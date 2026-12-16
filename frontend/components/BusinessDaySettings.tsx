@@ -5,6 +5,7 @@ import ConfirmationModal from './ConfirmationModal';
 import { getAuthHeaders } from '../services/apiBase';
 import { createDailyClosing } from '../services/dailyClosingService';
 import { loadPersistedState } from '../utils/persistState';
+import { formatDate } from '../utils/formatting';
 
 interface BusinessDaySettingsProps {
   settings: Settings['businessDay'];
@@ -116,8 +117,7 @@ export const BusinessDaySettings: React.FC<BusinessDaySettingsProps> = ({ settin
 
     const formatDateTime = (isoString: string | null) => {
         if (!isoString) return t('settings.businessDay.never');
-        const date = new Date(isoString);
-        return date.toLocaleString();
+        return formatDate(isoString);
     };
 
     return (

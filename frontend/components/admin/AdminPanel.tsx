@@ -1,6 +1,6 @@
 import React, { useState, Suspense, lazy } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HashRouter, Routes, Route, Navigate, NavLink } from 'react-router-dom';
+import { HashRouter, Routes, Route, Navigate, NavLink, Link } from 'react-router-dom';
 import type { User, Product, Category, Settings, Transaction, Till, StockItem, StockAdjustment, OrderActivityLog, Tab, TaxRate } from '../../../shared/types';
 import { NAV_SECTIONS } from './navConfig';
 import { DashboardView } from './views/DashboardView';
@@ -71,12 +71,33 @@ const NotFoundRoute: React.FC<{ onSwitchToPos: () => void }> = ({ onSwitchToPos 
       action={
         <button
           onClick={onSwitchToPos}
-          className="bg-sky-600 hover:bg-sky-500 font-bold py-2 px-4 min-h-11 rounded-md transition"
+          className="bg-sky-700 hover:bg-sky-600 font-bold py-2 px-4 min-h-11 rounded-md transition"
         >
           {t('header.switchToPos', { ns: 'admin' })}
         </button>
       }
     />
+  );
+};
+
+// A feature the admin switched off (Settings → General → Features): its route
+// is reachable by hash/link but must not render the live view.
+const FeatureDisabledRoute: React.FC = () => {
+  const { t } = useTranslation('admin');
+  return (
+    <div className="flex-grow flex flex-col">
+      <EmptyState
+        message={t('settings.features.disabledMessage')}
+        action={
+          <Link
+            to="/settings/general"
+            className="bg-sky-700 hover:bg-sky-600 font-bold py-2 px-4 min-h-11 rounded-md transition"
+          >
+            {t('settings.features.goToSettings')}
+          </Link>
+        }
+      />
+    </div>
   );
 };
 
@@ -90,6 +111,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
   const { t } = useTranslation('admin');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  // Feature toggles gate the routes too, not just the sidebar: a disabled
+  // feature's direct hash link must not render live data.
+  const invoicesEnabled = settings.features?.invoices ?? true;
+  const customersEnabled = settings.features?.customers ?? true;
+  const inventoryEnabled = settings.features?.inventory ?? true;
 
   const handleSettingsUpdate = async (newSettings: Settings) => {
     await settingApi.saveSettings(newSettings);
@@ -124,7 +151,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
             </div>
           </div>
           <div className="flex items-center gap-4">
-            <button onClick={onSwitchToPos} className="bg-sky-600 hover:bg-sky-500 font-bold py-2 px-4 min-h-11 rounded-md transition">
+            <button onClick={onSwitchToPos} className="bg-sky-700 hover:bg-sky-600 font-bold py-2 px-4 min-h-11 rounded-md transition">
               {t('header.switchToPos')}
             </button>
             <button onClick={onLogout} className="bg-red-700 hover:bg-red-600 font-bold py-2 px-4 min-h-11 rounded-md transition">
@@ -142,7 +169,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
           <nav
             className={`fixed lg:relative inset-y-0 left-0 z-50 bg-slate-900 p-4 space-y-1 overflow-y-auto flex-shrink-0 transform transition-transform duration-300 lg:transform-none ${
               sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-            } ${sidebarCollapsed ? 'lg:w-20' : 'lg:w-64'} w-64`}
+            } ${sidebarCollapsed ? 'lg:w-20' : 'lg:w-72'} w-64`}
           >
             <div className="flex justify-between items-center mb-4 lg:hidden">
               <h2 className="text-lg font-bold text-amber-400">{t('title')}</h2>
@@ -172,9 +199,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
                 ...section,
                 // Feature toggles: hide entry points for disabled features.
                 items: section.items.filter((item) => {
-                  if (item.path === '/invoices') return settings.features?.invoices ?? true;
-                  if (item.path === '/customers') return settings.features?.customers ?? true;
-                  if (item.path === '/inventory') return settings.features?.inventory ?? true;
+                  if (item.path === '/invoices') return invoicesEnabled;
+                  if (item.path === '/customers') return customersEnabled;
+                  if (item.path === '/inventory') return inventoryEnabled;
                   return true;
                 }),
               }))
@@ -210,7 +237,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
               </div>
             ))}
           </nav>
-          <main className="flex-grow p-4 md:p-6 bg-slate-900 flex flex-col overflow-y-auto">
+          {/* pb-24 keeps the last row clear of the fixed virtual-keyboard FAB (bottom-right). */}
+          <main className="flex-grow p-4 md:p-6 pb-24 md:pb-24 bg-slate-900 flex flex-col overflow-y-auto">
             <Suspense fallback={<div className="flex items-center justify-center h-full text-slate-400">{t('buttons.loading', { ns: 'common' })}</div>}>
               <Routes>
                 <Route path="/" element={
@@ -228,7 +256,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
                   <TransactionHistory transactions={transactions} users={users} tills={tills} settings={settings} onDataUpdate={onDataUpdate} />
                 } />
                 <Route path="/receipts" element={<ReceiptManagement onDataUpdate={onDataUpdate} />} />
-                <Route path="/invoices" element={<InvoiceManagement onDataUpdate={onDataUpdate} />} />
+                <Route path="/invoices" element={invoicesEnabled ? <InvoiceManagement onDataUpdate={onDataUpdate} /> : <FeatureDisabledRoute />} />
                 <Route path="/activity" element={<OrderActivityHistory logs={orderActivityLogs} />} />
                 <Route path="/daily-closings" element={<DailyClosingSummaryView currentUserRole={currentUser.role} />} />
                 <Route path="/analytics" element={<AnalyticsView />}>
@@ -238,7 +266,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
                   <Route path="profit" element={<ProfitAnalyticsPanel />} />
                   <Route path="consumption" element={<ItemisedConsumptionPanel categories={categories} stockItems={stockItems} />} />
                 </Route>
-                <Route path="/inventory" element={<InventoryView />}>
+                <Route path="/inventory" element={inventoryEnabled ? <InventoryView /> : <FeatureDisabledRoute />}>
                   <Route index element={
                     <StockItemManagement stockItems={stockItems} products={products} onDataUpdate={onDataUpdate} />
                   } />
@@ -259,7 +287,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
                 <Route path="/users" element={
                   <UserManagement users={users} transactions={transactions} orderActivityLogs={orderActivityLogs} settings={settings} onDataUpdate={onDataUpdate} />
                 } />
-                <Route path="/customers" element={<CustomerManagement onDataUpdate={onDataUpdate} />} />
+                <Route path="/customers" element={customersEnabled ? <CustomerManagement onDataUpdate={onDataUpdate} /> : <FeatureDisabledRoute />} />
                 <Route path="/tills" element={
                   <TillManagement tills={tills} onDataUpdate={onDataUpdate} assignedTillId={assignedTillId} onAssignDevice={onAssignDevice} />
                 } />

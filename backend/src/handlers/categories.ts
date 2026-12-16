@@ -1,8 +1,10 @@
 import { getTenantContext } from '../services/tenantContext';
 import express, { Request, Response } from 'express';
+import { Prisma } from '@prisma/client';
 import { db } from '../db';
 import type { Category } from '../types';
 import { validateCategory, validateCategoryName, validateCategorySortOrder } from '../utils/validation';
+import { unwrapJsonColumn } from '../utils/jsonParser';
 import { logError } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
@@ -34,7 +36,7 @@ categoriesRouter.get('/', authenticateToken, async (req: Request, res: Response)
         sortOrder: true
       }
     });
-    res.json(categories);
+    res.json(categories.map((c) => ({ ...c, visibleTillIds: unwrapJsonColumn(c.visibleTillIds) })));
   } catch (error) {
     logError(error instanceof Error ? error : t('categories.log.fetchError'), {
       correlationId: (req as any).correlationId,
@@ -61,8 +63,8 @@ categoriesRouter.get('/:id', authenticateToken, async (req: Request, res: Respon
     if (!category) {
       return res.status(404).json({ error: t('categories.notFound') });
     }
-    
-    res.json(category);
+
+    res.json({ ...category, visibleTillIds: unwrapJsonColumn(category.visibleTillIds) });
   } catch (error) {
     logError(error instanceof Error ? error : t('categories.log.fetchOneError'), {
       correlationId: (req as any).correlationId,
@@ -90,7 +92,15 @@ categoriesRouter.post('/', authenticateToken, requireAdmin, async (req: Request,
         return res.status(400).json({ error: t('categories.validationFailed'), details: [sortOrderError] });
       }
     }
-    
+
+    // Legacy clients/rows may send the array JSON-encoded; accept the encoding, not junk
+    const unwrappedVisibleTillIds = visibleTillIds === undefined
+      ? undefined
+      : unwrapJsonColumn<number[]>(visibleTillIds as any);
+    if (unwrappedVisibleTillIds !== undefined && !Array.isArray(unwrappedVisibleTillIds)) {
+      return res.status(400).json({ error: t('categories.validationFailed'), details: [t('errors:categories.invalidData')] });
+    }
+
     // If sortOrder is not provided, compute max(sortOrder) + 1 over existing categories
     let newSortOrder = sortOrder;
     if (newSortOrder === undefined) {
@@ -100,12 +110,20 @@ categoriesRouter.post('/', authenticateToken, requireAdmin, async (req: Request,
       });
       newSortOrder = (maxCategory?.sortOrder ?? -1) + 1;
     }
-    
+
+    const duplicate = await db.category.findFirst({
+      where: { tenantId: getTenantContext(), name: name.trim() },
+      select: { id: true }
+    });
+    if (duplicate) {
+      return res.status(409).json({ error: t('errors:categories.duplicateName') });
+    }
+
     const category = await db.category.create({
       data: {
         tenantId: getTenantContext(),
         name,
-        visibleTillIds: visibleTillIds || [],
+        visibleTillIds: unwrappedVisibleTillIds || [],
         sortOrder: newSortOrder
       },
       select: {
@@ -115,9 +133,12 @@ categoriesRouter.post('/', authenticateToken, requireAdmin, async (req: Request,
         sortOrder: true
       }
     });
-    
-    res.status(201).json(category);
+
+    res.status(201).json({ ...category, visibleTillIds: unwrapJsonColumn(category.visibleTillIds) });
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return res.status(409).json({ error: t('errors:categories.duplicateName') });
+    }
     logError(error instanceof Error ? error : t('categories.log.createError'), {
       correlationId: (req as any).correlationId,
     });
@@ -145,6 +166,14 @@ categoriesRouter.put('/:id', authenticateToken, requireAdmin, async (req: Reques
       if (nameError) {
         return res.status(400).json({ error: t('categories.validationFailed'), details: [nameError] });
       }
+
+      const duplicate = await db.category.findFirst({
+        where: { tenantId: getTenantContext(), name: name.trim(), id: { not: Number(id) } },
+        select: { id: true }
+      });
+      if (duplicate) {
+        return res.status(409).json({ error: t('errors:categories.duplicateName') });
+      }
     }
     
     // Validate sortOrder if provided
@@ -154,18 +183,25 @@ categoriesRouter.put('/:id', authenticateToken, requireAdmin, async (req: Reques
         return res.status(400).json({ error: t('categories.validationFailed'), details: [sortOrderError] });
       }
     }
-    
+
+    const unwrappedVisibleTillIds = visibleTillIds === undefined
+      ? undefined
+      : unwrapJsonColumn<number[]>(visibleTillIds as any);
+    if (unwrappedVisibleTillIds !== undefined && !Array.isArray(unwrappedVisibleTillIds)) {
+      return res.status(400).json({ error: t('categories.validationFailed'), details: [t('errors:categories.invalidData')] });
+    }
+
     const data: any = {};
     if (name !== undefined) {
       data.name = name;
     }
-    if (visibleTillIds !== undefined) {
-      data.visibleTillIds = visibleTillIds;
+    if (unwrappedVisibleTillIds !== undefined) {
+      data.visibleTillIds = unwrappedVisibleTillIds;
     }
     if (sortOrder !== undefined) {
       data.sortOrder = sortOrder;
     }
-    
+
     const category = await db.category.update({
       where: { id: Number(id) },
       data,
@@ -176,9 +212,12 @@ categoriesRouter.put('/:id', authenticateToken, requireAdmin, async (req: Reques
         sortOrder: true
       }
     });
-    
-    res.json(category);
+
+    res.json({ ...category, visibleTillIds: unwrapJsonColumn(category.visibleTillIds) });
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return res.status(409).json({ error: t('errors:categories.duplicateName') });
+    }
     logError(error instanceof Error ? error : t('categories.log.updateError'), {
       correlationId: (req as any).correlationId,
     });

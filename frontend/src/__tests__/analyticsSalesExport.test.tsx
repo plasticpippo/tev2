@@ -9,7 +9,6 @@ import { BreakdownSection } from '../../components/analytics/BreakdownSection';
 // assertions need them resolved before render.
 import i18n from '../i18n';
 import { beforeAll } from 'vitest';
-import { useToast } from '../../contexts/ToastContext';
 
 beforeAll(async () => {
   await i18n.loadNamespaces(['admin']);
@@ -28,6 +27,8 @@ vi.mock('../../services/analyticsService', () => ({
   fetchTillSales: vi.fn(() => Promise.resolve([])),
   fetchSalesExport: (...args: unknown[]) => fetchSalesExportMock(...args),
 }));
+import { fetchPaymentMix } from '../../services/analyticsService';
+const fetchPaymentMixMock = fetchPaymentMix as unknown as ReturnType<typeof vi.fn>;
 
 const createObjectURLMock = vi.fn(() => 'blob:mock-url');
 const revokeObjectURLMock = vi.fn();
@@ -121,5 +122,36 @@ describe('BreakdownSection raw sales export button', () => {
     await waitFor(() => {
       expect(button).not.toBeDisabled();
     });
+  });
+});
+
+describe('BreakdownSection payment mix grouping', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  // A25: legacy rows store mixed casings ('CASH'/'cash'/'card') — one merged
+  // row per canonical method, counts as plain integers (A24).
+  it('merges mixed-casing methods into one row per method with plain counts', async () => {
+    fetchPaymentMixMock.mockResolvedValueOnce({
+      items: [
+        { paymentMethod: 'CASH', count: 3, gross: 72, tip: 0, net: 72 },
+        { paymentMethod: 'cash', count: 2, gross: 45.96, tip: 0, net: 45.96 },
+        { paymentMethod: 'Card', count: 1, gross: 10, tip: 1, net: 11 },
+      ],
+      summary: { count: 6, gross: 127.96, tip: 1, net: 128.96 },
+    });
+    renderSection();
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Cash')).toHaveLength(1);
+      expect(screen.getAllByText('Card')).toHaveLength(1);
+    });
+    // merged transaction count rendered as a plain integer, not money
+    const cashRow = screen.getByText('Cash').closest('tr');
+    expect(cashRow?.textContent).toContain('5');
+    expect(screen.queryByText('€5,00')).not.toBeInTheDocument();
+    // merged cash gross (gross and net columns are equal — tip is 0)
+    expect(screen.getAllByText('€117,96')).toHaveLength(2);
   });
 });

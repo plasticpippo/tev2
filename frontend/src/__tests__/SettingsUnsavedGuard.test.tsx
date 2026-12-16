@@ -74,10 +74,12 @@ describe('Settings unsaved-changes guard', () => {
     expect(screen.getByDisplayValue('Changed')).toBeInTheDocument();
   });
 
-  it('clears the dirty flag after a successful save', () => {
+  it('clears the dirty flag after a successful save', async () => {
     renderPage();
     fireEvent.change(screen.getByDisplayValue('Orig'), { target: { value: 'Changed' } });
     fireEvent.click(screen.getByRole('button', { name: 'settings.businessInfo.save' }));
+    // The save awaits the real PUT; the dirty flag clears only once it resolves.
+    await screen.findByText('settings.businessInfo.saveSuccess');
     fireEvent.click(screen.getByText('settings.tabs.tax'));
     expect(screen.getByTestId('tax-page')).toBeInTheDocument();
     expect(screen.queryByText('settings.unsavedChangesWarning')).toBeNull();

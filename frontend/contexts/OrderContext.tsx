@@ -185,6 +185,7 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
         try {
           const result = await api.saveOrderSession(orderItems);
           if (result && result.id) {
+            // Session saved (idempotent empty save after a settled check): nothing to report.
           } else {
             console.warn(t('orderContext.emptySessionSaveFailed'));
           }

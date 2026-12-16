@@ -49,7 +49,10 @@ const ChangeIndicator: React.FC<{ value: number | null | undefined; suffix?: str
   value,
   suffix = '%',
 }) => {
-  if (value === null || value === undefined) return null;
+  // A30: a change against a zero previous period is undefined — show '—'
+  if (value === null || value === undefined) {
+    return <span className="text-sm text-slate-500">—</span>;
+  }
   const isPositive = value >= 0;
   return (
     <span className={`text-sm font-medium ${isPositive ? 'text-green-400' : 'text-red-400'}`}>
@@ -59,6 +62,10 @@ const ChangeIndicator: React.FC<{ value: number | null | undefined; suffix?: str
     </span>
   );
 };
+
+// Growth from a zero previous period has no defined percentage
+const pctWithBaseline = (previous: number, percent: number | null | undefined): number | null =>
+  previous === 0 ? null : percent ?? null;
 
 export const ProfitAnalyticsPanel: React.FC = () => {
   const { t } = useTranslation('admin');
@@ -146,13 +153,13 @@ export const ProfitAnalyticsPanel: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
         <h2 className="text-2xl font-bold text-slate-300 self-start sm:self-center">
-          {t('profitAnalytics.title', 'Profit Analytics')}
+          {t('profitAnalytics.title')}
         </h2>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
           <DateRangeButton range="today" label={t('analytics.today')} />
           <DateRangeButton range="last7Days" label={t('analytics.last7Days')} />
           <DateRangeButton range="last30Days" label={t('analytics.last30Days')} />
-          <DateRangeButton range="thisMonth" label={t('profitAnalytics.thisMonth', 'This Month')} />
+          <DateRangeButton range="thisMonth" label={t('profitAnalytics.thisMonth')} />
           <DateRangeButton range="custom" label={t('analytics.custom')} />
         </div>
       </div>
@@ -201,14 +208,14 @@ export const ProfitAnalyticsPanel: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-slate-800 rounded-lg p-5">
               <p className="text-sm text-slate-400 mb-1">
-                {t('profitAnalytics.revenue', 'Revenue')}
+                {t('profitAnalytics.revenue')}
               </p>
               <p className="text-2xl font-bold text-white">{formatCurrency(summary.revenue)}</p>
               {comparison && (
                 <div className="mt-2">
-                  <ChangeIndicator value={comparison.changes.revenueChangePercent} />
+                  <ChangeIndicator value={pctWithBaseline(comparison.previous.revenue, comparison.changes.revenueChangePercent)} />
                   <span className="text-xs text-slate-500 ml-1">
-                    {t('profitAnalytics.vsPrevPeriod', 'vs prev period')}
+                    {t('profitAnalytics.vsPrevPeriod')}
                   </span>
                 </div>
               )}
@@ -216,14 +223,14 @@ export const ProfitAnalyticsPanel: React.FC = () => {
 
             <div className="bg-slate-800 rounded-lg p-5">
               <p className="text-sm text-slate-400 mb-1">
-                {t('profitAnalytics.cogs', 'COGS')}
+                {t('profitAnalytics.cogs')}
               </p>
               <p className="text-2xl font-bold text-white">{formatCost(summary.cogs, 2)}</p>
               {comparison && (
                 <div className="mt-2">
-                  <ChangeIndicator value={comparison.changes.cogsChangePercent} />
+                  <ChangeIndicator value={pctWithBaseline(comparison.previous.cogs, comparison.changes.cogsChangePercent)} />
                   <span className="text-xs text-slate-500 ml-1">
-                    {t('profitAnalytics.vsPrevPeriod', 'vs prev period')}
+                    {t('profitAnalytics.vsPrevPeriod')}
                   </span>
                 </div>
               )}
@@ -231,16 +238,16 @@ export const ProfitAnalyticsPanel: React.FC = () => {
 
             <div className="bg-slate-800 rounded-lg p-5">
               <p className="text-sm text-slate-400 mb-1">
-                {t('profitAnalytics.grossProfit', 'Gross Profit')}
+                {t('profitAnalytics.grossProfit')}
               </p>
               <p className="text-2xl font-bold text-white">
                 {formatCurrency(summary.grossProfit)}
               </p>
               {comparison && (
                 <div className="mt-2">
-                  <ChangeIndicator value={comparison.changes.grossProfitChangePercent} />
+                  <ChangeIndicator value={pctWithBaseline(comparison.previous.grossProfit, comparison.changes.grossProfitChangePercent)} />
                   <span className="text-xs text-slate-500 ml-1">
-                    {t('profitAnalytics.vsPrevPeriod', 'vs prev period')}
+                    {t('profitAnalytics.vsPrevPeriod')}
                   </span>
                 </div>
               )}
@@ -248,7 +255,7 @@ export const ProfitAnalyticsPanel: React.FC = () => {
 
             <div className="bg-slate-800 rounded-lg p-5">
               <p className="text-sm text-slate-400 mb-1">
-                {t('profitAnalytics.marginPercent', 'Margin %')}
+                {t('profitAnalytics.marginPercent')}
               </p>
               <p className={`text-2xl font-bold ${marginColor(summary.marginPercent)}`}>
                 {formatPercent(summary.marginPercent)}
@@ -257,7 +264,7 @@ export const ProfitAnalyticsPanel: React.FC = () => {
                 <div className="mt-2">
                   <ChangeIndicator value={comparison.changes.marginChangePp} suffix="pp" />
                   <span className="text-xs text-slate-500 ml-1">
-                    {t('profitAnalytics.vsPrevPeriod', 'vs prev period')}
+                    {t('profitAnalytics.vsPrevPeriod')}
                   </span>
                 </div>
               )}
@@ -267,7 +274,7 @@ export const ProfitAnalyticsPanel: React.FC = () => {
           {trend.length > 0 && (
             <div className="bg-slate-800 rounded-lg p-5">
               <h3 className="text-lg font-semibold text-slate-300 mb-4">
-                {t('profitAnalytics.marginTrend', 'Margin Trend')}
+                {t('profitAnalytics.marginTrend')}
               </h3>
               <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
@@ -305,7 +312,7 @@ export const ProfitAnalyticsPanel: React.FC = () => {
                     <Legend formatter={(value: string) => <span style={{ color: CHART_THEME.axisText }}>{value}</span>} />
                     <Bar
                       yAxisId="margin"
-                      name={t('profitAnalytics.marginPercent', 'Margin %')}
+                      name={t('profitAnalytics.marginPercent')}
                       dataKey="marginPercent"
                       fill={CHART_THEME.accent}
                       radius={[3, 3, 0, 0]}
@@ -328,7 +335,7 @@ export const ProfitAnalyticsPanel: React.FC = () => {
           {categories.length > 0 && (
             <div className="bg-slate-800 rounded-lg p-5">
               <h3 className="text-lg font-semibold text-slate-300 mb-4">
-                {t('profitAnalytics.categoryBreakdown', 'Category Breakdown')}
+                {t('profitAnalytics.categoryBreakdown')}
               </h3>
               <div className="space-y-4">
                 {categories.map((cat) => (
@@ -351,10 +358,10 @@ export const ProfitAnalyticsPanel: React.FC = () => {
                     </div>
                     <div className="flex justify-between mt-1">
                       <span className="text-xs text-amber-400">
-                        {t('profitAnalytics.revenue', 'Rev')}: {formatCurrency(cat.revenue)}
+                        {t('profitAnalytics.revenue')}: {formatCurrency(cat.revenue)}
                       </span>
                       <span className="text-xs text-red-400">
-                        {t('profitAnalytics.cogs', 'COGS')}: {formatCost(cat.cogs, 2)}
+                        {t('profitAnalytics.cogs')}: {formatCost(cat.cogs, 2)}
                       </span>
                     </div>
                   </div>
@@ -366,29 +373,29 @@ export const ProfitAnalyticsPanel: React.FC = () => {
           {topProducts.length > 0 && (
             <div className="bg-slate-800 rounded-lg p-5">
               <h3 className="text-lg font-semibold text-slate-300 mb-4">
-                {t('profitAnalytics.topProductsByMargin', 'Top Products by Margin')}
+                {t('profitAnalytics.topProductsByMargin')}
               </h3>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-slate-700">
                       <th className="text-left py-3 px-2 text-slate-400 font-medium">
-                        {t('profitAnalytics.product', 'Product')}
+                        {t('profitAnalytics.product')}
                       </th>
                       <th className="text-left py-3 px-2 text-slate-400 font-medium">
-                        {t('profitAnalytics.variant', 'Variant')}
+                        {t('profitAnalytics.variant')}
                       </th>
                       <th className="text-right py-3 px-2 text-slate-400 font-medium">
-                        {t('profitAnalytics.revenue', 'Revenue')}
+                        {t('profitAnalytics.revenue')}
                       </th>
                       <th className="text-right py-3 px-2 text-slate-400 font-medium">
-                        {t('profitAnalytics.cogs', 'COGS')}
+                        {t('profitAnalytics.cogs')}
                       </th>
                       <th className="text-right py-3 px-2 text-slate-400 font-medium">
-                        {t('profitAnalytics.grossProfit', 'Margin')}
+                        {t('profitAnalytics.grossProfit')}
                       </th>
                       <th className="text-right py-3 px-2 text-slate-400 font-medium">
-                        {t('profitAnalytics.marginPercent', 'Margin %')}
+                        {t('profitAnalytics.marginPercent')}
                       </th>
                     </tr>
                   </thead>
@@ -419,21 +426,32 @@ export const ProfitAnalyticsPanel: React.FC = () => {
 
           <div className="bg-slate-800 rounded-lg p-5">
             <div className="flex items-start gap-3">
-              {costCoverage < 50 ? (
+              {summary.transactionCount === 0 ? (
+                // A27: no sales in the period — cost coverage is meaningless, stay neutral
+                <>
+                  <div className="flex-shrink-0 w-8 h-8 rounded-full bg-slate-500/20 flex items-center justify-center">
+                    <span className="text-slate-400 font-bold text-sm">i</span>
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-slate-300">
+                      {t('profitAnalytics.costCoverage')}
+                    </p>
+                    <p className="text-sm text-slate-400 mt-1">
+                      {t('profitAnalytics.noTransactions')}
+                    </p>
+                  </div>
+                </>
+              ) : costCoverage < 50 ? (
                 <>
                   <div className="flex-shrink-0 w-8 h-8 rounded-full bg-amber-500/20 flex items-center justify-center">
                     <span className="text-amber-500 font-bold text-sm">!</span>
                   </div>
                   <div>
                     <p className="text-sm font-medium text-amber-400">
-                      {t('profitAnalytics.costCoverageWarning', 'Low Cost Coverage')}
+                      {t('profitAnalytics.costCoverageWarning')}
                     </p>
                     <p className="text-sm text-slate-400 mt-1">
-                      {t(
-                        'profitAnalytics.costCoverageWarningDesc',
-                        'Only {{percent}}% of transactions have cost data. Add ingredient costs to more products for accurate profit tracking.',
-                        { percent: costCoverage.toFixed(0) }
-                      )}
+                      {t('profitAnalytics.costCoverageWarningDesc', { percent: costCoverage.toFixed(0) })}
                     </p>
                   </div>
                 </>
@@ -444,14 +462,10 @@ export const ProfitAnalyticsPanel: React.FC = () => {
                   </div>
                   <div>
                     <p className="text-sm font-medium text-slate-300">
-                      {t('profitAnalytics.costCoverage', 'Cost Coverage')}
+                      {t('profitAnalytics.costCoverage')}
                     </p>
                     <p className="text-sm text-slate-400 mt-1">
-                      {t(
-                        'profitAnalytics.costCoverageDesc',
-                        '{{percent}}% of transactions include cost data.',
-                        { percent: costCoverage.toFixed(0) }
-                      )}
+                      {t('profitAnalytics.costCoverageDesc', { percent: costCoverage.toFixed(0) })}
                     </p>
                   </div>
                 </>

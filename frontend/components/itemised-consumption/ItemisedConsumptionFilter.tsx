@@ -53,11 +53,13 @@ export const ItemisedConsumptionFilter: React.FC<FilterProps> = ({
   };
 
   const categoryName = categories.find(c => c.id.toString() === selectedCategory)?.name;
+  // DB enum values ('Ingredient'/'Sellable Good') shown as translated labels
+  const typeLabel = (type: string): string => type === 'Ingredient' ? t('stockItems.types.ingredient') : t('stockItems.types.sellableGood');
   const chips = [
     ...(startDate ? [{ label: `${t('filterBar.dateFrom')}: ${startDate}`, onRemove: () => setStartDate('') }] : []),
     ...(endDate ? [{ label: `${t('filterBar.dateTo')}: ${endDate}`, onRemove: () => setEndDate('') }] : []),
     ...(selectedCategory !== 'all' ? [{ label: `${t('filterBar.category')}: ${categoryName}`, onRemove: () => setSelectedCategory('all') }] : []),
-    ...(selectedStockItemType !== 'all' ? [{ label: `${t('filterBar.stockItemType')}: ${selectedStockItemType}`, onRemove: () => setSelectedStockItemType('all') }] : []),
+    ...(selectedStockItemType !== 'all' ? [{ label: `${t('filterBar.stockItemType')}: ${typeLabel(selectedStockItemType)}`, onRemove: () => setSelectedStockItemType('all') }] : []),
   ];
 
   return (
@@ -79,7 +81,7 @@ export const ItemisedConsumptionFilter: React.FC<FilterProps> = ({
           onChange={setSelectedStockItemType}
           options={[
             { value: 'all', label: t('itemisedConsumption.allTypes') },
-            ...stockItemTypes.map(type => ({ value: type, label: type })),
+            ...stockItemTypes.map(type => ({ value: type, label: typeLabel(type) })),
           ]}
           ariaLabel={t('filterBar.stockItemType')}
         />

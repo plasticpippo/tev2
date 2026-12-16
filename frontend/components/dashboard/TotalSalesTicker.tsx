@@ -4,6 +4,7 @@ import { format } from 'date-fns';
 import type { Transaction, Settings } from '@shared/types';
 import { getBusinessDayStart, isWithinBusinessDay, getBusinessDayRangeForDate, getCurrentBusinessDayLabel } from '../../utils/time';
 import { addMoney, roundMoney, formatMoney } from '../../utils/money';
+import { normalizePaymentMethod } from '../../utils/formatting';
 
 const StatCard: React.FC<{ title: string; value: string; color: string }> = ({ title, value, color }) => (
     <div className="bg-slate-800 p-4 rounded-lg text-center">
@@ -72,9 +73,10 @@ export const TotalSalesTicker: React.FC<{ transactions: Transaction[], settings:
         const totalTips = roundMoney(dayTransactions.reduce((sum, t) => addMoney(sum, t.tip), 0));
 
         const { totalCash, totalCard } = dayTransactions.reduce((acc, t) => {
-            if (t.paymentMethod === 'Cash') {
+            const method = normalizePaymentMethod(t.paymentMethod);
+            if (method === 'Cash') {
                 acc.totalCash = addMoney(acc.totalCash, t.total);
-            } else if (t.paymentMethod === 'Card') {
+            } else if (method === 'Card') {
                 acc.totalCard = addMoney(acc.totalCard, t.total);
             }
             return acc;

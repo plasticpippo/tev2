@@ -12,6 +12,7 @@ import { DatePicker } from './analytics/DatePicker';
 import { ComparisonToggle } from './analytics/ComparisonToggle';
 import { ComparisonChart } from './analytics/ComparisonChart';
 import { BreakdownSection } from './analytics/BreakdownSection';
+import { rangeToParams } from './analytics/BreakdownSection';
 import type { DateRange } from './analytics/BreakdownSection';
 
 interface HourlyData {
@@ -168,6 +169,7 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
   const filteredTransactions = useMemo(() => {
     const now = new Date();
     let startDate: Date;
+    let endDate: Date | undefined;
 
     switch (dateRange) {
       case 'week': {
@@ -189,9 +191,14 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
         break;
       }
       case 'custom': {
+        // Custom is a single-day picker — bound the client filter to that day
+        // (endDate inclusive; +1d then -1ms keeps the existing <= comparison)
         const d = new Date(selectedDate);
         d.setHours(0, 0, 0, 0);
         startDate = d;
+        endDate = new Date(d);
+        endDate.setDate(endDate.getDate() + 1);
+        endDate.setMilliseconds(endDate.getMilliseconds() - 1);
         break;
       }
       case 'today':
@@ -200,8 +207,16 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
         break;
     }
 
-    return transactions.filter(t => new Date(t.createdAt) >= startDate);
+    return transactions.filter(t => {
+      const txDate = new Date(t.createdAt);
+      if (txDate < startDate) return false;
+      if (endDate && txDate > endDate) return false;
+      return true;
+    });
   }, [transactions, dateRange, selectedDate, settings]);
+
+  // Panel period as yyyy-MM-dd bounds — scopes the product-performance fetch (A23)
+  const perfRange = rangeToParams(dateRange, selectedDate);
   
 const DateRangeButton: React.FC<{range: DateRange, label: string}> = ({range, label}) => (
 <button
@@ -352,11 +367,13 @@ className="px-2 py-1 min-h-11 text-xs bg-slate-700 hover:bg-slate-600 rounded tr
           )}
           
           {/* Top Performers */}
-          <TopPerformers 
-            transactions={filteredTransactions} 
-            products={products} 
-            categories={categories} 
-            includeAllProducts={true} 
+          <TopPerformers
+            transactions={filteredTransactions}
+            products={products}
+            categories={categories}
+            includeAllProducts={true}
+            startDate={perfRange.startDate}
+            endDate={perfRange.endDate}
           />
           
           {/* Breakdown: payment mix / staff / tills tables + 7x24 heatmap */}

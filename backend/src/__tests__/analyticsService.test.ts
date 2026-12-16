@@ -850,6 +850,25 @@ describe('analyticsService - Profit Analytics', () => {
       expect(result.summary.totalSales / 24).toBeCloseTo(legacyDailyAvg, 2);
     });
 
+    // A31: the bucket axis must use the same anchor as the queried window
+    // (businessDayEndHour), not autoStartTime.
+    it('A31: anchors buckets to businessDayEndHour when set (not autoStartTime)', async () => {
+      const settings = { autoStartTime: '16:00', businessDayEndHour: '06:00' };
+      mockPrisma.transaction.findMany.mockResolvedValue([
+        makeTransaction({ id: 1, createdAt: new Date('2026-04-10T07:30:00'), subtotal: 10, tax: 2, tip: 0, total: 12 }),
+      ]);
+
+      const result = await aggregateHourlySales('2026-04-10', settings);
+
+      // First bucket is the window opener 06:00 (was 16:00 = autoStartTime)
+      expect(result.hourlyData[0].hour).toBe('06:00');
+      // The 07:30 transaction lands in the 07:00 bucket with its stored total
+      const bucket = result.hourlyData.find(h => h.hour === '07:00');
+      expect(bucket?.total).toBe(12);
+      expect(bucket?.transactionCount).toBe(1);
+      expect(result.hourlyData.find(h => h.hour === '16:00')?.transactionCount ?? 0).toBe(0);
+    });
+
     // A1: slim projection — hourly fetch must not request relations.
     it('A1: uses a slim projection (createdAt/subtotal/tax/tip/total only)', async () => {
       mockPrisma.transaction.findMany.mockResolvedValue([]);

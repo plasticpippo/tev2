@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { Settings } from '@shared/types';
 import ConfirmationModal from './ConfirmationModal';
 import { createDailyClosing } from '../services/dailyClosingService';
-import { format } from 'date-fns';
+import { formatDate } from '../utils/formatting';
 
 interface DailyClosingButtonProps {
   settings: Settings;
@@ -26,7 +26,7 @@ export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ settings
       // Call the new API endpoint to create a daily closing
       const result = await createDailyClosing(new Date().toISOString(), userId);
       setIsConfirmModalOpen(false);
-      setSuccessMessage(t('dailyClosing.successMessage', { date: format(new Date(result.closedAt), 'MMM dd, yyyy HH:mm') }));
+      setSuccessMessage(t('dailyClosing.successMessage', { date: formatDate(result.closedAt) }));
     } catch (error) {
       console.error('Error creating daily closing:', error);
       alert(t('dailyClosing.errorMessage'));
@@ -41,7 +41,7 @@ export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ settings
         <button
           onClick={() => setIsConfirmModalOpen(true)}
           disabled={disabled || isProcessing}
-          className={`w-full bg-amber-60 hover:bg-amber-500 text-white font-bold py-3 rounded-md transition ${
+          className={`w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-3 rounded-md transition ${
             disabled || isProcessing ? 'opacity-50 cursor-not-allowed' : ''
           }`}
         >

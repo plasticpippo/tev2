@@ -9,6 +9,18 @@
     "invalidResetToken": "Token di reimpostazione non valido o scaduto",
     "deviceRevoked": "Questo dispositivo è stato disabilitato dal tuo amministratore"
   },
+  "authorization": {
+    "adminPrivilegesRequired": "Privilegi di amministratore richiesti",
+    "userNotAuthenticated": "Utente non autenticato",
+    "cannotModifyOtherUser": "Puoi modificare solo il tuo profilo",
+    "cannotAccessOtherUser": "Puoi accedere solo al tuo profilo",
+    "layoutIdRequired": "L'ID del layout è obbligatorio",
+    "invalidLayoutId": "ID layout non valido",
+    "layoutAccessDenied": "Accesso negato. Non sei il proprietario di questo layout.",
+    "layoutNotFound": "Layout non trovato",
+    "verifyLayoutOwnershipFailed": "Impossibile verificare la proprietà del layout",
+    "verifyAdminPrivilegesFailed": "Impossibile verificare i privilegi di amministratore"
+  },
   "validation": {
     "required": "Questo campo è obbligatorio",
     "invalidFormat": "Formato non valido",
@@ -26,6 +38,7 @@
     "variantNotFound": "Variante prodotto non trovata",
     "invalidPrice": "Valore prezzo non valido",
     "fetchFailed": "Impossibile recuperare i prodotti. Riprova più tardi.",
+    "searchFailed": "Impossibile cercare i prodotti",
     "fetchOneFailed": "Impossibile recuperare il prodotto. Riprova più tardi.",
     "createFailed": "Impossibile creare il prodotto. Controlla i dati e riprova.",
     "updateFailed": "Impossibile aggiornare il prodotto. Controlla i dati e riprova.",
@@ -175,6 +188,7 @@
     "validationFailed": "Convalida non riuscita",
     "billRequestFailed": "Impossibile richiedere il conto",
     "billRequested": "Conto richiesto correttamente",
+    "payFailed": "Impossibile pagare il conto",
     "conflict": "Questo conto è stato modificato da un altro utente. Aggiorna e riprova.",
     "sourceRequired": "L'origine è obbligatoria",
     "destinationRequired": "La destinazione è obbligatoria",
@@ -235,7 +249,21 @@
     "failedToFetchTillSales": "Recupero vendite per cassa fallito",
     "exportTooLarge": "Troppe transazioni da esportare (oltre 50.000). Restringi l'intervallo di date e riprova.",
     "exportRangeTooWide": "Intervallo di date troppo ampio. Massimo 366 giorni.",
-    "failedToFetchSalesExport": "Esportazione delle vendite non riuscita"
+    "failedToFetchSalesExport": "Esportazione delle vendite non riuscita",
+    "productPerformance": {
+      "fetchFailed": "Recupero performance prodotti fallito"
+    },
+    "topPerformers": {
+      "fetchFailed": "Recupero dei migliori prodotti fallito"
+    },
+    "hourlySales": {
+      "dateRequired": "La data è obbligatoria",
+      "fetchFailed": "Recupero vendite orarie fallito"
+    },
+    "compare": {
+      "datesRequired": "Due date (o intervalli di date) sono obbligatori",
+      "fetchFailed": "Confronto vendite orarie fallito"
+    }
   },
   "settings": {
     "notFound": "Impostazioni non trovate",
@@ -247,6 +275,7 @@
     "backupFailed": "Impossibile creare il backup del database. Riprova più tardi.",
     "emailConfigIncomplete": "Configurazione email incompleta. Host SMTP, utente e indirizzo mittente sono obbligatori quando l'email è abilitata.",
     "invalidSmtpPort": "Porta SMTP non valida. Deve essere compresa tra 1 e 65535.",
+    "businessNameTooLong": "Il nome azienda deve essere di 100 caratteri o meno.",
     "invalidReceiptNumberLength": "Lunghezza numero ricevuta non valida. Deve essere compresa tra 1 e 20.",
     "invalidReceiptStartNumber": "Numero iniziale ricevuta non valido. Deve essere almeno 1.",
     "invalidTaxMode": "Modalità tassazione non valida. Deve essere 'inclusive', 'exclusive' o 'none'.",
@@ -329,6 +358,9 @@
   "consumptionReports": {
     "fetchFailed": "Impossibile recuperare il report di consumo dettagliato. Riprova più tardi."
   },
+  "receipts": {
+    "notFound": "Ricevuta non trovata"
+  },
   "costManagement": {
     "costDecimalLimit": "Il costo non deve superare 6 cifre decimali",
     "stockItemNotFound": "Articolo magazzino {{id}} non trovato",
@@ -380,6 +412,7 @@
       "invalidPeriodRange": "La data di inizio periodo deve essere precedente a quella di fine",
       "generateFailed": "Impossibile generare il report varianza",
       "invalidStatus": "Valore stato non valido",
+      "invalidTransition": "Cambio di stato non consentito: i report passano da bozza a revisionato, poi a finale",
       "statusUpdateFailed": "Impossibile aggiornare lo stato del report varianza"
     }
   },
@@ -460,7 +493,17 @@
     "alreadyVoided": "La transazione è già stata annullata",
     "invalidVoidStatus": "Solo le transazioni completate o omaggio possono essere annullate",
     "voidFailed": "Annullamento transazione fallito",
-    "negativeDiscount": "Lo sconto non può essere negativo"
+    "negativeDiscount": "Lo sconto non può essere negativo",
+    "fetchConsumptionFailed": "Impossibile recuperare i dati di consumo della transazione",
+    "inventoryAuditFailed": "Impossibile eseguire il controllo dell'inventario"
+  },
+  "backup": {
+    "scheduleUpdateFailed": "Impossibile aggiornare la pianificazione del backup. Riprova più tardi.",
+    "getSettingsFailed": "Impossibile recuperare le impostazioni del backup. Riprova più tardi.",
+    "scheduleRequired": "Le impostazioni della pianificazione sono obbligatorie",
+    "saveSettingsFailed": "Impossibile salvare le impostazioni del backup. Riprova più tardi.",
+    "noFileUploaded": "Nessun file caricato",
+    "invalidFileType": "Tipo di file non valido. Consentiti: .sql, .sql.gz, .tar.gz"
   },
   "devices": {
     "fetchFailed": "Recupero dispositivi non riuscito",

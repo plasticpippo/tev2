@@ -1,9 +1,9 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Transaction, User, Till, Settings, Receipt, TransactionConsumption } from '../../shared/types';
-import { formatCurrency, formatDate } from '../utils/formatting';
+import { formatCurrency, formatDate, formatDateOnly, normalizePaymentMethod } from '../utils/formatting';
 import { addMoney, multiplyMoney } from '../utils/money';
-import { getBusinessDayStart } from '../utils/time';
+import { getBusinessDayStart, getBusinessDayRangeForDate, getCurrentBusinessDayLabel } from '../utils/time';
 import { ReceiptGenerationModal } from './ReceiptGenerationModal';
 import { InvoiceGenerationModal } from './InvoiceGenerationModal';
 import { getAuthHeaders } from '../services/apiBase';
@@ -63,12 +63,13 @@ export const TransactionHistory: React.FC<TransactionHistoryProps> = ({ transact
         startDate = getBusinessDayStart(settings);
         break;
       case 'yesterday': {
-        const yesterday = new Date(now);
-        yesterday.setDate(yesterday.getDate() - 1);
-        yesterday.setHours(0, 0, 0, 0);
-        startDate = yesterday;
-        endDate = new Date(yesterday);
-        endDate.setHours(23, 59, 59, 999);
+        // Previous business day, same window semantics as the Dashboard ticker
+        const label = getCurrentBusinessDayLabel(settings);
+        label.setDate(label.getDate() - 1);
+        const range = getBusinessDayRangeForDate(label, settings);
+        startDate = range.start;
+        // range.end is exclusive; the filter compares <= so step back 1ms
+        endDate = new Date(range.end.getTime() - 1);
         break;
       }
       case '7days': {
@@ -84,6 +85,9 @@ export const TransactionHistory: React.FC<TransactionHistoryProps> = ({ transact
         break;
       }
       case 'custom': {
+        // A7: custom with no dates picked would filter to nothing — show empty
+        // list (with a hint in the UI) instead of silently unbounded "all"
+        if (!customStart && !customEnd) return [];
         if (customStart) {
           const [sh, sm] = (customStartTime || '00:00').split(':').map(Number);
           startDate = new Date(customStart);
@@ -106,7 +110,8 @@ export const TransactionHistory: React.FC<TransactionHistoryProps> = ({ transact
       if (selectedUserId !== 'all') {
         // Transaction.userId is the internal Int id; match via userName snapshot.
         const selectedUser = users.find(u => u.id === selectedUserId);
-        if (selectedUser && t.userName !== selectedUser.name) return false;
+        // Legacy rows snapshot the username, newer ones the display name — match either
+        if (selectedUser && t.userName !== selectedUser.name && t.userName !== selectedUser.username) return false;
       }
       return true;
     });
@@ -221,7 +226,7 @@ export const TransactionHistory: React.FC<TransactionHistoryProps> = ({ transact
 
   const handleConfirmVoid = useCallback(async () => {
     if (!selectedTransaction || !voidReason.trim()) {
-      setVoidError('A reason is required to void a transaction.');
+      setVoidError(t('transactions.void.reasonRequired'));
       return;
     }
     setIsVoiding(true);
@@ -238,7 +243,16 @@ export const TransactionHistory: React.FC<TransactionHistoryProps> = ({ transact
       setIsVoiding(false);
     }
   }, [selectedTransaction, voidReason, onDataUpdate]);
-    
+
+  // Backend consumption check emits internal issue codes ('orphaned_reference',
+  // 'recipe_item_zero_deduction:<item>'); show them human-readable, fall back to the raw code.
+  const consumptionIssueLabel = (code: string): string => {
+    const [key, name] = code.split(':');
+    if (key === 'orphaned_reference') return t('transactions.details.issue.orphanedReference');
+    if (key === 'recipe_item_zero_deduction') return t('transactions.details.issue.zeroDeduction', { name: name ?? '' });
+    return code;
+  };
+
 const DATE_PRESETS: { key: DateRangePreset; labelKey: string }[] = [
     { key: 'today', labelKey: 'transactions.dateRange.today' },
     { key: 'yesterday', labelKey: 'transactions.dateRange.yesterday' },
@@ -255,8 +269,8 @@ const userName = (id: string) => users.find(u => u.id === id)?.name ?? id;
 
 // Chips for non-default filters only (custom range, specific till/user).
 const activeFilterChips = [
-    ...(dateRange === 'custom' && customStart ? [{ label: `${t('transactions.filters.from')} ${customStart}`, onRemove: () => setCustomStart('') }] : []),
-    ...(dateRange === 'custom' && customEnd ? [{ label: `${t('transactions.filters.to')} ${customEnd}`, onRemove: () => setCustomEnd('') }] : []),
+    ...(dateRange === 'custom' && customStart ? [{ label: `${t('transactions.filters.from')} ${formatDateOnly(customStart)}`, onRemove: () => setCustomStart('') }] : []),
+    ...(dateRange === 'custom' && customEnd ? [{ label: `${t('transactions.filters.to')} ${formatDateOnly(customEnd)}`, onRemove: () => setCustomEnd('') }] : []),
     ...(selectedTillId !== 'all' ? [{ label: `${t('transactions.filters.till')}: ${tillName(selectedTillId)}`, onRemove: () => setSelectedTillId('all') }] : []),
     ...(selectedUserId !== 'all' ? [{ label: `${t('transactions.filters.user')}: ${userName(selectedUserId)}`, onRemove: () => setSelectedUserId('all') }] : []),
 ];
@@ -351,6 +365,9 @@ return (
             <div className="mb-2 text-slate-400 text-sm" aria-live="polite">
                 {t('transactions.found', { count: filteredTransactions.length, total: formatCurrency(totalFilteredSales) })}
             </div>
+            {dateRange === 'custom' && !customStart && !customEnd && (
+                <p className="mb-2 text-slate-500 text-sm">{t('transactions.customHint')}</p>
+            )}
 
             <div className="flex-grow grid grid-cols-1 md:grid-cols-2 gap-6 overflow-hidden">
                 <div className="overflow-y-auto pr-2 space-y-2">
@@ -361,7 +378,7 @@ return (
                             <div key={tx.id} className="flex flex-col">
                             <button
                                 onClick={() => setSelectedTransaction(tx)}
-                                className={`w-full text-left p-3 rounded-md transition ${selectedTransaction?.id === tx.id ? 'bg-amber-60 text-white' : 'bg-slate-900 hover:bg-slate-700'}`}
+                                className={`w-full text-left p-3 rounded-md transition ${selectedTransaction?.id === tx.id ? 'bg-amber-600 text-white' : 'bg-slate-900 hover:bg-slate-700'}`}
                                 aria-label={t('transactions.ariaLabels.transactionDetails', { id: tx.id, total: formatCurrency(tx.total), user: tx.userName, till: tx.tillName })}
                             >
                                 <div className="flex justify-between items-center">
@@ -369,7 +386,7 @@ return (
                                     <span className="text-xs text-slate-400">{tx.tillName}</span>
                                 </div>
                                 <div className="flex justify-between items-center text-sm">
-                                    <span className="text-slate-300">{tx.userName} ({tx.paymentMethod})</span>
+                                    <span className="text-slate-300">{tx.userName} ({normalizePaymentMethod(tx.paymentMethod)})</span>
                                     <span className="text-slate-400">{formatDate(tx.createdAt)}</span>
                                 </div>
                 {tx.status === 'complimentary' && (
@@ -379,7 +396,7 @@ return (
                 )}
                 {tx.status === 'voided' && (
                   <div className="flex justify-between items-center text-xs mt-1">
-                    <span className="text-red-400 font-semibold">VOIDED</span>
+                    <span className="text-red-400 font-semibold">{t('transactions.voided')}</span>
                     {tx.voidReason && (
                       <span className="text-red-300/70 text-xs truncate max-w-[60%]">{tx.voidReason}</span>
                     )}
@@ -387,9 +404,15 @@ return (
                 )}
                 {tx.receipt && (
                   <div className="flex justify-between items-center text-xs mt-1">
-                    <span className="bg-green-100 text-green-800 px-2 py-0.5 rounded text-xs font-medium">
-                      Receipt #{tx.receipt.receiptNumber}
-                    </span>
+                    {tx.receipt.status === 'draft' ? (
+                      <span className="bg-amber-100 text-amber-800 px-2 py-0.5 rounded text-xs font-medium">
+                        {t('transactions.details.draft')}
+                      </span>
+                    ) : (
+                      <span className="bg-green-100 text-green-800 px-2 py-0.5 rounded text-xs font-medium">
+                        {t('transactions.receipt', { id: tx.receipt.receiptNumber })}
+                      </span>
+                    )}
                   </div>
                 )}
               </button>
@@ -400,7 +423,13 @@ return (
                 <div className="bg-slate-900 rounded-lg p-4 overflow-y-auto">
                     {selectedTransaction ? (
                         <div>
-                            <h4 className="font-bold text-lg text-amber-400 mb-2">{t('transactions.receipt', { id: selectedTransaction.id })}</h4>
+                            <h4 className="font-bold text-lg text-amber-400 mb-2">
+                                {selectedTransaction.receipt?.status === 'draft'
+                                    ? t('transactions.details.draft')
+                                    : selectedTransaction.receipt?.receiptNumber
+                                        ? t('transactions.receipt', { id: selectedTransaction.receipt.receiptNumber })
+                                        : t('transactions.details.transaction', { id: selectedTransaction.id })}
+                            </h4>
                             <p className="text-sm text-slate-400 mb-4">{formatDate(selectedTransaction.createdAt)}</p>
                             {selectedTransaction.status === 'complimentary' && (
                                 <div className="mb-4 bg-purple-900/30 border border-purple-700/50 rounded-md p-2 text-center">
@@ -409,13 +438,13 @@ return (
                             )}
                             {selectedTransaction.status === 'voided' && (
                                 <div className="mb-4 bg-red-900/30 border border-red-700/50 rounded-md p-3">
-                                    <div className="text-red-400 font-semibold text-center mb-1">VOIDED</div>
+                                    <div className="text-red-400 font-semibold text-center mb-1">{t('transactions.voided')}</div>
                                     {selectedTransaction.voidReason && (
                                         <div className="text-red-300/70 text-xs text-center">{selectedTransaction.voidReason}</div>
                                     )}
                                     {selectedTransaction.voidedAt && (
                                         <div className="text-red-300/50 text-xs text-center mt-1">
-                                            Voided at {formatDate(selectedTransaction.voidedAt)}
+                                            {t('transactions.voidedAt', { date: formatDate(selectedTransaction.voidedAt) })}
                                         </div>
                                     )}
                                 </div>
@@ -430,26 +459,26 @@ return (
                             </div>
 
                             <div className="border-t border-slate-700 pt-3 mb-4">
-                                <div className="text-sm font-semibold text-slate-400 mb-2">Inventory Deduction</div>
+                                <div className="text-sm font-semibold text-slate-400 mb-2">{t('transactions.details.inventoryDeduction')}</div>
                                 {consumptionLoading ? (
-                                    <div className="text-sm text-slate-500">Loading...</div>
+                                    <div className="text-sm text-slate-500">{t('transactions.details.loading')}</div>
                                 ) : consumptionError ? (
                                     <div className="text-sm text-red-400">{consumptionError}</div>
                                 ) : consumptionData ? (
                                     <>
                                         {consumptionData.verdict === 'ok' && (
                                             <div className="text-sm text-green-400 mb-2">
-                                                Inventory deducted: {consumptionData.consumed.length} items / {consumptionData.totalConsumed} units
+                                                {t('transactions.details.inventoryDeducted', { items: consumptionData.consumed.length, units: consumptionData.totalConsumed })}
                                             </div>
                                         )}
                                         {consumptionData.verdict === 'none_no_recipe' && (
                                             <div className="text-sm text-slate-500 mb-2">
-                                                No inventory deducted - items have no recipe
+                                                {t('transactions.details.noInventoryDeducted')}
                                             </div>
                                         )}
                                         {consumptionData.verdict === 'review' && (
                                             <div className="text-sm text-amber-400 mb-2">
-                                                Review: {consumptionData.issues.join(', ')}
+                                                {t('transactions.details.review', { issues: consumptionData.issues.map(code => consumptionIssueLabel(code)).join(', ') })}
                                             </div>
                                         )}
                                         {consumptionData.consumed.length > 0 && (
@@ -460,7 +489,7 @@ return (
                                                             {row.quantity} x {row.stockItemName}
                                                             <span className="ml-2 text-slate-500">from {row.productName}/{row.variantName}</span>
                                                             {row.estimated && (
-                                                                <span className="ml-2 text-amber-500">(estimated)</span>
+                                                                <span className="ml-2 text-amber-500">{t('transactions.details.estimated')}</span>
                                                             )}
                                                         </span>
                                                     </div>
@@ -569,7 +598,7 @@ return (
       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
       </svg>
-      Void Transaction
+      {t('transactions.void.button')}
     </button>
   </div>
 ) : null}
@@ -601,22 +630,22 @@ return (
 {showVoidModal && selectedTransaction && (
   <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50" onClick={() => setShowVoidModal(false)}>
     <div className="bg-slate-800 rounded-lg p-6 max-w-md w-full mx-4 border border-slate-600" onClick={e => e.stopPropagation()}>
-      <h3 className="text-lg font-bold text-red-400 mb-2">Void Transaction #{selectedTransaction.id}</h3>
+      <h3 className="text-lg font-bold text-red-400 mb-2">{t('transactions.void.title', { id: selectedTransaction.id })}</h3>
       <p className="text-sm text-slate-400 mb-1">
-        Total: <span className="text-white font-semibold">{formatCurrency(selectedTransaction.total)}</span>
+        {t('transactions.void.total')} <span className="text-white font-semibold">{formatCurrency(selectedTransaction.total)}</span>
       </p>
       <p className="text-sm text-slate-400 mb-4">
-        This will restore stock for all items in this transaction and mark it as voided. This action cannot be undone.
+        {t('transactions.void.warning')}
       </p>
       <div className="mb-4">
         <label htmlFor="void-reason" className="block text-sm font-medium text-slate-300 mb-1">
-          Reason for voiding *
+          {t('transactions.void.reasonLabel')}
         </label>
         <textarea
           id="void-reason"
           value={voidReason}
           onChange={e => { setVoidReason(e.target.value); setVoidError(''); }}
-          placeholder="Enter the reason for voiding this transaction..."
+          placeholder={t('transactions.void.reasonPlaceholder')}
           className="w-full bg-slate-900 p-3 rounded-md border border-slate-700 text-sm text-white placeholder-slate-500 resize-none"
           rows={3}
           autoFocus
@@ -631,14 +660,14 @@ return (
           className="flex-1 bg-slate-600 hover:bg-slate-500 text-white font-medium py-2 px-4 rounded-md transition"
           disabled={isVoiding}
         >
-          Cancel
+          {t('transactions.void.cancel')}
         </button>
         <button
           onClick={handleConfirmVoid}
           className="flex-1 bg-red-600 hover:bg-red-500 text-white font-bold py-2 px-4 rounded-md transition disabled:opacity-50 disabled:cursor-not-allowed"
           disabled={isVoiding || !voidReason.trim()}
         >
-          {isVoiding ? 'Voiding...' : 'Confirm Void'}
+          {isVoiding ? t('transactions.void.confirming') : t('transactions.void.confirm')}
         </button>
       </div>
     </div>

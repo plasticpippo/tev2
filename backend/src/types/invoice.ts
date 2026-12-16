@@ -1,5 +1,6 @@
 import { TaxBreakdownItem } from './receipt';
 import { InvoiceStatus, Prisma } from '@prisma/client';
+import { unwrapJsonColumn } from '../utils/jsonParser';
 
 export type { TaxBreakdownItem };
 export { InvoiceStatus };
@@ -132,17 +133,18 @@ export function toInvoiceDTO(invoice: InvoiceRow): InvoiceResponseDTO {
     transactionId: invoice.transactionId,
     customerId: invoice.customerId,
     status: invoice.status,
-    businessSnapshot: invoice.businessSnapshot as Record<string, unknown>,
-    customerSnapshot: (invoice.customerSnapshot as unknown as InvoiceCustomerSnapshot | null) ?? null,
+    // Snapshots can be legacy double-encoded strings; always answer parsed.
+    businessSnapshot: unwrapJsonColumn<Record<string, unknown>>(invoice.businessSnapshot),
+    customerSnapshot: unwrapJsonColumn<InvoiceCustomerSnapshot | null>(invoice.customerSnapshot) ?? null,
     subtotal: Number(invoice.subtotal),
     tax: Number(invoice.tax),
-    taxBreakdown: (invoice.taxBreakdown as unknown as TaxBreakdownItem[] | null) ?? null,
+    taxBreakdown: unwrapJsonColumn<TaxBreakdownItem[] | null>(invoice.taxBreakdown),
     discount: Number(invoice.discount),
     discountReason: invoice.discountReason,
     tip: Number(invoice.tip),
     total: Number(invoice.total),
     paymentMethod: invoice.paymentMethod,
-    itemsSnapshot: invoice.itemsSnapshot as unknown as InvoiceItemSnapshot[],
+    itemsSnapshot: unwrapJsonColumn<InvoiceItemSnapshot[]>(invoice.itemsSnapshot),
     notes: invoice.notes,
     internalNotes: invoice.internalNotes,
     dueDate: invoice.dueDate,

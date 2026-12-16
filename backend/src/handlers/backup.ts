@@ -182,13 +182,13 @@ backupRouter.post('/local', authenticateToken, requireAdmin, async (req: Request
     const databaseUrl = process.env.DATABASE_URL;
 
     if (!databaseUrl) {
-      return res.status(500).json({ error: t('errors.settings.databaseConfigNotFound') });
+      return res.status(500).json({ error: t('errors:settings.databaseConfigNotFound') });
     }
 
     const urlMatch = databaseUrl.match(/postgresql:\/\/([^:]+):([^@]+)@([^:]+):(\d+)\/([^?]+)/);
 
     if (!urlMatch) {
-      return res.status(500).json({ error: t('errors.settings.invalidDatabaseConfig') });
+      return res.status(500).json({ error: t('errors:settings.invalidDatabaseConfig') });
     }
 
     const [, user, password, host, port, database] = urlMatch;
@@ -206,7 +206,7 @@ backupRouter.post('/local', authenticateToken, requireAdmin, async (req: Request
     const safeDatabase = sanitizeParam(database, 'database');
 
     if (!safeUser || !safeHost || !safePort || !safeDatabase) {
-      return res.status(500).json({ error: t('errors.settings.invalidDatabaseConfig') });
+      return res.status(500).json({ error: t('errors:settings.invalidDatabaseConfig') });
     }
 
     const env = { ...process.env, PGPASSWORD: password };
@@ -248,7 +248,7 @@ backupRouter.post('/local', authenticateToken, requireAdmin, async (req: Request
 
     if (exitCode !== 0) {
       logError(`pg_dump failed with exit code ${exitCode}: ${stderr}`, { correlationId: (req as any).correlationId });
-      return res.status(500).json({ error: t('errors.settings.backupFailed') });
+      return res.status(500).json({ error: t('errors:settings.backupFailed') });
     }
 
     logInfo('Database backup created successfully', { correlationId: (req as any).correlationId });
@@ -261,7 +261,7 @@ backupRouter.post('/local', authenticateToken, requireAdmin, async (req: Request
     logError(errorMessage, {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.settings.backupFailed') });
+    res.status(500).json({ error: t('errors:settings.backupFailed') });
   }
 });
 
@@ -275,12 +275,12 @@ backupRouter.post('/local/full', authenticateToken, requireAdmin, async (req: Re
   try {
     const databaseUrl = process.env.DATABASE_URL;
     if (!databaseUrl) {
-      return res.status(500).json({ error: t('errors.settings.databaseConfigNotFound') });
+      return res.status(500).json({ error: t('errors:settings.databaseConfigNotFound') });
     }
 
     const dbConfig = parseDatabaseUrl(databaseUrl);
     if (!dbConfig) {
-      return res.status(500).json({ error: t('errors.settings.invalidDatabaseConfig') });
+      return res.status(500).json({ error: t('errors:settings.invalidDatabaseConfig') });
     }
 
     const { user, password, host, port, database } = dbConfig;
@@ -313,7 +313,7 @@ backupRouter.post('/local/full', authenticateToken, requireAdmin, async (req: Re
 
     if (dumpResult.exitCode !== 0) {
       logError(`pg_dump failed with exit code ${dumpResult.exitCode}: ${dumpResult.stderr}`, { correlationId: (req as any).correlationId });
-      return res.status(500).json({ error: t('errors.settings.backupFailed') });
+      return res.status(500).json({ error: t('errors:settings.backupFailed') });
     }
 
     await fs.rm(stagingDir, { recursive: true, force: true });
@@ -360,7 +360,7 @@ backupRouter.post('/local/full', authenticateToken, requireAdmin, async (req: Re
       error: errorMessage,
     });
     if (!res.headersSent) {
-      res.status(500).json({ error: t('errors.settings.backupFailed') });
+      res.status(500).json({ error: t('errors:settings.backupFailed') });
     }
   } finally {
     try {
@@ -434,7 +434,7 @@ backupRouter.post('/restore/upload', authenticateToken, requireAdmin, backupUplo
   const t = req.t.bind(req);
 
   if (!req.file) {
-    return res.status(400).json({ error: t('errors.backup.noFileUploaded') });
+    return res.status(400).json({ error: t('errors:backup.noFileUploaded') });
   }
 
   const filename = req.file.originalname?.toLowerCase() || '';
@@ -443,17 +443,17 @@ backupRouter.post('/restore/upload', authenticateToken, requireAdmin, backupUplo
   const isTarGz = filename.endsWith('.tar.gz');
 
   if (!isSql && !isSqlGz && !isTarGz) {
-    return res.status(400).json({ error: t('errors.backup.invalidFileType') });
+    return res.status(400).json({ error: t('errors:backup.invalidFileType') });
   }
 
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
-    return res.status(500).json({ error: t('errors.settings.databaseConfigNotFound') });
+    return res.status(500).json({ error: t('errors:settings.databaseConfigNotFound') });
   }
 
   const dbConfig = parseDatabaseUrl(databaseUrl);
   if (!dbConfig) {
-    return res.status(500).json({ error: t('errors.settings.invalidDatabaseConfig') });
+    return res.status(500).json({ error: t('errors:settings.invalidDatabaseConfig') });
   }
 
   const job = createJob('restore');
@@ -912,7 +912,7 @@ backupRouter.put('/schedule', authenticateToken, requireAdmin, async (req: Reque
       correlationId: (req as any).correlationId,
       error: message,
     });
-    res.status(500).json({ error: t('errors.backup.scheduleUpdateFailed') });
+    res.status(500).json({ error: t('errors:backup.scheduleUpdateFailed') });
   }
 });
 
@@ -938,7 +938,7 @@ backupRouter.get('/settings', authenticateToken, requireAdmin, async (req: Reque
       correlationId: (req as any).correlationId,
       error: errorMessage,
     });
-    res.status(500).json({ error: t('errors.backup.getSettingsFailed') });
+    res.status(500).json({ error: t('errors:backup.getSettingsFailed') });
   }
 });
 
@@ -947,7 +947,7 @@ backupRouter.put('/settings', authenticateToken, requireAdmin, async (req: Reque
   const { schedule, retention } = req.body;
 
   if (!schedule && retention === undefined) {
-    return res.status(400).json({ error: t('errors.backup.scheduleRequired') });
+    return res.status(400).json({ error: t('errors:backup.scheduleRequired') });
   }
 
   try {
@@ -980,6 +980,6 @@ backupRouter.put('/settings', authenticateToken, requireAdmin, async (req: Reque
       correlationId: (req as any).correlationId,
       error: message,
     });
-    res.status(500).json({ error: t('errors.backup.saveSettingsFailed') });
+    res.status(500).json({ error: t('errors:backup.saveSettingsFailed') });
   }
 });

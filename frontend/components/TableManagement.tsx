@@ -427,6 +427,15 @@ const TipsPopover: React.FC<{ tips: string[] }> = ({ tips }) => {
   const { t } = useTranslation('admin');
   const [open, setOpen] = useState(false);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
   return (
     <div className="relative">
       <button
@@ -642,7 +651,7 @@ onClick={() => setActiveTab('layout')}
 title={t('tables.manageTableLayouts')}
 >
 {t('tables.layout')}
-<span className="text-xs bg-slate-700 rounded-full w-5 h-5 flex items-center justify-center">L</span>
+<span className="text-xs bg-slate-700 rounded-full px-1.5 h-5 flex items-center justify-center">{t('tables.shortcuts.layout')}</span>
 </button>
 <button
 className={`btn min-h-11 ${activeTab === 'rooms' ? 'btn-primary' : 'btn-secondary'} text-sm`}
@@ -650,7 +659,7 @@ onClick={() => setActiveTab('rooms')}
 title={t('tables.manageRoomOrganization')}
 >
 {t('tables.rooms')}
-<span className="text-xs bg-slate-700 rounded-full w-5 h-5 flex items-center justify-center">M</span>
+<span className="text-xs bg-slate-700 rounded-full px-1.5 h-5 flex items-center justify-center">{t('tables.shortcuts.rooms')}</span>
 </button>
 <button
 className={`btn min-h-11 ${activeTab === 'tables' ? 'btn-primary' : 'btn-secondary'} text-sm`}
@@ -658,7 +667,7 @@ onClick={() => setActiveTab('tables')}
 title={t('tables.manageIndividualTables')}
 >
 {t('tables.tables')}
-<span className="text-xs bg-slate-700 rounded-full w-5 h-5 flex items-center justify-center">T</span>
+<span className="text-xs bg-slate-700 rounded-full px-1.5 h-5 flex items-center justify-center">{t('tables.shortcuts.tables')}</span>
 </button>
         </div>
       </div>

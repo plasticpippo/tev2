@@ -5,7 +5,7 @@ import type { InventoryAuditResult } from '../../shared/types';
 import { formatDate } from '../utils/formatting';
 
 export const InventoryAuditPanel: React.FC = () => {
-  const { t: _t } = useTranslation('admin');
+  const { t } = useTranslation('admin');
   const [auditResult, setAuditResult] = useState<InventoryAuditResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -23,7 +23,7 @@ export const InventoryAuditPanel: React.FC = () => {
       const result = await getInventoryAudit(filters);
       setAuditResult(result);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load audit');
+      setError(err instanceof Error ? err.message : t('inventoryAudit.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -31,34 +31,40 @@ export const InventoryAuditPanel: React.FC = () => {
 
   useEffect(() => {
     loadAudit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount
   }, []);
 
   const handleRunAudit = () => {
+    if (fromDate && toDate && fromDate > toDate) {
+      setError(t('inventoryAudit.invalidRange'));
+      setAuditResult(null);
+      return;
+    }
     loadAudit();
   };
 
   const formatIssue = (issue: string): string => {
     if (issue === 'none_no_recipe') {
-      return 'No inventory deducted - no recipe';
+      return t('inventoryAudit.issueNoRecipe');
     }
     if (issue === 'orphaned_reference') {
-      return 'Orphaned stock reference';
+      return t('inventoryAudit.issueOrphaned');
     }
     if (issue.startsWith('recipe_item_zero_deduction:')) {
       const itemName = issue.split(':')[1];
-      return `Recipe item has zero deduction: ${itemName}`;
+      return t('inventoryAudit.issueZeroDeduction', { name: itemName });
     }
     return issue;
   };
 
   return (
     <div className="h-full flex flex-col p-4">
-      <h2 className="text-2xl font-bold text-slate-300 mb-4">Inventory Audit</h2>
+      <h2 className="text-2xl font-bold text-slate-300 mb-4">{t('inventoryAudit.title')}</h2>
 
       <div className="bg-slate-800 p-4 rounded-lg mb-4">
         <div className="flex flex-wrap gap-4 items-end">
           <div className="flex-1 min-w-48">
-            <label className="block text-sm text-slate-400 mb-1">From Date</label>
+            <label className="block text-sm text-slate-400 mb-1">{t('inventoryAudit.fromDate')}</label>
             <input
               type="date"
               value={fromDate}
@@ -67,7 +73,7 @@ export const InventoryAuditPanel: React.FC = () => {
             />
           </div>
           <div className="flex-1 min-w-48">
-            <label className="block text-sm text-slate-400 mb-1">To Date</label>
+            <label className="block text-sm text-slate-400 mb-1">{t('inventoryAudit.toDate')}</label>
             <input
               type="date"
               value={toDate}
@@ -79,7 +85,7 @@ export const InventoryAuditPanel: React.FC = () => {
             onClick={handleRunAudit}
             className="bg-amber-500 hover:bg-amber-400 text-white font-bold py-2 px-4 rounded-md transition"
           >
-            Run Audit
+            {t('inventoryAudit.runAudit')}
           </button>
         </div>
       </div>
@@ -91,36 +97,41 @@ export const InventoryAuditPanel: React.FC = () => {
       )}
 
       {loading ? (
-        <div className="text-center text-slate-400 py-8">Loading audit data...</div>
+        <div className="text-center text-slate-400 py-8">{t('inventoryAudit.loading')}</div>
       ) : auditResult ? (
         <>
           <div className="bg-slate-800 p-4 rounded-lg mb-4">
             <div className="flex gap-8">
               <div>
-                <div className="text-sm text-slate-400">Total Scanned</div>
+                <div className="text-sm text-slate-400">{t('inventoryAudit.totalScanned')}</div>
                 <div className="text-2xl font-bold text-slate-300">{auditResult.totalScanned}</div>
               </div>
               <div>
-                <div className="text-sm text-slate-400">Flagged</div>
+                <div className="text-sm text-slate-400">{t('inventoryAudit.flagged')}</div>
                 <div className="text-2xl font-bold text-amber-400">{auditResult.flagged.length}</div>
               </div>
             </div>
           </div>
 
-          {auditResult.flagged.length === 0 ? (
+          {auditResult.totalScanned === 0 ? (
+            // nothing scanned (e.g. inverted range) is not the same as "all clean"
+            <div className="text-center text-slate-400 py-8">
+              {t('inventoryAudit.noTransactions')}
+            </div>
+          ) : auditResult.flagged.length === 0 ? (
             <div className="text-center text-green-400 py-8">
-              No issues found. All transactions have proper inventory deduction.
+              {t('inventoryAudit.noIssues')}
             </div>
           ) : (
             <div className="flex-1 overflow-auto bg-slate-800 rounded-lg">
               <table className="w-full">
                 <thead className="bg-slate-700 sticky top-0">
                   <tr>
-                    <th className="text-left text-slate-300 px-4 py-3 text-sm font-semibold">ID</th>
-                    <th className="text-left text-slate-300 px-4 py-3 text-sm font-semibold">Date</th>
-                    <th className="text-left text-slate-300 px-4 py-3 text-sm font-semibold">Status</th>
-                    <th className="text-left text-slate-300 px-4 py-3 text-sm font-semibold">Cashier</th>
-                    <th className="text-left text-slate-300 px-4 py-3 text-sm font-semibold">Issues</th>
+                    <th className="text-left text-slate-300 px-4 py-3 text-sm font-semibold">{t('inventoryAudit.colId')}</th>
+                    <th className="text-left text-slate-300 px-4 py-3 text-sm font-semibold">{t('inventoryAudit.colDate')}</th>
+                    <th className="text-left text-slate-300 px-4 py-3 text-sm font-semibold">{t('inventoryAudit.colStatus')}</th>
+                    <th className="text-left text-slate-300 px-4 py-3 text-sm font-semibold">{t('inventoryAudit.colCashier')}</th>
+                    <th className="text-left text-slate-300 px-4 py-3 text-sm font-semibold">{t('inventoryAudit.colIssues')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -134,7 +145,7 @@ export const InventoryAuditPanel: React.FC = () => {
                           flagged.status === 'complimentary' ? 'bg-purple-600 text-white' :
                           'bg-slate-600 text-slate-300'
                         }`}>
-                          {flagged.status}
+                          {t(`inventoryAudit.status.${flagged.status}`, flagged.status)}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-sm text-slate-300">{flagged.userName}</td>
@@ -155,7 +166,7 @@ export const InventoryAuditPanel: React.FC = () => {
           )}
 
           <div className="mt-4 text-xs text-slate-500">
-            <strong>Note:</strong> Recipe added after sale (item sold with no recipe that now has a recipe) will show as advisory "review", not a hard error.
+            <strong>{t('inventoryAudit.noteLabel')}</strong> {t('inventoryAudit.note')}
           </div>
         </>
       ) : null}

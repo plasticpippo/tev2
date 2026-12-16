@@ -10,6 +10,8 @@ import { anonymizeUser } from '../../services/erasureService';
 
 jest.mock('../../services/erasureService', () => ({
   anonymizeUser: jest.fn(),
+  // Same predicate as the real helper (the module is mocked to keep its db imports out).
+  isErasedEmail: (email: string | null | undefined) => !!email && email.endsWith('@erased.invalid'),
 }));
 
 jest.mock('../../prisma', () => ({
@@ -296,6 +298,51 @@ describe('GET /api/users — role-scoped DTO (issue 6)', () => {
     expect(res.body).toHaveLength(2);
     expect(res.body[0].username).toBe('owner');
     expect(res.body[0].email).toBe('owner@x.com');
+  });
+});
+
+// C1: anonymized (GDPR-erased) users stay in the DB as pseudonymous tombstones
+// ('Deleted User' / erased_<uuid>) but must not appear in the management list.
+describe('GET /api/users — hides anonymized users', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    currentCallerRole = 'ADMIN';
+  });
+
+  const erasedUser = {
+    id: 3,
+    publicId: '33333333-3333-4333-8333-333333333333',
+    name: 'Deleted User',
+    username: 'erased_fe6d80ce-3558-4ac2-b90c-9814cdec55f3',
+    role: 'Cashier',
+    email: 'erased_fe6d80ce-3558-4ac2-b90c-9814cdec55f3@erased.invalid',
+    totpEnabled: false,
+    tokensRevokedAt: null,
+  };
+
+  const liveRows = [
+    { id: 1, publicId: PUB1, name: 'Owner', username: 'owner', role: 'ADMIN', email: 'owner@x.com', totpEnabled: true, tokensRevokedAt: null },
+    { id: 2, publicId: PUB2, name: 'Cass', username: 'cass', role: 'Cashier', email: 'cass@x.com', totpEnabled: false, tokensRevokedAt: null },
+  ];
+
+  it('omits the erased tombstone row from the admin list', async () => {
+    mockedPrisma.user.findMany.mockResolvedValue([...liveRows, erasedUser] as any);
+
+    const res = await request(app).get('/api/users');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(2);
+    expect(res.body.some((u: { name: string }) => u.name === 'Deleted User')).toBe(false);
+    expect(JSON.stringify(res.body)).not.toContain('erased_');
+  });
+
+  it('keeps every user with a real email (login-capable rows are never hidden)', async () => {
+    mockedPrisma.user.findMany.mockResolvedValue(liveRows as any);
+
+    const res = await request(app).get('/api/users');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(2);
   });
 });
 

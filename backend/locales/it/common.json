@@ -14,6 +14,7 @@
     "deleteFailed": "Impossibile eliminare il cliente",
     "validationFailed": "Validazione non riuscita",
     "invalidVatNumber": "Partita IVA non valida",
+    "invalidPhone": "Numero di telefono non valido",
     "anonymizeFailed": "Anonimizzazione del cliente non riuscita"
   },
   "receipts": {

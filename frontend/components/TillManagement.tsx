@@ -40,8 +40,14 @@ const TillModal: React.FC<TillModalProps> = ({ till, onClose, onSave }) => {
       return;
     }
 
-    await tillApi.saveTill({ id: till?.id, name });
-    onSave();
+    try {
+      await tillApi.saveTill({ id: till?.id, name });
+      onSave();
+    } catch (err) {
+      // Server-side rejects (e.g. duplicate name) only surface here — show
+      // the backend's translated message on the name field.
+      setErrors({ name: err instanceof Error ? err.message : t('tills.saveFailed') });
+    }
   };
 
   return (

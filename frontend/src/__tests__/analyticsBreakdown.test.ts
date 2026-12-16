@@ -69,10 +69,10 @@ describe('rangeToParams', () => {
     expect(p.endDate).toBe('2026-11-30');
   });
 
-  it('custom: uses the selected date for the start', () => {
+  it('custom: single-day window — both bounds are the selected date', () => {
     vi.setSystemTime(new Date(2026, 10, 30, 15, 0, 0));
     const p = rangeToParams('custom', new Date(2026, 0, 15));
     expect(p.startDate).toBe('2026-01-15');
-    expect(p.endDate).toBe('2026-11-30');
+    expect(p.endDate).toBe('2026-01-15');
   });
 });

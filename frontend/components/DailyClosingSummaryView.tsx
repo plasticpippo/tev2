@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DailyClosing } from '@shared/types';
 import { getDailyClosings } from '../services/dailyClosingService';
-import { formatMoney, isMoneyValid } from '../utils/money';
+import { formatCurrency, formatDate, normalizePaymentMethod } from '../utils/formatting';
+import { tillLabelFromKey } from '../utils/tillSummary';
 import { DailyClosingDetailsModal } from './DailyClosingDetailsModal';
 import { format, subDays, startOfToday } from 'date-fns';
 import { FilterBar, FilterBarDate } from './ui/FilterBar';
@@ -51,17 +52,6 @@ export const DailyClosingSummaryView: React.FC<DailyClosingSummaryViewProps> = (
 
     fetchDailyClosings();
   }, [dateFilter, dateToFilter]);
-
-  // Format date for display
-  const formatDate = (dateString: string) => {
-    return format(new Date(dateString), 'MMM dd, yyyy HH:mm');
-  };
-
-  // Format currency using the app's formatMoney utility (EUR)
-  const formatCurrency = (amount: number) => {
-    if (!isMoneyValid(amount)) return '€0.00';
-    return formatMoney(amount);
-  };
 
   // Close modal
   const closeModal = () => setSelectedClosing(null);
@@ -141,14 +131,14 @@ export const DailyClosingSummaryView: React.FC<DailyClosingSummaryViewProps> = (
     );
   }
 
-  if (loading) {
-    return (
-      <div className="p-6 text-center">
-        <div className="inline-block animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>
-        <p className="mt-4 text-slate-400">{t('dailyClosing.loading')}</p>
-      </div>
-    );
-  }
+  // Loading never unmounts the filter bar (the To-Date input used to vanish
+  // mid-edit on every refetch); the indicator sits above the results instead.
+  const loadingIndicator = (
+    <div className="p-6 text-center flex-shrink-0" role="status" aria-live="polite">
+      <div className="inline-block animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>
+      <p className="mt-4 text-slate-400">{t('dailyClosing.loading')}</p>
+    </div>
+  );
 
   if (error) {
     return (
@@ -196,8 +186,10 @@ export const DailyClosingSummaryView: React.FC<DailyClosingSummaryViewProps> = (
         </FilterBar>
       </div>
 
+      {loading && loadingIndicator}
+
       {/* Summary Cards */}
-      {totals && (
+      {!loading && totals && (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
           <div className="bg-slate-800 p-4 rounded-lg border-slate-700">
             <h3 className="text-sm font-medium text-slate-400">{t('dailyClosing.totalTransactions')}</h3>
@@ -232,7 +224,7 @@ export const DailyClosingSummaryView: React.FC<DailyClosingSummaryViewProps> = (
               </tr>
             </thead>
             <tbody className="bg-slate-800 divide-y divide-slate-700">
-              {dailyClosings.length === 0 ? (
+              {!loading && dailyClosings.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-6 py-4 text-center text-slate-400">
                     {t('dailyClosing.noRecordsFound')}
@@ -285,7 +277,7 @@ export const DailyClosingSummaryView: React.FC<DailyClosingSummaryViewProps> = (
             <div className="space-y-2">
               {Object.entries(combinedPaymentMethods).map(([method, data]) => (
                 <div key={method} className="flex justify-between bg-slate-700 p-2 rounded">
-                  <span className="text-slate-300">{method}</span>
+                  <span className="text-slate-300">{normalizePaymentMethod(method)}</span>
                   <span className="font-medium">
                     {t('dailyClosing.details.transactionsCount', { count: data.count })}, {formatCurrency(data.total)}
                   </span>
@@ -299,20 +291,11 @@ export const DailyClosingSummaryView: React.FC<DailyClosingSummaryViewProps> = (
             <h3 className="text-lg font-medium text-slate-300 mb-4">{t('dailyClosing.combined.tillSummary')}</h3>
             <div className="space-y-2">
               {Object.entries(combinedTills).map(([tillKey, data]) => {
-                // Handle formats: "till_1_Patio" or "Till till_1_Patio"
-                // The key may have a "Till " prefix from display formatting
-                let cleanKey = tillKey;
-                if (tillKey.startsWith('Till ')) {
-                  cleanKey = tillKey.substring(5); // Remove "Till " prefix
-                }
-                
-                const parts = cleanKey.split('_');
-                const tillId = parts[1] || '';
-                const tillName = parts.slice(2).join('_') || '';
+                const tillName = tillLabelFromKey(tillKey);
                 
                 return (
                   <div key={tillKey} className="flex justify-between bg-slate-700 p-2 rounded">
-                    <span className="text-slate-300">{tillName || t('dailyClosing.fallbackTill', { id: tillId })}</span>
+                    <span className="text-slate-300">{tillName || t('dailyClosing.fallbackTill', { id: tillKey })}</span>
                     <span className="font-medium">
                       {t('dailyClosing.details.transactionsCount', { count: data.transactions })}, {formatCurrency(data.total)}
                     </span>

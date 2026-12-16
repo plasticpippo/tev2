@@ -20,7 +20,7 @@ import { getTenantById, getTenantByPublicId, isTenantBlocked } from '../services
 import { isPublicId, resolveUserIdByPublicId } from '../services/userLookup';
 import { generateTotpSecret, totpKeyUri, verifyTotp } from '../services/totpService';
 import { isPinLocked, recordPinFailure, resetPinFailures } from '../services/pinLockout';
-import { anonymizeUser } from '../services/erasureService';
+import { anonymizeUser, isErasedEmail } from '../services/erasureService';
 import { createHash, randomBytes } from 'crypto';
 import QRCode from 'qrcode';
 
@@ -96,7 +96,10 @@ const DUMMY_PASSWORD_HASH: Promise<string> = hashPassword('timing-equalization-d
 usersRouter.get('/', authenticateToken, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
   try {
-    const users = await db.user.findMany();
+    const users = (await db.user.findMany())
+      // GDPR-erased tombstones stay in the DB for audit integrity but must not
+      // appear as editable rows in the admin list.
+      .filter((u) => !isErasedEmail(u.email));
     // Non-admins get the reference shape only (id + name): usernames/emails
     // are credential material. Admins keep the full DTO.
     const userDTOs = isAdminRole(req.user?.role)
@@ -193,13 +196,13 @@ usersRouter.post('/', authenticateToken, requireAdmin, async (req: Request, res:
     }
 
     if (!isValidRole(role)) {
-      return res.status(400).json({ error: t('errors.validation.invalidValue') });
+      return res.status(400).json({ error: t('errors:validation.invalidValue') });
     }
 
     // Operator-injection guard: username must be a plain string before it
     // reaches the duplicate-check where clause.
     if (username && typeof username !== 'string') {
-      return res.status(400).json({ error: t('errors.validation.invalidValue') });
+      return res.status(400).json({ error: t('errors:validation.invalidValue') });
     }
 
     // Check if username already exists
@@ -285,22 +288,22 @@ usersRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =
         correlationId: (req as any).correlationId,
         reason: 'Non-admin user attempted to change user role'
       });
-      return res.status(403).json({ error: t('errors.authorization.adminPrivilegesRequired') });
+      return res.status(403).json({ error: t('errors:authorization.adminPrivilegesRequired') });
     }
     
     // Non-admin users can only update their own profile
     if (!isAdmin && authenticatedUserId !== targetUserId) {
-      return res.status(403).json({ error: t('errors.authorization.cannotModifyOtherUser') });
+      return res.status(403).json({ error: t('errors:authorization.cannotModifyOtherUser') });
     }
     
     if (role !== undefined && role !== null && !isValidRole(role)) {
-      return res.status(400).json({ error: t('errors.validation.invalidValue') });
+      return res.status(400).json({ error: t('errors:validation.invalidValue') });
     }
 
     // Operator-injection guard: username must be a plain string before it
     // reaches updateData / any Prisma clause.
     if (username && typeof username !== 'string') {
-      return res.status(400).json({ error: t('errors.validation.invalidValue') });
+      return res.status(400).json({ error: t('errors:validation.invalidValue') });
     }
 
     // Get current user data for audit logging before update
@@ -361,7 +364,7 @@ usersRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =
     // clears it. Non-admins editing their own profile may not touch the PIN.
     if (pin !== undefined) {
       if (!isAdmin) {
-        return res.status(403).json({ error: t('errors.authorization.adminPrivilegesRequired') });
+        return res.status(403).json({ error: t('errors:authorization.adminPrivilegesRequired') });
       }
       if (pin === null || pin === '') {
         updateData.pin = null;
@@ -1228,6 +1231,26 @@ usersRouter.post('/login/totp', totpRateLimiter, async (req: Request, res: Respo
   }
 });
 
+// GET /api/users/me/totp/status — read-only enrollment probe for the Security
+// settings page, so it can show only the applicable action. The enroll GET
+// below generates a fresh secret, so it cannot double as a status check.
+usersRouter.get('/me/totp/status', authenticateToken, async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const me = await db.user.findFirst({
+      where: { id: req.user!.id },
+      select: { totpEnabled: true },
+    });
+    if (!me) return res.status(404).json({ error: t('auth.userNotFound') });
+    res.json({ totpEnabled: Boolean(me.totpEnabled) });
+  } catch (error) {
+    logError(error instanceof Error ? error : 'TOTP status check failed', {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(500).json({ error: 'TOTP status check failed' });
+  }
+});
+
 // GET /api/users/me/totp - start enrollment: returns QR (data URL) + secret.
 // Secret is NOT enabled until verify below — half-finished enrollments can't lock anyone out.
 usersRouter.get('/me/totp', authenticateToken, async (req: Request, res: Response) => {
@@ -1371,7 +1394,7 @@ usersRouter.get('/:id/receipt-preference', authenticateToken, async (req: Reques
     const isAdmin = isAdminRole(authenticatedUserRole);
 
     if (!isAdmin && authenticatedUserId !== targetUserId) {
-      return res.status(403).json({ error: t('errors.authorization.cannotAccessOtherUser') });
+      return res.status(403).json({ error: t('errors:authorization.cannotAccessOtherUser') });
     }
 
     const user = await db.user.findUnique({
@@ -1415,7 +1438,7 @@ usersRouter.put('/:id/receipt-preference', authenticateToken, async (req: Reques
     const isAdmin = isAdminRole(authenticatedUserRole);
 
     if (!isAdmin && authenticatedUserId !== targetUserId) {
-      return res.status(403).json({ error: t('errors.authorization.cannotModifyOtherUser') });
+      return res.status(403).json({ error: t('errors:authorization.cannotModifyOtherUser') });
     }
 
     if (receiptFromPaymentDefault !== null && receiptFromPaymentDefault !== undefined && typeof receiptFromPaymentDefault !== 'boolean') {

@@ -2,7 +2,8 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { format, subDays } from 'date-fns';
 import type { Transaction, Settings } from '@shared/types';
-import { formatCurrency } from '../../utils/formatting';
+import { formatCurrency, normalizePaymentMethod } from '../../utils/formatting';
+import { addMoney } from '../../utils/money';
 import { fetchPaymentMix, fetchStaffPerformance, fetchTillSales, fetchSalesExport } from '../../services/analyticsService';
 import { useToast } from '../../contexts/ToastContext';
 import type { PaymentMixResult, StaffPerformanceItem, TillSalesItem } from '../../services/analyticsService';
@@ -46,14 +47,16 @@ const startOfDay = (d: Date): Date => new Date(d.getFullYear(), d.getMonth(), d.
 export const rangeToParams = (dateRange: DateRange, selectedDate: Date): { startDate: string; endDate: string } => {
   const today = startOfDay(new Date());
   let start = today;
+  let end = today;
   switch (dateRange) {
     case 'week': start = subDays(today, 7); break;
     case 'month': start = subDays(today, 30); break;
     case 'year': start = subDays(today, 365); break;
-    case 'custom': start = startOfDay(selectedDate); break;
+    // Custom is a single-day picker — bound both ends to that day
+    case 'custom': start = startOfDay(selectedDate); end = start; break;
     case 'today': start = today; break;
   }
-  return { startDate: format(start, 'yyyy-MM-dd'), endDate: format(today, 'yyyy-MM-dd') };
+  return { startDate: format(start, 'yyyy-MM-dd'), endDate: format(end, 'yyyy-MM-dd') };
 };
 
 const downloadCsv = (filename: string, csv: string): void => {
@@ -117,8 +120,9 @@ const BreakdownTable: React.FC<{
   );
 };
 
+// Column 0 is the name, column 1 the transaction count, the rest money columns
 const cell = (v: string | number, i: number) => (
-  <td key={i} className="px-2 py-1 whitespace-nowrap">{typeof v === 'number' && i > 0 ? formatCurrency(v) : v}</td>
+  <td key={i} className="px-2 py-1 whitespace-nowrap">{typeof v === 'number' && i > 1 ? formatCurrency(v) : v}</td>
 );
 
 // --- Main section ---
@@ -154,7 +158,18 @@ export const BreakdownSection: React.FC<BreakdownSectionProps> = ({ transactions
 
   const mixRows = useMemo(() => {
     if (!paymentMix) return [];
-    const rows: (string | number)[][] = paymentMix.items.map(i => [i.paymentMethod, i.count, i.gross, i.tip, i.net]);
+    // Legacy rows store mixed casings ('CASH'/'cash'/'card') — merge into one row per method
+    const grouped = new Map<string, { count: number; gross: number; tip: number; net: number }>();
+    for (const i of paymentMix.items) {
+      const key = normalizePaymentMethod(i.paymentMethod);
+      const acc = grouped.get(key) ?? { count: 0, gross: 0, tip: 0, net: 0 };
+      acc.count += i.count;
+      acc.gross = addMoney(acc.gross, i.gross);
+      acc.tip = addMoney(acc.tip, i.tip);
+      acc.net = addMoney(acc.net, i.net);
+      grouped.set(key, acc);
+    }
+    const rows: (string | number)[][] = Array.from(grouped, ([method, s]) => [method, s.count, s.gross, s.tip, s.net]);
     if (paymentMix.summary) rows.push([t('analytics.total'), paymentMix.summary.count, paymentMix.summary.gross, paymentMix.summary.tip, paymentMix.summary.net]);
     return rows;
   }, [paymentMix, t]);

@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import ConfirmationModal from '../../ConfirmationModal';
 import { useToast } from '../../../contexts/ToastContext';
 import { getDevices, renameDevice, setDeviceStatus, type DeviceInfo } from '../../../services/deviceService';
+import { loadPersistedState } from '../../../utils/persistState';
+import { formatDate } from '../../../utils/formatting';
 
 // Admin-only Devices panel (Settings → Devices): inventory of till terminals
 // that have authenticated against this tenant. Rename inline; Ban/Restore with
@@ -18,6 +20,10 @@ export const DevicesSettings: React.FC<{ currentUserRole?: string }> = ({ curren
   const [editingPublicId, setEditingPublicId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [pendingStatusChange, setPendingStatusChange] = useState<DeviceInfo | null>(null);
+  // The persisted envelope's deviceId is what this terminal registers as
+  // (X-Device-Id) — the devices list keys rows by the same publicId.
+  const [currentDeviceId] = useState(() => loadPersistedState().deviceId);
+  const isCurrentDevice = (device: DeviceInfo): boolean => device.publicId === currentDeviceId;
 
   const isAdmin = !currentUserRole || currentUserRole === 'Admin';
   const load = useCallback(async () => {
@@ -65,7 +71,7 @@ export const DevicesSettings: React.FC<{ currentUserRole?: string }> = ({ curren
   };
 
   const formatLastSeen = (iso: string | null) =>
-    iso ? new Date(iso).toLocaleString() : t('settings.devices.never');
+    iso ? formatDate(iso) : t('settings.devices.never');
 
   return (
     <div className="space-y-4">
@@ -115,7 +121,14 @@ export const DevicesSettings: React.FC<{ currentUserRole?: string }> = ({ curren
                       </button>
                     </span>
                   ) : (
-                    <span className="text-white">{device.name}</span>
+                    <span className="text-white">
+                      {device.name}
+                      {isCurrentDevice(device) && (
+                        <span className="ml-2 text-xs font-semibold text-amber-400">
+                          {t('settings.devices.thisDevice')}
+                        </span>
+                      )}
+                    </span>
                   )}
                 </td>
                 <td className="py-2 pr-4">
@@ -138,13 +151,15 @@ export const DevicesSettings: React.FC<{ currentUserRole?: string }> = ({ curren
                       </button>
                     )}
                     {device.status === 'ACTIVE' ? (
-                      <button
-                        type="button"
-                        onClick={() => setPendingStatusChange(device)}
-                        className="px-3 py-1.5 min-h-11 md:min-h-0 rounded bg-red-700 hover:bg-red-600 font-semibold"
-                      >
-                        {t('settings.devices.ban')}
-                      </button>
+                      !isCurrentDevice(device) && (
+                        <button
+                          type="button"
+                          onClick={() => setPendingStatusChange(device)}
+                          className="px-3 py-1.5 min-h-11 md:min-h-0 rounded bg-red-700 hover:bg-red-600 font-semibold"
+                        >
+                          {t('settings.devices.ban')}
+                        </button>
+                      )
                     ) : (
                       <button
                         type="button"

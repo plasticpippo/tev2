@@ -160,7 +160,7 @@ describe('FloorPlanView', () => {
 
     const chip = screen.getByTitle(/Table 2/);
     expect(chip).toHaveTextContent('€13');
-    expect(chip).toHaveTextContent('10′'); // seated 10 minutes
+    expect(chip).toHaveTextContent('10m'); // seated 10 minutes (formatSeatedFor)
     expect(chip).toHaveClass('bg-red-500'); // occupied from the shared palette
   });
 

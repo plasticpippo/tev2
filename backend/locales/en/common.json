@@ -14,6 +14,7 @@
     "deleteFailed": "Failed to delete customer",
     "validationFailed": "Validation failed",
     "invalidVatNumber": "Invalid VAT number",
+    "invalidPhone": "Invalid phone number",
     "anonymizeFailed": "Failed to anonymize customer"
   },
   "receipts": {

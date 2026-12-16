@@ -72,6 +72,10 @@ export const GlobalDataProvider: React.FC<GlobalDataProviderProps> = ({ children
   });
   const [isLoading, setIsLoading] = useState(true);
 
+  // Latest appData for use inside fetchData without re-creating it on every change.
+  const appDataRef = useRef(appData);
+  appDataRef.current = appData;
+
   const { assignedTillId, currentUser, handleLogout } = useSessionContext();
 
   // Ref to store timeout ID for cleanup on unmount
@@ -168,7 +172,10 @@ export const GlobalDataProvider: React.FC<GlobalDataProviderProps> = ({ children
       const categories = unwrap(categoriesResult, [] as Category[], 'categories');
       const users = unwrap(usersResult, [] as User[], 'users');
       const tills = unwrap(tillsResult, [] as Till[], 'tills');
-      const settings = unwrap(settingsResult, null as Settings | null, 'settings');
+      // A failed refresh keeps the last known settings: null tears the whole app
+      // down to the "cannot operate" screen (MainPOSInterface), so a single
+      // transient 5xx must not wipe a settings object that was already loaded.
+      const settings = unwrap(settingsResult, appDataRef.current.settings, 'settings');
       const transactions = unwrap(transactionsResult, [] as Transaction[], 'transactions');
       const tabs = unwrap(tabsResult, [] as Tab[], 'tabs');
       const stockItems = unwrap(stockItemsResult, [] as StockItem[], 'stockItems');

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Customer, CreateCustomerInput, UpdateCustomerInput } from '@shared/types';
 import { apiUrl, getAuthHeaders, notifyUpdates } from '../services/apiBase';
+import { formatDate } from '../utils/formatting';
 import { usePaginatedList } from '../hooks/usePaginatedList';
 import { CustomerForm } from './CustomerForm';
 import { FormModal } from './ui/FormModal';
@@ -79,11 +80,13 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({ onDataUp
 
   const handleOpenCreate = () => {
     setEditingCustomer(null);
+    setMutationError(null);
     setShowFormModal(true);
   };
 
   const handleOpenEdit = (customer: Customer) => {
     setEditingCustomer(customer);
+    setMutationError(null);
     setShowFormModal(true);
   };
 
@@ -414,6 +417,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({ onDataUp
             onCancel={handleCloseForm}
             initialData={editingCustomer || undefined}
             isLoading={formLoading}
+            error={mutationError}
           />
         </FormModal>
       )}
@@ -514,13 +518,13 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({ onDataUp
                 <div className="flex justify-between">
                   <span className="text-slate-400">{t('customers.detail.createdAt', 'Created at')}</span>
                   <span className="text-slate-300">
-                    {new Date(selectedCustomer.createdAt).toLocaleString()}
+                    {formatDate(selectedCustomer.createdAt)}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">{t('customers.detail.updatedAt', 'Updated at')}</span>
                   <span className="text-slate-300">
-                    {new Date(selectedCustomer.updatedAt).toLocaleString()}
+                    {formatDate(selectedCustomer.updatedAt)}
                   </span>
                 </div>
               </div>

@@ -33,14 +33,18 @@ export const KpiCards: React.FC<KpiCardsProps> = ({ transactions, tabs, stockIte
   }, [transactions, tabs, stockItems, settings]);
 
   return (
-    <div className="@container grid grid-cols-1 @sm:grid-cols-3 gap-4">
-      <KpiCard label={t('dashboard.kpis.transactionsToday')} value={String(stats.transactionsToday)} tone="neutral" />
-      <KpiCard label={t('dashboard.kpis.openTabs')} value={String(stats.openTabs)} tone="neutral" />
-      <KpiCard
-        label={t('dashboard.kpis.outOfStock')}
-        value={String(stats.outOfStock)}
-        tone={stats.outOfStock > 0 ? 'warning' : 'positive'}
-      />
+    // The query container must be a wrapper: an element cannot size-query itself,
+    // so `@container` + `@sm:` on one div never matched and the cards stacked.
+    <div className="@container">
+      <div className="grid grid-cols-1 @sm:grid-cols-3 gap-4">
+        <KpiCard label={t('dashboard.kpis.transactionsToday')} value={String(stats.transactionsToday)} tone="neutral" />
+        <KpiCard label={t('dashboard.kpis.openTabs')} value={String(stats.openTabs)} tone="neutral" />
+        <KpiCard
+          label={t('dashboard.kpis.outOfStock')}
+          value={String(stats.outOfStock)}
+          tone={stats.outOfStock > 0 ? 'warning' : 'positive'}
+        />
+      </div>
     </div>
   );
 };

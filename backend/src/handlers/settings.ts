@@ -353,6 +353,12 @@ settingsRouter.put('/', authenticateToken, requireAdmin, async (req: Request, re
       return;
     }
 
+    // Business name prints on receipts/invoices: cap it like the customer form.
+    if (typeof business?.name === 'string' && business.name.length > 100) {
+      res.status(400).json({ error: t('errors:settings.businessNameTooLong') });
+      return;
+    }
+
     // Password policy: min length clamped to 4-16 on write
     if (passwordPolicy?.passwordMinLength !== undefined) {
       if (passwordPolicy.passwordMinLength < 4 || passwordPolicy.passwordMinLength > 16 || !Number.isInteger(passwordPolicy.passwordMinLength)) {
@@ -677,12 +683,19 @@ settingsRouter.get('/business-day-status', authenticateToken, async (req: Reques
   const t = req.t.bind(req);
   try {
     const status = getSchedulerStatus();
-    
+    // lastCloseTime is scheduler process memory (reset on every restart); the
+    // latest dailyClosings row is the durable source of truth for the UI.
+    const lastClosing = await db.dailyClosing.findFirst({
+      orderBy: { closedAt: 'desc' },
+      select: { closedAt: true },
+    });
+    const lastCloseTime = lastClosing?.closedAt ?? status.lastCloseTime;
+
     res.json({
       scheduler: {
         isRunning: status.isRunning,
         isClosingInProgress: status.isClosingInProgress,
-        lastCloseTime: status.lastCloseTime?.toISOString() || null,
+        lastCloseTime: lastCloseTime?.toISOString() || null,
         nextScheduledClose: status.nextScheduledClose?.toISOString() || null
       },
       businessDay: {

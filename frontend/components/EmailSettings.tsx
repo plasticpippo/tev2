@@ -5,7 +5,9 @@ import { getAuthHeaders } from '../services/apiBase';
 
 interface EmailSettingsProps {
   settings: Settings['email'];
-  onUpdate: (emailSettings: Settings['email']) => void;
+  // Awaitable: AdminPanel.handleSettingsUpdate re-throws the PUT failure so
+  // this panel can revert its local state when the server rejects the save.
+  onUpdate: (emailSettings: Settings['email']) => void | Promise<void>;
 }
 
 interface ValidationErrors {
@@ -53,6 +55,8 @@ export const EmailSettings: React.FC<EmailSettingsProps> = ({ settings, onUpdate
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
   const [validationErrors, setValidationErrors] = useState<ValidationErrors>({});
   const [passwordModified, setPasswordModified] = useState(false);
+  // Non-null = the last settings PUT failed; message shown inline.
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // Local state for immediate input responsiveness (controlled inputs)
   const [localValues, setLocalValues] = useState({
@@ -82,11 +86,6 @@ export const EmailSettings: React.FC<EmailSettingsProps> = ({ settings, onUpdate
     autoEmailReceipts,
   }), [enabled, localValues, smtpSecure, autoEmailReceipts, passwordModified, settings?.smtpPassword]);
 
-  // Debounced parent update (300ms)
-  const debouncedUpdate = useDebouncedCallback((newSettings: Settings['email']) => {
-    onUpdate(newSettings);
-  }, 300);
-
   // Sync local state when external settings change (e.g., on initial load)
   useEffect(() => {
     setLocalValues(prev => ({
@@ -107,29 +106,94 @@ export const EmailSettings: React.FC<EmailSettingsProps> = ({ settings, onUpdate
     return emailRegex.test(email);
   }, []);
 
-  const validate = useCallback((): boolean => {
+  // Pure rule mirror of validate() so auto-save can gate on candidate values
+  // without waiting for state updates.
+  const draftErrors = useCallback((s: {
+    enabled: boolean;
+    smtpHost: string;
+    smtpPort: number;
+    smtpUser: string;
+    fromAddress: string;
+  }): ValidationErrors => {
     const errors: ValidationErrors = {};
 
-    if (enabled) {
-      if (!localValues.smtpHost.trim()) {
+    if (s.enabled) {
+      if (!s.smtpHost.trim()) {
         errors.smtpHost = t('settings.emailSettings.validation.smtpHostRequired');
       }
-      if (!localValues.smtpUser.trim()) {
+      if (!s.smtpUser.trim()) {
         errors.smtpUser = t('settings.emailSettings.validation.smtpUserRequired');
       }
     }
 
-    if (localValues.smtpPort < 1 || localValues.smtpPort > 65535) {
+    if (s.smtpPort < 1 || s.smtpPort > 65535) {
       errors.smtpPort = t('settings.emailSettings.validation.smtpPortRange');
     }
 
-    if (localValues.fromAddress && !validateEmail(localValues.fromAddress)) {
+    if (s.fromAddress && !validateEmail(s.fromAddress)) {
       errors.fromAddress = t('settings.emailSettings.validation.invalidEmail');
     }
 
+    return errors;
+  }, [t, validateEmail]);
+
+  const validate = useCallback((): boolean => {
+    const errors = draftErrors({
+      enabled,
+      smtpHost: localValues.smtpHost,
+      smtpPort: localValues.smtpPort,
+      smtpUser: localValues.smtpUser,
+      fromAddress: localValues.fromAddress,
+    });
     setValidationErrors(errors);
     return Object.keys(errors).length === 0;
-  }, [enabled, localValues, t, validateEmail]);
+  }, [draftErrors, enabled, localValues]);
+
+  // Roll the panel back to the last saved values: the server rejected the PUT,
+  // so the local state must not keep claiming changes it didn't persist.
+  const revertToSaved = useCallback(() => {
+    setLocalValues({
+      smtpHost: settings?.smtpHost ?? '',
+      smtpPort: settings?.smtpPort ?? 587,
+      smtpUser: settings?.smtpUser ?? '',
+      smtpPassword: '',
+      fromAddress: settings?.fromAddress ?? '',
+      fromName: settings?.fromName ?? '',
+    });
+    setEnabled(settings?.enabled ?? false);
+    setSmtpSecure(settings?.smtpSecure ?? true);
+    setAutoEmailReceipts(settings?.autoEmailReceipts ?? false);
+    setPasswordModified(false);
+  }, [settings]);
+
+  // Auto-save only valid configs — the backend 400s an enabled-but-incomplete
+  // SMTP block, and every debounced keystroke used to fire (and fail) a full
+  // settings PUT. A failed PUT reverts the UI and surfaces the error inline.
+  const saveToParent = useCallback(async (candidate: NonNullable<Settings['email']>) => {
+    const errors = draftErrors({
+      enabled: candidate.enabled ?? false,
+      smtpHost: candidate.smtpHost ?? '',
+      smtpPort: candidate.smtpPort ?? 587,
+      smtpUser: candidate.smtpUser ?? '',
+      fromAddress: candidate.fromAddress ?? '',
+    });
+    if (Object.keys(errors).length > 0) {
+      setValidationErrors(errors);
+      return;
+    }
+    try {
+      await onUpdate(candidate);
+      setSaveError(null);
+    } catch (err) {
+      revertToSaved();
+      setSaveError(err instanceof Error ? err.message : t('settings.emailSettings.saveFailed'));
+    }
+  }, [draftErrors, onUpdate, revertToSaved, t]);
+
+  // Debounced parent update (300ms)
+  const debouncedUpdate = useDebouncedCallback((newSettings: NonNullable<Settings['email']>) => {
+    void saveToParent(newSettings);
+  }, 300);
 
   // Immediate input handlers - update local state instantly
   const handleTextChange = useCallback((field: keyof typeof localValues, value: string) => {
@@ -157,6 +221,21 @@ export const EmailSettings: React.FC<EmailSettingsProps> = ({ settings, onUpdate
   }, [emailSettings, debouncedUpdate]);
 
   const handleToggleChange = useCallback((field: 'enabled' | 'smtpSecure' | 'autoEmailReceipts', value: boolean) => {
+    const candidate = { ...emailSettings, [field]: value };
+    const errors = draftErrors({
+      enabled: candidate.enabled ?? false,
+      smtpHost: candidate.smtpHost ?? '',
+      smtpPort: candidate.smtpPort ?? 587,
+      smtpUser: candidate.smtpUser ?? '',
+      fromAddress: candidate.fromAddress ?? '',
+    });
+    // Don't flip into a state the server would reject (e.g. enabling with an
+    // incomplete SMTP config): show the field errors and keep the saved state.
+    if (Object.keys(errors).length > 0) {
+      setValidationErrors(errors);
+      return;
+    }
+
     if (field === 'enabled') {
       setEnabled(value);
     } else if (field === 'autoEmailReceipts') {
@@ -168,11 +247,8 @@ export const EmailSettings: React.FC<EmailSettingsProps> = ({ settings, onUpdate
     setTestResult(null);
 
     // Toggles should update immediately (no debounce)
-    onUpdate({
-      ...emailSettings,
-      [field]: value,
-    });
-  }, [emailSettings, onUpdate]);
+    void saveToParent(candidate);
+  }, [draftErrors, emailSettings, saveToParent]);
 
   const handlePasswordChange = useCallback((value: string) => {
     setLocalValues(prev => ({ ...prev, smtpPassword: value }));
@@ -394,6 +470,13 @@ export const EmailSettings: React.FC<EmailSettingsProps> = ({ settings, onUpdate
             }
           >
             {testResult.message}
+          </div>
+        )}
+
+        {/* Last settings save failure (server rejected the PUT) */}
+        {saveError && (
+          <div className="bg-red-900/50 border border-red-600 text-red-200 px-4 py-3 rounded-md">
+            {saveError}
           </div>
         )}
 

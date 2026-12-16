@@ -1,5 +1,5 @@
 import currency from 'currency.js';
-import { getLocale } from './formatting';
+import { formatCurrency } from './formatting';
 
 /**
  * Parses user numeric input, accepting ',' as decimal separator (e.g. '2,50').
@@ -79,14 +79,11 @@ export function roundCost(value: number, precision: number = 6): number {
 }
 
 /**
- * Formats a number as currency string
+ * Formats a number as currency string — house style (same output as
+ * formatCurrency, "€1.234,56"), so every panel shows money alike.
  */
-export function formatMoney(value: number, locale: string = getLocale(), currencyCode: string = 'EUR'): string {
-  if (!isMoneyValid(value)) return '€0.00';
-  return new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency: currencyCode,
-  }).format(value);
+export function formatMoney(value: number): string {
+  return formatCurrency(isMoneyValid(value) ? value : 0);
 }
 
 /**

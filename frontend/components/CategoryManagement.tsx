@@ -12,11 +12,12 @@ import { DataTable, type Column } from './ui/DataTable';
 interface CategoryModalProps {
   category?: Category;
   tills: Till[];
+  categories?: Category[];
   onClose: () => void;
   onSave: () => void;
 }
 
-const CategoryModal: React.FC<CategoryModalProps> = ({ category, tills, onClose, onSave }) => {
+const CategoryModal: React.FC<CategoryModalProps> = ({ category, tills, categories = [], onClose, onSave }) => {
   const { t } = useTranslation('admin');
   const [name, setName] = useState(category?.name || '');
   const [visibleTillIds, setVisibleTillIds] = useState<number[]>(category?.visibleTillIds ?? []);
@@ -35,6 +36,12 @@ const CategoryModal: React.FC<CategoryModalProps> = ({ category, tills, onClose,
       newErrors.name = t('categories.validation.nameRequired');
     } else if (name.trim().length > 255) {
       newErrors.name = t('categories.validation.nameMaxLength');
+    } else if (
+      categories.some(
+        (c) => c.id !== category?.id && c.name.trim().toLowerCase() === name.trim().toLowerCase()
+      )
+    ) {
+      newErrors.name = t('categories.validation.nameDuplicate');
     }
     
     setErrors(newErrors);
@@ -321,6 +328,7 @@ export const CategoryManagement: React.FC<CategoryManagementProps> = ({ categori
         <CategoryModal
           category={editingCategory}
           tills={tills}
+          categories={categories}
           onClose={() => { setIsModalOpen(false); setEditingCategory(undefined); }}
           onSave={handleSave}
         />

@@ -53,7 +53,7 @@ export const ItemisedConsumptionTable: React.FC<TableProps> = ({
               <td className="px-4 py-3 text-sm text-slate-300">{item.variantName}</td>
               <td className="px-4 py-3 text-sm text-slate-300">{item.categoryName}</td>
               <td className="px-4 py-3 text-sm text-slate-300">{item.stockItemName}</td>
-              <td className="px-4 py-3 text-sm text-slate-300">{item.stockItemType}</td>
+              <td className="px-4 py-3 text-sm text-slate-300">{item.stockItemType === 'Ingredient' ? t('stockItems.types.ingredient') : t('stockItems.types.sellableGood')}</td>
               <td className="px-4 py-3 text-sm text-slate-300">{item.quantityConsumed}</td>
             </tr>
           ))}

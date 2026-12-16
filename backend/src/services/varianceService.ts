@@ -488,6 +488,14 @@ export async function getVarianceReports(
   }
 }
 
+// Thrown for an illegal draft->reviewed->final transition; handlers map it to 409
+export class InvalidStatusTransitionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InvalidStatusTransitionError';
+  }
+}
+
 export async function updateVarianceReportStatus(
   reportId: number,
   status: string,
@@ -520,7 +528,7 @@ export async function updateVarianceReportStatus(
     };
     const allowed = validTransitions[existing.status];
     if (!allowed || !allowed.includes(status)) {
-      throw new Error(
+      throw new InvalidStatusTransitionError(
         `Cannot transition from "${existing.status}" to "${status}". Allowed transitions: ${allowed?.join(', ') || 'none'}`
       );
     }
@@ -546,6 +554,7 @@ export async function updateVarianceReportStatus(
 
     return toReportSummary(updated);
   } catch (error) {
+    if (error instanceof InvalidStatusTransitionError) throw error;
     const message = error instanceof Error ? error.message : 'Unknown error';
     // eslint-disable-next-line preserve-caught-error -- Error.cause requires ES2022; backend targets ES2020
     throw new Error(`Failed to update variance report status: ${message}`);

@@ -424,7 +424,9 @@ const hourlySalesForRange = async (
   });
 
   // Get start hour and calculate hours in business day
-  const { hours: startHours } = parseTimeString(settings.autoStartTime);
+  // A31: anchor the bucket axis to the same field that opens the business-day
+  // window (getBusinessDayRange starts at businessDayEndHour, not autoStartTime)
+  const { hours: startHours } = parseTimeString(config.businessDayEndHour || settings.autoStartTime);
   const hoursInDay = getHoursInBusinessDay(
     settings.autoStartTime,
     settings.businessDayEndHour

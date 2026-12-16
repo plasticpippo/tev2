@@ -13,6 +13,9 @@ interface TopPerformersProps {
     categories: Category[];
     includeAllProducts?: boolean; // New prop to control whether to show all products or just top performers
     showTimeFilters?: boolean;
+    // Panel date range (yyyy-MM-dd); scopes the performance fetch to the selected period
+    startDate?: string;
+    endDate?: string;
 }
 
 export const TopPerformers: React.FC<TopPerformersProps> = ({
@@ -20,7 +23,9 @@ export const TopPerformers: React.FC<TopPerformersProps> = ({
     products,
     categories,
     includeAllProducts = false,
-    showTimeFilters = true
+    showTimeFilters = true,
+    startDate,
+    endDate
 }) => {
     const { t } = useTranslation('admin');
     const [performanceData, setPerformanceData] = useState<ProductPerformanceResult | null>(null);
@@ -42,7 +47,10 @@ export const TopPerformers: React.FC<TopPerformersProps> = ({
                     ...filters,
                     page: currentPage,
                     limit: limit,
-                    includeAllProducts
+                    includeAllProducts,
+                    // AdvancedFilter dates win when set; otherwise scope to the panel's period
+                    startDate: filters.startDate || startDate,
+                    endDate: filters.endDate || endDate
                 };
                 
                 let result: ProductPerformanceResult;
@@ -65,7 +73,7 @@ export const TopPerformers: React.FC<TopPerformersProps> = ({
         };
 
         loadData();
-    }, [filters, currentPage, limit, includeAllProducts]);
+    }, [filters, currentPage, limit, includeAllProducts, startDate, endDate]);
 
     const handleFilterChange = (newFilters: AnalyticsParams) => {
         setFilters(newFilters);

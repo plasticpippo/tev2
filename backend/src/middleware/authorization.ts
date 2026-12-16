@@ -30,20 +30,20 @@ export const verifyLayoutOwnership = async (req: Request, res: Response, next: N
     const layoutId = req.params.id;
     
     if (!layoutId) {
-      return res.status(400).json({ error: t('errors.authorization.layoutIdRequired') });
+      return res.status(400).json({ error: t('errors:authorization.layoutIdRequired') });
     }
 
     const layoutIdNum = parseInt(layoutId, 10);
     
     if (isNaN(layoutIdNum)) {
-      return res.status(400).json({ error: t('errors.authorization.invalidLayoutId') });
+      return res.status(400).json({ error: t('errors:authorization.invalidLayoutId') });
     }
 
     const userId = req.user?.id;
     const userRole = req.user?.role;
 
     if (!userId) {
-      return res.status(401).json({ error: t('errors.authorization.userNotAuthenticated') });
+      return res.status(401).json({ error: t('errors:authorization.userNotAuthenticated') });
     }
 
     // Tenant-scoped proxy (db): the tenantId filter is injected from the ALS
@@ -61,7 +61,7 @@ export const verifyLayoutOwnership = async (req: Request, res: Response, next: N
       const isAdmin = isAdminRole(userRole);
 
       if (!isOwner && !isAdmin && variantLayout.ownerId !== null) {
-        return res.status(403).json({ error: t('errors.authorization.layoutAccessDenied') });
+        return res.status(403).json({ error: t('errors:authorization.layoutAccessDenied') });
       }
 
       // Attach layout to req.layout for later use
@@ -81,7 +81,7 @@ export const verifyLayoutOwnership = async (req: Request, res: Response, next: N
       const isAdmin = isAdminRole(userRole);
 
       if (!isOwner && !isAdmin && sharedLayout.ownerId !== null) {
-        return res.status(403).json({ error: t('errors.authorization.layoutAccessDenied') });
+        return res.status(403).json({ error: t('errors:authorization.layoutAccessDenied') });
       }
 
       // Attach layout to req.layout for later use
@@ -90,10 +90,10 @@ export const verifyLayoutOwnership = async (req: Request, res: Response, next: N
     }
 
     // Return 404 if layout not found in either table
-    return res.status(404).json({ error: t('errors.authorization.layoutNotFound') });
+    return res.status(404).json({ error: t('errors:authorization.layoutNotFound') });
   } catch (error) {
     console.error('Error verifying layout ownership:', error);
-    return res.status(500).json({ error: t('errors.authorization.verifyLayoutOwnershipFailed') });
+    return res.status(500).json({ error: t('errors:authorization.verifyLayoutOwnershipFailed') });
   }
 };
 
@@ -107,20 +107,20 @@ export const requireAdmin = (req: Request, res: Response, next: NextFunction) =>
     const userRole = req.user?.role;
 
     if (!userRole) {
-      return res.status(401).json({ error: t('errors.authorization.userNotAuthenticated') });
+      return res.status(401).json({ error: t('errors:authorization.userNotAuthenticated') });
     }
 
     // Check if user is admin (support both 'ADMIN' and 'Admin' formats)
     const isAdmin = isAdminRole(userRole);
 
     if (!isAdmin) {
-      return res.status(403).json({ error: t('errors.authorization.adminPrivilegesRequired') });
+      return res.status(403).json({ error: t('errors:authorization.adminPrivilegesRequired') });
     }
 
     next();
   } catch (error) {
     console.error('Error checking admin role:', error);
-    return res.status(500).json({ error: t('errors.authorization.verifyAdminPrivilegesFailed') });
+    return res.status(500).json({ error: t('errors:authorization.verifyAdminPrivilegesFailed') });
   }
 };
 
@@ -143,7 +143,7 @@ export const requireRole = (allowedRoles: string[]) => {
       const userRole = req.user?.role;
 
       if (!userRole) {
-        return res.status(401).json({ error: t('errors.authorization.userNotAuthenticated') });
+        return res.status(401).json({ error: t('errors:authorization.userNotAuthenticated') });
       }
 
       // Check if user's role is in the allowed list (case-insensitive comparison)
@@ -153,14 +153,14 @@ export const requireRole = (allowedRoles: string[]) => {
 
       if (!isAllowed) {
         return res.status(403).json({ 
-          error: t('errors.authorization.adminPrivilegesRequired') 
+          error: t('errors:authorization.adminPrivilegesRequired') 
         });
       }
 
       next();
     } catch (error) {
       console.error('Error checking user role:', error);
-      return res.status(500).json({ error: t('errors.authorization.verifyAdminPrivilegesFailed') });
+      return res.status(500).json({ error: t('errors:authorization.verifyAdminPrivilegesFailed') });
     }
   };
 };

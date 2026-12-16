@@ -12,7 +12,7 @@ import { deletePDFFromStorage } from '../services/pdfService';
 import { requireRole } from '../middleware/authorization';
 import { createReceiptFromPayment } from '../services/paymentModalReceiptService';
 import { calculateTransactionCost } from '../services/costCalculationService';
-import { CONSUMED_TRANSACTION_STATUSES, CONSUMED_TRANSACTION_STATUSES_MUTABLE } from '../utils/transaction';
+import { CONSUMED_TRANSACTION_STATUSES, CONSUMED_TRANSACTION_STATUSES_MUTABLE, canonicalPaymentMethod } from '../utils/transaction';
 import { CHECK_STATUS, recomputeTableStatus } from '../utils/tableStatus';
 
 export const transactionsRouter = express.Router();
@@ -233,12 +233,14 @@ export async function createTransactionCore(params: {
   documentError?: string;
 }> {
   const {
-    items, subtotal, tax, tip, paymentMethod, discount, discountReason,
+    items, subtotal, tax, tip, paymentMethod: rawPaymentMethod, discount, discountReason,
     tillId, tillName, idempotencyKey, userId: authenticatedUserId,
     userName: authenticatedUserName, activeTabId, activeTableCheckId,
     documentChoice, invoiceCustomerId, customerEmail,
     ipAddress, userAgent, correlationId,
   } = params;
+  // Store one spelling ('Cash'/'Card') whatever casing the client sent.
+  const paymentMethod = canonicalPaymentMethod(rawPaymentMethod);
   const externalTx = params.externalTx;
   const skipTotalsValidation = params.skipTotalsValidation === true;
 

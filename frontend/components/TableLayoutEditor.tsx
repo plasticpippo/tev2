@@ -15,6 +15,13 @@ const GRID = 10;
 const snap = (v: number) => Math.round(v / GRID) * GRID;
 const MIN_SIZE = 56;
 
+// Seeded rooms store position AND size as 0..1 fractions of the canvas;
+// tables created in the editor are whole px. Size is the discriminator (px
+// tables are >= MIN_SIZE), so fractional rows are scaled to the measured
+// canvas for rendering and persisted in px once moved/resized.
+export const isFractionalTable = (table: Pick<Table, 'width' | 'height'>): boolean =>
+  table.width <= 1 && table.height <= 1;
+
 // Pointer capture keeps drag events flowing to the chip/handle; jsdom (tests)
 // does not implement it, so guard the call.
 function capturePointer(el: EventTarget | null, pointerId: number): void {
@@ -63,6 +70,18 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
   const dragRef = useRef<DragState | null>(null);
   const resizeRef = useRef<ResizeState | null>(null);
 
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
+  const measureCanvas = useCallback(() => {
+    const el = canvasRef.current;
+    if (el) setCanvasSize({ width: el.clientWidth, height: el.clientHeight });
+  }, []);
+  useEffect(() => {
+    measureCanvas();
+    window.addEventListener('resize', measureCanvas);
+    return () => window.removeEventListener('resize', measureCanvas);
+  }, [measureCanvas]);
+
   const memoizedData = useMemo(() => {
     const roomTables = selectedRoomId
       ? tables.filter(table => table.roomId === selectedRoomId)
@@ -76,14 +95,33 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
   const { roomTables, selectedRoom } = memoizedData;
 
   // Re-sync optimistic local state whenever the authoritative data changes.
+  // Fractional (seeded) rows are converted to canvas px here so drag math and
+  // rendering always work in px.
   useEffect(() => {
     const positions: Record<string, { x: number; y: number }> = {};
     roomTables.forEach(table => {
-      positions[table.id] = { x: table.x, y: table.y };
+      if (isFractionalTable(table)) {
+        positions[table.id] = {
+          x: Math.round(table.x * canvasSize.width),
+          y: Math.round(table.y * canvasSize.height),
+        };
+      } else {
+        positions[table.id] = { x: table.x, y: table.y };
+      }
     });
     setLocalPositions(positions);
     setLocalSizes({});
-  }, [roomTables]);
+  }, [roomTables, canvasSize]);
+
+  // Render-size fallback: scaled px for fractional rows, raw values otherwise.
+  const tableSize = useCallback((table: Table) => (
+    isFractionalTable(table)
+      ? {
+          width: Math.round(table.width * canvasSize.width),
+          height: Math.round(table.height * canvasSize.height),
+        }
+      : { width: table.width, height: table.height }
+  ), [canvasSize]);
 
   // ---- Drag (move) with pointer events + snap ----
   const handleChipPointerDown = useCallback((e: React.PointerEvent, table: Table) => {
@@ -91,6 +129,7 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
     if (!isEditing) return;
     e.preventDefault();
     capturePointer(e.currentTarget, e.pointerId);
+    // localPositions already holds canvas px (fractional rows were scaled on sync)
     const pos = localPositions[table.id] ?? { x: table.x, y: table.y };
     dragRef.current = {
       id: table.id,
@@ -134,7 +173,7 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
     e.preventDefault();
     e.stopPropagation();
     capturePointer(e.currentTarget, e.pointerId);
-    const size = localSizes[table.id] ?? { width: table.width, height: table.height };
+    const size = localSizes[table.id] ?? tableSize(table);
     resizeRef.current = {
       id: table.id,
       startX: e.clientX,
@@ -142,7 +181,7 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
       origW: size.width,
       origH: size.height,
     };
-  }, [localSizes]);
+  }, [localSizes, tableSize]);
 
   const handleResizePointerMove = useCallback((e: React.PointerEvent) => {
     const r = resizeRef.current;
@@ -243,6 +282,7 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
       )}
 
       <div
+        ref={canvasRef}
         className="flex-grow bg-slate-800 rounded-lg border-2 border-slate-700 relative overflow-auto min-h-0"
         style={{ minHeight: '420px' }}
         onClick={handleCanvasClick}
@@ -264,7 +304,7 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
             {/* Render tables */}
             {roomTables.map(table => {
               const position = localPositions[table.id] || { x: table.x, y: table.y };
-              const size = localSizes[table.id] || { width: table.width, height: table.height };
+              const size = localSizes[table.id] || tableSize(table);
               const isDragging = dragRef.current?.id === table.id;
 
               return (

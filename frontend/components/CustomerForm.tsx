@@ -8,6 +8,9 @@ interface CustomerFormProps {
   onSubmit: (data: CreateCustomerInput | UpdateCustomerInput) => Promise<void>;
   onCancel?: () => void;
   isLoading?: boolean;
+  // Server-side submit failure ("Invalid VAT number", …) — rendered inside the
+  // form so it is visible above the modal backdrop, not only in the page.
+  error?: string | null;
 }
 
 export const CustomerForm: React.FC<CustomerFormProps> = ({
@@ -16,6 +19,7 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
   onSubmit,
   onCancel,
   isLoading = false,
+  error = null,
 }) => {
   const { t } = useTranslation('admin');
 
@@ -56,6 +60,10 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
 
     if (formData.phone && formData.phone.length > 50) {
       newErrors.phone = t('receipts.customer.validation.phoneMaxLength');
+    } else if (formData.phone && !/^[0-9+\-().\s]{6,20}$/.test(formData.phone)) {
+      // Light format check (digits, spaces, +-().), 6..20 chars — mirrored by
+      // the customers POST/PUT handler.
+      newErrors.phone = t('receipts.customer.validation.phoneInvalid');
     }
 
     if (formData.address && formData.address.length > 500) {
@@ -287,6 +295,12 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
       <div className="text-xs text-slate-500 pt-2">
         <span className="text-red-400">*</span> {t('customers.form.requiredFields', 'Required fields')}
       </div>
+
+      {error && (
+        <div className="bg-red-900/30 border border-red-700 rounded-md p-3 text-red-400 text-sm">
+          {error}
+        </div>
+      )}
 
       <div className="flex gap-3 pt-4">
         {onCancel && (

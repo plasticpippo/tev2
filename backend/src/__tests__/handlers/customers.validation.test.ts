@@ -88,3 +88,57 @@ describe('PUT /api/customers/:id string length guard', () => {
     expect(updateMock).toHaveBeenCalledWith(1, expect.objectContaining({ notes: notes191 }));
   });
 });
+
+// Phone format: digits, spaces and +-(). only, 6..20 chars (C4). Empty/null
+// stays allowed.
+describe('customer phone format validation', () => {
+  it.each(['abc-def!', '123', '+3905123456789xtension999999999'])(
+    'POST 400 for phone %p',
+    async (phone) => {
+      const res = await request(app)
+        .post('/api/customers')
+        .send({ name: 'ACME', phone });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('customers.invalidPhone');
+      expect(createMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['+39 051 123 4567', '(051) 123-456', '123456', '0039.051.123456'])(
+    'POST accepts phone %p',
+    async (phone) => {
+      const res = await request(app)
+        .post('/api/customers')
+        .send({ name: 'ACME', phone });
+      expect(res.status).toBe(201);
+      expect(createMock).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'ACME', phone }),
+        3
+      );
+    }
+  );
+
+  it('POST accepts a missing/null phone', async () => {
+    const res = await request(app)
+      .post('/api/customers')
+      .send({ name: 'ACME', phone: null });
+    expect(res.status).toBe(201);
+  });
+
+  it('PUT 400 for a garbage phone', async () => {
+    const res = await request(app)
+      .put('/api/customers/1')
+      .send({ phone: 'abc-def!' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('customers.invalidPhone');
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it('PUT accepts a valid phone', async () => {
+    const res = await request(app)
+      .put('/api/customers/1')
+      .send({ phone: '+39 051 123 4567' });
+    expect(res.status).toBe(200);
+    expect(updateMock).toHaveBeenCalledWith(1, expect.objectContaining({ phone: '+39 051 123 4567' }));
+  });
+});

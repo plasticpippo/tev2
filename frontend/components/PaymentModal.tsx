@@ -265,11 +265,13 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       try {
         const results = customerQuery.trim().length >= 2
           ? await searchCustomers(customerQuery.trim(), 10)
-          : await getCustomers({ page: 1, pageSize: 10 }).then((r) => r.data);
+          // The list endpoint answers {customers, pagination}; r.data was always
+          // undefined and crashed the modal on customerResults.length.
+          : await getCustomers({ page: 1, pageSize: 10 }).then((r) => ((r as any).customers ?? (r as any).data ?? []) as Customer[]);
         if (!cancelled) {
           setCustomerResults(results);
         }
-      } catch (error) {
+      } catch {
         if (!cancelled) {
           setCustomerResults([]);
         }

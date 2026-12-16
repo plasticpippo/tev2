@@ -3,6 +3,7 @@ import {
   EmailStatus,
   TaxBreakdownItem,
 } from '../shared-types';
+import { unwrapJsonColumn } from '../utils/jsonParser';
 
 // Re-export shared types for use by other backend modules
 export type {
@@ -227,17 +228,18 @@ export function toReceiptDTO(receipt: any): ReceiptResponseDTO {
     transactionId: receipt.transactionId,
     customerId: receipt.customerId,
     status: receipt.status,
-    businessSnapshot: receipt.businessSnapshot,
-    customerSnapshot: receipt.customerSnapshot,
+    // Snapshots can be legacy double-encoded strings; always answer parsed.
+    businessSnapshot: unwrapJsonColumn(receipt.businessSnapshot),
+    customerSnapshot: unwrapJsonColumn(receipt.customerSnapshot),
     subtotal: Number(receipt.subtotal),
     tax: Number(receipt.tax),
-    taxBreakdown: receipt.taxBreakdown,
+    taxBreakdown: unwrapJsonColumn(receipt.taxBreakdown),
     discount: Number(receipt.discount),
     discountReason: receipt.discountReason,
     tip: Number(receipt.tip),
     total: Number(receipt.total),
     paymentMethod: receipt.paymentMethod,
-    itemsSnapshot: receipt.itemsSnapshot,
+    itemsSnapshot: unwrapJsonColumn(receipt.itemsSnapshot),
     notes: receipt.notes,
     internalNotes: receipt.internalNotes,
     pdfPath: receipt.pdfPath,

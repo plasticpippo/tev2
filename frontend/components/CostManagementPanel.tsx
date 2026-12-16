@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { parseDecimalInput } from '../utils/money';
-import { formatCurrency, formatCost, formatDate } from '../utils/formatting';
+import { formatCurrency, formatCost, formatDate, formatPercent } from '../utils/formatting';
 import * as costApi from '../services/costManagementService';
 import type { IngredientCostInfo, CostHistoryEntry, VariantCostSummary, VariantCostBreakdown } from '../services/costManagementService';
 import { VKeyboardInput } from './VKeyboardInput';
@@ -22,9 +22,10 @@ const STATUS_BADGE_CLASSES: Record<string, string> = {
 };
 
 function CostStatusBadge({ status }: { status: string | null | undefined }) {
-  if (!status) return <span className="px-2 py-1 rounded text-xs font-semibold bg-slate-600/30 text-slate-300">pending</span>;
+  const { t } = useTranslation('admin');
+  if (!status) return <span className="px-2 py-1 rounded text-xs font-semibold bg-slate-600/30 text-slate-300">{t('costManagement.statuses.pending')}</span>;
   const cls = STATUS_BADGE_CLASSES[status] || 'bg-slate-600/30 text-slate-300';
-  return <span className={`px-2 py-1 rounded text-xs font-semibold ${cls}`}>{status}</span>;
+  return <span className={`px-2 py-1 rounded text-xs font-semibold ${cls}`}>{t(`costManagement.statuses.${status}`, status)}</span>;
 }
 
 interface UpdateCostModalProps {
@@ -251,7 +252,7 @@ const VariantBreakdownPanel: React.FC<VariantBreakdownPanelProps> = ({ variantId
         <>
           <div className="flex justify-between mb-4">
             <span className="text-slate-400">{t('costManagement.totalCost')}</span>
-            <span className="text-white font-semibold">{breakdown.totalCost !== null ? formatCost(breakdown.totalCost) : 'N/A'}</span>
+            <span className="text-white font-semibold">{breakdown.totalCost !== null ? formatCurrency(breakdown.totalCost) : 'N/A'}</span>
           </div>
           <h4 className="text-sm font-semibold text-slate-300 mb-2">{t('costManagement.ingredientCosts')}</h4>
           <div className="space-y-2">
@@ -259,7 +260,7 @@ const VariantBreakdownPanel: React.FC<VariantBreakdownPanelProps> = ({ variantId
               <div key={idx} className="bg-slate-700 rounded p-3">
                 <div className="flex justify-between text-sm">
                   <span className="text-white">{ic.stockItemName}</span>
-                  <span className="text-white font-semibold">{formatCost(ic.ingredientCost)}</span>
+                  <span className="text-white font-semibold">{formatCurrency(ic.ingredientCost)}</span>
                 </div>
                 <div className="flex justify-between text-xs text-slate-400 mt-1">
                   <span>{ic.quantity} x {formatCost(ic.standardCost)}</span>
@@ -462,11 +463,11 @@ const VariantCostsTab: React.FC = () => {
                     <td className="px-4 py-3 text-sm text-white border-t border-slate-700">{formatCurrency(v.price)}</td>
                     <td className="px-4 py-3 text-sm text-white border-t border-slate-700">
                       {v.theoreticalCost !== null
-                        ? formatCost(v.theoreticalCost)
+                        ? formatCurrency(v.theoreticalCost)
                         : <span className="text-slate-400" title={t('costManagement.noRecipe')}>{t('costManagement.noRecipe')}</span>}
                     </td>
                     <td className="px-4 py-3 text-sm text-white border-t border-slate-700">
-                      {v.currentMargin !== null ? `${Number(v.currentMargin).toFixed(1)}%` : 'N/A'}
+                      {v.currentMargin !== null ? formatPercent(v.currentMargin) : 'N/A'}
                     </td>
                     <td className="px-4 py-3 text-sm border-t border-slate-700"><CostStatusBadge status={v.costStatus} /></td>
                     <td className="px-4 py-3 text-sm border-t border-slate-700">
@@ -531,7 +532,7 @@ const RecentChangesTab: React.FC<{ refreshTrigger: number }> = ({ refreshTrigger
   const renderChangePercent = (pct: number) => {
     const isPositive = pct > 0;
     const cls = isPositive ? 'text-red-400' : pct < 0 ? 'text-green-400' : 'text-slate-400';
-    return <span className={`font-semibold ${cls}`}>{isPositive ? '+' : ''}{Number(pct).toFixed(2)}%</span>;
+    return <span className={`font-semibold ${cls}`}>{isPositive ? '+' : ''}{formatPercent(pct, 2)}</span>;
   };
 
   return (

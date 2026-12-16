@@ -100,8 +100,10 @@ export const ComparisonChart: React.FC<ComparisonChartProps> = ({ data }) => {
           }`}>
             {data.comparison.summaryDifference.totalSalesDifference >= 0 ? '+' : ''}
             {formatCurrency(Math.abs(data.comparison.summaryDifference.totalSalesDifference))}
-            {' '}({data.comparison.summaryDifference.totalSalesPercentChange >= 0 ? '+' : ''}
-            {data.comparison.summaryDifference.totalSalesPercentChange.toFixed(1)}%)
+            {/* A30: growth from a zero baseline is undefined — show '—' */}
+            {data.period2.summary.totalSales === 0 ? ' (—)' : ` (${
+              data.comparison.summaryDifference.totalSalesPercentChange >= 0 ? '+' : ''
+            }${data.comparison.summaryDifference.totalSalesPercentChange.toFixed(1)}%)`}
           </span>
         </div>
       </div>

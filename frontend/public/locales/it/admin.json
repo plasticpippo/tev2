@@ -12,7 +12,7 @@
         "receipts": "Scontrini",
         "invoices": "Fatture",
         "activity": "Registro Attività",
-        "dailyClosingSummary": "Riepilogo Chiusura Giornaliera",
+        "dailyClosingSummary": "Chiusure giornaliere",
         "products": "Prodotti",
         "categories": "Categorie",
         "stockItems": "Articoli Magazzino",
@@ -27,6 +27,7 @@
         "costManagement": "Gestione Costi",
         "varianceReports": "Report Scostamento",
         "inventoryCounts": "Conteggi Inventario",
+        "inventoryAudit": "Audit Inventario",
         "inventoryHub": "Inventario"
     },
     "header": {
@@ -154,7 +155,8 @@
         "noSearchResults": "Nessuna categoria trovata corrispondente alla ricerca",
         "validation": {
             "nameRequired": "Il nome della categoria è obbligatorio",
-            "nameMaxLength": "Il nome della categoria deve essere di massimo 255 caratteri"
+            "nameMaxLength": "Il nome della categoria deve essere di massimo 255 caratteri",
+            "nameDuplicate": "Questo nome è già in uso"
         },
         "errors": {
             "failedToSave": "Impossibile salvare la categoria. Verifica i dati e riprova.",
@@ -307,6 +309,7 @@
         "currentlyAssigned": "Attualmente Assegnato",
         "confirmDeleteTitle": "Conferma Eliminazione",
         "confirmDeleteMessage": "Sei sicuro di voler eliminare la cassa \"{{name}}\"? Qualsiasi dispositivo assegnato a questa cassa dovrà essere riconfigurato.",
+        "saveFailed": "Impossibile salvare la cassa.",
         "confirmAssignmentTitle": "Conferma Assegnazione",
         "confirmAssignmentMessage": "Sei sicuro di voler riassegnare questo terminale a \"{{name}}\"? L'applicazione si riavvierà per applicare la modifica.",
         "confirmAndRestart": "Conferma e Riavvia",
@@ -380,6 +383,11 @@
         "manageTableLayouts": "Gestisci layout tavoli visivamente",
         "manageRoomOrganization": "Gestisci organizzazione sale",
         "manageIndividualTables": "Gestisci singoli tavoli",
+        "shortcuts": {
+            "layout": "Ctrl+L",
+            "rooms": "Ctrl+M",
+            "tables": "Ctrl+T"
+        },
         "visualTableLayoutManagement": "Gestione visuale layout tavoli",
         "organizeVenueRooms": "Organizza il tuo locale in sale/zone",
         "addNewRoom": "Aggiungi una nuova sala",
@@ -593,6 +601,7 @@
             "testing": "Test in corso...",
             "testSuccess": "Connessione riuscita! Tempo di risposta: {{responseTime}}ms",
             "testFailed": "Connessione fallita. Controlla le impostazioni.",
+            "saveFailed": "Impossibile salvare le impostazioni email. Le modifiche sono state annullate.",
             "tooManyRequests": "Troppe richieste. Attendi prima di riprovare.",
             "validation": {
                 "smtpHostRequired": "L'host SMTP è obbligatorio quando l'email è abilitata",
@@ -653,7 +662,10 @@
             "invoices": "Fatture",
             "customers": "Clienti (CRM)",
             "inventory": "Magazzino e scorte",
-            "unavailable": "Le impostazioni funzionalità richiedono una versione recente del backend."
+            "unavailable": "Le impostazioni funzionalità richiedono una versione recente del backend.",
+            "disabledTitle": "Funzionalità disattivata",
+            "disabledMessage": "Questa funzionalità è disattivata. Attivala in Impostazioni → Generali → Funzionalità.",
+            "goToSettings": "Apri impostazioni"
         },
         "login": {
             "title": "Accesso e sicurezza",
@@ -687,6 +699,7 @@
             "title": "Dispositivi",
             "description": "Terminali collegati a questa attività. Il blocco di un dispositivo rifiuta la sua prossima richiesta; una sessione già attiva continua fino alla scadenza del token o a un reset della password. L'id del dispositivo non è una credenziale: un client modificato può ometterlo — combina il blocco con un reset della password dell'utente per un blocco totale.",
             "name": "Nome",
+            "thisDevice": "(questo dispositivo)",
             "status": "Stato",
             "lastSeen": "Ultima attività",
             "lastUser": "Ultimo utente",
@@ -766,6 +779,9 @@
         "noTransactions": "Nessuna transazione trovata",
         "receipt": "Scontrino #{{id}}",
         "selectTransaction": "Seleziona una transazione per vedere i dettagli",
+        "voided": "ANNULLATA",
+        "voidedAt": "Annullata alle {{date}}",
+        "customHint": "Seleziona almeno una data per delimitare l'elenco",
         "details": {
             "complimentary": "Omaggio",
             "subtotal": "Subtotale",
@@ -773,7 +789,31 @@
             "discount": "Sconto",
             "discountReason": "Motivo",
             "tip": "Mancia",
-            "total": "Totale"
+            "total": "Totale",
+            "draft": "Bozza",
+            "transaction": "Transazione #{{id}}",
+            "inventoryDeduction": "Scarico inventario",
+            "loading": "Caricamento...",
+            "inventoryDeducted": "Inventario scaricato: {{items}} articoli / {{units}} unità",
+            "noInventoryDeducted": "Nessun scarico di inventario - gli articoli non hanno ricette",
+            "review": "Da verificare: {{issues}}",
+            "estimated": "(stimato)",
+            "issue": {
+                "orphanedReference": "Riferimento ricetta mancante - verifica lo scarico",
+                "zeroDeduction": "Nessuno scarico per {{name}} - controlla la sua ricetta"
+            }
+        },
+        "void": {
+            "button": "Annulla Transazione",
+            "title": "Annulla Transazione #{{id}}",
+            "total": "Totale:",
+            "warning": "Le quantità di magazzino degli articoli di questa transazione verranno ripristinate e la transazione sarà annullata. L'operazione non è reversibile.",
+            "reasonLabel": "Motivo dell'annullamento *",
+            "reasonPlaceholder": "Inserisci il motivo dell'annullamento di questa transazione...",
+            "cancel": "Annulla",
+            "confirm": "Conferma Annullamento",
+            "confirming": "Annullamento...",
+            "reasonRequired": "È obbligatorio indicare un motivo per annullare una transazione."
         },
         "errors": {
             "unknownError": "Errore sconosciuto",
@@ -950,7 +990,9 @@
             "closingId": "ID Chiusura",
             "closedBy": "Chiuso Da",
             "closedAt": "Chiuso Il",
-            "transactionsCount": "{{count}} transazioni",
+            "tillName": "Cassa {{name}}",
+            "transactionsCount_one": "{{count}} transazione",
+            "transactionsCount_other": "{{count}} transazioni",
             "close": "Chiudi"
         },
         "combined": {
@@ -973,6 +1015,9 @@
         "ratePlaceholder": "es., 22",
         "description": "Descrizione",
         "descriptionPlaceholder": "Descrizione opzionale",
+        "taxRateDescription": "Le aliquote definiscono l'IVA applicata a prodotti e ordini.",
+        "rateHint": "Tra 0 e 100 — sono ammessi decimali.",
+        "descriptionHint": "Nota interna opzionale.",
         "default": "Predefinito",
         "setDefault": "Imposta come Predefinito",
         "edit": "Modifica",
@@ -981,6 +1026,12 @@
         "noTaxRates": "Nessuna aliquota configurata. Aggiungi la prima aliquota per iniziare.",
         "saving": "Salvataggio...",
         "loading": "Caricamento aliquote...",
+        "validation": {
+            "nameRequired": "Nome aliquota obbligatorio",
+            "nameMaxLength": "Il nome deve essere di 100 caratteri o meno",
+            "rateRequired": "Aliquota obbligatoria",
+            "rateRange": "L'aliquota deve essere compresa tra 0 e 100"
+        },
         "errors": {
             "nameRequired": "Il nome è obbligatorio",
             "nameTooLong": "Il nome deve essere di 100 caratteri o meno",
@@ -1079,6 +1130,7 @@
                 "emailInvalid": "Inserisci un indirizzo email valido",
                 "vatNumberMaxLength": "La partita IVA deve essere di massimo 50 caratteri",
                 "phoneMaxLength": "Il telefono deve essere di massimo 50 caratteri",
+                "phoneInvalid": "Il telefono può contenere solo cifre, spazi e + - ( ) . e deve essere lungo 6-20 caratteri",
                 "addressMaxLength": "L'indirizzo deve essere di massimo 500 caratteri",
                 "cityMaxLength": "La città deve essere di massimo 100 caratteri",
                 "postalCodeMaxLength": "Il CAP deve essere di massimo 20 caratteri",
@@ -1345,7 +1397,7 @@
             "noNotes": "Nessuna nota"
         },
         "pagination": {
-            "showing": "Mostrando",
+            "showing": "Mostrando {{count}} di {{total}} clienti",
             "to": "a",
             "of": "di",
             "customers": "clienti"
@@ -1360,7 +1412,7 @@
             "anErrorOccurred": "Si è verificato un errore",
             "deleteFailed": "Eliminazione del cliente non riuscita"
         },
-        "confirmDelete": "Eliminare definitivamente il cliente \"{name}\"? Questa azione non può essere annullata."
+        "confirmDelete": "Eliminare definitivamente il cliente \"{{name}}\"? Questa azione non può essere annullata."
     },
     "costManagement": {
         "title": "Gestione Costi",
@@ -1452,7 +1504,15 @@
         "coverageGood": "Il {{percent}}% delle transazioni ha dati sui costi.",
         "transactionCount": "transazioni",
         "averageTransaction": "Transazione Media",
-        "notApplicable": "N/D"
+        "notApplicable": "N/D",
+        "vsPrevPeriod": "vs periodo precedente",
+        "topProductsByMargin": "Prodotti Top per Margine",
+        "product": "Prodotto",
+        "variant": "Variante",
+        "costCoverageWarning": "Copertura Costi Bassa",
+        "costCoverageWarningDesc": "Solo il {{percent}}% delle transazioni ha dati sui costi. Aggiungi i costi degli ingredienti ad altri prodotti per un calcolo del profitto accurato.",
+        "costCoverageDesc": "Il {{percent}}% delle transazioni include dati sui costi.",
+        "noTransactions": "Nessuna transazione in questo periodo."
     },
     "varianceReports": {
         "title": "Report Scostamento",
@@ -1501,7 +1561,26 @@
         "generateNew": "Genera Nuovo Report",
         "previous": "Precedente",
         "next": "Successivo",
-        "page": "Pagina {{current}} di {{total}}"
+        "page": "Pagina {{current}} di {{total}}",
+        "reports": "Report",
+        "period": "Periodo",
+        "createdBy": "Creato da",
+        "createdAt": "Creato il",
+        "datesRequired": "Inserisci le date di inizio e fine",
+        "generateFailed": "Impossibile generare il report",
+        "statusUpdateFailed": "Impossibile aggiornare lo stato del report",
+        "loadFailed": "Impossibile caricare i report di scostamento",
+        "loadDetailFailed": "Impossibile caricare i dettagli del report",
+        "selectReport": "Seleziona un report per visualizzare i dettagli",
+        "ingredientDetails": "Dettagli Ingredienti",
+        "possibleCauses": "Possibili Cause",
+        "causeSpillage": "Sprechi o rovesci durante la preparazione",
+        "causeOverPortion": "Porzionatura eccessiva da parte del personale",
+        "causeTheft": "Consumo non autorizzato o furti",
+        "causeReceivingError": "Errori di ricezione - quantità non corrispondenti alla consegna",
+        "causeCountingError": "Errori di conteggio dell'inventario",
+        "causeRecipeDrift": "Deriva ricetta - l'uso effettivo differisce dalla ricetta",
+        "causeSpoilage": "Deterioramento o articoli scaduti non registrati"
     },
     "inventoryCounts": {
         "title": "Conteggi Inventario",
@@ -1527,6 +1606,8 @@
         "quantity": "Quantità",
         "remove": "Rimuovi",
         "noItems": "Nessuna voce aggiunta",
+        "noValidItems": "Aggiungi almeno una voce con quantità maggiore di zero",
+        "actionFailed": "Operazione non riuscita. Riprova.",
         "totalValue": "Valore Totale",
         "unitCost": "Costo Unitario",
         "extendedValue": "Valore Esteso",
@@ -1543,6 +1624,34 @@
             "approved": "Approvato"
         },
         "allStatuses": "Tutti"
+    },
+    "inventoryAudit": {
+        "title": "Audit Inventario",
+        "fromDate": "Data Inizio",
+        "toDate": "Data Fine",
+        "runAudit": "Esegui Audit",
+        "loading": "Caricamento dati audit...",
+        "loadFailed": "Impossibile caricare l'audit",
+        "totalScanned": "Transazioni Analizzate",
+        "flagged": "Segnalate",
+        "noIssues": "Nessun problema trovato. Tutte le transazioni hanno una corretta detrazione di inventario.",
+        "noTransactions": "Nessuna transazione trovata nel periodo selezionato.",
+        "invalidRange": "La data di inizio deve essere precedente alla data di fine.",
+        "colId": "ID",
+        "colDate": "Data",
+        "colStatus": "Stato",
+        "colCashier": "Cassiere",
+        "colIssues": "Problemi",
+        "issueNoRecipe": "Inventario non dedotto - nessuna ricetta",
+        "issueOrphaned": "Riferimento magazzino orfano",
+        "issueZeroDeduction": "Articolo ricetta con detrazione zero: {{name}}",
+        "noteLabel": "Nota:",
+        "note": "Una ricetta aggiunta dopo la vendita (articolo venduto senza ricetta che ora ha una ricetta) viene mostrata come avviso \"review\", non come errore.",
+        "status": {
+            "completed": "Completata",
+            "complimentary": "Omaggio",
+            "voided": "Annullata"
+        }
     },
     "logoUploader": {
         "invalidFileType": "Tipo di file non valido. Sono consentiti solo file PNG, JPG e SVG.",
@@ -1561,6 +1670,7 @@
         "uploadLogo": "Carica Logo",
         "deleting": "Eliminazione...",
         "remove": "Rimuovi",
+        "dropHere": "Rilascia il file qui",
         "fileHint": "PNG, JPG, SVG. Max 2MB.",
         "allowedFormats": "SVG consigliato (si scala nitido sulle ricevute) — anche PNG, JPG (max 2MB)"
     },

@@ -1,8 +1,8 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DailyClosing } from '@shared/types';
-import { formatMoney } from '../utils/money';
-import { format } from 'date-fns';
+import { formatCurrency, formatDate, normalizePaymentMethod } from '../utils/formatting';
+import { tillLabelFromKey } from '../utils/tillSummary';
 import { FormModal } from './ui/FormModal';
 
 interface DailyClosingDetailsModalProps {
@@ -10,18 +10,10 @@ interface DailyClosingDetailsModalProps {
   onClose: () => void;
 }
 
+// Displays one closing's per-user breakdown; money/dates use the shared
+// house formatters so the figures match the summary list.
 export const DailyClosingDetailsModal: React.FC<DailyClosingDetailsModalProps> = ({ closing, onClose }) => {
   const { t } = useTranslation('admin');
-
-  // Format date for display
-  const formatDate = (dateString: string) => {
-    return format(new Date(dateString), 'MMM dd, yyyy HH:mm');
-  };
-
-  // Format currency using the app's formatMoney utility (EUR)
-  const formatCurrency = (amount: number) => {
-    return formatMoney(amount);
-  };
 
   return (
     <FormModal
@@ -85,7 +77,7 @@ export const DailyClosingDetailsModal: React.FC<DailyClosingDetailsModalProps> =
             <div className="space-y-2">
               {Object.entries(closing.summary?.paymentMethods || {}).map(([method, data]) => (
                 <div key={method} className="flex justify-between items-center bg-slate-900 p-3 rounded-lg">
-                  <span className="text-slate-300 font-medium">{method}</span>
+                  <span className="text-slate-300 font-medium">{normalizePaymentMethod(method)}</span>
                   <div className="text-right">
                     <span className="text-slate-400 text-sm">{t('dailyClosing.details.transactionsCount', { count: data.count })}</span>
                     <span className="ml-2 font-bold text-slate-200">{formatCurrency(data.total)}</span>
@@ -100,10 +92,9 @@ export const DailyClosingDetailsModal: React.FC<DailyClosingDetailsModalProps> =
             <h3 className="text-lg font-medium text-slate-300 mb-3">{t('dailyClosing.details.tillSummary')}</h3>
             <div className="space-y-2">
               {Object.entries(closing.summary?.tills || {}).map(([tillKey, data]) => {
-                const [tillId, tillName] = tillKey.split('-');
                 return (
                   <div key={tillKey} className="flex justify-between items-center bg-slate-900 p-3 rounded-lg">
-                    <span className="text-slate-300 font-medium">{tillName || t('dailyClosing.fallbackTill', { id: tillId })}</span>
+                    <span className="text-slate-300 font-medium">{t('dailyClosing.tillName', { name: tillLabelFromKey(tillKey) })}</span>
                     <div className="text-right">
                       <span className="text-slate-400 text-sm">{t('dailyClosing.details.transactionsCount', { count: data.transactions })}</span>
                       <span className="ml-2 font-bold text-slate-200">{formatCurrency(data.total)}</span>

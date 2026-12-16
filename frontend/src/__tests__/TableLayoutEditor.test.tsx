@@ -433,4 +433,63 @@ describe('TableLayoutEditor', () => {
     expect(screen.queryByText('Table 1')).not.toBeInTheDocument();
     expect(screen.queryByText('Table 2')).not.toBeInTheDocument();
   });
+
+  // C9: seeded rooms store position/size as 0..1 fractions of the canvas; the
+  // editor must scale them to the measured canvas instead of drawing them as
+  // raw px (which piled every seeded table at the top-left corner).
+  it('scales seeded fractional coordinates to the canvas size', async () => {
+    const fractionalTables: Table[] = [
+      {
+        id: 'ftable1',
+        name: 'Frac Table',
+        x: 0.05,
+        y: 0.4,
+        width: 0.2,
+        height: 0.3,
+        status: 'available',
+        roomId: 'room1',
+        version: 1,
+        createdAt: '2023-01-01T00:00:00Z',
+        updatedAt: '2023-01-01T00:00:00Z',
+        room: mockRooms[0],
+        checks: []
+      }
+    ];
+
+    fetchMock.mockReset();
+    fetchMock
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => mockRooms })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => fractionalTables });
+
+    const widthSpy = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000);
+    const heightSpy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(500);
+
+    try {
+      render(
+        <MockTableProvider>
+          <TableLayoutEditor selectedRoomId="room1" />
+        </MockTableProvider>
+      );
+
+      const chip = await screen.findByTitle('Frac Table - Available');
+      // 0.05/0.4 of 1000x500 -> 50/200 px; 0.2/0.3 -> 200x150 px
+      await waitFor(() => {
+        expect(chip).toHaveStyle({ left: '50px', top: '200px', width: '200px', height: '150px' });
+      });
+    } finally {
+      widthSpy.mockRestore();
+      heightSpy.mockRestore();
+    }
+  });
+
+  it('leaves whole-px tables untouched', async () => {
+    render(
+      <MockTableProvider>
+        <TableLayoutEditor selectedRoomId="room1" />
+      </MockTableProvider>
+    );
+
+    const chip = await screen.findByTitle('Table 1 - Available');
+    expect(chip).toHaveStyle({ left: '100px', top: '50px' });
+  });
 });

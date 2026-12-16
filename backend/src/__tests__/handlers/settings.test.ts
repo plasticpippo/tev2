@@ -226,3 +226,74 @@ describe('PUT /api/settings — staff login modes accept all 4 values', () => {
     expect(mockedPrisma.settings.update).not.toHaveBeenCalled();
   });
 });
+
+// C14: the business name prints on receipts/invoices — capped at 100 like the
+// customer form's name.
+describe('PUT /api/settings — business name clamp', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedPrisma.settings.findUnique.mockResolvedValue(existingSettings as any);
+    mockedPrisma.settings.update.mockResolvedValue(existingSettings as any);
+  });
+
+  it('400 when business.name exceeds 100 chars', async () => {
+    const res = await request(app)
+      .put('/api/settings')
+      .send({ business: { name: 'x'.repeat(101) } });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('errors:settings.businessNameTooLong');
+    expect(mockedPrisma.settings.update).not.toHaveBeenCalled();
+  });
+
+  it('accepts a 100-char business name', async () => {
+    const res = await request(app)
+      .put('/api/settings')
+      .send({ business: { name: 'x'.repeat(100) } });
+
+    expect(res.status).toBe(200);
+    expect(mockedPrisma.settings.update).toHaveBeenCalledTimes(1);
+    const data = mockedPrisma.settings.update.mock.calls[0][0].data;
+    expect(data.businessName).toBe('x'.repeat(100));
+  });
+
+  it('ignores other business fields (no clamp needed ≤191 columns)', async () => {
+    const res = await request(app)
+      .put('/api/settings')
+      .send({ business: { address: 'Via Roma 1' } });
+
+    expect(res.status).toBe(200);
+    expect(mockedPrisma.settings.update).toHaveBeenCalledTimes(1);
+  });
+});
+
+// C15: "Last close time" must come from the latest dailyClosings row, not from
+// the scheduler's in-memory variable that resets on every backend restart.
+describe('GET /api/settings/business-day-status — lastCloseTime source', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('reports the latest closing row as lastCloseTime', async () => {
+    mockedPrisma.dailyClosing.findFirst.mockResolvedValue({
+      closedAt: new Date('2026-12-15T05:00:00.000Z'),
+    } as any);
+
+    const res = await request(app).get('/api/settings/business-day-status');
+
+    expect(res.status).toBe(200);
+    expect(mockedPrisma.dailyClosing.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ orderBy: { closedAt: 'desc' } })
+    );
+    expect(res.body.scheduler.lastCloseTime).toBe('2026-12-15T05:00:00.000Z');
+  });
+
+  it('falls back to null when no closing exists', async () => {
+    mockedPrisma.dailyClosing.findFirst.mockResolvedValue(null as any);
+
+    const res = await request(app).get('/api/settings/business-day-status');
+
+    expect(res.status).toBe(200);
+    expect(res.body.scheduler.lastCloseTime).toBeNull();
+  });
+});

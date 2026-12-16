@@ -56,7 +56,8 @@ export const InvoiceGenerationModal: React.FC<InvoiceGenerationModalProps> = ({
       try {
         const results = customerQuery.trim().length >= 2
           ? await searchCustomers(customerQuery.trim(), 20)
-          : await getCustomers({ page: 1, pageSize: 20 }).then((r) => r.data);
+          // getCustomers returns the raw { customers, pagination } payload despite its declared type
+          : await getCustomers({ page: 1, pageSize: 20 }).then((r) => (r as { customers?: Customer[] }).customers || []);
         if (!cancelled) setCustomerResults(results);
       } catch {
         if (!cancelled) setCustomerResults([]);

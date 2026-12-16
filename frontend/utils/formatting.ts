@@ -11,7 +11,9 @@ export const formatCurrency = (amount: number | string | null | undefined): stri
     if (isNaN(numAmount)) {
         return '€0,00';
     }
-    return `€${numAmount.toFixed(2).replace('.', ',')}`;
+    // Negative amounts read "-€10,00" (sign before the symbol), never "€-10,00".
+    const sign = numAmount < 0 ? '-' : '';
+    return `${sign}€${Math.abs(numAmount).toFixed(2).replace('.', ',')}`;
 };
 
 /**
@@ -23,7 +25,15 @@ export const formatCost = (amount: number | string | null | undefined, decimals:
     if (amount === null || amount === undefined) return `€${(0).toFixed(decimals).replace('.', ',')}`;
     const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
     if (isNaN(numAmount)) return `€${(0).toFixed(decimals).replace('.', ',')}`;
-    return `€${numAmount.toFixed(decimals).replace('.', ',')}`;
+    const sign = numAmount < 0 ? '-' : '';
+    return `${sign}€${Math.abs(numAmount).toFixed(decimals).replace('.', ',')}`;
+};
+
+/** Percent with the house comma decimal separator: "-35,7%" (1 decimal default). */
+export const formatPercent = (value: number | string | null | undefined, decimals: number = 1): string => {
+    const num = typeof value === 'string' ? parseFloat(value) : value;
+    if (num === null || num === undefined || isNaN(num)) return `${(0).toFixed(decimals).replace('.', ',')}%`;
+    return `${num.toFixed(decimals).replace('.', ',')}%`;
 };
 
 export function getLocale(): string {
@@ -42,3 +52,25 @@ export const formatDate = (dateString: string): string => {
         minute: '2-digit'
     });
 }
+
+/** Date without time, house style "20/04/2026" (same dd/mm/yyyy as formatDate). */
+export const formatDateOnly = (dateString: string): string => {
+    return new Date(dateString).toLocaleDateString(getLocale(), {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric'
+    });
+}
+
+/**
+ * One spelling per payment method for display and grouping ('Cash' | 'Card').
+ * Older rows were stored with mixed casings ('CASH', 'cash', 'card'); the backend
+ * now canonicalises on write, so this only heals what is already in the DB.
+ */
+export const normalizePaymentMethod = (method: string | null | undefined): string => {
+    const raw = (method ?? '').trim();
+    const lower = raw.toLowerCase();
+    if (lower === 'cash') return 'Cash';
+    if (lower === 'card') return 'Card';
+    return raw || 'Other';
+};

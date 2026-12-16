@@ -9,6 +9,18 @@
     "invalidResetToken": "Invalid or expired reset token",
     "deviceRevoked": "This device has been disabled by your administrator"
   },
+  "authorization": {
+    "adminPrivilegesRequired": "Administrator privileges are required",
+    "userNotAuthenticated": "User not authenticated",
+    "cannotModifyOtherUser": "You can only modify your own profile",
+    "cannotAccessOtherUser": "You can only access your own profile",
+    "layoutIdRequired": "Layout ID is required",
+    "invalidLayoutId": "Invalid layout ID",
+    "layoutAccessDenied": "Access denied. You do not own this layout.",
+    "layoutNotFound": "Layout not found",
+    "verifyLayoutOwnershipFailed": "Failed to verify layout ownership",
+    "verifyAdminPrivilegesFailed": "Failed to verify administrator privileges"
+  },
   "validation": {
     "required": "This field is required",
     "invalidFormat": "Invalid format",
@@ -26,6 +38,7 @@
     "variantNotFound": "Product variant not found",
     "invalidPrice": "Invalid price value",
     "fetchFailed": "Failed to fetch products. Please try again later.",
+    "searchFailed": "Failed to search products",
     "fetchOneFailed": "Failed to fetch product. Please try again later.",
     "createFailed": "Failed to create product. Please check your data and try again.",
     "updateFailed": "Failed to update product. Please check your data and try again.",
@@ -175,6 +188,7 @@
     "validationFailed": "Validation failed",
     "billRequestFailed": "Failed to request bill",
     "billRequested": "Bill requested successfully",
+    "payFailed": "Failed to pay check",
     "conflict": "This check has been modified by another user. Please refresh and try again.",
     "sourceRequired": "Source is required",
     "destinationRequired": "Destination is required",
@@ -235,7 +249,21 @@
     "failedToFetchTillSales": "Failed to fetch till sales",
     "exportTooLarge": "Too many transactions to export (over 50,000). Narrow the date range and try again.",
     "exportRangeTooWide": "Date range too wide. Maximum 366 days.",
-    "failedToFetchSalesExport": "Failed to export sales"
+    "failedToFetchSalesExport": "Failed to export sales",
+    "productPerformance": {
+      "fetchFailed": "Failed to fetch product performance"
+    },
+    "topPerformers": {
+      "fetchFailed": "Failed to fetch top performers"
+    },
+    "hourlySales": {
+      "dateRequired": "Date is required",
+      "fetchFailed": "Failed to fetch hourly sales"
+    },
+    "compare": {
+      "datesRequired": "Two dates (or date ranges) are required",
+      "fetchFailed": "Failed to compare hourly sales"
+    }
   },
   "settings": {
     "notFound": "Settings not found",
@@ -247,6 +275,7 @@
     "backupFailed": "Failed to create database backup. Please try again later.",
     "emailConfigIncomplete": "Email configuration is incomplete. SMTP host, user, and sender address are required when email is enabled.",
     "invalidSmtpPort": "Invalid SMTP port. Must be between 1 and 65535.",
+    "businessNameTooLong": "Business name must be 100 characters or less.",
     "invalidReceiptNumberLength": "Invalid receipt number length. Must be between 1 and 20.",
     "invalidReceiptStartNumber": "Invalid receipt start number. Must be at least 1.",
     "invalidTaxMode": "Invalid tax mode. Must be 'inclusive', 'exclusive', or 'none'.",
@@ -329,6 +358,9 @@
   "consumptionReports": {
     "fetchFailed": "Failed to fetch itemised consumption report. Please try again later."
   },
+  "receipts": {
+    "notFound": "Receipt not found"
+  },
   "costManagement": {
     "costDecimalLimit": "Cost must not exceed 6 decimal places",
     "stockItemNotFound": "Stock item {{id}} not found",
@@ -380,6 +412,7 @@
       "invalidPeriodRange": "Period start must be before period end",
       "generateFailed": "Failed to generate variance report",
       "invalidStatus": "Invalid status value",
+      "invalidTransition": "This status change is not allowed: reports go from draft to reviewed, then to final",
       "statusUpdateFailed": "Failed to update variance report status"
     }
   },
@@ -468,7 +501,9 @@
     "scheduleUpdateFailed": "Failed to update backup schedule. Please try again later.",
     "getSettingsFailed": "Failed to retrieve backup settings. Please try again later.",
     "scheduleRequired": "Schedule settings are required",
-    "saveSettingsFailed": "Failed to save backup settings. Please try again later."
+    "saveSettingsFailed": "Failed to save backup settings. Please try again later.",
+    "noFileUploaded": "No file uploaded",
+    "invalidFileType": "Invalid file type. Allowed: .sql, .sql.gz, .tar.gz"
   },
   "devices": {
     "fetchFailed": "Failed to fetch devices",

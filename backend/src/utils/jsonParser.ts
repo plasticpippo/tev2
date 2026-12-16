@@ -32,6 +32,24 @@ export function safeJsonParse<T>(
 }
 
 /**
+ * Json column that legacy rows stored double-encoded (a JSON string inside the
+ * jsonb column, e.g. customerSnapshot). Returns the parsed value — up to two
+ * parses deep — so API responses always carry the object, never its encoding.
+ * Non-JSON strings and null pass through unchanged.
+ */
+export function unwrapJsonColumn<T = unknown>(value: JsonValue | string | null | undefined): T {
+  let current: unknown = value;
+  for (let depth = 0; depth < 2 && typeof current === 'string'; depth++) {
+    try {
+      current = JSON.parse(current as string);
+    } catch {
+      break;
+    }
+  }
+  return current as T;
+}
+
+/**
  * Parses Transaction.items safely.
  * Handles both string and object formats for backwards compatibility.
  * Due to legacy double-encoding, some rows contain JSON strings, others contain objects.

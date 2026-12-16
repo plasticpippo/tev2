@@ -3,6 +3,7 @@ import express, { Request, Response } from 'express';
 import { db } from '../db';
 import type { Till } from '../types';
 import { validateTill, validateTillName } from '../utils/validation';
+import { unwrapJsonColumn } from '../utils/jsonParser';
 import { logError } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
@@ -161,7 +162,10 @@ tillsRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request,
       });
     }
 
-    // Remove this till from all category visibleTillIds arrays
+    // Remove this till from all category visibleTillIds arrays. The column is
+    // Json: store a real array. JSON.stringify() here once turned every
+    // category's list into the string "[]", which the POS reads as "hidden on
+    // this till" — deleting any till emptied the whole product grid.
     const allCategories = await db.category.findMany({
       select: {
         id: true,
@@ -169,34 +173,17 @@ tillsRouter.delete('/:id', authenticateToken, requireAdmin, async (req: Request,
       }
     });
 
-    // Update each category to remove the till ID from visibleTillIds
-    if (Array.isArray(allCategories)) {
-      for (const category of allCategories) {
-        if (category.visibleTillIds) {
-          let visibleTillIdsArray: number[];
-          
-          if (Array.isArray(category.visibleTillIds)) {
-            visibleTillIdsArray = category.visibleTillIds as number[];
-          } else {
-            // If it's a JSON string, parse it
-            try {
-              visibleTillIdsArray = JSON.parse(category.visibleTillIds as unknown as string);
-            } catch (_e) {
-              // If parsing fails, treat as empty array
-              visibleTillIdsArray = [];
-            }
-          }
-          
-          const updatedVisibleTillIds = visibleTillIdsArray.filter((tillId: number) => tillId !== Number(id));
-          
-          await db.category.update({
-            where: { id: category.id },
-            data: {
-              visibleTillIds: JSON.stringify(updatedVisibleTillIds)
-            }
-          });
+    for (const category of allCategories) {
+      if (category.visibleTillIds === null || category.visibleTillIds === undefined) continue;
+      const visibleTillIds = unwrapJsonColumn<number[]>(category.visibleTillIds);
+      if (!Array.isArray(visibleTillIds)) continue;
+      const updatedVisibleTillIds = visibleTillIds.filter((tillId) => tillId !== Number(id));
+      await db.category.update({
+        where: { id: category.id },
+        data: {
+          visibleTillIds: { set: updatedVisibleTillIds }
         }
-      }
+      });
     }
     
     await db.till.delete({

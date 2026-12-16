@@ -1016,9 +1016,9 @@ const ReceiptDetailModal: React.FC<ReceiptDetailModalProps> = ({
                         </td>
                         <td className="px-4 py-2 text-sm text-slate-300 text-center">{job.attempts}/{job.maxAttempts}</td>
                         <td className="px-4 py-2 text-sm text-slate-400">
-                          {job.sentAt ? new Date(job.sentAt).toLocaleString() : 
-                           job.processedAt ? new Date(job.processedAt).toLocaleString() : 
-                           new Date(job.createdAt).toLocaleString()}
+                          {job.sentAt ? formatDate(job.sentAt) :
+                           job.processedAt ? formatDate(job.processedAt) :
+                           formatDate(job.createdAt)}
                         </td>
                         <td className="px-4 py-2 text-sm text-red-400 max-w-[200px] truncate">
                           {job.lastError || '-'}

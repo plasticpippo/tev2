@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatCost, formatDate } from '../utils/formatting';
+import { formatCost, formatCurrency, formatPercent, formatDate, formatDateOnly } from '../utils/formatting';
 import * as costApi from '../services/costManagementService';
 import type { VarianceReportSummary, VarianceReportDetail } from '../services/costManagementService';
 
@@ -25,19 +25,21 @@ function variancePercentColor(pct: number): string {
 }
 
 function ReportStatusBadge({ status }: { status: string }) {
+  const { t } = useTranslation('admin');
   const cls = REPORT_STATUS_BADGE[status] || 'bg-slate-600/30 text-slate-300';
   return (
     <span className={`px-2 py-1 rounded text-xs font-semibold ${cls}`}>
-      {status}
+      {t(`varianceReports.statuses.${status}`, status)}
     </span>
   );
 }
 
 function ItemStatusBadge({ status }: { status: string }) {
+  const { t } = useTranslation('admin');
   const cls = ITEM_STATUS_CLASSES[status] || 'bg-slate-600/30 text-slate-300';
   return (
     <span className={`px-2 py-1 rounded text-xs font-semibold ${cls}`}>
-      {status.replace('_', ' ')}
+      {t(`varianceReports.itemStatuses.${status}`, status.replace('_', ' '))}
     </span>
   );
 }
@@ -54,7 +56,7 @@ const GenerateReportSection: React.FC<{
 
   const handleGenerate = useCallback(async () => {
     if (!periodStart || !periodEnd) {
-      setError(t('varianceReport.datesRequired', 'Start and end dates are required'));
+      setError(t('varianceReports.datesRequired'));
       return;
     }
     setGenerating(true);
@@ -66,7 +68,7 @@ const GenerateReportSection: React.FC<{
       setPeriodEnd('');
       setExpanded(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('varianceReport.generateFailed', 'Failed to generate report'));
+      setError(err instanceof Error ? err.message : t('varianceReports.generateFailed'));
     } finally {
       setGenerating(false);
     }
@@ -79,7 +81,7 @@ const GenerateReportSection: React.FC<{
         className="w-full flex items-center justify-between px-6 py-4 text-left"
       >
         <h3 className="text-lg font-semibold text-amber-400">
-          {t('varianceReport.generateNew', 'Generate New Report')}
+          {t('varianceReports.generateNew')}
         </h3>
         <svg
           className={`w-5 h-5 text-slate-400 transition-transform ${expanded ? 'rotate-180' : ''}`}
@@ -93,7 +95,7 @@ const GenerateReportSection: React.FC<{
           <div className="flex flex-wrap items-end gap-4">
             <div>
               <label className="block text-sm text-slate-400 mb-1">
-                {t('varianceReport.periodStart', 'Period Start')}
+                {t('varianceReports.periodStart')}
               </label>
               <input
                 type="date"
@@ -104,7 +106,7 @@ const GenerateReportSection: React.FC<{
             </div>
             <div>
               <label className="block text-sm text-slate-400 mb-1">
-                {t('varianceReport.periodEnd', 'Period End')}
+                {t('varianceReports.periodEnd')}
               </label>
               <input
                 type="date"
@@ -119,8 +121,8 @@ const GenerateReportSection: React.FC<{
               className="bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 px-4 min-h-11 rounded-md transition disabled:opacity-50"
             >
               {generating
-                ? t('varianceReport.generating', 'Generating...')
-                : t('varianceReport.generate', 'Generate Report')}
+                ? t('varianceReports.generating')
+                : t('varianceReports.generate')}
             </button>
           </div>
           {error && <p className="text-red-400 text-sm mt-3">{error}</p>}
@@ -136,59 +138,61 @@ const ReportDetailPanel: React.FC<{
 }> = ({ report, onStatusChanged }) => {
   const { t } = useTranslation('admin');
   const [updating, setUpdating] = useState(false);
+  const [error, setError] = useState('');
 
   const handleStatusUpdate = useCallback(async (newStatus: string) => {
     setUpdating(true);
+    setError('');
     try {
       await costApi.updateVarianceReportStatus(report.id, newStatus);
       onStatusChanged();
-    } catch {
-      // error handled silently, list refresh will reflect state
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('varianceReports.statusUpdateFailed'));
     } finally {
       setUpdating(false);
     }
-  }, [report.id, onStatusChanged]);
+  }, [report.id, onStatusChanged, t]);
 
   return (
     <div className="space-y-6">
       <div className="bg-slate-800 rounded-lg p-6 border border-slate-700">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-semibold text-white">
-            {t('varianceReport.reportSummary', 'Report Summary')}
+            {t('varianceReports.summary')}
           </h3>
           <ReportStatusBadge status={report.status} />
         </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div>
-            <p className="text-sm text-slate-400">{t('varianceReport.theoreticalCost', 'Theoretical Cost')}</p>
-            <p className="text-xl font-bold text-white">{formatCost(report.theoreticalCost)}</p>
+            <p className="text-sm text-slate-400">{t('varianceReports.theoreticalCost')}</p>
+            <p className="text-xl font-bold text-white">{formatCurrency(report.theoreticalCost)}</p>
           </div>
           <div>
-            <p className="text-sm text-slate-400">{t('varianceReport.actualCost', 'Actual Cost')}</p>
-            <p className="text-xl font-bold text-white">{formatCost(report.actualCost)}</p>
+            <p className="text-sm text-slate-400">{t('varianceReports.actualCost')}</p>
+            <p className="text-xl font-bold text-white">{formatCurrency(report.actualCost)}</p>
           </div>
           <div>
-            <p className="text-sm text-slate-400">{t('varianceReport.varianceValue', 'Variance Value')}</p>
+            <p className="text-sm text-slate-400">{t('varianceReports.varianceValue')}</p>
             <p className={`text-xl font-bold ${variancePercentColor(report.variancePercent)}`}>
-              {formatCost(report.varianceValue)}
+              {formatCurrency(report.varianceValue)}
             </p>
           </div>
           <div>
-            <p className="text-sm text-slate-400">{t('varianceReport.variancePercent', 'Variance %')}</p>
+            <p className="text-sm text-slate-400">{t('varianceReports.variancePercent')}</p>
             <p className={`text-xl font-bold ${variancePercentColor(report.variancePercent)}`}>
-              {report.variancePercent.toFixed(1)}%
+              {formatPercent(report.variancePercent)}
             </p>
           </div>
         </div>
         <div className="mt-4 pt-4 border-t border-slate-700 flex items-center gap-4 text-sm text-slate-400">
           <span>
-            {t('varianceReport.period', 'Period')}: {new Date(report.periodStart).toLocaleDateString()} - {new Date(report.periodEnd).toLocaleDateString()}
+            {t('varianceReports.period')}: {formatDateOnly(report.periodStart)} - {formatDateOnly(report.periodEnd)}
           </span>
           <span>
-            {t('varianceReport.createdBy', 'Created by')}: {report.createdByName}
+            {t('varianceReports.createdBy')}: {report.createdByName}
           </span>
           <span>
-            {t('varianceReport.createdAt', 'Created')}: {formatDate(report.createdAt)}
+            {t('varianceReports.createdAt')}: {formatDate(report.createdAt)}
           </span>
         </div>
       </div>
@@ -197,21 +201,21 @@ const ReportDetailPanel: React.FC<{
         <div className="bg-slate-800 rounded-lg border border-slate-700 overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-700">
             <h4 className="text-md font-semibold text-white">
-              {t('varianceReport.ingredientDetails', 'Ingredient Details')} ({report.items.length})
+              {t('varianceReports.ingredientDetails')} ({report.items.length})
             </h4>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-slate-700">
-                  <th className="px-4 py-3 text-left text-slate-300 font-medium">{t('varianceReport.ingredient', 'Ingredient')}</th>
-                  <th className="px-4 py-3 text-right text-slate-300 font-medium">{t('varianceReport.theoreticalQty', 'Theoretical Qty')}</th>
-                  <th className="px-4 py-3 text-right text-slate-300 font-medium">{t('varianceReport.actualQty', 'Actual Qty')}</th>
-                  <th className="px-4 py-3 text-right text-slate-300 font-medium">{t('varianceReport.varianceQty', 'Variance Qty')}</th>
-                  <th className="px-4 py-3 text-right text-slate-300 font-medium">{t('varianceReport.unitCost', 'Unit Cost')}</th>
-                  <th className="px-4 py-3 text-right text-slate-300 font-medium">{t('varianceReport.varianceValue', 'Variance Value')}</th>
-                  <th className="px-4 py-3 text-right text-slate-300 font-medium">{t('varianceReport.variancePercent', 'Variance %')}</th>
-                  <th className="px-4 py-3 text-center text-slate-300 font-medium">{t('varianceReport.status', 'Status')}</th>
+                  <th className="px-4 py-3 text-left text-slate-300 font-medium">{t('varianceReports.ingredient')}</th>
+                  <th className="px-4 py-3 text-right text-slate-300 font-medium">{t('varianceReports.theoreticalQty')}</th>
+                  <th className="px-4 py-3 text-right text-slate-300 font-medium">{t('varianceReports.actualQty')}</th>
+                  <th className="px-4 py-3 text-right text-slate-300 font-medium">{t('varianceReports.varianceQty')}</th>
+                  <th className="px-4 py-3 text-right text-slate-300 font-medium">{t('varianceReports.unitCost')}</th>
+                  <th className="px-4 py-3 text-right text-slate-300 font-medium">{t('varianceReports.varianceValue')}</th>
+                  <th className="px-4 py-3 text-right text-slate-300 font-medium">{t('varianceReports.variancePercent')}</th>
+                  <th className="px-4 py-3 text-center text-slate-300 font-medium">{t('varianceReports.status')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -230,10 +234,10 @@ const ReportDetailPanel: React.FC<{
                     </td>
                     <td className="px-4 py-3 text-right text-slate-300">{formatCost(item.unitCost)}</td>
                     <td className={`px-4 py-3 text-right font-medium ${variancePercentColor(item.variancePercent)}`}>
-                      {formatCost(item.varianceValue)}
+                      {formatCurrency(item.varianceValue)}
                     </td>
                     <td className={`px-4 py-3 text-right font-medium ${variancePercentColor(item.variancePercent)}`}>
-                      {item.variancePercent.toFixed(1)}%
+                      {formatPercent(item.variancePercent)}
                     </td>
                     <td className="px-4 py-3 text-center">
                       <ItemStatusBadge status={item.status} />
@@ -248,16 +252,16 @@ const ReportDetailPanel: React.FC<{
 
       <div className="bg-slate-800 rounded-lg p-6 border border-slate-700">
         <h4 className="text-md font-semibold text-white mb-3">
-          {t('varianceReport.possibleCauses', 'Possible Causes')}
+          {t('varianceReports.possibleCauses')}
         </h4>
         <ul className="list-disc list-inside space-y-1 text-sm text-slate-400">
-          <li>{t('varianceReport.causeSpillage', 'Spillage or waste during preparation')}</li>
-          <li>{t('varianceReport.causeOverPortion', 'Over-portioning by staff')}</li>
-          <li>{t('varianceReport.causeTheft', 'Unauthorized consumption or theft')}</li>
-          <li>{t('varianceReport.causeReceivingError', 'Receiving errors - quantity mismatch on delivery')}</li>
-          <li>{t('varianceReport.causeCountingError', 'Inventory counting errors')}</li>
-          <li>{t('varianceReport.causeRecipeDrift', 'Recipe drift - actual usage differs from recipe spec')}</li>
-          <li>{t('varianceReport.causeSpoilage', 'Unrecorded spoilage or expired items')}</li>
+          <li>{t('varianceReports.causeSpillage')}</li>
+          <li>{t('varianceReports.causeOverPortion')}</li>
+          <li>{t('varianceReports.causeTheft')}</li>
+          <li>{t('varianceReports.causeReceivingError')}</li>
+          <li>{t('varianceReports.causeCountingError')}</li>
+          <li>{t('varianceReports.causeRecipeDrift')}</li>
+          <li>{t('varianceReports.causeSpoilage')}</li>
         </ul>
       </div>
 
@@ -269,18 +273,21 @@ const ReportDetailPanel: React.FC<{
               disabled={updating}
               className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 min-h-11 rounded-md transition disabled:opacity-50"
             >
-              {t('varianceReport.markReviewed', 'Mark as Reviewed')}
+              {t('varianceReports.markReviewed')}
             </button>
           )}
-          <button
-            onClick={() => handleStatusUpdate('final')}
-            disabled={updating}
-            className="bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 px-4 min-h-11 rounded-md transition disabled:opacity-50"
-          >
-            {t('varianceReport.markFinal', 'Mark as Final')}
-          </button>
+          {report.status === 'reviewed' && (
+            <button
+              onClick={() => handleStatusUpdate('final')}
+              disabled={updating}
+              className="bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 px-4 min-h-11 rounded-md transition disabled:opacity-50"
+            >
+              {t('varianceReports.markFinal')}
+            </button>
+          )}
         </div>
       )}
+      {error && <p className="text-red-400 text-sm">{error}</p>}
     </div>
   );
 };
@@ -306,7 +313,7 @@ const VarianceReportPanel: React.FC = () => {
       setReports(result.reports);
       setTotalCount(result.totalCount);
     } catch {
-      setError(t('varianceReport.loadFailed', 'Failed to load variance reports'));
+      setError(t('varianceReports.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -347,7 +354,7 @@ const VarianceReportPanel: React.FC = () => {
   return (
     <div className="space-y-6">
       <h2 className="text-2xl font-bold text-white">
-        {t('varianceReport.title', 'Variance Analysis Report')}
+        {t('varianceReports.title')}
       </h2>
 
       <GenerateReportSection onGenerated={handleReportGenerated} />
@@ -360,7 +367,7 @@ const VarianceReportPanel: React.FC = () => {
         <div className="bg-red-900/30 border border-red-700 rounded-lg p-4 text-red-300">{error}</div>
       ) : reports.length === 0 ? (
         <div className="bg-slate-800 rounded-lg p-8 border border-slate-700 text-center text-slate-400">
-          {t('varianceReport.noReports', 'No variance reports found. Generate one to get started.')}
+          {t('varianceReports.noReports')}
         </div>
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
@@ -368,17 +375,17 @@ const VarianceReportPanel: React.FC = () => {
             <div className="bg-slate-800 rounded-lg border border-slate-700 overflow-hidden">
               <div className="px-6 py-4 border-b border-slate-700">
                 <h3 className="text-md font-semibold text-white">
-                  {t('varianceReport.reports', 'Reports')} ({totalCount})
+                  {t('varianceReports.reports')} ({totalCount})
                 </h3>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="bg-slate-700">
-                      <th className="px-4 py-3 text-left text-slate-300 font-medium">{t('varianceReport.period', 'Period')}</th>
-                      <th className="px-4 py-3 text-right text-slate-300 font-medium">{t('varianceReport.variance', 'Variance')}</th>
-                      <th className="px-4 py-3 text-right text-slate-300 font-medium">{t('varianceReport.variancePercent', 'Var %')}</th>
-                      <th className="px-4 py-3 text-center text-slate-300 font-medium">{t('varianceReport.status', 'Status')}</th>
+                      <th className="px-4 py-3 text-left text-slate-300 font-medium">{t('varianceReports.period')}</th>
+                      <th className="px-4 py-3 text-right text-slate-300 font-medium">{t('varianceReports.variance')}</th>
+                      <th className="px-4 py-3 text-right text-slate-300 font-medium">{t('varianceReports.variancePercent')}</th>
+                      <th className="px-4 py-3 text-center text-slate-300 font-medium">{t('varianceReports.status')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -394,17 +401,17 @@ const VarianceReportPanel: React.FC = () => {
                       >
                         <td className="px-4 py-3">
                           <p className="text-white text-xs">
-                            {new Date(r.periodStart).toLocaleDateString()}
+                            {formatDateOnly(r.periodStart)}
                           </p>
                           <p className="text-slate-400 text-xs">
-                            {new Date(r.periodEnd).toLocaleDateString()}
+                            {formatDateOnly(r.periodEnd)}
                           </p>
                         </td>
                         <td className={`px-4 py-3 text-right font-medium ${variancePercentColor(r.variancePercent)}`}>
-                          {formatCost(r.varianceValue)}
+                          {formatCurrency(r.varianceValue)}
                         </td>
                         <td className={`px-4 py-3 text-right font-medium ${variancePercentColor(r.variancePercent)}`}>
-                          {r.variancePercent.toFixed(1)}%
+                          {formatPercent(r.variancePercent)}
                         </td>
                         <td className="px-4 py-3 text-center">
                           <ReportStatusBadge status={r.status} />
@@ -421,17 +428,17 @@ const VarianceReportPanel: React.FC = () => {
                     disabled={page <= 1}
                     className="bg-slate-700 hover:bg-slate-600 text-white rounded-md transition min-h-11 px-4 py-2 disabled:opacity-50"
                   >
-                    {t('varianceReport.previous', 'Previous')}
+                    {t('varianceReports.previous')}
                   </button>
                   <span className="text-sm text-slate-400">
-                    {t('varianceReport.pageInfo', 'Page {{current}} of {{total}}', { current: page, total: totalPages })}
+                    {t('varianceReports.page', { current: page, total: totalPages })}
                   </span>
                   <button
                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                     disabled={page >= totalPages}
                     className="bg-slate-700 hover:bg-slate-600 text-white rounded-md transition min-h-11 px-4 py-2 disabled:opacity-50"
                   >
-                    {t('varianceReport.next', 'Next')}
+                    {t('varianceReports.next')}
                   </button>
                 </div>
               )}
@@ -441,7 +448,7 @@ const VarianceReportPanel: React.FC = () => {
           <div className="xl:col-span-2">
             {selectedId === null ? (
               <div className="bg-slate-800 rounded-lg p-8 border border-slate-700 text-center text-slate-400">
-                {t('varianceReport.selectReport', 'Select a report to view details')}
+                {t('varianceReports.selectReport')}
               </div>
             ) : detailLoading ? (
               <div className="py-12">
@@ -451,7 +458,7 @@ const VarianceReportPanel: React.FC = () => {
               <ReportDetailPanel report={detail} onStatusChanged={handleStatusChanged} />
             ) : (
               <div className="bg-slate-800 rounded-lg p-8 border border-slate-700 text-center text-red-300">
-                {t('varianceReport.loadDetailFailed', 'Failed to load report details')}
+                {t('varianceReports.loadDetailFailed')}
               </div>
             )}
           </div>

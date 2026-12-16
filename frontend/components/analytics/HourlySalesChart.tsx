@@ -127,6 +127,9 @@ export const HourlySalesChart: React.FC<HourlySalesChartProps> = ({
     };
   }, [hourlyData, serverData]);
 
+  // No sales in the period → '—' peak hour and an empty-state plot instead of a blank chart
+  const hasSales = useMemo(() => hourlyData.some(h => h.total > 0), [hourlyData]);
+
   return (
     <div className="bg-slate-800 p-6 rounded-lg">
       {/* Title with date if specified */}
@@ -148,12 +151,12 @@ export const HourlySalesChart: React.FC<HourlySalesChartProps> = ({
           </div>
           <div className="text-right">
             <p className="text-xs text-slate-400">{t('analytics.peakHour')}</p>
-            <p className="text-lg font-bold text-amber-400">{summary.peakHour}</p>
+            <p className="text-lg font-bold text-amber-400">{hasSales ? summary.peakHour : '—'}</p>
           </div>
         </div>
       </div>
 
-      {/* Chart */}
+      {hasSales ? (
       <div className="h-56 sm:h-64">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={hourlyData} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
@@ -186,6 +189,12 @@ export const HourlySalesChart: React.FC<HourlySalesChartProps> = ({
           </BarChart>
         </ResponsiveContainer>
       </div>
+      ) : (
+        // Same empty state as the heatmap: no sales in the period → message, not a blank plot
+        <div className="h-56 sm:h-64 flex items-center justify-center">
+          <p className="text-slate-500">{t('analytics.noData')}</p>
+        </div>
+      )}
     </div>
   );
 };

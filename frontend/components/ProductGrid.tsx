@@ -18,7 +18,12 @@ export const ProductGrid: React.FC<ProductGridProps> = ({ products, categories, 
 
   const visibleCategories = useMemo(() => {
     if (!assignedTillId) return categories;
-    return categories.filter(c => !c.visibleTillIds || c.visibleTillIds.length === 0 || c.visibleTillIds.includes(assignedTillId));
+    // Only a real, non-empty array restricts visibility; anything else (null or
+    // a legacy string-encoded list) means "visible on every till".
+    return categories.filter(c => {
+      const ids = c.visibleTillIds;
+      return !Array.isArray(ids) || ids.length === 0 || ids.includes(assignedTillId);
+    });
   }, [categories, assignedTillId]);
 
   const visibleProducts = useMemo(() => {

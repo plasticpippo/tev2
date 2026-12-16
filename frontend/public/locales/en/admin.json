@@ -12,7 +12,7 @@
         "receipts": "Receipts",
         "invoices": "Invoices",
         "activity": "Activity Log",
-        "dailyClosingSummary": "Daily Closing Summary",
+        "dailyClosingSummary": "Daily Closings",
         "products": "Products",
         "categories": "Categories",
         "stockItems": "Stock Items",
@@ -104,7 +104,8 @@
         "noSearchResults": "No categories found matching your search",
         "validation": {
             "nameRequired": "Category name is required",
-            "nameMaxLength": "Category name must be 255 characters or less"
+            "nameMaxLength": "Category name must be 255 characters or less",
+            "nameDuplicate": "This name is already in use"
         },
         "errors": {
             "failedToSave": "Failed to save category. Please check your data and try again.",
@@ -257,6 +258,7 @@
         "currentlyAssigned": "Currently Assigned",
         "confirmDeleteTitle": "Confirm Delete",
         "confirmDeleteMessage": "Are you sure you want to delete the till \"{{name}}\"? Any device assigned to this till will need to be reconfigured.",
+        "saveFailed": "Failed to save the till.",
         "confirmAssignmentTitle": "Confirm Assignment",
         "confirmAssignmentMessage": "Are you sure you want to re-assign this terminal to \"{{name}}\"? The application will restart to apply the change.",
         "confirmAndRestart": "Confirm & Restart",
@@ -330,6 +332,11 @@
         "manageTableLayouts": "Manage table layouts visually",
         "manageRoomOrganization": "Manage room organization",
         "manageIndividualTables": "Manage individual tables",
+        "shortcuts": {
+            "layout": "Ctrl+L",
+            "rooms": "Ctrl+M",
+            "tables": "Ctrl+T"
+        },
         "visualTableLayoutManagement": "Visual table layout management",
         "organizeVenueRooms": "Organize your venue into rooms/zones",
         "addNewRoom": "Add a new room",
@@ -543,6 +550,7 @@
             "testing": "Testing...",
             "testSuccess": "Connection successful! Response time: {{responseTime}}ms",
             "testFailed": "Connection failed. Please check your settings.",
+            "saveFailed": "Failed to save email settings. Your changes were reverted.",
             "tooManyRequests": "Too many requests. Please wait before trying again.",
             "validation": {
                 "smtpHostRequired": "SMTP host is required when email is enabled",
@@ -603,7 +611,10 @@
             "invoices": "Invoices",
             "customers": "Customers (CRM)",
             "inventory": "Stock & inventory",
-            "unavailable": "Feature settings require a recent backend version."
+            "unavailable": "Feature settings require a recent backend version.",
+            "disabledTitle": "Feature disabled",
+            "disabledMessage": "This feature is turned off. Enable it under Settings → General → Features.",
+            "goToSettings": "Open settings"
         },
         "login": {
             "title": "Login & Security",
@@ -637,6 +648,7 @@
             "title": "Devices",
             "description": "Terminals that have connected to this business. Banning a device rejects its next request; an active session continues until token expiry or a password reset. The device id is not a credential: a modified client can omit it — combine a ban with a user password reset for a hard kill.",
             "name": "Name",
+            "thisDevice": "(this device)",
             "status": "Status",
             "lastSeen": "Last seen",
             "lastUser": "Last user",
@@ -767,6 +779,9 @@
         "noTransactions": "No transactions found",
         "receipt": "Receipt #{{id}}",
         "selectTransaction": "Select a transaction to view details",
+        "voided": "VOIDED",
+        "voidedAt": "Voided at {{date}}",
+        "customHint": "Pick at least one date to limit the list",
         "details": {
             "complimentary": "Complimentary",
             "subtotal": "Subtotal",
@@ -774,7 +789,31 @@
             "discount": "Discount",
             "discountReason": "Reason",
             "tip": "Tip",
-            "total": "Total"
+            "total": "Total",
+            "draft": "Draft",
+            "transaction": "Transaction #{{id}}",
+            "inventoryDeduction": "Inventory Deduction",
+            "loading": "Loading...",
+            "inventoryDeducted": "Inventory deducted: {{items}} items / {{units}} units",
+            "noInventoryDeducted": "No inventory deducted - items have no recipe",
+            "review": "Review: {{issues}}",
+            "estimated": "(estimated)",
+            "issue": {
+                "orphanedReference": "Recipe reference missing - review the deduction",
+                "zeroDeduction": "No stock deducted for {{name}} - check its recipe"
+            }
+        },
+        "void": {
+            "button": "Void Transaction",
+            "title": "Void Transaction #{{id}}",
+            "total": "Total:",
+            "warning": "This will restore stock for all items in this transaction and mark it as voided. This action cannot be undone.",
+            "reasonLabel": "Reason for voiding *",
+            "reasonPlaceholder": "Enter the reason for voiding this transaction...",
+            "cancel": "Cancel",
+            "confirm": "Confirm Void",
+            "confirming": "Voiding...",
+            "reasonRequired": "A reason is required to void a transaction."
         },
         "errors": {
             "unknownError": "Unknown error",
@@ -951,7 +990,9 @@
             "closingId": "Closing ID",
             "closedBy": "Closed By",
             "closedAt": "Closed At",
-            "transactionsCount": "{{count}} transactions",
+            "tillName": "Till {{name}}",
+            "transactionsCount_one": "{{count}} transaction",
+            "transactionsCount_other": "{{count}} transactions",
             "close": "Close"
         },
         "combined": {
@@ -974,6 +1015,9 @@
         "ratePlaceholder": "e.g., 19",
         "description": "Description",
         "descriptionPlaceholder": "Optional description",
+        "taxRateDescription": "Tax rates define the VAT applied to products and orders.",
+        "rateHint": "Between 0 and 100 — decimals allowed.",
+        "descriptionHint": "Optional internal note.",
         "default": "Default",
         "setDefault": "Set as Default",
         "edit": "Edit",
@@ -982,6 +1026,12 @@
         "noTaxRates": "No tax rates configured. Add your first tax rate to get started.",
         "saving": "Saving...",
         "loading": "Loading tax rates...",
+        "validation": {
+            "nameRequired": "Tax rate name is required",
+            "nameMaxLength": "Name must be 100 characters or less",
+            "rateRequired": "Tax rate is required",
+            "rateRange": "Rate must be between 0 and 100"
+        },
         "errors": {
             "nameRequired": "Name is required",
             "nameTooLong": "Name must be 100 characters or less",
@@ -1080,6 +1130,7 @@
                 "emailInvalid": "Please enter a valid email address",
                 "vatNumberMaxLength": "VAT number must be 50 characters or less",
                 "phoneMaxLength": "Phone must be 50 characters or less",
+                "phoneInvalid": "Phone may only contain digits, spaces and + - ( ) . and must be 6-20 characters long",
                 "addressMaxLength": "Address must be 500 characters or less",
                 "cityMaxLength": "City must be 100 characters or less",
                 "postalCodeMaxLength": "Postal code must be 20 characters or less",
@@ -1346,7 +1397,7 @@
             "noNotes": "No notes"
         },
         "pagination": {
-            "showing": "Showing",
+            "showing": "Showing {{count}} of {{total}} customers",
             "to": "to",
             "of": "of",
             "customers": "customers"
@@ -1361,7 +1412,7 @@
             "anErrorOccurred": "An error occurred",
             "deleteFailed": "Failed to delete customer"
         },
-        "confirmDelete": "Permanently delete customer \"{name}\"? This cannot be undone."
+        "confirmDelete": "Permanently delete customer \"{{name}}\"? This cannot be undone."
     },
     "costManagement": {
         "title": "Cost Management",
@@ -1453,7 +1504,15 @@
         "coverageGood": "{{percent}}% of transactions have cost data.",
         "transactionCount": "transactions",
         "averageTransaction": "Avg Transaction",
-        "notApplicable": "N/A"
+        "notApplicable": "N/A",
+        "vsPrevPeriod": "vs prev period",
+        "topProductsByMargin": "Top Products by Margin",
+        "product": "Product",
+        "variant": "Variant",
+        "costCoverageWarning": "Low Cost Coverage",
+        "costCoverageWarningDesc": "Only {{percent}}% of transactions have cost data. Add ingredient costs to more products for accurate profit tracking.",
+        "costCoverageDesc": "{{percent}}% of transactions include cost data.",
+        "noTransactions": "No transactions in this period."
     },
     "varianceReports": {
         "title": "Variance Reports",
@@ -1502,7 +1561,26 @@
         "generateNew": "Generate New Report",
         "previous": "Previous",
         "next": "Next",
-        "page": "Page {{current}} of {{total}}"
+        "page": "Page {{current}} of {{total}}",
+        "reports": "Reports",
+        "period": "Period",
+        "createdBy": "Created by",
+        "createdAt": "Created",
+        "datesRequired": "Start and end dates are required",
+        "generateFailed": "Failed to generate report",
+        "statusUpdateFailed": "Failed to update report status",
+        "loadFailed": "Failed to load variance reports",
+        "loadDetailFailed": "Failed to load report details",
+        "selectReport": "Select a report to view details",
+        "ingredientDetails": "Ingredient Details",
+        "possibleCauses": "Possible Causes",
+        "causeSpillage": "Spillage or waste during preparation",
+        "causeOverPortion": "Over-portioning by staff",
+        "causeTheft": "Unauthorized consumption or theft",
+        "causeReceivingError": "Receiving errors - quantity mismatch on delivery",
+        "causeCountingError": "Inventory counting errors",
+        "causeRecipeDrift": "Recipe drift - actual usage differs from recipe spec",
+        "causeSpoilage": "Unrecorded spoilage or expired items"
     },
     "inventoryCounts": {
         "title": "Inventory Counts",
@@ -1528,6 +1606,8 @@
         "quantity": "Quantity",
         "remove": "Remove",
         "noItems": "No items added yet",
+        "noValidItems": "Add at least one item with a positive quantity",
+        "actionFailed": "Operation failed. Please try again.",
         "totalValue": "Total Value",
         "unitCost": "Unit Cost",
         "extendedValue": "Extended Value",
@@ -1544,6 +1624,34 @@
             "approved": "Approved"
         },
         "allStatuses": "All"
+    },
+    "inventoryAudit": {
+        "title": "Inventory Audit",
+        "fromDate": "From Date",
+        "toDate": "To Date",
+        "runAudit": "Run Audit",
+        "loading": "Loading audit data...",
+        "loadFailed": "Failed to load audit",
+        "totalScanned": "Total Scanned",
+        "flagged": "Flagged",
+        "noIssues": "No issues found. All transactions have proper inventory deduction.",
+        "noTransactions": "No transactions found in the selected period.",
+        "invalidRange": "The start date must be before the end date.",
+        "colId": "ID",
+        "colDate": "Date",
+        "colStatus": "Status",
+        "colCashier": "Cashier",
+        "colIssues": "Issues",
+        "issueNoRecipe": "No inventory deducted - no recipe",
+        "issueOrphaned": "Orphaned stock reference",
+        "issueZeroDeduction": "Recipe item has zero deduction: {{name}}",
+        "noteLabel": "Note:",
+        "note": "Recipe added after sale (item sold with no recipe that now has a recipe) will show as advisory \"review\", not a hard error.",
+        "status": {
+            "completed": "Completed",
+            "complimentary": "Complimentary",
+            "voided": "Voided"
+        }
     },
     "logoUploader": {
         "invalidFileType": "Invalid file type. Only PNG, JPG, and SVG files are allowed.",
@@ -1562,6 +1670,7 @@
         "uploadLogo": "Upload Logo",
         "deleting": "Deleting...",
         "remove": "Remove",
+        "dropHere": "Drop file here",
         "fileHint": "PNG, JPG, SVG. Max 2MB.",
         "allowedFormats": "SVG recommended (scales cleanly on receipts) — also PNG, JPG (max 2MB)"
     },

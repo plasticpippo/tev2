@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 import { db } from '../db';
 import { updateVariantTheoreticalCost, getVariantCostBreakdown, recalculateAllVariantCosts } from '../services/costCalculationService';
 import { updateIngredientCost, getCostHistory, getRecentCostChanges } from '../services/costHistoryService';
-import { generateVarianceReport, getVarianceReport, getVarianceReports, updateVarianceReportStatus } from '../services/varianceService';
+import { generateVarianceReport, getVarianceReport, getVarianceReports, updateVarianceReportStatus, InvalidStatusTransitionError } from '../services/varianceService';
 import { logError } from '../utils/logger';
 
 import { authenticateToken } from '../middleware/auth';
@@ -63,7 +63,7 @@ costManagementRouter.get('/ingredients', authenticateToken, requireAdmin, async 
     logError(error instanceof Error ? error : 'Error fetching ingredients cost info', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.costManagement.ingredients.fetchFailed') });
+    res.status(500).json({ error: t('errors:costManagement.ingredients.fetchFailed') });
   }
 });
 
@@ -87,7 +87,7 @@ costManagementRouter.get('/ingredients/:id', authenticateToken, requireAdmin, as
     });
 
     if (!item) {
-      res.status(404).json({ error: t('errors.costManagement.ingredients.notFound') });
+      res.status(404).json({ error: t('errors:costManagement.ingredients.notFound') });
       return;
     }
 
@@ -119,7 +119,7 @@ costManagementRouter.get('/ingredients/:id', authenticateToken, requireAdmin, as
     logError(error instanceof Error ? error : 'Error fetching ingredient cost details', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.costManagement.ingredients.fetchFailed') });
+    res.status(500).json({ error: t('errors:costManagement.ingredients.fetchFailed') });
   }
 });
 
@@ -132,7 +132,7 @@ costManagementRouter.post('/ingredients/:id/cost', authenticateToken, requireAdm
     const userId = (req as any).user?.id;
 
     if (!cost || typeof cost !== 'number' || cost <= 0) {
-      res.status(400).json({ error: t('errors.costManagement.ingredients.invalidCost') });
+      res.status(400).json({ error: t('errors:costManagement.ingredients.invalidCost') });
       return;
     }
 
@@ -143,13 +143,13 @@ costManagementRouter.post('/ingredients/:id/cost', authenticateToken, requireAdm
     }
 
     if (!reason || typeof reason !== 'string' || reason.trim().length === 0) {
-      res.status(400).json({ error: t('errors.costManagement.ingredients.reasonRequired') });
+      res.status(400).json({ error: t('errors:costManagement.ingredients.reasonRequired') });
       return;
     }
 
     const stockItem = await db.stockItem.findUnique({ where: { id } });
     if (!stockItem) {
-      res.status(404).json({ error: t('errors.costManagement.ingredients.notFound') });
+      res.status(404).json({ error: t('errors:costManagement.ingredients.notFound') });
       return;
     }
 
@@ -161,7 +161,7 @@ costManagementRouter.post('/ingredients/:id/cost', authenticateToken, requireAdm
     logError(error instanceof Error ? error : 'Error updating ingredient cost', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.costManagement.ingredients.updateFailed') });
+    res.status(500).json({ error: t('errors:costManagement.ingredients.updateFailed') });
   }
 });
 
@@ -173,7 +173,7 @@ costManagementRouter.get('/ingredients/:id/history', authenticateToken, requireA
 
     const stockItem = await db.stockItem.findUnique({ where: { id } });
     if (!stockItem) {
-      res.status(404).json({ error: t('errors.costManagement.ingredients.notFound') });
+      res.status(404).json({ error: t('errors:costManagement.ingredients.notFound') });
       return;
     }
 
@@ -183,7 +183,7 @@ costManagementRouter.get('/ingredients/:id/history', authenticateToken, requireA
     logError(error instanceof Error ? error : 'Error fetching ingredient cost history', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.costManagement.ingredients.historyFetchFailed') });
+    res.status(500).json({ error: t('errors:costManagement.ingredients.historyFetchFailed') });
   }
 });
 
@@ -194,7 +194,7 @@ costManagementRouter.get('/recent-changes', authenticateToken, requireAdmin, asy
     const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : 20;
 
     if (isNaN(limit) || limit < 1 || limit > 100) {
-      res.status(400).json({ error: t('errors.costManagement.recentChanges.invalidLimit') });
+      res.status(400).json({ error: t('errors:costManagement.recentChanges.invalidLimit') });
       return;
     }
 
@@ -204,7 +204,7 @@ costManagementRouter.get('/recent-changes', authenticateToken, requireAdmin, asy
     logError(error instanceof Error ? error : 'Error fetching recent cost changes', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.costManagement.recentChanges.fetchFailed') });
+    res.status(500).json({ error: t('errors:costManagement.recentChanges.fetchFailed') });
   }
 });
 
@@ -215,13 +215,13 @@ costManagementRouter.get('/variants/:id/cost', authenticateToken, requireAdmin, 
     const variantId = parseInt(req.params.id, 10);
 
     if (isNaN(variantId)) {
-      res.status(400).json({ error: t('errors.costManagement.variants.invalidId') });
+      res.status(400).json({ error: t('errors:costManagement.variants.invalidId') });
       return;
     }
 
     const breakdown = await getVariantCostBreakdown(variantId);
     if (!breakdown) {
-      res.status(404).json({ error: t('errors.costManagement.variants.notFound') });
+      res.status(404).json({ error: t('errors:costManagement.variants.notFound') });
       return;
     }
 
@@ -230,7 +230,7 @@ costManagementRouter.get('/variants/:id/cost', authenticateToken, requireAdmin, 
     logError(error instanceof Error ? error : 'Error fetching variant cost breakdown', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.costManagement.variants.costFetchFailed') });
+    res.status(500).json({ error: t('errors:costManagement.variants.costFetchFailed') });
   }
 });
 
@@ -241,13 +241,13 @@ costManagementRouter.post('/variants/:id/recalculate', authenticateToken, requir
     const variantId = parseInt(req.params.id, 10);
 
     if (isNaN(variantId)) {
-      res.status(400).json({ error: t('errors.costManagement.variants.invalidId') });
+      res.status(400).json({ error: t('errors:costManagement.variants.invalidId') });
       return;
     }
 
     const result = await updateVariantTheoreticalCost(variantId);
     if (!result) {
-      res.status(404).json({ error: t('errors.costManagement.variants.notFound') });
+      res.status(404).json({ error: t('errors:costManagement.variants.notFound') });
       return;
     }
 
@@ -256,7 +256,7 @@ costManagementRouter.post('/variants/:id/recalculate', authenticateToken, requir
     logError(error instanceof Error ? error : 'Error recalculating variant cost', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.costManagement.variants.recalculateFailed') });
+    res.status(500).json({ error: t('errors:costManagement.variants.recalculateFailed') });
   }
 });
 
@@ -304,7 +304,7 @@ costManagementRouter.get('/variants/cost-summary', authenticateToken, requireAdm
     logError(error instanceof Error ? error : 'Error fetching variant cost summary', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.costManagement.variants.summaryFetchFailed') });
+    res.status(500).json({ error: t('errors:costManagement.variants.summaryFetchFailed') });
   }
 });
 
@@ -318,7 +318,7 @@ costManagementRouter.post('/bulk-recalculate', authenticateToken, requireAdmin, 
     logError(error instanceof Error ? error : 'Error bulk recalculating variant costs', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.costManagement.variants.bulkRecalculateFailed') });
+    res.status(500).json({ error: t('errors:costManagement.variants.bulkRecalculateFailed') });
   }
 });
 
@@ -370,7 +370,7 @@ costManagementRouter.get('/inventory-counts', authenticateToken, requireAdmin, a
     logError(error instanceof Error ? error : 'Error fetching inventory counts', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.costManagement.inventoryCounts.fetchFailed') });
+    res.status(500).json({ error: t('errors:costManagement.inventoryCounts.fetchFailed') });
   }
 });
 
@@ -382,28 +382,28 @@ costManagementRouter.post('/inventory-counts', authenticateToken, requireAdmin, 
     const userId = (req as any).user?.id;
 
     if (!countDate || typeof countDate !== 'string') {
-      res.status(400).json({ error: t('errors.costManagement.inventoryCounts.dateRequired') });
+      res.status(400).json({ error: t('errors:costManagement.inventoryCounts.dateRequired') });
       return;
     }
 
     const validCountTypes = ['full', 'partial', 'spot'];
     if (!countType || !validCountTypes.includes(countType)) {
-      res.status(400).json({ error: t('errors.costManagement.inventoryCounts.invalidCountType') });
+      res.status(400).json({ error: t('errors:costManagement.inventoryCounts.invalidCountType') });
       return;
     }
 
     if (!Array.isArray(items) || items.length === 0) {
-      res.status(400).json({ error: t('errors.costManagement.inventoryCounts.itemsRequired') });
+      res.status(400).json({ error: t('errors:costManagement.inventoryCounts.itemsRequired') });
       return;
     }
 
     for (const item of items) {
       if (!item.stockItemId || typeof item.stockItemId !== 'string') {
-        res.status(400).json({ error: t('errors.costManagement.inventoryCounts.invalidItemStockId') });
+        res.status(400).json({ error: t('errors:costManagement.inventoryCounts.invalidItemStockId') });
         return;
       }
       if (typeof item.quantity !== 'number' || item.quantity < 0) {
-        res.status(400).json({ error: t('errors.costManagement.inventoryCounts.invalidItemQuantity') });
+        res.status(400).json({ error: t('errors:costManagement.inventoryCounts.invalidItemQuantity') });
         return;
       }
     }
@@ -459,7 +459,7 @@ costManagementRouter.post('/inventory-counts', authenticateToken, requireAdmin, 
     logError(error instanceof Error ? error : 'Error creating inventory count', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.costManagement.inventoryCounts.createFailed') });
+    res.status(500).json({ error: t('errors:costManagement.inventoryCounts.createFailed') });
   }
 });
 
@@ -470,7 +470,7 @@ costManagementRouter.get('/inventory-counts/:id', authenticateToken, requireAdmi
     const id = parseInt(req.params.id, 10);
 
     if (isNaN(id)) {
-      res.status(400).json({ error: t('errors.costManagement.inventoryCounts.invalidId') });
+      res.status(400).json({ error: t('errors:costManagement.inventoryCounts.invalidId') });
       return;
     }
 
@@ -488,7 +488,7 @@ costManagementRouter.get('/inventory-counts/:id', authenticateToken, requireAdmi
     });
 
     if (!count) {
-      res.status(404).json({ error: t('errors.costManagement.inventoryCounts.notFound') });
+      res.status(404).json({ error: t('errors:costManagement.inventoryCounts.notFound') });
       return;
     }
 
@@ -497,7 +497,7 @@ costManagementRouter.get('/inventory-counts/:id', authenticateToken, requireAdmi
     logError(error instanceof Error ? error : 'Error fetching inventory count', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.costManagement.inventoryCounts.fetchFailed') });
+    res.status(500).json({ error: t('errors:costManagement.inventoryCounts.fetchFailed') });
   }
 });
 
@@ -508,18 +508,18 @@ costManagementRouter.post('/inventory-counts/:id/submit', authenticateToken, req
     const id = parseInt(req.params.id, 10);
 
     if (isNaN(id)) {
-      res.status(400).json({ error: t('errors.costManagement.inventoryCounts.invalidId') });
+      res.status(400).json({ error: t('errors:costManagement.inventoryCounts.invalidId') });
       return;
     }
 
     const existing = await db.inventoryCount.findUnique({ where: { id } });
     if (!existing) {
-      res.status(404).json({ error: t('errors.costManagement.inventoryCounts.notFound') });
+      res.status(404).json({ error: t('errors:costManagement.inventoryCounts.notFound') });
       return;
     }
 
     if (existing.status !== 'draft') {
-      res.status(400).json({ error: t('errors.costManagement.inventoryCounts.notDraft') });
+      res.status(400).json({ error: t('errors:costManagement.inventoryCounts.notDraft') });
       return;
     }
 
@@ -536,7 +536,7 @@ costManagementRouter.post('/inventory-counts/:id/submit', authenticateToken, req
     logError(error instanceof Error ? error : 'Error submitting inventory count', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.costManagement.inventoryCounts.submitFailed') });
+    res.status(500).json({ error: t('errors:costManagement.inventoryCounts.submitFailed') });
   }
 });
 
@@ -549,7 +549,7 @@ costManagementRouter.post('/inventory-counts/:id/approve', authenticateToken, re
     const userName = (req as any).user?.username;
 
     if (isNaN(id)) {
-      res.status(400).json({ error: t('errors.costManagement.inventoryCounts.invalidId') });
+      res.status(400).json({ error: t('errors:costManagement.inventoryCounts.invalidId') });
       return;
     }
 
@@ -558,12 +558,12 @@ costManagementRouter.post('/inventory-counts/:id/approve', authenticateToken, re
       include: { items: { include: { stockItem: true } } }
     });
     if (!existing) {
-      res.status(404).json({ error: t('errors.costManagement.inventoryCounts.notFound') });
+      res.status(404).json({ error: t('errors:costManagement.inventoryCounts.notFound') });
       return;
     }
 
     if (existing.status !== 'submitted') {
-      res.status(400).json({ error: t('errors.costManagement.inventoryCounts.notSubmitted') });
+      res.status(400).json({ error: t('errors:costManagement.inventoryCounts.notSubmitted') });
       return;
     }
 
@@ -609,7 +609,7 @@ costManagementRouter.post('/inventory-counts/:id/approve', authenticateToken, re
     logError(error instanceof Error ? error : 'Error approving inventory count', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.costManagement.inventoryCounts.approveFailed') });
+    res.status(500).json({ error: t('errors:costManagement.inventoryCounts.approveFailed') });
   }
 });
 
@@ -621,12 +621,12 @@ costManagementRouter.get('/variance-reports', authenticateToken, requireAdmin, a
     const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : 20;
 
     if (isNaN(page) || page < 1) {
-      res.status(400).json({ error: t('errors.costManagement.varianceReports.invalidPage') });
+      res.status(400).json({ error: t('errors:costManagement.varianceReports.invalidPage') });
       return;
     }
 
     if (isNaN(limit) || limit < 1 || limit > 100) {
-      res.status(400).json({ error: t('errors.costManagement.varianceReports.invalidLimit') });
+      res.status(400).json({ error: t('errors:costManagement.varianceReports.invalidLimit') });
       return;
     }
 
@@ -636,7 +636,7 @@ costManagementRouter.get('/variance-reports', authenticateToken, requireAdmin, a
     logError(error instanceof Error ? error : 'Error fetching variance reports', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.costManagement.varianceReports.fetchFailed') });
+    res.status(500).json({ error: t('errors:costManagement.varianceReports.fetchFailed') });
   }
 });
 
@@ -647,13 +647,13 @@ costManagementRouter.get('/variance-reports/:id', authenticateToken, requireAdmi
     const id = parseInt(req.params.id, 10);
 
     if (isNaN(id)) {
-      res.status(400).json({ error: t('errors.costManagement.varianceReports.invalidId') });
+      res.status(400).json({ error: t('errors:costManagement.varianceReports.invalidId') });
       return;
     }
 
     const report = await getVarianceReport(id);
     if (!report) {
-      res.status(404).json({ error: t('errors.costManagement.varianceReports.notFound') });
+      res.status(404).json({ error: t('errors:costManagement.varianceReports.notFound') });
       return;
     }
 
@@ -662,7 +662,7 @@ costManagementRouter.get('/variance-reports/:id', authenticateToken, requireAdmi
     logError(error instanceof Error ? error : 'Error fetching variance report', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.costManagement.varianceReports.fetchFailed') });
+    res.status(500).json({ error: t('errors:costManagement.varianceReports.fetchFailed') });
   }
 });
 
@@ -674,12 +674,12 @@ costManagementRouter.post('/variance-reports/generate', authenticateToken, requi
     const userId = (req as any).user?.id;
 
     if (!periodStart || typeof periodStart !== 'string') {
-      res.status(400).json({ error: t('errors.costManagement.varianceReports.periodStartRequired') });
+      res.status(400).json({ error: t('errors:costManagement.varianceReports.periodStartRequired') });
       return;
     }
 
     if (!periodEnd || typeof periodEnd !== 'string') {
-      res.status(400).json({ error: t('errors.costManagement.varianceReports.periodEndRequired') });
+      res.status(400).json({ error: t('errors:costManagement.varianceReports.periodEndRequired') });
       return;
     }
 
@@ -687,17 +687,17 @@ costManagementRouter.post('/variance-reports/generate', authenticateToken, requi
     const endDate = new Date(periodEnd);
 
     if (isNaN(startDate.getTime())) {
-      res.status(400).json({ error: t('errors.costManagement.varianceReports.invalidPeriodStart') });
+      res.status(400).json({ error: t('errors:costManagement.varianceReports.invalidPeriodStart') });
       return;
     }
 
     if (isNaN(endDate.getTime())) {
-      res.status(400).json({ error: t('errors.costManagement.varianceReports.invalidPeriodEnd') });
+      res.status(400).json({ error: t('errors:costManagement.varianceReports.invalidPeriodEnd') });
       return;
     }
 
     if (startDate >= endDate) {
-      res.status(400).json({ error: t('errors.costManagement.varianceReports.invalidPeriodRange') });
+      res.status(400).json({ error: t('errors:costManagement.varianceReports.invalidPeriodRange') });
       return;
     }
 
@@ -714,7 +714,7 @@ costManagementRouter.post('/variance-reports/generate', authenticateToken, requi
     logError(error instanceof Error ? error : 'Error generating variance report', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.costManagement.varianceReports.generateFailed') });
+    res.status(500).json({ error: t('errors:costManagement.varianceReports.generateFailed') });
   }
 });
 
@@ -727,22 +727,26 @@ costManagementRouter.patch('/variance-reports/:id/status', authenticateToken, re
     const userId = (req as any).user?.id;
 
     if (isNaN(id)) {
-      res.status(400).json({ error: t('errors.costManagement.varianceReports.invalidId') });
+      res.status(400).json({ error: t('errors:costManagement.varianceReports.invalidId') });
       return;
     }
 
     const validStatuses = ['draft', 'reviewed', 'final'];
     if (!status || !validStatuses.includes(status)) {
-      res.status(400).json({ error: t('errors.costManagement.varianceReports.invalidStatus') });
+      res.status(400).json({ error: t('errors:costManagement.varianceReports.invalidStatus') });
       return;
     }
 
     const result = await updateVarianceReportStatus(id, status, userId);
     res.json(result);
   } catch (error) {
+    if (error instanceof InvalidStatusTransitionError) {
+      res.status(409).json({ error: t('errors:costManagement.varianceReports.invalidTransition') });
+      return;
+    }
     logError(error instanceof Error ? error : 'Error updating variance report status', {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors.costManagement.varianceReports.statusUpdateFailed') });
+    res.status(500).json({ error: t('errors:costManagement.varianceReports.statusUpdateFailed') });
   }
 });

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { User, Transaction, OrderActivityLog, OrderItem, Settings } from '@shared/types';
-import { formatCurrency, formatDate } from '../utils/formatting';
+import { formatCurrency, formatDate, normalizePaymentMethod } from '../utils/formatting';
 import { getBusinessDayStart } from '../utils/time';
 
 interface UserPerformanceReportModalProps {
@@ -74,7 +74,7 @@ export const UserPerformanceReportModal: React.FC<UserPerformanceReportModalProp
         const methods = new Set<string>();
         transactions.forEach(t => {
             if (t.paymentMethod) {
-                methods.add(t.paymentMethod);
+                methods.add(normalizePaymentMethod(t.paymentMethod));
             }
         });
         return Array.from(methods).sort();
@@ -100,7 +100,7 @@ export const UserPerformanceReportModal: React.FC<UserPerformanceReportModalProp
         // Apply additional filters
         const userTransactions = filteredByDateTransactions.filter(t => {
             // Payment method filter
-            if (paymentMethodFilter !== 'all' && t.paymentMethod !== paymentMethodFilter) {
+            if (paymentMethodFilter !== 'all' && normalizePaymentMethod(t.paymentMethod) !== paymentMethodFilter) {
                 return false;
             }
             // Till filter
@@ -119,7 +119,7 @@ export const UserPerformanceReportModal: React.FC<UserPerformanceReportModalProp
             if (paymentMethodFilter !== 'all' || tillIdFilter !== 'all' || statusFilter !== 'all') {
                 // Find the associated transaction
                 const associatedTransaction = transactions.find(t => t.id === log.transactionId);
-                if (paymentMethodFilter !== 'all' && associatedTransaction?.paymentMethod !== paymentMethodFilter) {
+                if (paymentMethodFilter !== 'all' && normalizePaymentMethod(associatedTransaction?.paymentMethod) !== paymentMethodFilter) {
                     return false;
                 }
                 if (tillIdFilter !== 'all' && String(associatedTransaction?.tillId) !== tillIdFilter) {

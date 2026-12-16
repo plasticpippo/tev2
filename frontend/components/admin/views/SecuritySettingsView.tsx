@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiUrl, getAuthHeaders } from '../../../services/apiBase';
 import { useToast } from '../../../contexts/ToastContext';
@@ -92,7 +92,14 @@ const PasswordPolicySettings: React.FC<{
           min={4}
           max={16}
           value={policy.passwordMinLength}
-          onChange={(e) => autoApply({ ...policy, passwordMinLength: Number(e.target.value) })}
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            // Typing transitions through invalid values ("" -> 0, "1"); the
+            // backend 400s those, so only auto-save a valid policy length.
+            if (Number.isInteger(v) && v >= 4 && v <= 16) {
+              void autoApply({ ...policy, passwordMinLength: v });
+            }
+          }}
           className="w-24 p-3 bg-slate-800 text-white border border-slate-700 rounded-md focus:ring-2 focus:ring-amber-500 focus:outline-none"
         />
       </div>
@@ -149,6 +156,17 @@ export const SecuritySettingsView: React.FC<{
     } catch (e: any) { setMsg(e.message); } finally { setBusy(false); }
   };
 
+  // Fetch the current enrollment state once so only the applicable action
+  // (Enable or Disable) is offered — previously both rendered side by side.
+  useEffect(() => {
+    let cancelled = false;
+    call('GET', '/api/users/me/totp/status')
+      .then((data) => { if (!cancelled) setEnabled(Boolean(data?.totpEnabled)); })
+      .catch(() => { if (!cancelled) setEnabled(false); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const confirm = async () => {
     setMsg(''); setBusy(true);
     try {
@@ -173,25 +191,34 @@ export const SecuritySettingsView: React.FC<{
         <h3 className="text-xl font-bold text-white">{t('totp.title')}</h3>
         <p className="text-slate-400 text-sm">{t('totp.explain')}</p>
 
-        {!enrollment && (
-          enabled !== false && (
-            <div className="space-y-2">
-              <button
-                onClick={startEnroll}
-                disabled={busy}
-                className="bg-amber-600 hover:bg-amber-500 text-white font-bold py-2 px-4 rounded-md disabled:bg-slate-600"
-              >
-                {t('totp.start')}
-              </button>
-              <button
-                onClick={disable}
-                disabled={busy}
-                className="ml-2 bg-slate-700 hover:bg-slate-600 text-white font-bold py-2 px-4 rounded-md disabled:bg-slate-600"
-              >
-                {t('totp.disable')}
-              </button>
-            </div>
-          )
+        {!enrollment && enabled === false && (
+          <button
+            onClick={startEnroll}
+            disabled={busy}
+            className="bg-amber-600 hover:bg-amber-500 text-white font-bold py-2 px-4 rounded-md disabled:bg-slate-600"
+          >
+            {t('totp.start')}
+          </button>
+        )}
+
+        {!enrollment && enabled === true && (
+          <div className="space-y-3">
+            <input
+              type="text"
+              inputMode="numeric"
+              placeholder={t('totp.codePlaceholder')}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              className="w-full max-w-xs p-3 bg-slate-900 text-white border border-slate-700 rounded-md"
+            />
+            <button
+              onClick={disable}
+              disabled={busy || code.length < 6}
+              className="bg-slate-700 hover:bg-slate-600 text-white font-bold py-2 px-4 rounded-md disabled:bg-slate-600"
+            >
+              {t('totp.disable')}
+            </button>
+          </div>
         )}
 
         {enrollment && (

@@ -4,6 +4,7 @@ import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Transaction, User, Till, Settings } from '@shared/types';
 import { addMoney, roundMoney, formatMoney, getSafe } from '../../utils/money';
+import { normalizePaymentMethod } from '../../utils/formatting';
 import { getBusinessDayStart, isWithinBusinessDay } from '../../utils/time';
 
 export const TillStatus: React.FC<{ tills: Till[], transactions: Transaction[], users: User[], settings: Settings }> = ({ tills, transactions, users, settings }) => {
@@ -18,7 +19,7 @@ export const TillStatus: React.FC<{ tills: Till[], transactions: Transaction[], 
             const totalSales = tillTransactions.reduce((sum, t) => addMoney(sum, (t.total ?? 0)), 0);
             
             const { totalCash, totalCard } = tillTransactions.reduce((acc, t) => {
-                const paymentMethod = t.paymentMethod ?? '';
+                const paymentMethod = normalizePaymentMethod(t.paymentMethod);
                 const total = t.total ?? 0;
                 if (paymentMethod === 'Cash') {
                     acc.totalCash = addMoney(acc.totalCash, total);

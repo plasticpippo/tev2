@@ -4,7 +4,6 @@ import { vi, beforeAll, beforeEach, describe, it, expect } from 'vitest';
 import { PaymentProvider, usePaymentContext } from '../../contexts/PaymentContext';
 import { processPayment } from '../../services/transactionService';
 import { captureOfflineSale, checkOfflineSaleGate, isOffline } from '../../utils/offline';
-import { getOfflineCatalog } from '../../utils/offlineStore';
 import type { OrderItem } from '../../../shared/types';
 
 // Initialize react-i18next explicitly: nothing else in this file's import

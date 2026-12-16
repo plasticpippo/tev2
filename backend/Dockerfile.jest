@@ -1,0 +1,11 @@
+# Jest runtime for the backend test suite on hosts without node (the .70 VM):
+#   docker build -t tev2-jest - < backend/Dockerfile.jest
+#   docker run --rm -v "$PWD:/w" -w /w/backend tev2-jest npx jest
+# openssl lets the Prisma client pick its openssl-3 engine (plain node:20-alpine
+# makes it default to the 1.1 engine and every DB-backed suite 500s on
+# libssl.so.1.1); chromium satisfies the puppeteer PDF suites.
+FROM node:20-alpine
+RUN apk add --no-cache openssl libssl3 chromium nss freetype harfbuzz ca-certificates ttf-freefont
+ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
+    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser \
+    CI=1

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatCurrency, formatCost } from '../utils/formatting';
+import { formatCurrency, formatCost, formatDateOnly } from '../utils/formatting';
 import * as costApi from '../services/costManagementService';
 
 type ViewMode = 'list' | 'create';
@@ -118,8 +118,8 @@ const InventoryCountPanel: React.FC = () => {
         setExpandedId(null);
         setExpandedDetail(null);
       }
-    } catch {
-      // handle silently
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('inventoryCounts.actionFailed'));
     }
   }, [t, loadCounts, expandedId]);
 
@@ -132,8 +132,8 @@ const InventoryCountPanel: React.FC = () => {
         setExpandedId(null);
         setExpandedDetail(null);
       }
-    } catch {
-      // handle silently
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('inventoryCounts.actionFailed'));
     }
   }, [t, loadCounts, expandedId]);
 
@@ -161,7 +161,11 @@ const InventoryCountPanel: React.FC = () => {
     const validItems = formItems.filter(
       (item) => item.quantity !== '' && item.quantity > 0
     );
-    if (validItems.length === 0) return;
+    if (validItems.length === 0) {
+      setError(t('inventoryCounts.noValidItems'));
+      return;
+    }
+    setError(null);
     setCreating(true);
     try {
       await costApi.createInventoryCount({
@@ -177,12 +181,12 @@ const InventoryCountPanel: React.FC = () => {
       setView('list');
       resetForm();
       await loadCounts();
-    } catch {
-      // handle silently
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('inventoryCounts.actionFailed'));
     } finally {
       setCreating(false);
     }
-  }, [formItems, countDate, countType, countNotes, loadCounts]);
+  }, [formItems, countDate, countType, countNotes, loadCounts, t]);
 
   const resetForm = () => {
     setCountDate(new Date().toISOString().split('T')[0]);
@@ -193,10 +197,6 @@ const InventoryCountPanel: React.FC = () => {
     setSearchResults([]);
     setShowDropdown(false);
   };
-
-  const canCreate =
-    formItems.length > 0 &&
-    formItems.every((item) => item.quantity !== '' && item.quantity > 0);
 
   const getTypeBadge = (type: string) => {
     const styles: Record<string, string> = {
@@ -315,7 +315,7 @@ const InventoryCountPanel: React.FC = () => {
               <thead>
                 <tr>
                   <th className="px-4 py-2 bg-slate-700 text-left text-sm font-semibold text-slate-300">
-                    {t('inventoryCounts.ingredient')}
+                    {t('inventoryCounts.items')}
                   </th>
                   <th className="px-4 py-2 bg-slate-700 text-left text-sm font-semibold text-slate-300">
                     {t('inventoryCounts.quantity')}
@@ -358,12 +358,16 @@ const InventoryCountPanel: React.FC = () => {
             </p>
           )}
 
+          {error && (
+            <div className="bg-red-900/30 text-red-300 rounded-md px-4 py-3">{error}</div>
+          )}
+
           <div className="flex justify-end">
             <button
               className={`bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 px-4 min-h-11 rounded-md transition ${
-                !canCreate || creating ? 'opacity-50 cursor-not-allowed' : ''
+                creating ? 'opacity-50 cursor-not-allowed' : ''
               }`}
-              disabled={!canCreate || creating}
+              disabled={creating}
               onClick={handleCreate}
             >
               {creating ? t('inventoryCounts.creating') : t('inventoryCounts.create')}
@@ -397,7 +401,7 @@ const InventoryCountPanel: React.FC = () => {
             }`}
             onClick={() => setStatusFilter(status)}
           >
-            {status === '' ? 'All' : status.charAt(0).toUpperCase() + status.slice(1)}
+            {status === '' ? t('inventoryCounts.allStatuses') : t(`inventoryCounts.statuses.${status}`)}
           </button>
         ))}
       </div>
@@ -442,7 +446,7 @@ const InventoryCountPanel: React.FC = () => {
                 <React.Fragment key={count.id}>
                   <tr>
                     <td className="px-4 py-3 text-sm text-white border-t border-slate-700">
-                      {new Date(count.countDate).toLocaleDateString()}
+                      {formatDateOnly(count.countDate)}
                     </td>
                     <td className="px-4 py-3 text-sm border-t border-slate-700">
                       <span
@@ -455,7 +459,7 @@ const InventoryCountPanel: React.FC = () => {
                       <span
                         className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${getStatusBadge(count.status)}`}
                       >
-                        {count.status.charAt(0).toUpperCase() + count.status.slice(1)}
+                        {t(`inventoryCounts.statuses.${count.status}`)}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-sm text-white border-t border-slate-700">
@@ -502,7 +506,7 @@ const InventoryCountPanel: React.FC = () => {
                               <thead>
                                 <tr>
                                   <th className="px-3 py-2 text-left text-xs font-semibold text-slate-400">
-                                    {t('inventoryCounts.ingredient')}
+                                    {t('inventoryCounts.items')}
                                   </th>
                                   <th className="px-3 py-2 text-left text-xs font-semibold text-slate-400">
                                     {t('inventoryCounts.quantity')}
@@ -545,7 +549,7 @@ const InventoryCountPanel: React.FC = () => {
                                   <td className="px-3 py-2 text-sm font-semibold text-amber-500">
                                     {formatCurrency(
                                       expandedDetail.items.reduce(
-                                        (sum, item) => sum + item.extendedValue,
+                                        (sum, item) => sum + Number(item.extendedValue),
                                         0
                                       )
                                     )}

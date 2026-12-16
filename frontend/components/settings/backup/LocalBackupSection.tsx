@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { backupService } from '../../../services/backupService';
+import { formatDate } from '../../../utils/formatting';
 import { Spinner } from './JobProgress';
 
 // Section 1: download a database-only (.sql) or full (.tar.gz) backup to the
@@ -33,7 +34,7 @@ export const LocalBackupSection: React.FC = () => {
             window.URL.revokeObjectURL(url);
             document.body.removeChild(a);
 
-            setLastLocalBackup(new Date().toLocaleString());
+            setLastLocalBackup(formatDate(new Date().toISOString()));
             setLocalSuccess(t('settings.backup.backupSuccess'));
         } catch (err) {
             setLocalError(err instanceof Error && err.message ? err.message : t('settings.backup.backupFailed'));

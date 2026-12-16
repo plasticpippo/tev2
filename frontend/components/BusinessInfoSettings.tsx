@@ -142,6 +142,7 @@ export const BusinessInfoSettings: React.FC<BusinessInfoSettingsProps> = ({ sett
             value={localValues.name}
             onChange={(e) => handleTextChange('name', e.target.value)}
             placeholder={t('settings.businessInfo.businessNamePlaceholder')}
+            maxLength={100}
             className="w-full bg-slate-700 border border-slate-600 rounded-md px-3 py-2 text-white focus:ring-amber-500 focus:border-amber-500"
           />
           {validationErrors.name && (

@@ -93,7 +93,7 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
         path: req.path,
         method: req.method
       });
-      return res.status(401).json({ error: t('errors.auth.noTokenProvided') });
+      return res.status(401).json({ error: t('errors:auth.noTokenProvided') });
     }
 
     const token = authHeader.substring(7); // Remove 'Bearer ' prefix
@@ -106,7 +106,7 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
         path: req.path,
         method: req.method
       });
-      return res.status(401).json({ error: t('errors.auth.noTokenProvided') });
+      return res.status(401).json({ error: t('errors:auth.noTokenProvided') });
     }
 
     const { payload } = await jwtVerify(token, JWT_SECRET_BYTES);
@@ -121,7 +121,7 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
         { correlationId: (req as any).correlationId, path: req.path, method: req.method },
         'high'
       );
-      return res.status(401).json({ error: t('errors.auth.invalidOrExpiredToken') });
+      return res.status(401).json({ error: t('errors:auth.invalidOrExpiredToken') });
     }
     if (payload.tenantId !== undefined && typeof payload.tenantId !== 'string') {
       logSecurityAlert(
@@ -130,7 +130,7 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
         { correlationId: (req as any).correlationId, path: req.path, method: req.method },
         'high'
       );
-      return res.status(401).json({ error: t('errors.auth.invalidOrExpiredToken') });
+      return res.status(401).json({ error: t('errors:auth.invalidOrExpiredToken') });
     }
     const tokenUserPublicId = payload.id;
     const tokenTenantPublicId = payload.tenantId as string | undefined;
@@ -155,7 +155,7 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
         },
         'high'
       );
-      return res.status(401).json({ error: t('errors.auth.tokenRevoked') });
+      return res.status(401).json({ error: t('errors:auth.tokenRevoked') });
     }
 
     // ------------------------------------------------------------------
@@ -176,7 +176,7 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
           { correlationId: (req as any).correlationId, userId: tokenUserPublicId, username: payload.username },
           'high'
         );
-        return res.status(401).json({ error: t('errors.auth.invalidOrExpiredToken') });
+        return res.status(401).json({ error: t('errors:auth.invalidOrExpiredToken') });
       }
     } else if (req.tenant !== undefined && tokenTenantPublicId !== req.tenant.publicId) {
       logSecurityAlert(
@@ -191,7 +191,7 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
         },
         'high'
       );
-      return res.status(401).json({ error: t('errors.auth.invalidOrExpiredToken') });
+      return res.status(401).json({ error: t('errors:auth.invalidOrExpiredToken') });
     }
 
     // Attach decoded user info to req.user. id is the Int PK (internal use);
@@ -211,7 +211,7 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
       await handleDeviceRegistry(req);
     } catch (error) {
       if ((error as { deviceRevoked?: boolean }).deviceRevoked) {
-        return res.status(401).json({ error: t('errors.auth.deviceRevoked') });
+        return res.status(401).json({ error: t('errors:auth.deviceRevoked') });
       }
       // Registration is metadata, never a trust gate: log and continue.
       logWarn('Device registry update failed (request continues)', {
@@ -231,6 +231,6 @@ export const authenticateToken = async (req: Request, res: Response, next: NextF
       error: error instanceof Error ? error.message : 'Unknown error'
     });
     // Return 401 for authentication failures
-    return res.status(401).json({ error: t('errors.auth.invalidOrExpiredToken') });
+    return res.status(401).json({ error: t('errors:auth.invalidOrExpiredToken') });
   }
 };

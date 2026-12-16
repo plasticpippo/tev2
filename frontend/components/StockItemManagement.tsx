@@ -337,7 +337,7 @@ export const StockItemManagement: React.FC<StockItemManagementProps> = ({ stockI
       key: 'type',
       header: t('stockItems.type'),
       mobileLabel: t('stockItems.type'),
-      render: (item) => <span className="text-slate-400">{item.type}</span>,
+      render: (item) => <span className="text-slate-400">{item.type === 'Ingredient' ? t('stockItems.types.ingredient') : t('stockItems.types.sellableGood')}</span>,
     },
     {
       key: 'unit',
