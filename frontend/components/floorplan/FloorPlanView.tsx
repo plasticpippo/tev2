@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Table, Room, TableCheck, Tab, OrderItem, TableStatus } from '@shared/types';
 import { TableDetailPanel } from './TableDetailPanel';
@@ -8,6 +8,9 @@ import { EditItemsModal, type EditOrderSource } from './EditItemsModal';
 import { STATUS_COLOR } from './tableStatusStyles';
 import { updateTableStatus } from '../../services/tableService';
 import { addMoney, multiplyMoney } from '../../utils/money';
+import {
+  PLANE_WIDTH, PLANE_HEIGHT_DEFAULT, planeHeightForImage, planeFitScale,
+} from '../../utils/floorPlanPlane';
 import { useToast } from '../../contexts/ToastContext';
 import { useUIStateContext } from '../../contexts/UIStateContext';
 
@@ -68,7 +71,9 @@ interface TableInfo {
   billRequested: boolean;
 }
 
-const MIN_CHIP_SIZE = 56;
+// shortcut: proportional scaling makes chips small on phones; add min-zoom+pan
+// if staff complain. Chips render at raw stored plane px — same plane as the
+// admin editor, so placement matches across devices.
 
 // Chip elapsed label: raw minutes ('242522′') are unreadable, so render
 // '52m' / '4h 05m' / '3d 14h'. Minute precision matches the 60s re-render tick.
@@ -153,6 +158,37 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
   const roomTables = useMemo(
     () => (selectedRoomId ? tables.filter(tb => tb.roomId === selectedRoomId) : []),
     [tables, selectedRoomId]
+  );
+
+  // The floor plan is the same fixed virtual plane as the admin editor: chips
+  // render at raw stored plane px and the whole plane is CSS-scaled to fit the
+  // available box, so placement is identical on every screen.
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
+  const measureCanvas = useCallback(() => {
+    const el = canvasRef.current;
+    if (el) setCanvasSize({ width: el.clientWidth, height: el.clientHeight });
+  }, []);
+  useEffect(() => {
+    measureCanvas();
+    window.addEventListener('resize', measureCanvas);
+    return () => window.removeEventListener('resize', measureCanvas);
+  }, [measureCanvas]);
+
+  const selectedRoom = useMemo(
+    () => rooms.find(room => room.id === selectedRoomId) ?? null,
+    [rooms, selectedRoomId]
+  );
+
+  // Plane height follows the room background image's aspect ratio once it
+  // loads; 900 until then / when there is no image.
+  const [planeHeight, setPlaneHeight] = useState(PLANE_HEIGHT_DEFAULT);
+  useEffect(() => {
+    setPlaneHeight(PLANE_HEIGHT_DEFAULT);
+  }, [selectedRoom?.backgroundImage]);
+  const scale = useMemo(
+    () => planeFitScale(canvasSize.width, canvasSize.height, planeHeight),
+    [canvasSize, planeHeight]
   );
 
   // ---- Long-press status sheet (check-free tables only) ----
@@ -261,6 +297,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
 
         {/* Canvas */}
         <div
+          ref={canvasRef}
           className="relative flex-grow bg-slate-800 rounded-lg border-2 border-slate-700 overflow-auto min-h-0"
           style={{ minHeight: '360px' }}
         >
@@ -280,17 +317,46 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
               </div>
             ) : (
               <>
-                <div
-                  className="absolute inset-0 opacity-20 pointer-events-none"
-                  style={{
-                    backgroundImage: `
-                      linear-gradient(to right, rgba(148, 163, 184, 0.1) 1px, transparent 1px),
-                      linear-gradient(to bottom, rgba(148, 163, 184, 0.1) 1px, transparent 1px)
-                    `,
-                    backgroundSize: '50px 50px',
-                  }}
-                />
-                {roomTables.map(table => {
+                {/* The scaled plane sits centered in an inset box so the bar and
+                    empty branches keep their full-canvas behavior untouched. */}
+                <div className="absolute inset-0 overflow-hidden flex items-center justify-center">
+                  {/* Sizing box keeps the layout flow at the scaled plane size so the
+                      plane (scaled from its top-left corner) sits centered in it. */}
+                  <div
+                    className="relative flex-shrink-0"
+                    style={{ width: `${PLANE_WIDTH * scale}px`, height: `${planeHeight * scale}px` }}
+                  >
+                    <div
+                      className="absolute top-0 left-0"
+                      style={{
+                        width: `${PLANE_WIDTH}px`,
+                        height: `${planeHeight}px`,
+                        transform: `scale(${scale})`,
+                        transformOrigin: 'top left',
+                      }}
+                    >
+                      {/* Room background image, under the grid/chips; stretched to
+                          fill the plane so it lines up with the table grid. */}
+                      {selectedRoom?.backgroundImage && (
+                        <img
+                          src={selectedRoom.backgroundImage}
+                          alt=""
+                          draggable={false}
+                          onLoad={e => setPlaneHeight(planeHeightForImage(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))}
+                          className="absolute inset-0 w-full h-full object-fill pointer-events-none"
+                        />
+                      )}
+                      <div
+                        className="absolute inset-0 opacity-20 pointer-events-none"
+                        style={{
+                          backgroundImage: `
+                            linear-gradient(to right, rgba(148, 163, 184, 0.1) 1px, transparent 1px),
+                            linear-gradient(to bottom, rgba(148, 163, 184, 0.1) 1px, transparent 1px)
+                          `,
+                          backgroundSize: '50px 50px',
+                        }}
+                      />
+                      {roomTables.map(table => {
                   const info = tableInfo.get(table.id);
                   const needsAttention = !!info?.billRequested;
                   const isSelected = selectedTableId === table.id;
@@ -338,8 +404,8 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
                       style={{
                         left: `${table.x}px`,
                         top: `${table.y}px`,
-                        width: `${Math.max(table.width || 100, MIN_CHIP_SIZE)}px`,
-                        height: `${Math.max(table.height || 100, MIN_CHIP_SIZE)}px`,
+                        width: `${table.width || 100}px`,
+                        height: `${table.height || 100}px`,
                       }}
                     >
                       <span className={`text-sm leading-none px-1 truncate max-w-full ${table.status === 'unavailable' ? 'line-through' : ''}`}>
@@ -362,6 +428,9 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
                     </button>
                   );
                 })}
+                    </div>
+                  </div>
+                </div>
               </>
             )
           ) : (

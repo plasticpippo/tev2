@@ -8,6 +8,8 @@ import { BarTabsView } from './floorplan/BarTabsView';
 import { MoveItemsModal, type MoveSource } from './floorplan/MoveItemsModal';
 import { EditItemsModal, type EditOrderSource } from './floorplan/EditItemsModal';
 import { useToast } from '../contexts/ToastContext';
+import { useTabManagementContext } from '../contexts/TabManagementContext';
+import { useOrderContext } from '../contexts/OrderContext';
 import * as api from '../services/apiService';
 
 // TablesTabsModal: the single table-service surface, opened by the POS's one
@@ -74,6 +76,11 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
 }) => {
   const { t } = useTranslation(['pos', 'common']);
   const { addToast } = useToast();
+  // Add-to-Tab on tab cards (BarTabsView): the shared handler appends the
+  // standing cart to the tab server-side and clears the cart; activeTab is
+  // the tab currently loaded in the cart (its card's Add must be disabled).
+  const { handleAddToTab } = useTabManagementContext();
+  const { activeTab } = useOrderContext();
   const [pane, setPane] = useState<Pane>(showTables ? 'tables' : 'tabs');
   const [sendingTableId, setSendingTableId] = useState<string | null>(null);
   const [moveSource, setMoveSource] = useState<MoveSource | null>(null);
@@ -236,6 +243,9 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
               onLoadTab={tab => { void (async () => { const ok = await onLoadTab(tab.id); if (ok) onClose(); })(); }}
               onMoveTab={tab => setMoveSource({ kind: 'tab', id: tab.id, name: tab.name, items: tab.items })}
               onCreateTab={async name => { const ok = await onCreateTab(name, cartItems); if (ok && cartItems.length > 0) onClose(); }}
+              onAddToTab={tab => { void handleAddToTab(tab.id); }}
+              cartHasItems={hasCart}
+              activeTabId={activeTab?.id ?? null}
             />
           )}
         </div>

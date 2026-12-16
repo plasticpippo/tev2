@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
-type FormModalWidth = 'xs' | 'md' | 'lg' | 'xl';
+type FormModalWidth = 'xs' | 'md' | 'lg' | 'xl' | 'full';
 
 interface FormModalProps {
   title: string;
@@ -22,6 +22,7 @@ const WIDTHS: Record<FormModalWidth, string> = {
   md: 'max-w-md',
   lg: 'max-w-2xl',
   xl: 'max-w-4xl',
+  full: 'max-w-none w-full h-full',
 };
 
 export function FormModal({
@@ -62,7 +63,11 @@ export function FormModal({
           e.preventDefault();
           onSubmit?.(e);
         }}
-        className={`bg-slate-900 rounded-lg shadow-xl w-full ${WIDTHS[maxWidth]} max-h-[90vh] flex flex-col border border-slate-700`}
+        className={`bg-slate-900 shadow-xl w-full flex flex-col ${
+          maxWidth === 'full'
+            ? 'max-w-none h-full max-h-none rounded-none border-0' // WIDTHS.full, without the boxed-modal styling it must override
+            : `rounded-lg border border-slate-700 max-h-[90vh] ${WIDTHS[maxWidth]}`
+        }`}
       >
         <header className="px-6 pt-6 pb-4 border-b border-slate-700">
           <h3 className="text-xl font-bold text-amber-400">{title}</h3>

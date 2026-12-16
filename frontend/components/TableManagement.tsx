@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTableContext } from './TableContext';
 import { TableLayoutEditor } from './TableLayoutEditor';
@@ -12,6 +12,8 @@ import { sanitizeName, SanitizationError } from '../utils/sanitization';
 import { FormModal } from './ui/FormModal';
 import { FormField } from './ui/FormField';
 import { PageHeader } from './ui/PageHeader';
+import { useToast } from '../contexts/ToastContext';
+import { uploadRoomBackground, removeRoomBackground } from '../services/tableService';
 
 interface RoomModalProps {
   room?: Room;
@@ -389,6 +391,66 @@ const TableModal: React.FC<TableModalProps> = ({ table, rooms, prefill, onClose,
 
 interface TableManagementProps {}
 
+// Upload/remove the selected room's background image from the fullscreen
+// editor. Success re-fetches rooms so the image layer appears immediately.
+const BackgroundToolbar: React.FC<{ roomId: string | null }> = ({ roomId }) => {
+  const { t } = useTranslation('admin');
+  const { rooms, refreshData } = useTableContext();
+  const { addToast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [isBusy, setIsBusy] = useState(false);
+  const room = rooms.find(r => r.id === roomId);
+
+  const applyBackground = async (action: (id: string) => Promise<Room>) => {
+    if (!roomId) return;
+    setIsBusy(true);
+    try {
+      await action(roomId);
+      await refreshData();
+      addToast(t('tables.backgroundUpdated'), 'success');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : t('tables.unknownError');
+      addToast(t('tables.backgroundUpdateFailed', { error: message }), 'error');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex items-center gap-2">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/png,image/jpeg"
+        className="hidden"
+        onChange={e => {
+          const file = e.target.files?.[0];
+          e.target.value = ''; // allow re-selecting the same file after a failure
+          if (file) void applyBackground(id => uploadRoomBackground(id, file));
+        }}
+      />
+      <button
+        type="button"
+        onClick={() => fileInputRef.current?.click()}
+        disabled={isBusy || !roomId}
+        className="btn btn-secondary text-sm min-h-11"
+      >
+        {t('tables.uploadBackground')}
+      </button>
+      {room?.backgroundImage && (
+        <button
+          type="button"
+          onClick={() => void applyBackground(id => removeRoomBackground(id))}
+          disabled={isBusy}
+          className="btn btn-secondary text-sm min-h-11"
+        >
+          {t('tables.removeBackground')}
+        </button>
+      )}
+    </div>
+  );
+};
+
 // Helper function to get quick tips based on active tab
 const getQuickTips = (tab: 'layout' | 'rooms' | 'tables', t: (key: string) => string) => {
   switch(tab) {
@@ -491,6 +553,8 @@ export const TableManagement: React.FC<TableManagementProps> = () => {
   const [editingTable, setEditingTable] = useState<Table | undefined>(undefined);
   const [deletingTable, setDeletingTable] = useState<Table | null>(null);
   const [tableModalPrefill, setTableModalPrefill] = useState<TableModalPrefill | undefined>(undefined);
+  // Fullscreen layout editor (same TableLayoutEditor component as the inline one)
+  const [isFullscreenOpen, setIsFullscreenOpen] = useState(false);
   // Explicit room filter for the Tables tab ("All rooms" | one room) —
   // visible chips instead of a side effect of the layout room selection.
   const [tableFilterRoomId, setTableFilterRoomId] = useState<string | null>(null);
@@ -678,7 +742,18 @@ title={t('tables.manageIndividualTables')}
             <div className="flex-shrink-0">
               <PageHeader
                 title={t('tables.layoutEditor')}
-                actions={<TipsPopover tips={quickTips} />}
+                actions={
+                  <>
+                    <TipsPopover tips={quickTips} />
+                    <button
+                      onClick={() => setIsFullscreenOpen(true)}
+                      className="btn btn-secondary text-sm min-h-11"
+                      title={t('tables.fullscreen')}
+                    >
+                      {t('tables.fullscreen')}
+                    </button>
+                  </>
+                }
               />
             </div>
             <div className="flex-grow min-h-0">
@@ -927,6 +1002,30 @@ title={t('tables.manageIndividualTables')}
           onClose={() => { setIsTableModalOpen(false); setEditingTable(undefined); setTableModalPrefill(undefined); }}
           onSave={handleTableSave}
         />
+      )}
+
+      {isFullscreenOpen && (
+        <FormModal
+          title={t('tables.fullscreenEditor')}
+          maxWidth="full"
+          hideSubmit
+          onClose={() => setIsFullscreenOpen(false)}
+          footer={
+            <div className="flex items-center justify-between gap-2">
+              <BackgroundToolbar roomId={selectedRoomId} />
+              <button type="button" onClick={() => setIsFullscreenOpen(false)} className="btn btn-secondary">
+                {t('tables.done')}
+              </button>
+            </div>
+          }
+        >
+          <div className="h-[calc(100vh-14rem)] min-h-96">
+            <TableLayoutEditor
+              selectedRoomId={selectedRoomId}
+              onCreateTableAt={(x, y) => openCreateTableModal({ x: String(x), y: String(y) })}
+            />
+          </div>
+        </FormModal>
       )}
 
       <ConfirmationModal

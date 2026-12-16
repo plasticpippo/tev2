@@ -344,7 +344,11 @@
     "createFailed": "Failed to create room",
     "updateFailed": "Failed to update room",
     "deleteFailed": "Failed to delete room",
-    "cannotDeleteWithTables": "Cannot delete room with {{count}} assigned table(s). Please delete or reassign tables first."
+    "cannotDeleteWithTables": "Cannot delete room with {{count}} assigned table(s). Please delete or reassign tables first.",
+    "backgroundFileRequired": "No background image uploaded",
+    "invalidBackgroundType": "Invalid image type. Only PNG and JPEG are allowed.",
+    "backgroundTooLarge": "Background image must be 5MB or less.",
+    "backgroundUploadFailed": "Failed to upload room background"
   },
   "orderActivityLogs": {
     "notFound": "Order activity log not found",

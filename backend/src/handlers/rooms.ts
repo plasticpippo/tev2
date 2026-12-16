@@ -1,11 +1,13 @@
 import { getTenantContext } from '../services/tenantContext';
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { db } from '../db';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
 import { validateRoomName } from '../utils/validation';
 import { sanitizeName, sanitizeDescription, SanitizationError } from '../utils/sanitization';
 import { logInfo, logError, redactSensitiveData } from '../utils/logger';
+import multer from 'multer';
+import { roomBackgroundUpload, processBackground, deleteBackground } from '../services/roomBackgroundService';
 
 const router = Router();
 
@@ -257,6 +259,101 @@ router.delete('/:id', authenticateToken, requireAdmin, async (req: Request, res:
     res.status(204).send();
   } catch (error) {
     logError(error instanceof Error ? error : 'Error deleting room', {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(500).json({ error: t('errors:rooms.deleteFailed') });
+  }
+});
+
+// Multer accepts the file in memory; the service enforces PNG/JPEG ≤5MB so the
+// client always gets a rooms.* error key (multer's own LIMIT_FILE_SIZE maps here too).
+router.post('/:id/background', authenticateToken, requireAdmin, (req: Request, res: Response, next: NextFunction) => {
+  roomBackgroundUpload.single('image')(req, res, (err) => {
+    const t = req.t?.bind(req) || ((key: string) => key);
+    if (!err) {
+      next();
+      return;
+    }
+    res.status(400).json({
+      error: err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE'
+        ? t('errors:rooms.backgroundTooLarge')
+        : t('errors:rooms.invalidBackgroundType'),
+    });
+  });
+}, async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const { id } = req.params;
+
+    const room = await db.room.findUnique({ where: { id } });
+    if (!room) {
+      return res.status(404).json({ error: t('errors:rooms.notFound') });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({ error: t('errors:rooms.backgroundFileRequired') });
+    }
+
+    const file = req.file as Express.Multer.File;
+    const result = await processBackground(
+      { mimetype: file.mimetype, buffer: file.buffer, size: file.size },
+      getTenantContext()
+    );
+
+    if (!result.success || !result.path) {
+      if (result.error === 'STORAGE_ERROR') {
+        return res.status(500).json({ error: t('errors:rooms.backgroundUploadFailed') });
+      }
+      return res.status(400).json({
+        error: t(result.error === 'FILE_TOO_LARGE'
+          ? 'errors:rooms.backgroundTooLarge'
+          : 'errors:rooms.invalidBackgroundType'),
+      });
+    }
+
+    const updatedRoom = await db.room.update({
+      where: { id },
+      data: { backgroundImage: result.path },
+      include: {
+        tables: true, // Same shape as GET /api/rooms
+      },
+    });
+
+    res.json(updatedRoom);
+  } catch (error) {
+    logError(error instanceof Error ? error : 'Error uploading room background', {
+      correlationId: (req as any).correlationId,
+    });
+    res.status(500).json({ error: t('errors:rooms.backgroundUploadFailed') });
+  }
+});
+
+// DELETE /api/rooms/:id/background — best-effort file unlink, DB row is the truth
+router.delete('/:id/background', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
+  const t = req.t.bind(req);
+  try {
+    const { id } = req.params;
+
+    const room = await db.room.findUnique({ where: { id } });
+    if (!room) {
+      return res.status(404).json({ error: t('errors:rooms.notFound') });
+    }
+
+    if (room.backgroundImage) {
+      await deleteBackground(room.backgroundImage, getTenantContext());
+    }
+
+    const updatedRoom = await db.room.update({
+      where: { id },
+      data: { backgroundImage: null },
+      include: {
+        tables: true, // Same shape as GET /api/rooms
+      },
+    });
+
+    res.json(updatedRoom);
+  } catch (error) {
+    logError(error instanceof Error ? error : 'Error deleting room background', {
       correlationId: (req as any).correlationId,
     });
     res.status(500).json({ error: t('errors:rooms.deleteFailed') });

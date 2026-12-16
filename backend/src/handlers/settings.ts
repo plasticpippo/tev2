@@ -15,6 +15,10 @@ import { mapLegacyStaffLoginMode } from './users';
 
 export const settingsRouter = express.Router();
 
+// GET masks the SMTP password with this value; the frontend PUTs the whole
+// settings object back, so the mask must never be persisted as a real password.
+const SMTP_PASSWORD_MASK = '********';
+
 const emailTestRateLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 5,
@@ -190,7 +194,7 @@ email: {
       smtpHost: settings.emailSmtpHost,
       smtpPort: settings.emailSmtpPort,
       smtpUser: settings.emailSmtpUser,
-      smtpPassword: settings.emailSmtpPassword ? '********' : null,
+      smtpPassword: settings.emailSmtpPassword ? SMTP_PASSWORD_MASK : null,
       fromAddress: settings.emailFromAddress,
       fromName: settings.emailFromName,
       smtpSecure: settings.emailSmtpSecure,
@@ -497,7 +501,11 @@ settingsRouter.put('/', authenticateToken, requireAdmin, async (req: Request, re
           emailSmtpHost: email?.smtpHost !== undefined ? email.smtpHost : existingSettings.emailSmtpHost,
           emailSmtpPort: email?.smtpPort !== undefined ? email.smtpPort : existingSettings.emailSmtpPort,
           emailSmtpUser: email?.smtpUser !== undefined ? email.smtpUser : existingSettings.emailSmtpUser,
-          emailSmtpPassword: email?.smtpPassword !== undefined ? email.smtpPassword : existingSettings.emailSmtpPassword,
+          // Mask round-trip guard: the client PUTs back what GET showed. A
+          // mask value means "keep the stored password", never overwrite it.
+          emailSmtpPassword: email?.smtpPassword !== undefined && email.smtpPassword !== SMTP_PASSWORD_MASK
+            ? email.smtpPassword
+            : existingSettings.emailSmtpPassword,
           emailFromAddress: email?.fromAddress !== undefined ? email.fromAddress : existingSettings.emailFromAddress,
           emailFromName: email?.fromName !== undefined ? email.fromName : existingSettings.emailFromName,
 emailSmtpSecure: email?.smtpSecure !== undefined ? email.smtpSecure : existingSettings.emailSmtpSecure,
@@ -638,7 +646,7 @@ email: {
       smtpHost: settings.emailSmtpHost,
       smtpPort: settings.emailSmtpPort,
       smtpUser: settings.emailSmtpUser,
-      smtpPassword: settings.emailSmtpPassword ? '********' : null,
+      smtpPassword: settings.emailSmtpPassword ? SMTP_PASSWORD_MASK : null,
       fromAddress: settings.emailFromAddress,
       fromName: settings.emailFromName,
       smtpSecure: settings.emailSmtpSecure,

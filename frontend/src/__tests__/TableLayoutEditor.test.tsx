@@ -434,35 +434,12 @@ describe('TableLayoutEditor', () => {
     expect(screen.queryByText('Table 2')).not.toBeInTheDocument();
   });
 
-  // C9: seeded rooms store position/size as 0..1 fractions of the canvas; the
-  // editor must scale them to the measured canvas instead of drawing them as
-  // raw px (which piled every seeded table at the top-left corner).
-  it('scales seeded fractional coordinates to the canvas size', async () => {
-    const fractionalTables: Table[] = [
-      {
-        id: 'ftable1',
-        name: 'Frac Table',
-        x: 0.05,
-        y: 0.4,
-        width: 0.2,
-        height: 0.3,
-        status: 'available',
-        roomId: 'room1',
-        version: 1,
-        createdAt: '2023-01-01T00:00:00Z',
-        updatedAt: '2023-01-01T00:00:00Z',
-        room: mockRooms[0],
-        checks: []
-      }
-    ];
-
-    fetchMock.mockReset();
-    fetchMock
-      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => mockRooms })
-      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => fractionalTables });
-
-    const widthSpy = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000);
-    const heightSpy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(500);
+  // Virtual plane: with the wrapper measured at 800x450 the fit scale is
+  // min(800/1600, 450/900) = 0.5, so a 100px screen drag must persist 200
+  // plane px (dx = screenDelta / s).
+  it('scales screen drags to plane px (100 screen px at s=0.5 persists 200 plane px)', async () => {
+    const widthSpy = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    const heightSpy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(450);
 
     try {
       render(
@@ -471,15 +448,86 @@ describe('TableLayoutEditor', () => {
         </MockTableProvider>
       );
 
-      const chip = await screen.findByTitle('Frac Table - Available');
-      // 0.05/0.4 of 1000x500 -> 50/200 px; 0.2/0.3 -> 200x150 px
       await waitFor(() => {
-        expect(chip).toHaveStyle({ left: '50px', top: '200px', width: '200px', height: '150px' });
+        expect(screen.getByText('Table 1')).toBeInTheDocument();
+      });
+
+      fireEvent.click(editToggleButton());
+
+      const tableElement = screen.getByTitle('Table 1 - Available');
+      firePointer(tableElement, 'pointerdown', { pointerId: 1, clientX: 100, clientY: 50 });
+      firePointer(tableElement, 'pointermove', { pointerId: 1, clientX: 200, clientY: 150 });
+      firePointer(tableElement, 'pointerup', { pointerId: 1, clientX: 200, clientY: 150 });
+
+      // dx=100 screen px / 0.5 = 200 plane px -> (100+200, 50+200), snapped to the 10px grid
+      await waitFor(() => {
+        const put = fetchMock.mock.calls.find(([url]) => String(url).includes('/api/tables/table1/position'));
+        expect(put).toBeDefined();
+        expect(JSON.parse(put![1].body)).toEqual(expect.objectContaining({ x: 300, y: 250 }));
       });
     } finally {
       widthSpy.mockRestore();
       heightSpy.mockRestore();
     }
+  });
+
+  // Create-at-tap must pass plane px (tap position divided by the fit scale).
+  it('passes plane px to onCreateTableAt when tapping the canvas', async () => {
+    const widthSpy = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    const heightSpy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(450);
+    const onCreateTableAt = vi.fn();
+
+    try {
+      render(
+        <MockTableProvider>
+          <TableLayoutEditor selectedRoomId="room1" onCreateTableAt={onCreateTableAt} />
+        </MockTableProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Table 1')).toBeInTheDocument();
+      });
+
+      fireEvent.click(editToggleButton());
+
+      // Tap empty plane space: the plane div is the chip's offsetParent chain
+      // parent (chips are direct children of the plane).
+      const chip = screen.getByTitle('Table 1 - Available');
+      const plane = chip.parentElement as HTMLElement;
+      fireEvent.click(plane, { clientX: 100, clientY: 50 });
+
+      // (100 - 0) / 0.5 = 200, (50 - 0) / 0.5 = 100, snapped to the 10px grid
+      expect(onCreateTableAt).toHaveBeenCalledWith(200, 100);
+    } finally {
+      widthSpy.mockRestore();
+      heightSpy.mockRestore();
+    }
+  });
+
+  // Room background image renders under the grid/chips when set.
+  it('renders the room background image layer when backgroundImage is set', async () => {
+    const roomWithImage: Room[] = [
+      { ...mockRooms[0], backgroundImage: '/uploads/room-backgrounds/main.png' },
+      mockRooms[1],
+    ];
+
+    fetchMock.mockReset();
+    fetchMock
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => roomWithImage })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => mockTables });
+
+    render(
+      <MockTableProvider>
+        <TableLayoutEditor selectedRoomId="room1" />
+      </MockTableProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Table 1')).toBeInTheDocument();
+    });
+
+    expect(screen.getByAltText('')).toHaveAttribute('src', '/uploads/room-backgrounds/main.png');
+    expect(screen.getByAltText('')).toHaveAttribute('draggable', 'false');
   });
 
   it('leaves whole-px tables untouched', async () => {

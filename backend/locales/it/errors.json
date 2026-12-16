@@ -344,7 +344,11 @@
     "createFailed": "Impossibile creare la sala",
     "updateFailed": "Impossibile aggiornare la sala",
     "deleteFailed": "Impossibile eliminare la sala",
-    "cannotDeleteWithTables": "Impossibile eliminare la sala con {{count}} tavolo/i assegnato/i. Eliminare o riassegnare prima i tavoli."
+    "cannotDeleteWithTables": "Impossibile eliminare la sala con {{count}} tavolo/i assegnato/i. Eliminare o riassegnare prima i tavoli.",
+    "backgroundFileRequired": "Nessuna immagine di sfondo caricata",
+    "invalidBackgroundType": "Tipo di immagine non valido. Sono consentiti solo PNG e JPEG.",
+    "backgroundTooLarge": "L'immagine di sfondo deve essere di massimo 5MB.",
+    "backgroundUploadFailed": "Caricamento sfondo sala fallito"
   },
   "orderActivityLogs": {
     "notFound": "Registro attività ordine non trovato",

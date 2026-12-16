@@ -403,6 +403,8 @@ export interface Room {
   id: string;
   name: string;
   description?: string;
+  /** Floor-plan image (relative /uploads path) rendered behind the tables */
+  backgroundImage?: string | null;
   createdAt: string;
   updatedAt: string;
   tables: Table[];

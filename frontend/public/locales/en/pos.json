@@ -193,6 +193,8 @@
     "itemCount_one": "{{count}} item",
     "itemCount_other": "{{count}} items",
     "load": "Load",
+    "addToTab": "Add to tab",
+    "addToTabActive": "This tab is already loaded in the cart",
     "addCart": "Send to this table",
     "requestBill": "Request Bill",
     "transfer": "Transfer",

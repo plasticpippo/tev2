@@ -16,6 +16,17 @@ vi.mock('../../contexts/ToastContext', () => ({
   useToast: () => ({ addToast }),
 }));
 
+// Add-to-Tab wiring: TablesTabsModal reads the shared handler + the loaded tab
+// from the contexts (stable identities, reset per test below).
+const handleAddToTab = vi.fn();
+const activeTabRef: { current: Tab | null } = { current: null };
+vi.mock('../../contexts/TabManagementContext', () => ({
+  useTabManagementContext: () => ({ handleAddToTab }),
+}));
+vi.mock('../../contexts/OrderContext', () => ({
+  useOrderContext: () => ({ activeTab: activeTabRef.current }),
+}));
+
 // FloorPlanView's status sheet (long-press path) is out of scope here; the
 // service it calls is mocked to keep the import chain cut.
 vi.mock('../../services/tableService', () => ({
@@ -149,6 +160,8 @@ describe('TablesTabsModal', () => {
   beforeEach(() => {
     localStorage.setItem('i18nextLng', 'en');
     addToast.mockClear();
+    handleAddToTab.mockClear();
+    activeTabRef.current = null;
     saveTableCheckMock.mockReset();
     appendTableCheckItemsMock.mockReset();
     appendTabItemsMock.mockReset();
@@ -268,5 +281,36 @@ describe('TablesTabsModal', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Load' }));
     await waitFor(() => expect(h.onLoadTab).toHaveBeenCalledWith(7));
     expect(h.onClose).not.toHaveBeenCalled();
+  });
+
+  it('tab card Add appends the cart to the tab (works on empty tabs) and keeps the modal open', async () => {
+    const h = baseHandlers();
+    const cart = [mkItem(8)];
+    renderModal({ tabs: [mkTab({ items: [] })], cartItems: cart }, h);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tabs' }));
+
+    const add = await screen.findByRole('button', { name: 'Add to tab' });
+    // D4 untouched: the empty tab's Load stays greyed while Add is live.
+    expect(screen.getByRole('button', { name: 'Load' })).toBeDisabled();
+    fireEvent.click(add);
+    await waitFor(() => expect(handleAddToTab).toHaveBeenCalledWith(7));
+    // Adding is not a send/close: the card list updates in place.
+    expect(h.onClose).not.toHaveBeenCalled();
+    expect(h.onCartSent).not.toHaveBeenCalled();
+  });
+
+  it('tab card Add is disabled for the tab already loaded in the cart', async () => {
+    const h = baseHandlers();
+    activeTabRef.current = mkTab({});
+    renderModal({ tabs: [mkTab({})], cartItems: [mkItem(8)] }, h);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tabs' }));
+
+    const add = await screen.findByRole('button', { name: 'Add to tab' });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAttribute('title', 'This tab is already loaded in the cart');
+    fireEvent.click(add);
+    expect(handleAddToTab).not.toHaveBeenCalled();
   });
 });

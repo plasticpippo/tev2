@@ -61,6 +61,58 @@ export const deleteRoom = async (roomId: string): Promise<{ success: boolean; me
   }
 };
 
+// Room background image: the plane backdrop in the layout editor and POS
+// floor plan. Multipart upload — getAuthHeaders(false) lets the browser set
+// the multipart boundary. Contract (backend): PNG/JPEG, max 5MB, requireAdmin;
+// response is the updated room with backgroundImage set to a relative
+// '/uploads/room-backgrounds/...' path (or null after remove).
+export const uploadRoomBackground = async (roomId: string, file: File): Promise<Room> => {
+  try {
+    const formData = new FormData();
+    formData.append('image', file);
+    const response = await fetch(apiUrl(`/api/rooms/${roomId}/background`), {
+      method: 'POST',
+      headers: getAuthHeaders(false),
+      credentials: 'include',
+      body: formData
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      const errorMessage = errorData.error || i18n.t('api.httpError', { status: response.status });
+      throw new Error(errorMessage);
+    }
+    const updatedRoom = await response.json();
+    notifyUpdates();
+    return updatedRoom;
+  } catch (error) {
+    console.error(i18n.t('tableService.errorSavingRoom'), error);
+    throw error;
+  }
+};
+
+export const removeRoomBackground = async (roomId: string): Promise<Room> => {
+  try {
+    const response = await fetch(apiUrl(`/api/rooms/${roomId}/background`), {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+      credentials: 'include'
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      const errorMessage = errorData.error || i18n.t('api.httpError', { status: response.status });
+      throw new Error(errorMessage);
+    }
+    const updatedRoom = await response.json();
+    notifyUpdates();
+    return updatedRoom;
+  } catch (error) {
+    console.error(i18n.t('tableService.errorSavingRoom'), error);
+    throw error;
+  }
+};
+
 // Tables
 export const getTables = async (): Promise<Table[]> => {
   const cacheKey = 'getTables';

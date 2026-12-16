@@ -193,6 +193,8 @@
     "itemCount_one": "{{count}} articolo",
     "itemCount_other": "{{count}} articoli",
     "load": "Carica",
+    "addToTab": "Aggiungi al conto",
+    "addToTabActive": "Questo conto è già caricato nel carrello",
     "addCart": "Invia a questo tavolo",
     "requestBill": "Richiedi Conto",
     "transfer": "Trasferisci",

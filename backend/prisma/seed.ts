@@ -521,12 +521,12 @@ async function seedRoomsAndTables(adminUser: { id: number }) {
     data: { tenantId: 1, name: 'Terrace', description: 'Outdoor seating' },
   });
 
-  // Create tables in Main Hall (4 tables)
+  // Positions are px on the 1600x900 virtual plane (x*1600, y*900, width*1600, height*900).
   const mainHallTables = [
-    { name: 'Table 1', x: 0.05, y: 0.05, width: 0.2, height: 0.3, capacity: 4 },
-    { name: 'Table 2', x: 0.28, y: 0.05, width: 0.2, height: 0.3, capacity: 4 },
-    { name: 'Table 3', x: 0.05, y: 0.4, width: 0.2, height: 0.3, capacity: 6 },
-    { name: 'Table 4', x: 0.28, y: 0.4, width: 0.2, height: 0.3, capacity: 2 },
+    { name: 'Table 1', x: 80, y: 45, width: 320, height: 270, capacity: 4 },
+    { name: 'Table 2', x: 448, y: 45, width: 320, height: 270, capacity: 4 },
+    { name: 'Table 3', x: 80, y: 360, width: 320, height: 270, capacity: 6 },
+    { name: 'Table 4', x: 448, y: 360, width: 320, height: 270, capacity: 2 },
   ];
 
   for (const t of mainHallTables) {
@@ -544,10 +544,10 @@ async function seedRoomsAndTables(adminUser: { id: number }) {
     });
   }
 
-  // Create tables on Terrace (2 tables)
+  // Positions are px on the 1600x900 virtual plane (x*1600, y*900, width*1600, height*900).
   const terraceTables = [
-    { name: 'Terrace A', x: 0.05, y: 0.05, width: 0.25, height: 0.35, capacity: 6 },
-    { name: 'Terrace B', x: 0.35, y: 0.05, width: 0.25, height: 0.35, capacity: 4, status: 'occupied' as const },
+    { name: 'Terrace A', x: 80, y: 45, width: 400, height: 315, capacity: 6 },
+    { name: 'Terrace B', x: 560, y: 45, width: 400, height: 315, capacity: 4, status: 'occupied' as const },
   ];
 
   for (const t of terraceTables) {

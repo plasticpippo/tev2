@@ -173,6 +173,27 @@ describe('FloorPlanView', () => {
     });
   });
 
+  it('renders the room background image layer when backgroundImage is set', async () => {
+    const roomWithImage = { ...room, backgroundImage: '/uploads/room-backgrounds/main.png' };
+    renderFloorPlan({ rooms: [roomWithImage] });
+
+    await waitFor(() => {
+      expect(screen.getByTitle(/Table 1/)).toBeInTheDocument();
+    });
+
+    const img = screen.getByAltText('');
+    expect(img).toHaveAttribute('src', '/uploads/room-backgrounds/main.png');
+    expect(img).toHaveAttribute('draggable', 'false');
+  });
+
+  it('renders chips at raw stored sizes (no minimum clamp)', async () => {
+    // 40x30 plane px would previously have been forced up to the 56px clamp.
+    renderFloorPlan({ tables: [mkTable({ width: 40, height: 30 })] });
+
+    const chip = await screen.findByTitle(/Table 1/);
+    expect(chip).toHaveStyle({ width: '40px', height: '30px' });
+  });
+
   it('opens the detail panel on tap with a Start Order hero for a free table', async () => {
     const h = handlers();
     renderFloorPlan({}, h);

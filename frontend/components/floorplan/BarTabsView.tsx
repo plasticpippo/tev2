@@ -7,8 +7,10 @@ import { VKeyboardInput } from '../VKeyboardInput';
 
 // BarTabsView renders the "Bar" pseudo-room of the floor plan: one full-width
 // row per open bar tab (a vertical list keeps names and buttons readable even
-// with many tabs), with exactly two actions per card: LOAD (loads the tab into
-// the POS cart; disabled for empty tabs) and TRANSFER (MoveItemsModal). Pay =
+// with many tabs), with LOAD per card (loads the tab into the POS cart;
+// disabled for empty tabs), TRANSFER (MoveItemsModal) and — when wired via
+// onAddToTab + cartHasItems — ADD-TO-TAB, which appends the standing cart to
+// the tab (lets an empty tab gain items). Pay =
 // Load then Payment from the POS; void lives in the POS cart (OrderPanel).
 // '+ Open New Tab' asks for an optional name before creating (blank -> the
 // server auto-numbers it). The list has client-side search + sort (tabs are
@@ -21,6 +23,15 @@ interface BarTabsViewProps {
   // Opens the shared MoveItemsModal for the tab.
   onMoveTab: (tab: Tab) => void;
   onCreateTab: (name?: string) => Promise<void>;
+  // Add-to-Tab: appends the standing cart to the tab
+  // (TabManagementContext.handleAddToTab). Optional: callers without a cart
+  // wiring (FloorPlanView) omit it and the button never renders.
+  onAddToTab?: (tab: Tab) => void;
+  // True when the POS cart holds items — with an empty cart there is nothing to add.
+  cartHasItems?: boolean;
+  // The tab currently loaded in the cart: the loaded cart IS that tab's
+  // contents, so adding it back would double the order.
+  activeTabId?: number | null;
 }
 
 type SortMode = 'newest' | 'oldest' | 'name' | 'amount';
@@ -35,6 +46,7 @@ function minutesSince(iso: string): number {
 
 export const BarTabsView: React.FC<BarTabsViewProps> = ({
   tabs, onLoadTab, onMoveTab, onCreateTab,
+  onAddToTab, cartHasItems = false, activeTabId = null,
 }) => {
   const { t } = useTranslation(['pos', 'common']);
   const [creating, setCreating] = useState(false);
@@ -159,6 +171,18 @@ export const BarTabsView: React.FC<BarTabsViewProps> = ({
                   >
                     {t('pos:floorPanel.load')}
                   </button>
+                  {onAddToTab && cartHasItems && (
+                    <button
+                      onClick={() => onAddToTab(tab)}
+                      disabled={tab.id === activeTabId}
+                      aria-disabled={tab.id === activeTabId}
+                      title={tab.id === activeTabId ? t('pos:floorPanel.addToTabActive') : undefined}
+                      className="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-3 py-2 text-xs rounded-lg
+                                 min-h-11 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {t('pos:floorPanel.addToTab')}
+                    </button>
+                  )}
                   <button
                     onClick={() => onMoveTab(tab)}
                     className="bg-purple-700 hover:bg-purple-600 text-white font-bold px-3 py-2 text-xs rounded-lg min-h-11"

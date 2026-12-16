@@ -379,7 +379,13 @@
         "done": "Done",
         "allRooms": "All Rooms",
         "capacityLabel": "Capacity (optional)",
-        "statusBillRequested": "Bill Requested"
+        "statusBillRequested": "Bill Requested",
+        "fullscreen": "Fullscreen",
+        "fullscreenEditor": "Layout editor (fullscreen)",
+        "uploadBackground": "Upload background",
+        "removeBackground": "Remove background",
+        "backgroundUpdated": "Background updated",
+        "backgroundUpdateFailed": "Background update failed: {{error}}"
     },
     "settings": {
         "language": "Language",

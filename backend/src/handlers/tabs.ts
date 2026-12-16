@@ -1,5 +1,6 @@
 import { getTenantContext } from '../services/tenantContext';
 import express, { Request, Response } from 'express';
+import { Prisma } from '@prisma/client';
 import { db } from '../db';
 import { logInfo, logError, logWarn } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
@@ -151,7 +152,7 @@ tabsRouter.post('/', authenticateToken, async (req: Request, res: Response) => {
         data: {
           tenantId: getTenantContext(),
           name: finalName,
-          items: JSON.stringify(items || []),
+          items: items || [],
           tillId,
           tillName,
           createdAt: new Date()
@@ -262,7 +263,7 @@ tabsRouter.put('/transfer', (req: Request, res: Response, next) => {
           data: {
             tenantId: getTenantContext(),
             name: destination.name.trim(),
-            items: JSON.stringify([]),
+            items: [],
             tillId: destination.tillId,
             tillName: destination.tillName,
             createdAt: new Date()
@@ -305,7 +306,7 @@ tabsRouter.put('/transfer', (req: Request, res: Response, next) => {
       // Update destination tab
       await tx.tab.update({
         where: { id: destinationTab.id },
-        data: { items: JSON.stringify(destItems) }
+        data: { items: destItems }
       });
 
       // Update source tab or delete if empty
@@ -314,7 +315,7 @@ tabsRouter.put('/transfer', (req: Request, res: Response, next) => {
       } else {
         await tx.tab.update({
           where: { id: sourceTabId },
-          data: { items: JSON.stringify(finalSourceItems) }
+          data: { items: finalSourceItems }
         });
       }
 
@@ -406,7 +407,7 @@ tabsRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =>
         },
         data: {
           name: name !== undefined ? name.trim() : undefined,
-          items: items !== undefined ? JSON.stringify(items) : undefined,
+          items: items !== undefined ? items : undefined,
           tillId,
           tillName,
           version: { increment: 1 }
@@ -431,7 +432,17 @@ tabsRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =>
       });
     });
 
-    res.json(tab);
+    if (!tab) {
+      throw new Error(t('errors:tabs.notFound'));
+    }
+
+    // Normalize items exactly like the GET paths so the client's
+    // saved.items.map works even on legacy double-encoded rows.
+    res.json({
+      ...tab,
+      items: safeJsonParse(tab.items, [], { id: String(tab.id), field: 'items' }),
+      createdAt: tab.createdAt.toISOString(),
+    });
   } catch (error) {
     if (error instanceof Error) {
       if (error.message === t('errors:tabs.duplicateName')) {
@@ -483,7 +494,7 @@ tabsRouter.post('/:id/items', authenticateToken, async (req: Request, res: Respo
 
       return await tx.tab.update({
         where: { id: Number(id) },
-        data: { items: JSON.stringify(merged), version: { increment: 1 } },
+        data: { items: merged as unknown as Prisma.InputJsonValue, version: { increment: 1 } },
       });
     });
 

@@ -3,6 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { useTableContext } from './TableContext';
 import { Table } from '@shared/types';
 import { STATUS_COLOR } from './floorplan/tableStatusStyles';
+import {
+  PLANE_WIDTH, PLANE_HEIGHT_DEFAULT, planeHeightForImage, planeFitScale, screenToPlane,
+} from '../utils/floorPlanPlane';
 
 // Canvas-first layout editor. A single "Edit layout" toggle replaces the old
 // view/edit/drag mode dropdown: in edit mode tables can be dragged (pointer
@@ -15,12 +18,8 @@ const GRID = 10;
 const snap = (v: number) => Math.round(v / GRID) * GRID;
 const MIN_SIZE = 56;
 
-// Seeded rooms store position AND size as 0..1 fractions of the canvas;
-// tables created in the editor are whole px. Size is the discriminator (px
-// tables are >= MIN_SIZE), so fractional rows are scaled to the measured
-// canvas for rendering and persisted in px once moved/resized.
-export const isFractionalTable = (table: Pick<Table, 'width' | 'height'>): boolean =>
-  table.width <= 1 && table.height <= 1;
+// shortcut: legacy fractional rows are repaired by a one-time SQL at deploy;
+// no fallback here — after it every row is plain px on the virtual plane.
 
 // Pointer capture keeps drag events flowing to the chip/handle; jsdom (tests)
 // does not implement it, so guard the call.
@@ -70,17 +69,28 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
   const dragRef = useRef<DragState | null>(null);
   const resizeRef = useRef<ResizeState | null>(null);
 
-  const canvasRef = useRef<HTMLDivElement | null>(null);
-  const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
-  const measureCanvas = useCallback(() => {
-    const el = canvasRef.current;
-    if (el) setCanvasSize({ width: el.clientWidth, height: el.clientHeight });
+  // The canvas is a fixed 1600xH virtual plane rendered inside a wrapper that
+  // measures its own available box; the plane is CSS-scaled to fit (s), so all
+  // pointer math must convert screen px back to plane px by dividing by s.
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const [wrapperSize, setWrapperSize] = useState({ width: 0, height: 0 });
+  const measureWrapper = useCallback(() => {
+    const el = wrapperRef.current;
+    if (el) setWrapperSize({ width: el.clientWidth, height: el.clientHeight });
   }, []);
   useEffect(() => {
-    measureCanvas();
-    window.addEventListener('resize', measureCanvas);
-    return () => window.removeEventListener('resize', measureCanvas);
-  }, [measureCanvas]);
+    measureWrapper();
+    window.addEventListener('resize', measureWrapper);
+    return () => window.removeEventListener('resize', measureWrapper);
+  }, [measureWrapper]);
+
+  // Plane height follows the room background image's aspect ratio once it
+  // loads; 900 until then / when there is no image.
+  const [planeHeight, setPlaneHeight] = useState(PLANE_HEIGHT_DEFAULT);
+  const scale = useMemo(
+    () => planeFitScale(wrapperSize.width, wrapperSize.height, planeHeight),
+    [wrapperSize, planeHeight]
+  );
 
   const memoizedData = useMemo(() => {
     const roomTables = selectedRoomId
@@ -94,34 +104,20 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
 
   const { roomTables, selectedRoom } = memoizedData;
 
+  useEffect(() => {
+    setPlaneHeight(PLANE_HEIGHT_DEFAULT);
+  }, [selectedRoom?.backgroundImage]);
+
   // Re-sync optimistic local state whenever the authoritative data changes.
-  // Fractional (seeded) rows are converted to canvas px here so drag math and
-  // rendering always work in px.
+  // Every row is plain px on the virtual plane (no fractional state exists).
   useEffect(() => {
     const positions: Record<string, { x: number; y: number }> = {};
     roomTables.forEach(table => {
-      if (isFractionalTable(table)) {
-        positions[table.id] = {
-          x: Math.round(table.x * canvasSize.width),
-          y: Math.round(table.y * canvasSize.height),
-        };
-      } else {
-        positions[table.id] = { x: table.x, y: table.y };
-      }
+      positions[table.id] = { x: table.x, y: table.y };
     });
     setLocalPositions(positions);
     setLocalSizes({});
-  }, [roomTables, canvasSize]);
-
-  // Render-size fallback: scaled px for fractional rows, raw values otherwise.
-  const tableSize = useCallback((table: Table) => (
-    isFractionalTable(table)
-      ? {
-          width: Math.round(table.width * canvasSize.width),
-          height: Math.round(table.height * canvasSize.height),
-        }
-      : { width: table.width, height: table.height }
-  ), [canvasSize]);
+  }, [roomTables]);
 
   // ---- Drag (move) with pointer events + snap ----
   const handleChipPointerDown = useCallback((e: React.PointerEvent, table: Table) => {
@@ -129,7 +125,6 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
     if (!isEditing) return;
     e.preventDefault();
     capturePointer(e.currentTarget, e.pointerId);
-    // localPositions already holds canvas px (fractional rows were scaled on sync)
     const pos = localPositions[table.id] ?? { x: table.x, y: table.y };
     dragRef.current = {
       id: table.id,
@@ -144,15 +139,16 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
   const handleChipPointerMove = useCallback((e: React.PointerEvent) => {
     const d = dragRef.current;
     if (!d) return;
-    const dx = e.clientX - d.startX;
-    const dy = e.clientY - d.startY;
+    // Screen deltas are on the scaled plane; storage is plane px.
+    const dx = screenToPlane(e.clientX - d.startX, scale);
+    const dy = screenToPlane(e.clientY - d.startY, scale);
     if (Math.abs(dx) + Math.abs(dy) > 4) d.moved = true;
     if (!d.moved) return;
     setLocalPositions(prev => ({
       ...prev,
       [d.id]: { x: Math.max(0, snap(d.origX + dx)), y: Math.max(0, snap(d.origY + dy)) },
     }));
-  }, []);
+  }, [scale]);
 
   const handleChipPointerUp = useCallback(() => {
     const d = dragRef.current;
@@ -173,7 +169,7 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
     e.preventDefault();
     e.stopPropagation();
     capturePointer(e.currentTarget, e.pointerId);
-    const size = localSizes[table.id] ?? tableSize(table);
+    const size = localSizes[table.id] ?? { width: table.width, height: table.height };
     resizeRef.current = {
       id: table.id,
       startX: e.clientX,
@@ -181,13 +177,14 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
       origW: size.width,
       origH: size.height,
     };
-  }, [localSizes, tableSize]);
+  }, [localSizes]);
 
   const handleResizePointerMove = useCallback((e: React.PointerEvent) => {
     const r = resizeRef.current;
     if (!r) return;
-    const dx = e.clientX - r.startX;
-    const dy = e.clientY - r.startY;
+    // Screen deltas are on the scaled plane; storage is plane px.
+    const dx = screenToPlane(e.clientX - r.startX, scale);
+    const dy = screenToPlane(e.clientY - r.startY, scale);
     setLocalSizes(prev => ({
       ...prev,
       [r.id]: {
@@ -195,7 +192,7 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
         height: Math.max(MIN_SIZE, snap(r.origH + dy)),
       },
     }));
-  }, []);
+  }, [scale]);
 
   const handleResizePointerUp = useCallback(() => {
     const r = resizeRef.current;
@@ -220,8 +217,9 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
     if (!isEditing || !onCreateTableAt) return;
     if (e.target !== e.currentTarget) return; // ignore clicks on chips/handles
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.max(0, snap(e.clientX - rect.left));
-    const y = Math.max(0, snap(e.clientY - rect.top));
+    // The plane is CSS-scaled by s; tap position must land in plane px.
+    const x = Math.max(0, snap(screenToPlane(e.clientX - rect.left, scale)));
+    const y = Math.max(0, snap(screenToPlane(e.clientY - rect.top, scale)));
     onCreateTableAt(x, y);
   };
 
@@ -282,30 +280,57 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
       )}
 
       <div
-        ref={canvasRef}
-        className="flex-grow bg-slate-800 rounded-lg border-2 border-slate-700 relative overflow-auto min-h-0"
+        ref={wrapperRef}
+        className="flex-grow bg-slate-800 rounded-lg border-2 border-slate-700 relative overflow-hidden min-h-0"
         style={{ minHeight: '420px' }}
-        onClick={handleCanvasClick}
       >
         {selectedRoomId ? (
-          <>
-            {/* Grid background for better visual reference */}
+          <div className="absolute inset-0 flex items-center justify-center">
+            {/* Sizing box keeps the layout flow at the scaled plane size so the
+                plane (scaled from its top-left corner) sits centered in it. */}
             <div
-              className="absolute inset-0 opacity-20 pointer-events-none"
-              style={{
-                backgroundImage: `
-                  linear-gradient(to right, rgba(148, 163, 184, 0.1) 1px, transparent 1px),
-                  linear-gradient(to bottom, rgba(148, 163, 184, 0.1) 1px, transparent 1px)
-                `,
-                backgroundSize: '50px 50px'
-              }}
-            />
+              className="relative flex-shrink-0"
+              style={{ width: `${PLANE_WIDTH * scale}px`, height: `${planeHeight * scale}px` }}
+            >
+              <div
+                className="absolute top-0 left-0"
+                style={{
+                  width: `${PLANE_WIDTH}px`,
+                  height: `${planeHeight}px`,
+                  transform: `scale(${scale})`,
+                  transformOrigin: 'top left',
+                }}
+                onClick={handleCanvasClick}
+              >
+                {/* Room background image, under the grid/chips; stretched to
+                    fill the plane so it lines up with the table grid. */}
+                {selectedRoom?.backgroundImage && (
+                  <img
+                    src={selectedRoom.backgroundImage}
+                    alt=""
+                    draggable={false}
+                    onLoad={e => setPlaneHeight(planeHeightForImage(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))}
+                    className="absolute inset-0 w-full h-full object-fill pointer-events-none"
+                  />
+                )}
 
-            {/* Render tables */}
-            {roomTables.map(table => {
-              const position = localPositions[table.id] || { x: table.x, y: table.y };
-              const size = localSizes[table.id] || tableSize(table);
-              const isDragging = dragRef.current?.id === table.id;
+                {/* Grid background for better visual reference */}
+                <div
+                  className="absolute inset-0 opacity-20 pointer-events-none"
+                  style={{
+                    backgroundImage: `
+                      linear-gradient(to right, rgba(148, 163, 184, 0.1) 1px, transparent 1px),
+                      linear-gradient(to bottom, rgba(148, 163, 184, 0.1) 1px, transparent 1px)
+                    `,
+                    backgroundSize: '50px 50px'
+                  }}
+                />
+
+                {/* Render tables */}
+                {roomTables.map(table => {
+                  const position = localPositions[table.id] || { x: table.x, y: table.y };
+                  const size = localSizes[table.id] || { width: table.width, height: table.height };
+                  const isDragging = dragRef.current?.id === table.id;
 
               return (
                 <div
@@ -386,7 +411,9 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
                 <span className="text-slate-400">{t('tableLayoutEditor.statusUnavailable')}</span>
               </div>
             </div>
-          </>
+              </div>
+            </div>
+          </div>
         ) : (
           <div className="flex items-center justify-center h-full">
             <div className="text-center">

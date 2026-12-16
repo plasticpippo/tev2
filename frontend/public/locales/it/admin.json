@@ -430,7 +430,13 @@
         "done": "Fatto",
         "allRooms": "Tutte le Sale",
         "capacityLabel": "Capienza (facoltativa)",
-        "statusBillRequested": "Conto Richiesto"
+        "statusBillRequested": "Conto Richiesto",
+        "fullscreen": "Schermo intero",
+        "fullscreenEditor": "Editor del layout (schermo intero)",
+        "uploadBackground": "Carica sfondo",
+        "removeBackground": "Rimuovi sfondo",
+        "backgroundUpdated": "Sfondo aggiornato",
+        "backgroundUpdateFailed": "Aggiornamento dello sfondo non riuscito: {{error}}"
     },
     "settings": {
         "language": "Lingua",
