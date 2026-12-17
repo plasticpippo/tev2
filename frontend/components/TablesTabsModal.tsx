@@ -79,7 +79,8 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
   // Add-to-Tab on tab cards (BarTabsView): the shared handler appends the
   // standing cart to the tab server-side and clears the cart; activeTab is
   // the tab currently loaded in the cart (its card's Add must be disabled).
-  const { handleAddToTab } = useTabManagementContext();
+  // Close-Tab (empty tabs only) voids a tab stuck open under the D4 grey-out.
+  const { handleAddToTab, handleCloseTab } = useTabManagementContext();
   const { activeTab } = useOrderContext();
   const [pane, setPane] = useState<Pane>(showTables ? 'tables' : 'tabs');
   const [sendingTableId, setSendingTableId] = useState<string | null>(null);
@@ -244,6 +245,7 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
               onMoveTab={tab => setMoveSource({ kind: 'tab', id: tab.id, name: tab.name, items: tab.items })}
               onCreateTab={async name => { const ok = await onCreateTab(name, cartItems); if (ok && cartItems.length > 0) onClose(); }}
               onAddToTab={tab => { void handleAddToTab(tab.id); }}
+              onCloseTab={tab => { void handleCloseTab(tab.id); }}
               cartHasItems={hasCart}
               activeTabId={activeTab?.id ?? null}
             />

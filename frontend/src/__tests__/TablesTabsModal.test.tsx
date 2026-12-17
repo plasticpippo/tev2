@@ -16,12 +16,13 @@ vi.mock('../../contexts/ToastContext', () => ({
   useToast: () => ({ addToast }),
 }));
 
-// Add-to-Tab wiring: TablesTabsModal reads the shared handler + the loaded tab
-// from the contexts (stable identities, reset per test below).
+// Add-to-Tab / Close-Tab wiring: TablesTabsModal reads the shared handlers +
+// the loaded tab from the contexts (stable identities, reset per test below).
 const handleAddToTab = vi.fn();
+const handleCloseTab = vi.fn();
 const activeTabRef: { current: Tab | null } = { current: null };
 vi.mock('../../contexts/TabManagementContext', () => ({
-  useTabManagementContext: () => ({ handleAddToTab }),
+  useTabManagementContext: () => ({ handleAddToTab, handleCloseTab }),
 }));
 vi.mock('../../contexts/OrderContext', () => ({
   useOrderContext: () => ({ activeTab: activeTabRef.current }),
@@ -161,6 +162,7 @@ describe('TablesTabsModal', () => {
     localStorage.setItem('i18nextLng', 'en');
     addToast.mockClear();
     handleAddToTab.mockClear();
+    handleCloseTab.mockClear();
     activeTabRef.current = null;
     saveTableCheckMock.mockReset();
     appendTableCheckItemsMock.mockReset();
@@ -312,5 +314,35 @@ describe('TablesTabsModal', () => {
     expect(add).toHaveAttribute('title', 'This tab is already loaded in the cart');
     fireEvent.click(add);
     expect(handleAddToTab).not.toHaveBeenCalled();
+  });
+
+  it('tab card Close voids an empty tab (stuck-tab cleanup) and keeps the modal open', async () => {
+    const h = baseHandlers();
+    renderModal({ tabs: [mkTab({ id: 7, items: [] })] }, h);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tabs' }));
+
+    // The modal header's × also carries the accessible name "Close" — the
+    // card's Close is the match whose visible text IS the label.
+    const cardClose = (await screen.findAllByRole('button', { name: 'Close' }))
+      .find(b => b.textContent === 'Close');
+    expect(cardClose).toBeDefined();
+    // D4 untouched: the empty tab's Load stays greyed while Close offers the exit.
+    expect(screen.getByRole('button', { name: 'Load' })).toBeDisabled();
+    fireEvent.click(cardClose as HTMLElement);
+    await waitFor(() => expect(handleCloseTab).toHaveBeenCalledWith(7));
+    expect(h.onClose).not.toHaveBeenCalled();
+  });
+
+  it('tab card Close is absent for a tab with items (pay or transfer instead)', async () => {
+    const h = baseHandlers();
+    renderModal({ tabs: [mkTab({ id: 7, items: [mkItem(5)] })] }, h);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tabs' }));
+
+    expect(await screen.findByRole('button', { name: 'Load' })).toBeEnabled();
+    const cardCloses = screen.getAllByRole('button', { name: 'Close' })
+      .filter(b => b.textContent === 'Close');
+    expect(cardCloses).toHaveLength(0);
   });
 });

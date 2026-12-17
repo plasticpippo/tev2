@@ -54,6 +54,7 @@ const renderView = (
     onAddToTab?: (tab: Tab) => void;
     cartHasItems?: boolean;
     activeTabId?: number | null;
+    onCloseTab?: (tab: Tab) => void;
   } = {},
   handlers = baseHandlers()
 ) =>
@@ -63,6 +64,7 @@ const renderView = (
       cartHasItems={props.cartHasItems ?? false}
       onAddToTab={props.onAddToTab}
       activeTabId={props.activeTabId ?? null}
+      onCloseTab={props.onCloseTab}
       {...handlers}
     />
   );
@@ -121,5 +123,34 @@ describe('BarTabsView add-to-tab', () => {
     expect(add).toHaveAttribute('title', 'This tab is already loaded in the cart');
     fireEvent.click(add);
     expect(onAddToTab).not.toHaveBeenCalled();
+  });
+});
+
+describe('BarTabsView close-tab', () => {
+  beforeAll(async () => {
+    localStorage.setItem('i18nextLng', 'en');
+    await i18n.changeLanguage('en');
+  });
+
+  it('renders Close only on empty tabs; click hands over the tab', async () => {
+    const onCloseTab = vi.fn();
+    renderView({
+      tabs: [mkTab({ id: 7, items: [] }), mkTab({ id: 8, name: 'Tab 8', items: [mkItem(5)] })],
+      onCloseTab,
+    });
+
+    const close = await screen.findByRole('button', { name: 'Close' });
+    fireEvent.click(close);
+    expect(onCloseTab).toHaveBeenCalledTimes(1);
+    expect(onCloseTab).toHaveBeenCalledWith(expect.objectContaining({ id: 7, items: [] }));
+    // One Close per list: the non-empty card has none.
+    expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(1);
+  });
+
+  it('renders no Close button when onCloseTab is not wired', async () => {
+    renderView({ tabs: [mkTab({ items: [] })] });
+
+    expect(await screen.findByRole('button', { name: 'Load' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
   });
 });

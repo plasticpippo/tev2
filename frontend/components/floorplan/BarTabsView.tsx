@@ -10,8 +10,10 @@ import { VKeyboardInput } from '../VKeyboardInput';
 // with many tabs), with LOAD per card (loads the tab into the POS cart;
 // disabled for empty tabs), TRANSFER (MoveItemsModal) and — when wired via
 // onAddToTab + cartHasItems — ADD-TO-TAB, which appends the standing cart to
-// the tab (lets an empty tab gain items). Pay =
-// Load then Payment from the POS; void lives in the POS cart (OrderPanel).
+// the tab (lets an empty tab gain items) and — via onCloseTab — CLOSE, which
+// voids an EMPTY tab (the only manual cleanup for tabs that can never be
+// loaded under D4; non-empty tabs close by payment or by transferring all
+// items away). Pay = Load then Payment from the POS.
 // '+ Open New Tab' asks for an optional name before creating (blank -> the
 // server auto-numbers it). The list has client-side search + sort (tabs are
 // already in memory).
@@ -32,6 +34,9 @@ interface BarTabsViewProps {
   // The tab currently loaded in the cart: the loaded cart IS that tab's
   // contents, so adding it back would double the order.
   activeTabId?: number | null;
+  // Voids (deletes) an EMPTY tab — TabManagementContext.handleCloseTab.
+  // Optional; the button only renders for tabs with no items.
+  onCloseTab?: (tab: Tab) => void;
 }
 
 type SortMode = 'newest' | 'oldest' | 'name' | 'amount';
@@ -46,7 +51,7 @@ function minutesSince(iso: string): number {
 
 export const BarTabsView: React.FC<BarTabsViewProps> = ({
   tabs, onLoadTab, onMoveTab, onCreateTab,
-  onAddToTab, cartHasItems = false, activeTabId = null,
+  onAddToTab, cartHasItems = false, activeTabId = null, onCloseTab,
 }) => {
   const { t } = useTranslation(['pos', 'common']);
   const [creating, setCreating] = useState(false);
@@ -189,6 +194,14 @@ export const BarTabsView: React.FC<BarTabsViewProps> = ({
                   >
                     {t('pos:floorPanel.transfer')}
                   </button>
+                  {onCloseTab && tab.items.length === 0 && (
+                    <button
+                      onClick={() => onCloseTab(tab)}
+                      className="bg-red-900 hover:bg-red-800 text-white font-bold px-3 py-2 text-xs rounded-lg min-h-11"
+                    >
+                      {t('common:buttons.close')}
+                    </button>
+                  )}
                 </div>
               </div>
             );
