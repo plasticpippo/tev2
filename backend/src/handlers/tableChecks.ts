@@ -166,7 +166,7 @@ tableChecksRouter.post('/', authenticateToken, async (req: Request, res: Respons
         data: {
           tenantId: getTenantContext(),
           name: finalName,
-          items: JSON.stringify(Array.isArray(items) ? items : []),
+          items: (Array.isArray(items) ? items : []) as unknown as Prisma.InputJsonValue,
           status: CHECK_STATUS.OPEN,
           tableId,
           tillId: tillId ?? null,
@@ -268,7 +268,7 @@ tableChecksRouter.put('/transfer', authenticateToken, async (req: Request, res: 
           data: {
             tenantId: getTenantContext(),
             name: rawName || await generateNextTabName(tx),
-            items: JSON.stringify([]),
+            items: [] as unknown as Prisma.InputJsonValue,
             tillId: destination.tillId,
             tillName: destination.tillName ?? '',
             createdAt: new Date(),
@@ -317,20 +317,20 @@ tableChecksRouter.put('/transfer', authenticateToken, async (req: Request, res: 
         if (expectedVersion === undefined) {
           // New row created in this transaction — plain update is safe.
           if (kind === 'check') {
-            await tx.tableCheck.update({ where: { id: String(id) }, data: { items: JSON.stringify(items) } });
+            await tx.tableCheck.update({ where: { id: String(id) }, data: { items: items as unknown as Prisma.InputJsonValue } });
           } else {
-            await tx.tab.update({ where: { id: Number(id) }, data: { items: JSON.stringify(items) } });
+            await tx.tab.update({ where: { id: Number(id) }, data: { items: items as unknown as Prisma.InputJsonValue } });
           }
           return;
         }
         const result = kind === 'check'
           ? await tx.tableCheck.updateMany({
               where: { id: String(id), version: expectedVersion },
-              data: { items: JSON.stringify(items), version: { increment: 1 } },
+              data: { items: items as unknown as Prisma.InputJsonValue, version: { increment: 1 } },
             })
           : await tx.tab.updateMany({
               where: { id: Number(id), version: expectedVersion },
-              data: { items: JSON.stringify(items), version: { increment: 1 } },
+              data: { items: items as unknown as Prisma.InputJsonValue, version: { increment: 1 } },
             });
         if (result.count === 0) {
           throw new Error('errors:tableChecks.conflict');
@@ -402,7 +402,7 @@ tableChecksRouter.put('/:id', authenticateToken, async (req: Request, res: Respo
         where: { id, version },
         data: {
           ...(name !== undefined && { name: name.trim() }),
-          ...(items !== undefined && { items: JSON.stringify(items) }),
+          ...(items !== undefined && { items: items as unknown as Prisma.InputJsonValue }),
           version: { increment: 1 },
         },
       });
@@ -518,7 +518,7 @@ tableChecksRouter.post('/:id/items', authenticateToken, async (req: Request, res
       const updateResult = await tx.tableCheck.updateMany({
         where: { id },
         data: {
-          items: JSON.stringify(currentItems),
+          items: currentItems as unknown as Prisma.InputJsonValue,
           ...(status !== check.status && { status }),
           version: { increment: 1 },
         },
@@ -712,7 +712,7 @@ tableChecksRouter.post('/:id/pay', authenticateToken, requireRole(['ADMIN', 'CAS
         await tx.tableCheck.update({
           where: { id },
           data: {
-            items: JSON.stringify(remaining),
+            items: remaining as unknown as Prisma.InputJsonValue,
             payments: [...priorPayments, payment] as unknown as Prisma.InputJsonValue,
             status: fullyPaid ? CHECK_STATUS.PAID : check.status,
             version: { increment: 1 },

@@ -147,9 +147,9 @@ describe('POST /api/table-checks/:id/pay', () => {
     expect(res.status).toBe(200);
     expect(res.body.transaction.id).toBe(42);
     expect(mockedPrisma.transaction.create).toHaveBeenCalledTimes(1);
-    // items decremented: quantity 2 -> 1 remaining
+    // items decremented: quantity 2 -> 1 remaining (stored as a real Json array)
     const updateArg = mockedPrisma.tableCheck.update.mock.calls[0][0];
-    expect(JSON.parse(updateArg.data.items as string)).toEqual([makeItem({ quantity: 1 })]);
+    expect(updateArg.data.items).toEqual([makeItem({ quantity: 1 })]);
     expect(updateArg.data.status).toBe('open'); // partial: stays open
     expect(updateArg.data.version).toEqual({ increment: 1 });
     const payments = updateArg.data.payments as unknown as any[];
@@ -330,7 +330,7 @@ describe('POST /api/table-checks/:id/pay', () => {
     expect(res.status).toBe(200);
     const updateArg = mockedPrisma.tableCheck.update.mock.calls[0][0];
     expect(updateArg.data.status).toBe('paid');
-    expect(JSON.parse(updateArg.data.items as string)).toEqual([]);
+    expect(updateArg.data.items).toEqual([]);
     // recompute ran against the table inside the same transaction
     expect(mockedPrisma.tableCheck.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { tableId: TABLE_ID } })
