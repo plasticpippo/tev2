@@ -206,6 +206,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   // exact total instantly; tendered/change are UI-only — the charge stays due.
   const [cashStepOpen, setCashStepOpen] = useState(false);
   const [tenderedInput, setTenderedInput] = useState('');
+  // T2b: armed partial-card confirm — the first press only swaps the label to
+  // the exact amount; the second press commits. Cleared on intent changes.
+  const [cardConfirmOpen, setCardConfirmOpen] = useState(false);
 
   const allowReceiptFromPaymentModal = settings?.receiptFromPaymentModal?.allowReceiptFromPaymentModal ?? true;
   const receiptIssueDefaultSelected = settings?.receiptFromPaymentModal?.receiptIssueDefaultSelected ?? false;
@@ -243,6 +246,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       setSplitTab(isTableSplit ? 'items' : 'cart');
       setCashStepOpen(false);
       setTenderedInput('');
+      setCardConfirmOpen(false);
       // New session (reopened modal / new check): no key carries over.
       paymentKeyRef.current = null;
     }
@@ -334,11 +338,29 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     }
   }
 
+  // T2: partial payments are recorded GROSS — the backend adds per-line VAT on
+  // top of the net item sum, exactly how computePaidTotals charges a full cart
+  // (discount 0: partials never apply one). Displays/toasts must show that.
+  const grossPayable = (items: OrderItem[]): number => computePaidTotals(items, taxSettings, 0);
+  // Items of the current split intent: the derived parts share, the tapped
+  // units, or the amount-coverage lines.
+  const splitIntentItems =
+    splitTab === 'parts'
+      ? partsCoverage.items
+      : splitTab === 'single'
+        ? payingUnits
+        : coverage.items;
+
   // Split-session view is the table flow always, or the cart flow once a
   // split mode is picked (the 'cart' tab goes back to the whole-cart view).
   // Offline: walk-in whole-cart sales only (contract §3.1) — split sessions
   // and table settlement are online-only.
   const showSplitSession = !offline && (isTableSplit || (cartPartialAvailable && splitTab !== 'cart'));
+
+  // The partial path (parts/single) charges the current intent's gross + tip —
+  // what the backend records and what cash must be collected against. Items
+  // mode (table flow) pays directly off its explicit tap selection.
+  const usePartial = (isTableSplit || cartPartialAvailable) && (splitTab === 'parts' || splitTab === 'single');
 
   const handleDiscountChange = (value: number) => {
     // Validate: discount cannot exceed totalBeforeTip
@@ -349,7 +371,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const isComplimentary = finalTotal === 0 && discount > 0;
 
   // P1 cash tendered math — cents-exact through utils/money, never float.
-  const cashDue = finalTotal;
+  const cashDue = usePartial ? addMoney(grossPayable(splitIntentItems), tip) : finalTotal;
   const parsedTendered = tenderedInput.trim() === ''
     ? null
     : roundMoney(Math.max(0, Number(tenderedInput.replace(',', '.')) || 0));
@@ -361,7 +383,20 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const canConfirmCash = cashDue === 0 || (parsedTendered !== null && parsedTendered >= cashDue);
   const openCashStep = () => {
     setTenderedInput('');
+    // A card confirm armed before the cash detour must not survive it.
+    setCardConfirmOpen(false);
     setCashStepOpen(true);
+  };
+
+  // T2b: partial card charges get a deliberate second click — the first press
+  // swaps the label to the exact gross amount; nothing is sent until then.
+  const handleCardPress = () => {
+    if (!cardConfirmOpen) {
+      setCardConfirmOpen(true);
+      return;
+    }
+    setCardConfirmOpen(false);
+    handlePayment('Card');
   };
 
   const toggleItem = (id: string) => {
@@ -396,19 +431,22 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     if (isProcessingRef.current) return;
     if (Date.now() < lockoutUntilRef.current) return;
     if (invoiceCustomerRequired) return;
-    const usePartial =
-      (isTableSplit && (splitTab === 'parts' || splitTab === 'single')) ||
-      (cartPartialAvailable && (splitTab === 'parts' || splitTab === 'single'));
     isProcessingRef.current = true;
     setIsProcessing(true);
     try {
       const effectiveChoice = allowReceiptFromPaymentModal ? documentChoice : 'none';
-      const issueReceipt = effectiveChoice !== 'none' ? true : undefined;
+      // Explicit false, not undefined: the table /pay endpoint treats
+      // undefined as "issue a receipt", silently burning receipt numbers for
+      // payments where the cashier explicitly picked Document = None.
+      const issueReceipt = effectiveChoice !== 'none' ? true : false;
 
       if (usePartial) {
         // parts mode pays the derived share; single mode pays the tapped units.
         const payItems = splitTab === 'parts' ? partsCoverage.items : payingUnits;
         const amount = splitTab === 'parts' ? partsCoverage.total : sumItemsTotal(payingUnits);
+        // T2: the toast must state what the backend records — gross + tip —
+        // never the net item sum the cashier would under-collect against.
+        const displayAmount = addMoney(grossPayable(payItems), tip);
         if (amount <= 0 || remainingItems.length === 0) return;
         const idempotencyKey = getStableKey(
           intentSignature(splitTab, payItems, paymentMethod, tip, amount),
@@ -443,9 +481,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         // local subtraction (double-subtraction bug).
         setPayingUnits([]);
         setTip(0);
+        // Next part starts from the method buttons, not a stale tendered step.
+        setCashStepOpen(false);
         if (splitTab === 'parts') setPaidParts(p => p + 1);
         lockoutAfterPayment();
-        addToast(t('payment.paymentReceived', { amount: formatCurrency(amount) }), 'success');
+        addToast(t('payment.paymentReceived', { amount: formatCurrency(displayAmount) }), 'success');
         return;
       }
 
@@ -471,7 +511,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         setSelectedIds(new Set());
         setAmountInput('');
         setTip(0);
-        addToast(t('payment.paymentReceived', { amount: formatCurrency(paymentAmount) }), 'success');
+        // T2: same gross + tip as the other split toasts.
+        addToast(t('payment.paymentReceived', { amount: formatCurrency(addMoney(grossPayable(coverage.items), tip)) }), 'success');
         return;
       }
 
@@ -617,6 +658,76 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     </>
   );
 
+  // P1 amount-received step, shared by the whole-cart footer and the split
+  // session's partial cash flow (T2b) — cashDue is per-view above.
+  const cashStepUi = (
+    <div>
+      <label className="block text-slate-400 text-sm mb-1" htmlFor="cash-tendered-input">
+        {t('payment.amountReceived')}
+      </label>
+      <input
+        id="cash-tendered-input"
+        type="number"
+        inputMode="decimal"
+        min="0"
+        step="0.01"
+        autoFocus
+        value={tenderedInput}
+        onChange={(e) => setTenderedInput(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && canConfirmCash && !isProcessing) handlePayment('Cash');
+        }}
+        className="w-full bg-slate-900 p-3 rounded-md border border-slate-700 text-white text-lg mb-2"
+        aria-label={t('payment.amountReceived')}
+      />
+      <div className="flex gap-2 mb-2">
+        {quickCashAmounts(cashDue).map((a) => (
+          <button
+            key={a}
+            type="button"
+            onClick={() => setTenderedInput(String(a))}
+            className="flex-1 min-h-11 font-semibold py-2 px-2 rounded-md bg-slate-700 hover:bg-slate-600 text-white text-sm transition"
+            aria-label={`${t('payment.amountReceived')} ${a}`}
+          >
+            {a}
+          </button>
+        ))}
+      </div>
+      {changeDue !== null ? (
+        <div className="flex justify-between mb-2">
+          <span className={changeDue > 0 ? 'text-amber-300' : 'text-slate-400'}>
+            {changeDue > 0 ? t('payment.changeDue') : t('payment.noChange')}
+          </span>
+          {changeDue > 0 && (
+            <span className="font-bold text-amber-300">{formatCurrency(changeDue)}</span>
+          )}
+        </div>
+      ) : parsedTendered !== null ? (
+        <p className="text-amber-400 text-xs mb-2" role="alert">
+          {t('payment.tenderedShort', { due: formatCurrency(cashDue) })}
+        </p>
+      ) : null}
+      <div className="flex gap-3">
+        <button
+          onClick={() => handlePayment('Cash')}
+          disabled={!canConfirmCash || isProcessing}
+          aria-label={t('payment.payWithCash')}
+          className={`flex-1 ${!canConfirmCash || isProcessing ? 'bg-gray-500 cursor-not-allowed' : 'bg-green-600 hover:bg-green-500'} text-white font-bold py-4 text-lg rounded-md transition min-h-11`}
+        >
+          {isProcessing ? t('payment.processingShort') : cashLabel}
+        </button>
+        <button
+          type="button"
+          onClick={() => setCashStepOpen(false)}
+          aria-label={t('payment.cashBack')}
+          className="px-4 bg-slate-700 hover:bg-slate-600 text-white font-bold text-lg rounded-md transition min-h-11"
+        >
+          ✕
+        </button>
+      </div>
+    </div>
+  );
+
   const switcherTabs: { id: SplitTab; label: string }[] = [
     { id: 'parts', label: t('payment.split.equalParts') },
     { id: 'single', label: t('payment.split.paySingleItems') },
@@ -635,7 +746,13 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           <button
             key={tb.id}
             type="button"
-            onClick={() => setSplitTab(tb.id)}
+            onClick={() => {
+              setSplitTab(tb.id);
+              // New intent shape: an armed card confirm / open tender step
+              // must not carry into it.
+              setCardConfirmOpen(false);
+              setCashStepOpen(false);
+            }}
             aria-pressed={splitTab === tb.id}
             className={`flex-1 min-h-11 py-2 px-2 rounded-md font-semibold text-sm border transition ${
               splitTab === tb.id
@@ -656,9 +773,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   // ------------------------------------------------------------------
   if (showSplitSession) {
     const fullyPaid = remainingItems.length === 0;
-    const outstanding = roundMoney(sumItemsTotal(remainingItems));
-    const singleTotal = sumItemsTotal(payingUnits);
-    const thisPayment = splitTab === 'parts' ? partsCoverage.total : splitTab === 'single' ? singleTotal : paymentAmount;
+    // T2: what is still owed is the GROSS remainder, like the full-payment total.
+    const outstanding = grossPayable(remainingItems);
+    const thisPayment = addMoney(grossPayable(splitIntentItems), tip);
     const canConfirm = fullyPaid
       ? false
       : splitTab === 'parts'
@@ -694,7 +811,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   <div className="mb-4">
                     <label className="block text-slate-300 text-sm mb-2">{t('payment.split.parts')}</label>
                     <div className="flex items-center gap-2 flex-wrap">
-                      {[2, 3, 4].map((n) => (
+                      {/* T3: never offer more parts than there are payable units */}
+                      {[2, 3, 4].filter((n) => n <= remainingUnits).map((n) => (
                         <button
                           key={n}
                           type="button"
@@ -722,7 +840,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setParts(p => Math.min(12, p + 1))}
-                        disabled={parts >= 12}
+                        disabled={parts >= Math.min(12, remainingUnits)}
                         className="w-11 h-11 min-h-11 min-w-11 bg-slate-700 rounded-full text-lg font-bold flex items-center justify-center hover:bg-slate-600 transition disabled:opacity-40 disabled:cursor-not-allowed"
                         aria-label={t('payment.split.parts')}
                       >
@@ -733,8 +851,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                       <p className="text-xs text-amber-400 mt-1">{t('payment.split.partsCappedHint', { count: remainingUnits })}</p>
                     )}
                     <p className="text-sm text-amber-300 mt-2">
+                      {/* T3: honest copy + the GROSS per-part amount */}
                       {t('payment.split.equalPartsHint', {
-                        amount: formatCurrency(partsCoverage.total),
+                        amount: formatCurrency(grossPayable(partsCoverage.items)),
                         remainingPayments: partsLeft,
                       })}
                     </p>
@@ -881,21 +1000,29 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               >
                 {t('payment.split.done')}
               </button>
+            ) : usePartial && cashStepOpen ? (
+              cashStepUi
             ) : (
               <div className="flex gap-3">
                 <button
-                  onClick={() => handlePayment('Cash')}
+                  onClick={usePartial ? openCashStep : () => handlePayment('Cash')}
                   disabled={isProcessing || !canConfirm}
                   className={`flex-1 ${isProcessing || !canConfirm ? 'bg-gray-500 cursor-not-allowed' : 'bg-green-600 hover:bg-green-500'} text-white font-bold py-4 text-lg rounded-md transition min-h-11`}
                 >
                   {isProcessing ? t('payment.processingShort') : t('payment.payWithCash')}
                 </button>
                 <button
-                  onClick={() => handlePayment('Card')}
+                  onClick={usePartial ? handleCardPress : () => handlePayment('Card')}
                   disabled={isProcessing || !canConfirm}
                   className={`flex-1 ${isProcessing || !canConfirm ? 'bg-gray-500 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-500'} text-white font-bold py-4 text-lg rounded-md transition min-h-11`}
                 >
-                  {isProcessing ? t('payment.processingShort') : t('payment.payWithCard')}
+                  {isProcessing ? (
+                    t('payment.processingShort')
+                  ) : usePartial && cardConfirmOpen ? (
+                    t('payment.confirmAmount', { amount: formatCurrency(thisPayment) })
+                  ) : (
+                    t('payment.payWithCard')
+                  )}
                 </button>
               </div>
             )}
@@ -1039,73 +1166,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             <p className="text-amber-400 text-sm mb-3" role="alert">{t('offline.connectionRequiredToSettle')}</p>
           )}
           {!tableOfflineBlocked && documentControls}
-          {!tableOfflineBlocked && (cashStepOpen ? (
-            <div>
-              <label className="block text-slate-400 text-sm mb-1" htmlFor="cash-tendered-input">
-                {t('payment.amountReceived')}
-              </label>
-              <input
-                id="cash-tendered-input"
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="0.01"
-                autoFocus
-                value={tenderedInput}
-                onChange={(e) => setTenderedInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && canConfirmCash && !isProcessing) handlePayment('Cash');
-                }}
-                className="w-full bg-slate-900 p-3 rounded-md border border-slate-700 text-white text-lg mb-2"
-                aria-label={t('payment.amountReceived')}
-              />
-              <div className="flex gap-2 mb-2">
-                {quickCashAmounts(cashDue).map((a) => (
-                  <button
-                    key={a}
-                    type="button"
-                    onClick={() => setTenderedInput(String(a))}
-                    className="flex-1 min-h-11 font-semibold py-2 px-2 rounded-md bg-slate-700 hover:bg-slate-600 text-white text-sm transition"
-                    aria-label={`${t('payment.amountReceived')} ${a}`}
-                  >
-                    {a}
-                  </button>
-                ))}
-              </div>
-              {changeDue !== null ? (
-                <div className="flex justify-between mb-2">
-                  <span className={changeDue > 0 ? 'text-amber-300' : 'text-slate-400'}>
-                    {changeDue > 0 ? t('payment.changeDue') : t('payment.noChange')}
-                  </span>
-                  {changeDue > 0 && (
-                    <span className="font-bold text-amber-300">{formatCurrency(changeDue)}</span>
-                  )}
-                </div>
-              ) : parsedTendered !== null ? (
-                <p className="text-amber-400 text-xs mb-2" role="alert">
-                  {t('payment.tenderedShort', { due: formatCurrency(cashDue) })}
-                </p>
-              ) : null}
-              <div className="flex gap-3">
-                <button
-                  onClick={() => handlePayment('Cash')}
-                  disabled={!canConfirmCash || isProcessing}
-                  aria-label={t('payment.payWithCash')}
-                  className={`flex-1 ${!canConfirmCash || isProcessing ? 'bg-gray-500 cursor-not-allowed' : 'bg-green-600 hover:bg-green-500'} text-white font-bold py-4 text-lg rounded-md transition min-h-11`}
-                >
-                  {isProcessing ? t('payment.processingShort') : cashLabel}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCashStepOpen(false)}
-                  aria-label={t('payment.cashBack')}
-                  className="px-4 bg-slate-700 hover:bg-slate-600 text-white font-bold text-lg rounded-md transition min-h-11"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-          ) : (
+          {!tableOfflineBlocked && (cashStepOpen ? cashStepUi : (
           <div className="flex gap-3">
             <button
               onClick={openCashStep}

@@ -177,6 +177,23 @@ export const TableCheckProvider: React.FC<TableCheckProviderProps> = ({ children
     try {
       const result = await api.payTableOrder(checkId, payload);
       const saved = result.order;
+      // T4: the /pay response carries the issued receipt — surface it instead
+      // of issuing silently (same copy PaymentContext uses for cart payments).
+      if (result.receipt) {
+        const r = result.receipt;
+        if (r.status === 'queued' || r.status === 'draft') {
+          addToast(t(r.status === 'queued' ? 'paymentContext.paymentSuccessReceiptQueued' : 'paymentContext.paymentSuccessReceiptDraft'), 'info', 7000);
+        } else {
+          addToast(
+            t('paymentContext.paymentSuccessWithDocument', {
+              documentType: t('paymentContext.documentTypeReceipt'),
+              documentNumber: r.number || '',
+            }),
+            'success',
+            7000
+          );
+        }
+      }
       const existing = appData.tableChecks.find(c => c.id === checkId);
       if (existing) {
         // Keep the cached list coherent until the next fetchData sweep lands.

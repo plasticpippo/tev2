@@ -32,8 +32,12 @@ export const CategoryTabs: React.FC<CategoryTabsProps> = ({
     );
   }, [categories, assignedTillId]);
 
+  // Wrap in the md band (768–1023px): with the 19px kiosk root the md:w-80
+  // cart column squeezes the grid column until the single-row strip leaves
+  // cut-off tabs whose clicks land dead on the cart header. ≥lg stays
+  // single-row so the wide-screen layout is unchanged.
   return (
-    <div className="category-tabs-container scrollbar-hide flex gap-2 mb-4 overflow-x-auto pb-2 touch-pan-x">
+    <div className="category-tabs-container scrollbar-hide flex md:flex-wrap lg:flex-nowrap gap-2 mb-4 overflow-x-auto pb-2 touch-pan-x">
       {/* Favourites button */}
       <button
         onClick={() => setCurrentCategory('favourites')}

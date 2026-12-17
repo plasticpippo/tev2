@@ -1,5 +1,6 @@
 import { apiUrl, getAuthHeaders, notifyUpdates } from './apiBase';
 import type { OrderItem, TableCheck } from '@shared/types';
+import type { TransactionDocumentInfo } from '@shared/types';
 import i18n from '../src/i18n';
 
 // Table checks are the first-class open orders attached to a restaurant table.
@@ -120,7 +121,7 @@ export interface PayTableOrderPayload {
 // POST /api/table-checks/:id/pay — settle part of a table order inside one DB
 // transaction: transaction + stock + item decrement + payment record. The
 // response carries the updated order (items/payments/status).
-export const payTableOrder = async (checkId: string, payload: PayTableOrderPayload): Promise<{ transaction: unknown; order: TableCheck }> => {
+export const payTableOrder = async (checkId: string, payload: PayTableOrderPayload): Promise<{ transaction: unknown; order: TableCheck; receipt?: TransactionDocumentInfo }> => {
   try {
     const response = await fetch(apiUrl(`/api/table-checks/${checkId}/pay`), {
       method: 'POST',

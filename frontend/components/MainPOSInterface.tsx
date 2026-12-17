@@ -135,8 +135,11 @@ export const MainPOSInterface: React.FC = () => {
     );
   }
 
-  if (!assignedTillId && currentUser?.role === 'Admin') {
-    return <TillSetupScreen tills={appData.tills} onTillSelect={handleTillSelect} />;
+  // Any logged-in user without a till gets the picker (GET /api/tills is
+  // role-open); Admin-only gating used to park cashiers on a bare-text
+  // screen with no logout.
+  if (!assignedTillId && currentUser) {
+    return <TillSetupScreen tills={appData.tills} onTillSelect={handleTillSelect} onLogout={handleLogout} />;
   }
 
   if (!currentUser) {

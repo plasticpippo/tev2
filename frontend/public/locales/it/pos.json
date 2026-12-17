@@ -98,6 +98,7 @@
     "invoiceCustomerRequired": "Seleziona un cliente per emettere una fattura",
     "changeCustomer": "Cambia cliente",
     "paymentReceived": "Pagamento ricevuto · {{amount}}",
+    "confirmAmount": "Confermi {{amount}}?",
     "tenderedShort": "Ricevuto meno di {{due}} — incassa il resto prima di addebitare.",
     "cashBack": "Torna ai metodi di pagamento",
     "split": {
@@ -116,7 +117,7 @@
       "parts": "Parti",
       "partsUnit": "pers.",
       "partsCappedHint": "Rimangono solo {{count}} articoli — parti limitate a {{count}}.",
-      "equalPartsHint": "Ogni pagamento: {{amount}} · {{remainingPayments}} rimanenti",
+      "equalPartsHint": "Circa {{amount}} a pagamento — le parti sono articoli interi, l'importo può variare · {{remainingPayments}} rimanenti",
       "paySingleItems": "Paga articoli singoli",
       "payItemsHint": "Tocca un articolo a sinistra per aggiungerlo al pagamento. Ogni tocco aggiunge un articolo.",
       "cart": "Carrello",

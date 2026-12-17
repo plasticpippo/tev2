@@ -79,10 +79,13 @@ describe('PaymentModal equal-parts split after a partial payment (409 ITEM_QUANT
 
     const { rerender } = renderModal({ orderItems, tableOrder: { checkId: 'c1', items: orderItems } }, onPayOrderItems);
 
-    // 1. Pay ONE line via single mode (cheap, €2.50).
+    // 1. Pay ONE line via single mode (cheap, €2.50) — cash goes through the
+    // amount-received step (T2b).
     fireEvent.click(await screen.findByRole('button', { name: 'Pay single items' }));
     fireEvent.click(screen.getByText(/1 × cheap/).closest('button')!);
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+    fireEvent.change(await screen.findByLabelText('Amount Received'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Pay with CASH/ }));
     await waitFor(() => expect(onPayOrderItems).toHaveBeenCalledTimes(1));
     expect(onPayOrderItems.mock.calls[0][1].items.map((i: OrderItem) => i.id)).toEqual(['cheap']);
 
@@ -97,11 +100,13 @@ describe('PaymentModal equal-parts split after a partial payment (409 ITEM_QUANT
     // 3. Equal parts over the REMAINING lines: €8.00 / 2 parts → target €4.00
     // → part 1 covers only mid (cheapest-first, big doesn't fit).
     fireEvent.click(screen.getByRole('button', { name: 'Equal parts' }));
-    expect(await screen.findByText(/Each payment: .*3,00.*2 left/)).toBeInTheDocument();
+    expect(await screen.findByText(/Approx\. .*3,00.*2 left/)).toBeInTheDocument();
 
     // Post-payment hard lockout is 600ms — wait it out before the next payment.
     await new Promise(r => setTimeout(r, 650));
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+    fireEvent.change(await screen.findByLabelText('Amount Received'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Pay with CASH/ }));
     await waitFor(() => expect(onPayOrderItems).toHaveBeenCalledTimes(2));
     const partsPayload1 = onPayOrderItems.mock.calls[1][1].items.map((i: OrderItem) => i.id);
     // No 409-capable stale line: the already-paid 'cheap' is never re-posted.
@@ -112,6 +117,7 @@ describe('PaymentModal equal-parts split after a partial payment (409 ITEM_QUANT
     // Post-payment hard lockout is 600ms — wait it out before the next part.
     await new Promise(r => setTimeout(r, 650));
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CARD/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm €5,00?' }));
     await waitFor(() => expect(onPayOrderItems).toHaveBeenCalledTimes(3));
     expect(onPayOrderItems.mock.calls[2][1].items.map((i: OrderItem) => i.id)).toEqual(['big']);
 

@@ -98,6 +98,7 @@
     "invoiceCustomerRequired": "Select a customer to issue an invoice",
     "changeCustomer": "Change customer",
     "paymentReceived": "Payment received · {{amount}}",
+    "confirmAmount": "Confirm {{amount}}?",
     "tenderedShort": "Received less than {{due}} — collect the rest before charging.",
     "cashBack": "Back to payment methods",
     "split": {
@@ -116,7 +117,7 @@
       "parts": "Parts",
       "partsUnit": "ppl",
       "partsCappedHint": "Only {{count}} item(s) left — parts capped at {{count}}.",
-      "equalPartsHint": "Each payment: {{amount}} · {{remainingPayments}} left",
+      "equalPartsHint": "Approx. {{amount}} each — parts are whole items, so amounts can differ · {{remainingPayments}} left",
       "paySingleItems": "Pay single items",
       "payItemsHint": "Tap an item on the left to add it to the payment. Every tap adds one.",
       "cart": "Cart",

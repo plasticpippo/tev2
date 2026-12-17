@@ -5,9 +5,11 @@ import type { Till } from '@shared/types';
 interface TillSetupScreenProps {
   tills: Till[];
   onTillSelect: (tillId: number) => void;
+  // Escape hatch so a user whose till was never assigned is never stuck.
+  onLogout?: () => void;
 }
 
-export const TillSetupScreen: React.FC<TillSetupScreenProps> = ({ tills, onTillSelect }) => {
+export const TillSetupScreen: React.FC<TillSetupScreenProps> = ({ tills, onTillSelect, onLogout }) => {
   const { t } = useTranslation();
 
   return (
@@ -31,6 +33,15 @@ style={{ touchAction: 'manipulation' }}
           </div>
         ) : (
             <p className="text-center text-slate-500">{t('tillSetupScreen.noTillsConfigured')}</p>
+        )}
+
+        {onLogout && (
+          <button
+            onClick={onLogout}
+            className="block mx-auto mt-6 bg-slate-700 hover:bg-slate-600 text-white font-bold py-3 px-6 rounded-md transition"
+          >
+            {t('common:buttons.logout')}
+          </button>
         )}
       </div>
     </div>

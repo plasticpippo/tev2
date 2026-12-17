@@ -271,9 +271,12 @@ describe('PaymentModal split-payment (table order)', () => {
 
     // 3 parts of €10.50 → target €3.50/part; greedy cheapest-first picks the
     // €2.50 unit for part 1 (all 3 payments still ahead)
-    expect(await screen.findByText(/Each payment: .*2,50.*3 left/)).toBeInTheDocument();
+    expect(await screen.findByText(/Approx\. .*2,50.*3 left/)).toBeInTheDocument();
 
+    // Partial cash goes through the amount-received step (T2b)
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+    fireEvent.change(await screen.findByLabelText('Amount Received'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Pay with CASH/ }));
 
     await waitFor(() => {
       expect(onPayOrderItems).toHaveBeenCalledWith('c1', expect.objectContaining({
@@ -306,7 +309,7 @@ describe('PaymentModal split-payment (table order)', () => {
     expect(screen.getByText('3 ppl')).toBeInTheDocument();
     expect(screen.getByText('Only 2 item(s) left — parts capped at 2.')).toBeInTheDocument();
     // 2 parts left of 3 (target €4.00 → only mid 3.00 fits this payment)
-    expect(await screen.findByText(/Each payment: .*3,00.*2 left/)).toBeInTheDocument();
+    expect(await screen.findByText(/Approx\. .*3,00.*2 left/)).toBeInTheDocument();
     expect(screen.getByText('Still to pay').parentElement).toHaveTextContent(formatCurrency(8));
   });
 
@@ -335,10 +338,11 @@ describe('PaymentModal split-payment (table order)', () => {
     expect(screen.queryByText(/Remove from payment/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Pay with CASH/ })).toBeDisabled();
 
-    // Pay the 2 accumulated units
+    // Pay the 2 accumulated units (partial card = arm, then confirm)
     fireEvent.click(pizzaLine);
     fireEvent.click(pizzaLine);
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CARD/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm €8,00?' }));
 
     await waitFor(() => {
       expect(onPayOrderItems).toHaveBeenCalledWith('c1', expect.objectContaining({
@@ -385,8 +389,9 @@ describe('PaymentModal split-payment (regular cart flow via onConfirmPartialPaym
     await switchTo('Equal parts');
 
     // Target €3.50 → part 1 = €2.50 (cheap unit)
-    expect(await screen.findByText(/Each payment: .*2,50.*2 left/)).toBeInTheDocument();
+    expect(await screen.findByText(/Approx\. .*2,50.*2 left/)).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CARD/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm €2,50?' }));
 
     await waitFor(() => {
       expect(onConfirmPartialPayment).toHaveBeenCalledWith(
@@ -396,7 +401,7 @@ describe('PaymentModal split-payment (regular cart flow via onConfirmPartialPaym
         ]),
         0,
         expect.any(String),
-        undefined,
+        false,
         'none',
         undefined
       );
@@ -432,6 +437,8 @@ describe('PaymentModal split-payment (regular cart flow via onConfirmPartialPaym
     fireEvent.click(screen.getByText(/1 × mid/).closest('button')!);
     fireEvent.click(screen.getByText(/1 × cheap/).closest('button')!);
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+    fireEvent.change(await screen.findByLabelText('Amount Received'), { target: { value: '20' } });
+    fireEvent.click(screen.getByRole('button', { name: /Pay with CASH/ }));
 
     await waitFor(() => {
       expect(onConfirmPartialPayment).toHaveBeenCalledTimes(1);
@@ -459,6 +466,8 @@ describe('PaymentModal split-payment (regular cart flow via onConfirmPartialPaym
 
     fireEvent.click(screen.getByText(/1 × big/).closest('button')!);
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+    fireEvent.change(await screen.findByLabelText('Amount Received'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Pay with CASH/ }));
 
     await waitFor(() => {
       expect(onConfirmPartialPayment).toHaveBeenCalled();
@@ -489,6 +498,8 @@ describe('PaymentModal split-payment (regular cart flow via onConfirmPartialPaym
     const pizzaLine = screen.getByText(/2 × pizza/).closest('button')!;
     fireEvent.click(pizzaLine); // 1 unit on the paying list
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+    fireEvent.change(await screen.findByLabelText('Amount Received'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Pay with CASH/ }));
 
     await waitFor(() => {
       expect(onConfirmPartialPayment).toHaveBeenCalledTimes(1);
@@ -556,6 +567,8 @@ describe('PaymentModal split success toast (P2)', () => {
     renderCartPartial();
     fireEvent.click(await screen.findByRole('button', { name: 'Equal parts' }));
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+    fireEvent.change(await screen.findByLabelText('Amount Received'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Pay with CASH/ }));
 
     expect(await screen.findByText(/Payment received · /)).toBeInTheDocument();
   });
@@ -564,6 +577,8 @@ describe('PaymentModal split success toast (P2)', () => {
     renderCartPartial(undefined, vi.fn().mockResolvedValue(false));
     fireEvent.click(await screen.findByRole('button', { name: 'Equal parts' }));
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+    fireEvent.change(await screen.findByLabelText('Amount Received'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Pay with CASH/ }));
 
     await waitFor(() => expect(screen.getByRole('button', { name: /Pay with CASH/ })).toBeEnabled());
     expect(screen.queryByText(/Payment received/)).not.toBeInTheDocument();
@@ -614,21 +629,107 @@ describe('PaymentModal idempotency-key stability (split modes)', () => {
     renderCartPartial(undefined, onConfirmPartialPayment);
     await switchTo('Equal parts');
 
+    // Partial card = arm (label flips to the amount), then confirm.
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CARD/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm €2,50?' }));
     await waitFor(() => expect(onConfirmPartialPayment).toHaveBeenCalledTimes(1));
     const key1 = onConfirmPartialPayment.mock.calls[0][3];
 
     // Same parts intent → same key
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CARD/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm €2,50?' }));
     await waitFor(() => expect(onConfirmPartialPayment).toHaveBeenCalledTimes(2));
     expect(onConfirmPartialPayment.mock.calls[1][3]).toBe(key1);
 
     // Definitive success → the NEXT part payment is a new intent (new key),
     // even though the remaining props are unchanged (success reset the ref).
-    // Wait out the 600ms post-success double-tap lockout first.
+    // Wait out the 600ms post-success double-tap lockout first. The next part
+    // is the LAST one (paidParts 1 of 2) → it takes everything left (€10.50).
     await act(async () => { await new Promise(r => setTimeout(r, 650)); });
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CARD/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm €10,50?' }));
     await waitFor(() => expect(onConfirmPartialPayment).toHaveBeenCalledTimes(3));
     expect(onConfirmPartialPayment.mock.calls[2][3]).not.toBe(key1);
+  });
+});
+
+// ------------- T2/T2b: partial payments display GROSS (exclusive VAT) -------------
+// The backend records net + per-line VAT (same computation as a full cart via
+// computePaidTotals). Inclusive-mode tests above can't tell net from gross —
+// these use exclusive tax so every display must show the taxed amount while
+// the API payload keeps its net semantics.
+
+describe('PaymentModal partial payments show GROSS amounts (exclusive VAT)', () => {
+  beforeEach(() => {
+    localStorage.setItem('i18nextLng', 'en');
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  // 3 × €2.00 @ 10% exclusive: net €6.00 → gross €6.60 (€2.20 per unit)
+  const netItems = [mk('a', 2), mk('b', 2), mk('c', 2)];
+  const exclTax: TaxSettings = { mode: 'exclusive' };
+
+  const renderExclusive = (
+    items: OrderItem[],
+    onPay = vi.fn().mockResolvedValue({ id: 'c1', items: [] })
+  ) => {
+    renderSplit(
+      { taxSettings: exclTax, orderItems: items, tableOrder: { checkId: 'c1', items } },
+      onPay
+    );
+    return onPay;
+  };
+
+  it('parts mode: outstanding/hint/This payment show gross, payload stays the net sum', async () => {
+    const onPayOrderItems = renderExclusive(netItems);
+    fireEvent.click(await screen.findByRole('button', { name: 'Equal parts' }));
+    fireEvent.click(screen.getByRole('button', { name: '3' }));
+
+    expect(screen.getByText('Still to pay').parentElement).toHaveTextContent(formatCurrency(6.6));
+    expect(await screen.findByText(/Approx\. .*2,20.*3 left/)).toBeInTheDocument();
+    expect(screen.getByText('This payment').parentElement).toHaveTextContent(formatCurrency(2.2));
+
+    // T2b: cash first opens Amount Received — nothing is charged on that click
+    fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+    const amountInput = await screen.findByLabelText('Amount Received');
+    expect(onPayOrderItems).not.toHaveBeenCalled();
+    // Under-tendering is blocked against the GROSS due (€2.20, not €2.00)
+    fireEvent.change(amountInput, { target: { value: '2' } });
+    expect(screen.getByText(/Received less than/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Pay with CASH/ })).toBeDisabled();
+    fireEvent.change(amountInput, { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Pay with CASH/ }));
+
+    await waitFor(() => expect(onPayOrderItems).toHaveBeenCalledTimes(1));
+    // API semantics unchanged: posted amount is the NET item sum; the backend
+    // adds VAT server-side.
+    expect(onPayOrderItems.mock.calls[0][1].amount).toBe(2);
+    // The toast states the gross actually collected
+    expect(await screen.findByText(/Payment received · .*2,20/)).toBeInTheDocument();
+  });
+
+  it('parts mode: card charge needs a second confirming click showing the gross amount', async () => {
+    const onPayOrderItems = renderExclusive(netItems);
+    fireEvent.click(await screen.findByRole('button', { name: 'Equal parts' }));
+    fireEvent.click(screen.getByRole('button', { name: '3' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: /Pay with CARD/ }));
+    expect(onPayOrderItems).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm €2,20?' }));
+    await waitFor(() => expect(onPayOrderItems).toHaveBeenCalledTimes(1));
+    expect(onPayOrderItems.mock.calls[0][1].amount).toBe(2);
+  });
+
+  it('hides part-count buttons exceeding the remaining payable items', async () => {
+    const two = [mk('a', 2), mk('b', 2)];
+    renderExclusive(two);
+    fireEvent.click(await screen.findByRole('button', { name: 'Equal parts' }));
+
+    expect(screen.queryByRole('button', { name: '3' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '4' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '2' })).toBeInTheDocument();
   });
 });

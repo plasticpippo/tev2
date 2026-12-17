@@ -93,18 +93,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
   }, [unlockToken, staffMode]);
   useEffect(() => () => { setUnlockToken(null); setStaffList([]); }, []);
 
+  // No till gate here: on an unassigned device a successful login must still
+  // reach the app (MainPOSInterface renders the till picker for every role) —
+  // blocking non-admins here showed a false "login failed" after the token
+  // was already stored.
   const finishLogin = async (user: User) => {
-    if (!assignedTillId) {
-      if (user.role === 'Admin') {
-        closeKeyboard();
-        await onLogin(user);
-      } else {
-        setError(t('errors.tillNotConfigured'));
-      }
-    } else {
-      closeKeyboard();
-      await onLogin(user);
-    }
+    closeKeyboard();
+    await onLogin(user);
   };
 
   const handleTotp = async (e: React.FormEvent) => {

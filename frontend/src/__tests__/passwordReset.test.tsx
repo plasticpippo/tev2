@@ -71,6 +71,22 @@ describe('LoginScreen — single-tenant staff login only', () => {
       expect(onLogin).toHaveBeenCalledWith(user);
     });
   });
+
+  // Till gating happens in MainPOSInterface (picker for every role); blocking
+  // here used to show "login failed" after the token was already stored.
+  it('passes a cashier through on an unassigned device — no false login error', async () => {
+    const user = { id: 'pub-2', username: 'franco', role: 'Cashier' };
+    vi.mocked(userApi.login).mockResolvedValue(user as any);
+    const onLogin = vi.fn();
+    render(<LoginScreen onLogin={onLogin} assignedTillId={null} currentTillName="Not Configured" />);
+    fireEvent.change(inputs()[0], { target: { value: 'franco' } });
+    fireEvent.change(inputs()[1], { target: { value: 'secret' } });
+    fireEvent.click(screen.getByRole('button', { name: 'login.loginButton' }));
+    await waitFor(() => {
+      expect(onLogin).toHaveBeenCalledWith(user);
+    });
+    expect(screen.queryByText('errors.tillNotConfigured')).toBeNull();
+  });
 });
 
 describe('LoginScreen — forgot password', () => {
