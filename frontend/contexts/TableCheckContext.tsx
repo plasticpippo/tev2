@@ -193,6 +193,10 @@ export const TableCheckProvider: React.FC<TableCheckProviderProps> = ({ children
             7000
           );
         }
+      } else if (payload.issueReceipt !== false) {
+        // Payment stood but the receipt was not issued — warn like the cart
+        // path (PaymentContext) so nobody believes it printed.
+        addToast(t('paymentContext.paymentSuccessReceiptError'), 'warning', 8000);
       }
       const existing = appData.tableChecks.find(c => c.id === checkId);
       if (existing) {

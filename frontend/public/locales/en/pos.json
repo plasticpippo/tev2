@@ -274,7 +274,6 @@
     "selectTill": "Select a Till",
     "noTillAssigned": "No till assigned",
     "tillAssigned": "Till assigned: {{name}}",
-    "pleaseAssignTill": "Please assign a till to continue",
     "notConfigured": "Not Configured"
   },
   "admin": {

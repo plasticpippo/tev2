@@ -210,7 +210,6 @@ export const MainPOSInterface: React.FC = () => {
         {/* Access-window warning: admin/owner only, header area near the tenant badge. */}
         <ExpiryBanner role={currentUser?.role} />
         <main className="flex-grow flex flex-col lg:flex-row gap-4 overflow-hidden min-h-0">
-          {assignedTillId ? (
             <>
               {/* Desktop/Tablet: Show both panels side by side */}
               <div className="hidden md:flex flex-row h-full w-full">
@@ -269,11 +268,6 @@ export const MainPOSInterface: React.FC = () => {
               </div>
               <LayoutLoadingOverlay />
             </>
-          ) : (
-            <div className="flex items-center justify-center h-full text-gray-500 w-full">
-              {t('pos:till.pleaseAssignTill')}
-            </div>
-          )}
         </main>
       </div>
 

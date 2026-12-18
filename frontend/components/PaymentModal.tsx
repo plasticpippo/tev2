@@ -207,7 +207,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const [cashStepOpen, setCashStepOpen] = useState(false);
   const [tenderedInput, setTenderedInput] = useState('');
   // T2b: armed partial-card confirm — the first press only swaps the label to
-  // the exact amount; the second press commits. Cleared on intent changes.
+  // the exact amount; the second press commits. Cleared on tab switch / modal
+  // open / cash detour; the label itself always shows the live amount.
   const [cardConfirmOpen, setCardConfirmOpen] = useState(false);
 
   const allowReceiptFromPaymentModal = settings?.receiptFromPaymentModal?.allowReceiptFromPaymentModal ?? true;
@@ -350,6 +351,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       : splitTab === 'single'
         ? payingUnits
         : coverage.items;
+  // The one figure every split-intent site reads (cash due, toasts, confirm
+  // label): gross + tip. Recomputing it per-site is how gross/net drift creeps in.
+  const intentGrossPlusTip = addMoney(grossPayable(splitIntentItems), tip);
 
   // Split-session view is the table flow always, or the cart flow once a
   // split mode is picked (the 'cart' tab goes back to the whole-cart view).
@@ -360,7 +364,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   // The partial path (parts/single) charges the current intent's gross + tip —
   // what the backend records and what cash must be collected against. Items
   // mode (table flow) pays directly off its explicit tap selection.
-  const usePartial = (isTableSplit || cartPartialAvailable) && (splitTab === 'parts' || splitTab === 'single');
+  const usePartial = !offline && (isTableSplit || cartPartialAvailable) && (splitTab === 'parts' || splitTab === 'single');
 
   const handleDiscountChange = (value: number) => {
     // Validate: discount cannot exceed totalBeforeTip
@@ -371,7 +375,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const isComplimentary = finalTotal === 0 && discount > 0;
 
   // P1 cash tendered math — cents-exact through utils/money, never float.
-  const cashDue = usePartial ? addMoney(grossPayable(splitIntentItems), tip) : finalTotal;
+  const cashDue = usePartial ? intentGrossPlusTip : finalTotal;
   const parsedTendered = tenderedInput.trim() === ''
     ? null
     : roundMoney(Math.max(0, Number(tenderedInput.replace(',', '.')) || 0));
@@ -446,7 +450,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         const amount = splitTab === 'parts' ? partsCoverage.total : sumItemsTotal(payingUnits);
         // T2: the toast must state what the backend records — gross + tip —
         // never the net item sum the cashier would under-collect against.
-        const displayAmount = addMoney(grossPayable(payItems), tip);
+        const displayAmount = intentGrossPlusTip;
         if (amount <= 0 || remainingItems.length === 0) return;
         const idempotencyKey = getStableKey(
           intentSignature(splitTab, payItems, paymentMethod, tip, amount),
@@ -512,7 +516,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         setAmountInput('');
         setTip(0);
         // T2: same gross + tip as the other split toasts.
-        addToast(t('payment.paymentReceived', { amount: formatCurrency(addMoney(grossPayable(coverage.items), tip)) }), 'success');
+        addToast(t('payment.paymentReceived', { amount: formatCurrency(intentGrossPlusTip) }), 'success');
         return;
       }
 
@@ -775,7 +779,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     const fullyPaid = remainingItems.length === 0;
     // T2: what is still owed is the GROSS remainder, like the full-payment total.
     const outstanding = grossPayable(remainingItems);
-    const thisPayment = addMoney(grossPayable(splitIntentItems), tip);
+    const thisPayment = intentGrossPlusTip;
     const canConfirm = fullyPaid
       ? false
       : splitTab === 'parts'

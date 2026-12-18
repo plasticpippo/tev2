@@ -274,7 +274,6 @@
     "selectTill": "Seleziona una Cassa",
     "noTillAssigned": "Nessuna cassa assegnata",
     "tillAssigned": "Cassa assegnata: {{name}}",
-    "pleaseAssignTill": "Assegna una cassa per continuare",
     "notConfigured": "Non Configurato"
   },
   "admin": {
