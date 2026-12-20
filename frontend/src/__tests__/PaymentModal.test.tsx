@@ -237,12 +237,17 @@ describe('PaymentModal cash tendered step (P1)', () => {
     expect(screen.getByText('Change due')).toBeInTheDocument();
   });
 
-  it('CARD still charges instantly — no tendered step', async () => {
+  it('CARD charges only on the second click: first press arms the exact amount (T2)', async () => {
     const { onConfirmPayment } = renderCash();
     fireEvent.click(await screen.findByRole('button', { name: 'Pay with CARD' }));
+    // First press: armed only — no charge, no tendered step, exact amount shown.
+    expect(onConfirmPayment).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Amount Received')).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Confirm €20,00?' })).toBeInTheDocument();
+    // Second press commits the charge.
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm €20,00?' }));
     await waitFor(() => expect(onConfirmPayment).toHaveBeenCalled());
     expect(onConfirmPayment.mock.calls[0][0]).toBe('Card');
-    expect(screen.queryByLabelText('Amount Received')).not.toBeInTheDocument();
   });
 });
 
@@ -290,6 +295,8 @@ describe('PaymentModal success toast (P2)', () => {
     const { onConfirmPayment, rerender } = renderToastModal();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Pay with CARD' }));
+    // T2: the card charge is armed first; the second click commits.
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm €20,00?' }));
     await waitFor(() => expect(onConfirmPayment).toHaveBeenCalled());
 
     rerender(

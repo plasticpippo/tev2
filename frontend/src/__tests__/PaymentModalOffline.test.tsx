@@ -90,12 +90,15 @@ describe('PaymentModal offline mode (cart flow)', () => {
     expect(screen.queryByRole('button', { name: 'Equal parts' })).toBeNull();
   });
 
-  it('tapping the card button calls onConfirmPayment (capture path decides queueing)', () => {
+  it('offline card is armed too: first press arms, second records the sale (T2)', () => {
     const onConfirmPayment = vi.fn();
     renderModal({ onConfirmPayment });
     goOffline();
     // Buttons: [0] = cash (opens the tender step), [1] = recorded card.
     fireEvent.click(screen.getAllByRole('button', { name: 'Sell (offline)' })[1]);
+    // T2: every card path arms on the first press — nothing recorded yet.
+    expect(onConfirmPayment).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm €20,00?' }));
     expect(onConfirmPayment).toHaveBeenCalledTimes(1);
     expect(onConfirmPayment.mock.calls[0][0]).toBe('Card');
   });

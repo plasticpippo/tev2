@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Table, TableCheck, OrderItem } from '@shared/types';
 import { addMoney, multiplyMoney } from '../../utils/money';
-import { formatCurrency } from '../../utils/formatting';
+import { formatCurrency, formatElapsed } from '../../utils/formatting';
 
 // TableDetailPanel shows a single table and its ONE open order (one order per
 // table, per the split-payment contract). A free table offers one huge primary
@@ -146,7 +146,7 @@ export const TableDetailPanel: React.FC<TableDetailPanelProps> = ({
                   ? t('pos:floorPanel.emptyCheck')
                   : t('pos:floorPanel.itemCount', { count: order.items.length })}
                 {' · '}
-                {t('pos:floorPanel.seatedFor', { count: seatedMinutes(order) })}
+                {formatElapsed(seatedMinutes(order))}
                 {paid > 0 && (
                   <> · {t('pos:floorPanel.paidSoFar', { paid: formatCurrency(paid) })}</>
                 )}

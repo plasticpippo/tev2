@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OrderItem, Room, Table, TableCheck, Tab } from '../../shared/types';
 import { addMoney, multiplyMoney } from '../utils/money';
@@ -16,7 +16,8 @@ import * as api from '../services/apiService';
 // "Tables & Tabs" button. Tables pane embeds the floor plan (its own room
 // selector; the internal Bar pseudo-room is hidden — the Tabs pane replaces
 // it); Tabs pane embeds BarTabsView. With a non-empty cart, tapping a table
-// chip sends the cart to that table automatically: get-or-create the table's
+// chip ARMS the send and the second tap of the same chip sends it (two-tap
+// confirm, T5 — a stray tap must not bill a table): get-or-create the table's
 // open order + server-side append (the exact flow SendToTableModal had, minus
 // the picker), then the cart is cleared via onCartSent and the modal closes
 // on success (stays open on failure). Empty-cart taps on a table with exactly
@@ -84,6 +85,10 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
   const { activeTab } = useOrderContext();
   const [pane, setPane] = useState<Pane>(showTables ? 'tables' : 'tabs');
   const [sendingTableId, setSendingTableId] = useState<string | null>(null);
+  // Two-tap send confirm (T5): the table tile armed by the first tap — the
+  // send fires only on a second tap of the SAME tile (window.confirm is
+  // suppressed in kiosk WebViews, see OrderPanel.tsx:131).
+  const [armedTableId, setArmedTableId] = useState<string | null>(null);
   const [moveSource, setMoveSource] = useState<MoveSource | null>(null);
   const [editSource, setEditSource] = useState<EditOrderSource | null>(null);
 
@@ -101,9 +106,20 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
     [tableChecks, moveSource]
   );
 
+  // A stale arm must not survive into the next open of the modal.
+  useEffect(() => {
+    if (!isOpen) setArmedTableId(null);
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const hasCart = cartItems.length > 0;
+
+  // The armed tile's confirm copy: table name + the cart total being sent.
+  const armedTable = armedTableId ? tables.find(tb => tb.id === armedTableId) ?? null : null;
+  const armedConfirmLabel = armedTable
+    ? t('pos:sendToTable.sendConfirm', { table: armedTable.name, total: formatCurrency(orderTotal(cartItems)) })
+    : null;
 
   // Auto-send (tables pane): same two calls SendToTableModal made — the
   // backend get-or-creates the table's single open order, then the items are
@@ -112,6 +128,14 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
   // Failure: toast, cart untouched, modal stays open. Returns true when it consumed the tap.
   const handleTablePress = (table: Table): boolean => {
     if (!hasCart || sendingTableId || table.status === 'unavailable') return false;
+    // First tap only arms the tile (empty cart skips all of this and opens
+    // the sheet as before); a different table re-arms instead of sending.
+    if (armedTableId !== table.id) {
+      setArmedTableId(table.id);
+      return true;
+    }
+    // Second tap on the armed table: confirm consumed, send for real.
+    setArmedTableId(null);
     const check = tableChecks.find(c => c.status !== 'paid' && c.tableId === table.id);
     setSendingTableId(table.id);
     (async () => {
@@ -236,6 +260,8 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
               hideBarSection
               onTablePress={handleTablePress}
               pressBusyTableId={sendingTableId}
+              armedTableId={armedTableId}
+              armedConfirmLabel={armedConfirmLabel}
               onTableLoadCheck={async checkId => { const ok = await onLoadCheck(checkId); if (ok) onClose(); return ok; }}
             />
           ) : (

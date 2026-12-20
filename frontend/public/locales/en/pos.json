@@ -124,7 +124,9 @@
       "paying": "Paying now",
       "removeItem": "Remove from payment",
       "clearSelection": "Clear",
-      "allPaid": "All items paid"
+      "allPaid": "All items paid",
+      "nothingToPay": "Nothing left to pay on this order",
+      "saveFirst": "The order is not saved yet — save it before paying."
     }
   },
   "order": {
@@ -219,6 +221,7 @@
     "button": "Send to table",
     "cartTotal": "Cart total",
     "sent": "Order sent to {{table}} · {{total}}",
+    "sendConfirm": "Send {{total}} to {{table}}?",
     "sendFailed": "Failed to send the order to the table."
   },
   "tabs": {

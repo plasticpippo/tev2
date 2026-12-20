@@ -8,6 +8,7 @@ import { EditItemsModal, type EditOrderSource } from './EditItemsModal';
 import { STATUS_COLOR } from './tableStatusStyles';
 import { updateTableStatus } from '../../services/tableService';
 import { addMoney, multiplyMoney } from '../../utils/money';
+import { formatElapsed } from '../../utils/formatting';
 import {
   PLANE_WIDTH, PLANE_HEIGHT_DEFAULT, planeHeightForImage, planeFitScale,
 } from '../../utils/floorPlanPlane';
@@ -62,6 +63,10 @@ interface FloorPlanViewProps {
   onTablePress?: (table: Table) => boolean;
   pressBusyTableId?: string | null;
   onTableLoadCheck?: (checkId: string) => Promise<boolean>;
+  // Two-tap send confirm (T5, TablesTabsModal embedding): the modal marks the
+  // armed tile and supplies the confirm copy shown on it. Unset elsewhere.
+  armedTableId?: string | null;
+  armedConfirmLabel?: string | null;
 }
 
 interface TableInfo {
@@ -77,12 +82,7 @@ interface TableInfo {
 
 // Chip elapsed label: raw minutes ('242522′') are unreadable, so render
 // '52m' / '4h 05m' / '3d 14h'. Minute precision matches the 60s re-render tick.
-const formatSeatedFor = (min: number | null): string => {
-  if (min == null) return '';
-  if (min >= 1440) return `${Math.floor(min / 1440)}d ${Math.floor((min % 1440) / 60)}h`;
-  if (min >= 60) return `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, '0')}m`;
-  return `${min}m`;
-};
+// (formatElapsed lives in utils/formatting — shared with BarTabsView's tab cards.)
 
 export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
   tables, rooms, tableChecks, tabs, activeTableCheck, currentUserRole,
@@ -90,6 +90,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
   onPayCheck, onTransfer,
   onCreateTab, onUpdateTab, onLoadTab, tabsEnabled = true,
   hideBarSection = false, onTablePress, pressBusyTableId = null, onTableLoadCheck,
+  armedTableId = null, armedConfirmLabel = null,
 }) => {
   const { t } = useTranslation(['pos', 'common']);
   const { addToast } = useToast();
@@ -361,6 +362,8 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
                   const needsAttention = !!info?.billRequested;
                   const isSelected = selectedTableId === table.id;
                   const isSending = pressBusyTableId === table.id;
+                  // Armed by TablesTabsModal's two-tap send confirm (T5).
+                  const isArmed = armedTableId === table.id;
                   const isActiveOrder = activeTableCheck?.tableId === table.id;
                   const seatedMin = info?.oldestCreatedAt
                     ? Math.max(0, Math.floor((Date.now() - new Date(info.oldestCreatedAt).getTime()) / 60000))
@@ -394,11 +397,13 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
                         if (!info?.checks.length) setStatusSheetTable(table);
                       }}
                       title={`${table.name} · ${t('pos:floorPlan.checkCount', { count: info?.checks.length ?? 0 })}`}
+                      data-armed={isArmed ? 'true' : undefined}
                       className={`absolute rounded-2xl flex flex-col items-center justify-center gap-0.5
                         font-bold border-4 touch-manipulation select-none transition z-10
                         ${STATUS_COLOR[table.status]}
                         ${isSelected ? 'ring-4 ring-amber-400 ring-offset-2 ring-offset-slate-800' : ''}
                         ${isSending ? 'ring-4 ring-amber-300 animate-pulse' : ''}
+                        ${isArmed ? 'ring-4 ring-orange-400 ring-offset-2 ring-offset-slate-800 animate-pulse' : ''}
                         ${isActiveOrder ? 'ring-4 ring-emerald-400 ring-offset-2 ring-offset-slate-800' : ''}
                         ${needsAttention ? 'animate-pulse' : ''}`}
                       style={{
@@ -421,9 +426,14 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
                         <>
                           <span className="text-xs font-extrabold">€{info.total.toFixed(0)}</span>
                           <span className="text-[10px] opacity-90">
-                            {info.checks.length > 1 && `${info.checks.length}·`}{formatSeatedFor(seatedMin)}
+                            {info.checks.length > 1 && `${info.checks.length}·`}{formatElapsed(seatedMin)}
                           </span>
                         </>
+                      )}
+                      {isArmed && armedConfirmLabel && (
+                        <span className="text-[10px] font-semibold leading-tight px-1 break-words text-center">
+                          {armedConfirmLabel}
+                        </span>
                       )}
                     </button>
                   );

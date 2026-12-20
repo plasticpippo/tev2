@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Tab } from '@shared/types';
 import { addMoney, multiplyMoney } from '../../utils/money';
-import { formatCurrency } from '../../utils/formatting';
+import { formatCurrency, formatElapsed } from '../../utils/formatting';
 import { VKeyboardInput } from '../VKeyboardInput';
 
 // BarTabsView renders the "Bar" pseudo-room of the floor plan: one full-width
@@ -162,7 +162,7 @@ export const BarTabsView: React.FC<BarTabsViewProps> = ({
                       ? t('pos:floorPanel.emptyCheck')
                       : t('pos:floorPanel.itemCount', { count: tab.items.length })}
                     {' · '}
-                    {t('pos:floorPanel.seatedFor', { count: minutesSince(tab.createdAt) })}
+                    {formatElapsed(minutesSince(tab.createdAt))}
                   </div>
                 </div>
 

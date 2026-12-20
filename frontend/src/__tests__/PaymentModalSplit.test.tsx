@@ -112,6 +112,10 @@ describe('PaymentModal split-payment (table order)', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
 
+    // T3: items-mode cash detours through the amount-received step.
+    fireEvent.change(await screen.findByLabelText('Amount Received'), { target: { value: '7.50' } });
+    fireEvent.click(screen.getByRole('button', { name: /Pay with CASH/ }));
+
     await waitFor(() => {
       expect(onPayOrderItems).toHaveBeenCalledWith('c1', expect.objectContaining({
         amount: 7.5,
@@ -138,6 +142,8 @@ describe('PaymentModal split-payment (table order)', () => {
     expect(screen.getByText(/big × 1, mid × 1/)).toBeInTheDocument();
 
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CARD/ }));
+    // T2: every card path arms first — the second click commits.
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm €8,00?' }));
 
     await waitFor(() => {
       expect(onPayOrderItems).toHaveBeenCalledWith('c1', expect.objectContaining({
@@ -173,6 +179,8 @@ describe('PaymentModal split-payment (table order)', () => {
 
     fireEvent.click(screen.getByText(/big × 1/));
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+    fireEvent.change(await screen.findByLabelText('Amount Received'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Pay with CASH/ }));
 
     await waitFor(() => {
       expect(onPayOrderItems).toHaveBeenCalled();
@@ -226,6 +234,8 @@ describe('PaymentModal split-payment (table order)', () => {
     fireEvent.click(screen.getByText(/mid × 1/));
     fireEvent.click(screen.getByText(/cheap × 1/));
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+    fireEvent.change(await screen.findByLabelText('Amount Received'), { target: { value: '10.50' } });
+    fireEvent.click(screen.getByRole('button', { name: /Pay with CASH/ }));
     await waitFor(() => {
       expect(onPayOrderItems).toHaveBeenCalled();
     });
@@ -255,6 +265,8 @@ describe('PaymentModal split-payment (table order)', () => {
 
     fireEvent.click(screen.getByText(/big × 1/));
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+    fireEvent.change(await screen.findByLabelText('Amount Received'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Pay with CASH/ }));
 
     await waitFor(() => {
       expect(onPayOrderItems).toHaveBeenCalled();
@@ -588,6 +600,8 @@ describe('PaymentModal split success toast (P2)', () => {
     renderSplit(undefined, vi.fn().mockResolvedValue(null));
     fireEvent.click(await screen.findByText(/big × 1/));
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+    fireEvent.change(await screen.findByLabelText('Amount Received'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Pay with CASH/ }));
 
     await waitFor(() => expect(screen.getByRole('button', { name: /Pay with CASH/ })).toBeEnabled());
     expect(screen.queryByText(/Payment received/)).not.toBeInTheDocument();
@@ -613,10 +627,13 @@ describe('PaymentModal idempotency-key stability (split modes)', () => {
 
     fireEvent.click(await screen.findByText(/big × 1/));
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+    fireEvent.change(await screen.findByLabelText('Amount Received'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Pay with CASH/ }));
     await waitFor(() => expect(onPayOrderItems).toHaveBeenCalledTimes(1));
     const key1 = onPayOrderItems.mock.calls[0][1].idempotencyKey;
 
     // Selection preserved after failure → identical intent → same key
+    // (the tendered step stays open after a failure; confirming re-fires).
     fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
     await waitFor(() => expect(onPayOrderItems).toHaveBeenCalledTimes(2));
     expect(onPayOrderItems.mock.calls[1][1].idempotencyKey).toBe(key1);
@@ -731,5 +748,134 @@ describe('PaymentModal partial payments show GROSS amounts (exclusive VAT)', () 
     expect(screen.queryByRole('button', { name: '3' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '4' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '2' })).toBeInTheDocument();
+  });
+});
+
+// ------------------- T3: items-mode cash asks the amount received -------------------
+
+describe('PaymentModal items-mode cash tendered step (T3)', () => {
+  beforeEach(() => {
+    localStorage.setItem('i18nextLng', 'en');
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it('first CONTANTI click opens the amount-received step; charge fires only after a valid tender', async () => {
+    const { onPayOrderItems } = renderSplit();
+    fireEvent.click(screen.getByText(/big × 1/));
+    fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+
+    // The step is open and nothing has been charged
+    expect(await screen.findByLabelText('Amount Received')).toBeInTheDocument();
+    expect(onPayOrderItems).not.toHaveBeenCalled();
+    // Blocked until enough is received
+    expect(screen.getByRole('button', { name: /Pay with CASH/ })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Amount Received'), { target: { value: '4' } });
+    expect(screen.getByText(/Received less than/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Amount Received'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Pay with CASH/ }));
+    await waitFor(() => expect(onPayOrderItems).toHaveBeenCalledTimes(1));
+    expect(onPayOrderItems.mock.calls[0][1].amount).toBe(5);
+    expect(onPayOrderItems.mock.calls[0][1].method).toBe('Cash');
+  });
+});
+
+// ------------------- T6: documentChoice resets between split parts -------------------
+
+describe('PaymentModal document choice reset between parts (T6)', () => {
+  beforeEach(() => {
+    localStorage.setItem('i18nextLng', 'en');
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it('after a part paid with Documento=Ricevuta, the NEXT part posts issueReceipt=false', async () => {
+    const onPayOrderItems = vi.fn().mockResolvedValue({ id: 'c1', items: [mk('mid', 3)] });
+    renderSplit(undefined, onPayOrderItems);
+
+    // Part 1: Documento=Ricevuta explicitly picked
+    fireEvent.click(await screen.findByRole('button', { name: 'Receipt' }));
+    fireEvent.click(screen.getByText(/big × 1/));
+    fireEvent.click(screen.getByRole('button', { name: /Pay with CASH/ }));
+    fireEvent.change(await screen.findByLabelText('Amount Received'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Pay with CASH/ }));
+    await waitFor(() => expect(onPayOrderItems).toHaveBeenCalledTimes(1));
+    expect(onPayOrderItems.mock.calls[0][1].issueReceipt).toBe(true);
+
+    // Part 2: document untouched → reset to the tenant default (none)
+    fireEvent.click(screen.getByText(/cheap × 1/));
+    fireEvent.click(screen.getByRole('button', { name: /Pay with CASH/ }));
+    fireEvent.change(await screen.findByLabelText('Amount Received'), { target: { value: '2.50' } });
+    fireEvent.click(screen.getByRole('button', { name: /Pay with CASH/ }));
+    await waitFor(() => expect(onPayOrderItems).toHaveBeenCalledTimes(2));
+    expect(onPayOrderItems.mock.calls[1][1].issueReceipt).toBe(false);
+  });
+});
+
+// ------------------- T1: no bogus fully-paid state on unpaid orders -------------------
+
+describe('PaymentModal empty-order neutral state (T1)', () => {
+  beforeEach(() => {
+    localStorage.setItem('i18nextLng', 'en');
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it('empty check + unsaved cart: NEUTRAL nothingToPay state with saveFirst hint, no green banner', async () => {
+    renderSplit({ tableOrder: { checkId: 'c1', items: [] } }); // cart orderItems still in the POS
+
+    expect(await screen.findByText('Nothing left to pay on this order')).toBeInTheDocument();
+    expect(screen.getByText('The order is not saved yet — save it before paying.')).toBeInTheDocument();
+    expect(screen.queryByText('Order fully paid')).not.toBeInTheDocument();
+    expect(screen.queryByText('All items paid')).not.toBeInTheDocument();
+    const done = screen.getByRole('button', { name: 'Done' });
+    expect(done).toHaveClass('bg-slate-600');
+    expect(done).not.toHaveClass('bg-emerald-600');
+  });
+
+  it('empty check + empty cart: same neutral state without the saveFirst hint', async () => {
+    renderSplit({ orderItems: [], tableOrder: { checkId: 'c1', items: [] } });
+
+    expect(await screen.findByText('Nothing left to pay on this order')).toBeInTheDocument();
+    expect(screen.queryByText(/not saved yet/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Order fully paid')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Done' })).toHaveClass('bg-slate-600');
+  });
+
+  it('parts actually paid this session: the green fully-paid state still renders', async () => {
+    const onPayOrderItems = vi.fn().mockResolvedValue({ id: 'c1', items: [] });
+    const { rerender } = renderSplit(undefined, onPayOrderItems);
+
+    // Pay everything in items mode (cash, with the T3 tender step)
+    fireEvent.click(screen.getByText(/big × 1/));
+    fireEvent.click(screen.getByText(/mid × 1/));
+    fireEvent.click(screen.getByText(/cheap × 1/));
+    fireEvent.click(await screen.findByRole('button', { name: /Pay with CASH/ }));
+    fireEvent.change(await screen.findByLabelText('Amount Received'), { target: { value: '10.50' } });
+    fireEvent.click(screen.getByRole('button', { name: /Pay with CASH/ }));
+    await waitFor(() => expect(onPayOrderItems).toHaveBeenCalledTimes(1));
+
+    // Parent refreshes the check to empty → one part paid this session → green
+    rerender(
+      <ToastProvider>
+        <PaymentModal
+          {...baseProps}
+          isOpen
+          orderItems={[]}
+          tableOrder={{ checkId: 'c1', items: [] }}
+          onPayOrderItems={onPayOrderItems}
+        />
+        <ToastContainer />
+      </ToastProvider>
+    );
+    expect(await screen.findByText('Order fully paid')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Done' })).toHaveClass('bg-emerald-600');
   });
 });

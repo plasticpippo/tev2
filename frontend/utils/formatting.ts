@@ -36,6 +36,15 @@ export const formatPercent = (value: number | string | null | undefined, decimal
     return `${num.toFixed(decimals).replace('.', ',')}%`;
 };
 
+/** Human elapsed minutes ('52m' / '4h 05m' / '3d 14h') — one formatter for the
+ * floor-plan chips and the Conti tab cards (T10.1: raw '5371 min' unreadable). */
+export const formatElapsed = (minutes: number | null | undefined): string => {
+    if (minutes == null) return '';
+    if (minutes >= 1440) return `${Math.floor(minutes / 1440)}d ${Math.floor((minutes % 1440) / 60)}h`;
+    if (minutes >= 60) return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
+    return `${minutes}m`;
+};
+
 export function getLocale(): string {
     const lang = i18n.language || 'en';
     if (lang.startsWith('it')) return 'it-IT';

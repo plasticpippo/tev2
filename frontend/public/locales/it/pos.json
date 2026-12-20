@@ -124,7 +124,9 @@
       "paying": "In pagamento",
       "removeItem": "Rimuovi dal pagamento",
       "clearSelection": "Svuota",
-      "allPaid": "Tutti gli articoli pagati"
+      "allPaid": "Tutti gli articoli pagati",
+      "nothingToPay": "Nessun articolo da pagare su questo ordine",
+      "saveFirst": "L'ordine non è ancora salvato — salva prima di pagare."
     }
   },
   "order": {
@@ -219,6 +221,7 @@
     "button": "Invia al tavolo",
     "cartTotal": "Totale carrello",
     "sent": "Ordine inviato a {{table}} · {{total}}",
+    "sendConfirm": "Invia {{total}} a {{table}}?",
     "sendFailed": "Impossibile inviare l'ordine al tavolo."
   },
   "tabs": {

@@ -189,7 +189,7 @@ describe('TablesTabsModal', () => {
     expect(await screen.findByRole('button', { name: /Open New Tab/ })).toBeInTheDocument();
   });
 
-  it('auto-sends the cart on a table tap: get-or-create, append, clear, closes', async () => {
+  it('two-tap confirm: first tap arms the tile (no append), second tap on the same table sends', async () => {
     const h = baseHandlers();
     const cart = [mkItem(8), mkItem(2)]; // €10.00
     const existing = mkCheck({ tableId: 't2', items: [mkItem(12.5)] });
@@ -199,11 +199,16 @@ describe('TablesTabsModal', () => {
     );
     renderModal({ cartItems: cart, tableChecks: [existing] }, h);
 
-    // Tables pane is active; tap the occupied table's chip. The existing
-    // check must NOT go through saveTableCheck (a PUT replaces items) —
-    // the cart appends to it directly.
-    fireEvent.click(await screen.findByTitle(/Table 2/));
+    // Tables pane is active; the FIRST tap only arms the tile: no append
+    // path, the armed chip carries the data-armed marker.
+    const tile = await screen.findByTitle(/Table 2/);
+    fireEvent.click(tile);
+    expect(tile).toHaveAttribute('data-armed', 'true');
+    await waitFor(() => expect(appendTableCheckItemsMock).not.toHaveBeenCalled());
 
+    // The SECOND tap of the same tile sends. The existing check must NOT go
+    // through saveTableCheck (a PUT replaces items) — the cart appends to it.
+    fireEvent.click(tile);
     await waitFor(() => {
       expect(saveTableCheckMock).not.toHaveBeenCalled();
       expect(appendTableCheckItemsMock).toHaveBeenCalledWith(existing.id, cart);
@@ -216,6 +221,24 @@ describe('TablesTabsModal', () => {
       'success',
       4000
     );
+  });
+
+  it('first tap on table A then a tap on table B re-arms B and appends nothing', async () => {
+    const h = baseHandlers();
+    renderModal({ cartItems: [mkItem(8)] }, h);
+
+    const tableA = await screen.findByTitle(/Table 1/);
+    const tableB = await screen.findByTitle(/Table 2/);
+    fireEvent.click(tableA);
+    expect(tableA).toHaveAttribute('data-armed', 'true');
+
+    fireEvent.click(tableB);
+    expect(tableB).toHaveAttribute('data-armed', 'true');
+    expect(tableA).not.toHaveAttribute('data-armed');
+    // Re-arming never sends: no append, no cart clear, no close.
+    await waitFor(() => expect(appendTableCheckItemsMock).not.toHaveBeenCalled());
+    expect(h.onCartSent).not.toHaveBeenCalled();
+    expect(h.onClose).not.toHaveBeenCalled();
   });
 
   it('opens the table detail panel when the cart is empty', async () => {
@@ -245,18 +268,38 @@ describe('TablesTabsModal', () => {
     });
   });
 
-  it('toasts and keeps the cart when the auto-send fails', async () => {
+  it('send failure (second tap) toasts and keeps the cart with the arm cleared', async () => {
     const h = baseHandlers();
     saveTableCheckMock.mockRejectedValue(new Error('network down'));
     renderModal({ cartItems: [mkItem(8)] }, h);
 
-    fireEvent.click(await screen.findByTitle(/Table 1/));
+    const tile = await screen.findByTitle(/Table 1/);
+    fireEvent.click(tile); // arm
+    fireEvent.click(tile); // send
 
     await waitFor(() => {
       expect(addToast).toHaveBeenCalledWith('network down', 'error', 5000);
     });
     expect(h.onCartSent).not.toHaveBeenCalled();
     expect(h.onClose).not.toHaveBeenCalled();
+    // The send attempt consumed the arm; the next tap re-arms first.
+    expect(tile).not.toHaveAttribute('data-armed');
+  });
+
+  it('tab card age renders humanized (e.g. 5m), not raw minutes', async () => {
+    const h = baseHandlers();
+    const tab = mkTab({
+      items: [mkItem(4)],
+      createdAt: new Date(Date.now() - 5 * 60000).toISOString(),
+    });
+    renderModal({ tabs: [tab] }, h);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tabs' }));
+
+    // '· <elapsed>' on the card: the humanized unit string, not '{{count}} min'.
+    const age = await screen.findByText(/·\s*\d+[mdh]/);
+    expect(age.textContent).toMatch(/\d+[mdh]/);
+    expect(age.textContent).not.toMatch(/\d+ min$/);
   });
 
   it('tab card Load loads the tab and closes the modal on success', async () => {
