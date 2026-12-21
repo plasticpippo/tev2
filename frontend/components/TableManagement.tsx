@@ -14,6 +14,7 @@ import { FormField } from './ui/FormField';
 import { PageHeader } from './ui/PageHeader';
 import { useToast } from '../contexts/ToastContext';
 import { uploadRoomBackground, removeRoomBackground } from '../services/tableService';
+import { rectsOverlap, PlaneRect } from '../utils/floorPlanPlane';
 
 interface RoomModalProps {
   room?: Room;
@@ -171,6 +172,17 @@ const TableModal: React.FC<TableModalProps> = ({ table, rooms, prefill, onClose,
 
   const { addTable, updateTable, tables } = useTableContext();
 
+  // Bug 038: non-blocking overlap warning, recomputed live from the form
+  // fields against the OTHER tables of the selected room. Save stays allowed.
+  const overlapsOtherTable = (() => {
+    const rect: PlaneRect = { x: parseFloat(x), y: parseFloat(y), width: parseFloat(width), height: parseFloat(height) };
+    if ([rect.x, rect.y, rect.width, rect.height].some(n => isNaN(n))) return false;
+    return tables.some(other =>
+      other.roomId === roomId && other.id !== table?.id &&
+      rectsOverlap(rect, other)
+    );
+  })();
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
@@ -240,6 +252,13 @@ const TableModal: React.FC<TableModalProps> = ({ table, rooms, prefill, onClose,
       {errors.some(error => error.field === 'general') && (
         <div className="mb-4 p-3 bg-red-900 text-red-100 rounded-md">
           {errors.find(error => error.field === 'general')?.message}
+        </div>
+      )}
+
+      {/* Bug 038: amber warning only — overlapping tables still save */}
+      {overlapsOtherTable && (
+        <div className="mb-4 p-3 bg-amber-900 text-amber-100 rounded-md" data-testid="table-overlap-warning">
+          {t('tables.overlapWarning')}
         </div>
       )}
 

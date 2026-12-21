@@ -597,4 +597,157 @@ describe('TableManagement', () => {
       expect(screen.getByText('Failed to fetch rooms')).toBeInTheDocument();
     });
   });
+
+  it('overlap warning renders live in the table modal and save stays enabled (bug 038)', async () => {
+    render(
+      <MockTableProvider>
+        <TableManagement />
+      </MockTableProvider>
+    );
+
+    fireEvent.click(tablesTab());
+    await waitFor(() => {
+      expect(screen.getByText('Table 1')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Add Table/ }));
+    const dialog = await waitFor(() => screen.getByRole('dialog', { name: 'Add Table' }));
+
+    // Defaults (50,50 80x80) already overlap Table 1 (100,50 80x80)
+    expect(within(dialog).getByTestId('table-overlap-warning')).toBeInTheDocument();
+
+    // Move clear of every table: the warning disappears live, no save needed
+    fireEvent.click(within(dialog).getByText('Advanced position & size'));
+    fireEvent.change(within(dialog).getByLabelText('X Position'), { target: { value: '500' } });
+    expect(within(dialog).queryByTestId('table-overlap-warning')).not.toBeInTheDocument();
+
+    // Back over Table 1: warning returns — and Save stays enabled (non-blocking)
+    fireEvent.change(within(dialog).getByLabelText('X Position'), { target: { value: '110' } });
+    expect(within(dialog).getByTestId('table-overlap-warning')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Save' })).not.toBeDisabled();
+  });
+
+  it('delete offers a 30s undo whose action re-creates the table via the context (bug 039)', async () => {
+    const { addToast } = useToast() as unknown as { addToast: ReturnType<typeof vi.fn> };
+    addToast.mockClear();
+
+    fetchMock.mockReset();
+    fetchMock
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => mockRooms })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => mockTables })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ success: true }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ ...mockTables[0], id: 'table-new' }) });
+
+    render(
+      <MockTableProvider>
+        <TableManagement />
+      </MockTableProvider>
+    );
+
+    fireEvent.click(tablesTab());
+    await waitFor(() => {
+      expect(screen.getByText('Table 1')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Delete/ })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    // Row is gone...
+    await waitFor(() => {
+      expect(screen.queryByText('Table 1')).not.toBeInTheDocument();
+    });
+
+    // ...and a 30s toast carries the Undo action with the captured row
+    const undoCall = await waitFor(() => {
+      const call = addToast.mock.calls.find(
+        (c) => c[2] === 30000 && c[3] && typeof c[3].onClick === 'function'
+      );
+      expect(call).toBeDefined();
+      return call;
+    });
+    expect(undoCall![0]).toBe('Table "Table 1" deleted');
+    expect(undoCall![1]).toBe('success');
+    expect(undoCall![3].label).toBe('Undo');
+
+    undoCall![3].onClick();
+
+    // Undo re-creates the table through the context: POST /api/tables with
+    // the captured fields (capacity absent — the row had none)
+    await waitFor(() => {
+      expect(screen.getByText('Table 1')).toBeInTheDocument();
+    });
+    const postCall = fetchMock.mock.calls.find(
+      ([url, init]) => String(url).includes('/api/tables') && (init as RequestInit).method === 'POST'
+    );
+    expect(postCall).toBeDefined();
+    expect(JSON.parse((postCall![1] as RequestInit).body as string)).toEqual({
+      name: 'Table 1',
+      roomId: 'room1',
+      x: 100,
+      y: 50,
+      width: 80,
+      height: 80
+    });
+  });
+
+  it('tables-tab room filter persists across a tab re-entry remount (bug 041)', async () => {
+    const patioTable: Table = {
+      id: 'table3',
+      name: 'Patio Table',
+      x: 20,
+      y: 20,
+      width: 80,
+      height: 80,
+      status: 'available',
+      roomId: 'room2',
+      version: 1,
+      createdAt: '2023-01-01T00:00:00Z',
+      updatedAt: '2023-01-01T00:00:00Z',
+      room: mockRooms[1],
+      checks: []
+    };
+
+    // Tab re-entry = the whole page remounts (admin nav switch), so the data
+    // source must answer on every mount, not just once.
+    fetchMock.mockReset();
+    fetchMock.mockImplementation((url: unknown) =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => (String(url).includes('/api/rooms') ? mockRooms : [...mockTables, patioTable])
+      })
+    );
+
+    const renderPage = () =>
+      render(
+        <MockTableProvider>
+          <TableManagement />
+        </MockTableProvider>
+      );
+
+    const first = renderPage();
+    fireEvent.click(tablesTab());
+    await waitFor(() => {
+      expect(screen.getByText('Table 1')).toBeInTheDocument();
+    });
+
+    // Pick the Main Dining chip: Patio Table (room2) filters out
+    fireEvent.click(screen.getByRole('button', { name: 'Main Dining' }));
+    await waitFor(() => {
+      expect(screen.queryByText('Patio Table')).not.toBeInTheDocument();
+    });
+
+    // Leave the page (unmount) and re-enter: the chip selection survives
+    first.unmount();
+    renderPage();
+    fireEvent.click(tablesTab());
+    await waitFor(() => {
+      expect(screen.getByText('Table 1')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: 'Main Dining' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('Patio Table')).not.toBeInTheDocument();
+
+    // Reset the module-level slot so later runs start unfiltered
+    fireEvent.click(screen.getByRole('button', { name: 'All Rooms' }));
+  });
 });
