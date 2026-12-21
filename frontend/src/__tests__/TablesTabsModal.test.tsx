@@ -151,6 +151,8 @@ const renderModal = (
         tabs={props.tabs ?? []}
         activeTableCheck={null}
         currentUserRole="Admin"
+        assignedTillId={1}
+        currentTillName="Main Bar"
         cartItems={props.cartItems ?? []}
         {...handlers}
       />
@@ -221,6 +223,25 @@ describe('TablesTabsModal', () => {
       'success',
       4000
     );
+  });
+
+  it('auto-send create stamps the session till (bug 014: till-less checks record tillId 0)', async () => {
+    const h = baseHandlers();
+    const cart = [mkItem(4)];
+    saveTableCheckMock.mockResolvedValue(mkCheck({ tableId: 't1', items: cart }));
+    appendTableCheckItemsMock.mockResolvedValue(mkCheck({ tableId: 't1', items: cart }));
+    renderModal({ cartItems: cart }, h);
+
+    // Table 1 has no open check → the send goes through the CREATE path.
+    const tile = await screen.findByTitle(/Table 1/);
+    fireEvent.click(tile); // arm
+    fireEvent.click(tile); // send
+    await waitFor(() =>
+      expect(saveTableCheckMock).toHaveBeenCalledWith(
+        expect.objectContaining({ tableId: 't1', items: [], status: 'open', tillId: 1, tillName: 'Main Bar' })
+      )
+    );
+    await waitFor(() => expect(h.onCartSent).toHaveBeenCalled());
   });
 
   it('first tap on table A then a tap on table B re-arms B and appends nothing', async () => {

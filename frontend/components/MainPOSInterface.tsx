@@ -303,6 +303,8 @@ export const MainPOSInterface: React.FC = () => {
         tabs={appData.tabs}
         activeTableCheck={activeTableCheck}
         currentUserRole={currentUser.role}
+        assignedTillId={assignedTillId}
+        currentTillName={currentTillName}
         onCreateCheck={handleCreateCheck}
         onUpdateCheck={handleUpdateCheck}
         onSaveCheck={handleSaveCheck}

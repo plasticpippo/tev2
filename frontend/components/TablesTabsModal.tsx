@@ -36,6 +36,9 @@ interface TablesTabsModalProps {
   tabs: Tab[];
   activeTableCheck: TableCheck | null;
   currentUserRole: string;
+  // Session till stamped on the auto-send create (014) — matches handleCreateCheck.
+  assignedTillId: number | null;
+  currentTillName: string;
   onCreateCheck: (tableId: string, name?: string) => Promise<void>;
   // Returns null when the update failed (the context handler already toasted)
   onUpdateCheck: (checkId: string, changes: { name: string; items: OrderItem[] }) => Promise<TableCheck | null>;
@@ -74,6 +77,7 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
   onCreateCheck, onUpdateCheck, onSaveCheck, onCloseCheck, onRequestBill,
   onPayCheck, onTransfer, onUpdateTab,
   cartItems, onCartSent, onCreateTab, onLoadCheck, onLoadTab,
+  assignedTillId, currentTillName,
 }) => {
   const { t } = useTranslation(['pos', 'common']);
   const { addToast } = useToast();
@@ -149,6 +153,10 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
               tableId: table.id,
               items: [],
               status: 'open',
+              // 014: without a till on the check, /pay records tillId 0 and
+              // the sale vanishes from per-till closings/analytics — same
+              // fields handleCreateCheck sends.
+              ...(assignedTillId ? { tillId: assignedTillId, tillName: currentTillName } : {}),
             });
         const saved = await api.appendTableCheckItems(order.id, cartItems);
         onCartSent();
