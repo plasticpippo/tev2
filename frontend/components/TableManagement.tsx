@@ -129,9 +129,9 @@ const RoomModal: React.FC<RoomModalProps> = ({ room, onClose, onSave }) => {
               setErrors(errors.filter(error => error.field !== 'description'));
             }
           }}
-          className="w-full p-3 bg-slate-800 border ${
+          className={`w-full p-3 bg-slate-800 border ${
             getFieldError('description') ? 'border-red-500' : 'border-slate-700'
-          } rounded-md"
+          } rounded-md`}
         />
       </FormField>
     </FormModal>
