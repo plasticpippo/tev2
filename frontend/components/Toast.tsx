@@ -1,13 +1,9 @@
 import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { Toast } from '../contexts/ToastContext';
 
 interface ToastProps {
-  toast: {
-    id: string;
-    type: 'success' | 'error' | 'warning' | 'info';
-    message: string;
-    duration?: number;
-  };
+  toast: Toast;
   onClose: () => void;
 }
 
@@ -39,13 +35,26 @@ const Toast: React.FC<ToastProps> = ({ toast, onClose }) => {
   return (
     <div className={`flex items-center justify-between p-4 mb-spacing-xs rounded-lg border shadow-lg text-white ${getToastStyle()} max-w-sm w-full animate-fadeIn`}>
       <span>{toast.message}</span>
-      <button 
-        onClick={onClose}
-        className="ml-4 text-white hover:text-gray-200 focus:outline-none"
-        aria-label={t('common:toast.close')}
-      >
-        &times;
-      </button>
+      <div className="flex items-center gap-1 ml-2 flex-shrink-0">
+        {toast.action && (
+          <button
+            onClick={() => {
+              toast.action!.onClick();
+              onClose();
+            }}
+            className="btn btn-secondary px-3 py-1.5 min-h-9 text-sm"
+          >
+            {toast.action.label}
+          </button>
+        )}
+        <button
+          onClick={onClose}
+          className="text-white hover:text-gray-200 focus:outline-none"
+          aria-label={t('common:toast.close')}
+        >
+          &times;
+        </button>
+      </div>
     </div>
   );
 };

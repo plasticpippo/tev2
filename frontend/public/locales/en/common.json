@@ -30,6 +30,7 @@
     "add": "Add",
     "close": "Close",
     "confirm": "Confirm",
+    "undo": "Undo",
     "login": "Login",
     "logout": "Logout",
     "create": "Create",

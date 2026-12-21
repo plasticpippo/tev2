@@ -6,6 +6,9 @@ import { updatePersistedState } from '../../utils/persistState';
 import { TableManagement } from '../../components/TableManagement';
 import { TableProvider } from '../../components/TableContext';
 import { Room, Table } from '../../../shared/types';
+// Mocked module (see vi.mock below): calling useToast() hands back the shared
+// addToast spy so tests can inspect undo-toast calls.
+import { useToast } from '../../contexts/ToastContext';
 
 // TableProvider depends on the Toast and Session contexts. Mock them so the
 // provider can be exercised in isolation (stable identities across renders so

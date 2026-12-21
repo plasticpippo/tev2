@@ -559,10 +559,13 @@ export const TableManagement: React.FC<TableManagementProps> = () => {
     setLayoutMode,
     isFetching,
     error,
+    addRoom,
+    addTable,
     deleteRoom,
     deleteTable,
     refreshData
   } = useTableContext();
+  const { addToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<'rooms' | 'tables' | 'layout'>('layout');
   const [isRoomModalOpen, setIsRoomModalOpen] = useState(false);
@@ -686,6 +689,16 @@ export const TableManagement: React.FC<TableManagementProps> = () => {
       try {
         await deleteRoom(deletingRoom.id);
         setDeleteError(null);
+        // Capture the row before the state drops it: a 30s toast lets the
+        // admin undo the deletion by re-creating the room (bug 039).
+        const { name, description } = deletingRoom;
+        addToast(t('tables.roomDeletedUndo', { name }), 'success', 30000, {
+          label: t('common:buttons.undo'),
+          onClick: () => {
+            addRoom({ name, description: description || undefined })
+              .catch(() => { /* the context already surfaces the error via toast */ });
+          },
+        });
         setDeletingRoom(null);
         if (selectedRoomId === deletingRoom.id) {
           setSelectedRoomId(null);
@@ -705,6 +718,23 @@ export const TableManagement: React.FC<TableManagementProps> = () => {
       try {
         await deleteTable(deletingTable.id);
         setDeleteError(null);
+        // Capture the row before the state drops it: a 30s toast lets the
+        // admin undo the deletion by re-creating the table (bug 039).
+        const { name, roomId, x, y, width, height, capacity } = deletingTable;
+        addToast(t('tables.tableDeletedUndo', { name }), 'success', 30000, {
+          label: t('common:buttons.undo'),
+          onClick: () => {
+            addTable({
+              name,
+              roomId,
+              x,
+              y,
+              width,
+              height,
+              ...(capacity != null ? { capacity } : {})
+            }).catch(() => { /* the context already surfaces the error via toast */ });
+          },
+        });
         setDeletingTable(null);
       } catch (err) {
         setDeleteError(t('tables.deleteFailed', {
