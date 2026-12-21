@@ -719,9 +719,18 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             {a}
           </button>
         ))}
+        {/* 008: tender exactly what is due — no keyboard detour, no change */}
+        <button
+          type="button"
+          onClick={() => setTenderedInput(String(cashDue))}
+          className="flex-1 min-h-11 font-semibold py-2 px-2 rounded-md bg-slate-700 hover:bg-slate-600 text-white text-sm transition"
+          aria-label={t('payment.exactAmount')}
+        >
+          {t('payment.exactAmount')}
+        </button>
       </div>
       {changeDue !== null ? (
-        <div className="flex justify-between mb-2">
+        <div className={`flex justify-between mb-2 ${changeDue > 0 ? 'text-2xl font-bold text-amber-300' : ''}`}>
           <span className={changeDue > 0 ? 'text-amber-300' : 'text-slate-400'}>
             {changeDue > 0 ? t('payment.changeDue') : t('payment.noChange')}
           </span>

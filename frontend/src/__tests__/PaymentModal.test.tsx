@@ -415,3 +415,22 @@ describe('PaymentModal idempotency-key stability (plain cart flow)', () => {
     expect(onConfirmPayment.mock.calls[1][4]).not.toBe(key1);
   });
 });
+  it('the exact-amount button fills the tendered input with the total (bug 008)', async () => {
+    render(
+      <ToastProvider>
+        <PaymentModal {...props} isOpen />
+        <ToastContainer />
+      </ToastProvider>
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Pay with CASH' }));
+    await screen.findByLabelText('Amount Received');
+    fireEvent.click(screen.getByRole('button', { name: 'Exact amount' }));
+
+    // 2 × €10 inclusive → exact tender = €20: no change, confirm enabled.
+    expect(screen.getByLabelText('Amount Received')).toHaveValue(20);
+    expect(screen.getByText('No change due')).toBeInTheDocument();
+    expect(screen.queryByText('Change due')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pay with CASH' })).toBeEnabled();
+  });
+
