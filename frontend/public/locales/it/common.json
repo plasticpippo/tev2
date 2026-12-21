@@ -1,4 +1,27 @@
 {
+  "validation": {
+    "nameNotString": "Il nome deve essere una stringa",
+    "nameTooShort": "Il nome deve contenere almeno 1 carattere",
+    "nameTooLong": "Il nome non può superare {{max}} caratteri",
+    "nameInvalidChars": "Il nome può contenere solo lettere, numeri, spazi e i caratteri - _ ( ) , . ' &",
+    "descriptionNotString": "La descrizione deve essere una stringa",
+    "descriptionTooLong": "La descrizione non può superare {{max}} caratteri",
+    "inputTooLong": "Il valore non può superare {{max}} caratteri",
+    "roomNameRequired": "Il nome della sala è obbligatorio",
+    "roomNameEmpty": "Il nome della sala non può essere vuoto",
+    "roomNameDuplicate": "Esiste già una sala con questo nome",
+    "roomInvalidChars": "Il nome della sala contiene caratteri non validi",
+    "tableNameRequired": "Il nome del tavolo è obbligatorio",
+    "tableNameEmpty": "Il nome del tavolo non può essere vuoto",
+    "tableNameDuplicate": "Esiste già un tavolo con questo nome nella sala selezionata",
+    "roomRequired": "La selezione della sala è obbligatoria",
+    "roomNotExist": "La sala selezionata non esiste",
+    "positionInvalid": "La posizione deve essere un numero valido",
+    "positionRange": "La posizione deve essere compresa tra {{min}} e {{max}}",
+    "sizeInvalid": "La dimensione deve essere un numero valido",
+    "sizeRange": "La dimensione deve essere compresa tra {{min}} e {{max}}",
+    "statusInvalid": "Stato del tavolo non valido"
+  },
   "buttons": {
     "save": "Salva",
     "cancel": "Annulla",

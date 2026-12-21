@@ -339,8 +339,8 @@ export const validateRoomName = (name: string, existingNames: string[] = [], t?:
     return translate('errors:validation.duplicate');
   }
 
-  // Check for special characters that might cause issues
-  if (!/^[a-zA-Z0-9\s\-_(),.'&]+$/.test(name)) {
+  // Check for special characters that might cause issues (bug 034: Unicode letters — à è é …)
+  if (!/^[\p{L}\p{M}\p{N}\s\-_(),.'&]+$/u.test(name)) {
     return translate('errors:validation.invalidFormat');
   }
 

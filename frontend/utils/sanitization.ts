@@ -10,13 +10,15 @@
  * - Any use of dangerouslySetInnerHTML (should sanitize before using)
  */
 
+import i18n from '../src/i18n';
+
 // Constants for validation (must match backend exactly)
 const NAME_MIN_LENGTH = 1;
 const NAME_MAX_LENGTH = 100;
 const DESCRIPTION_MAX_LENGTH = 500;
 
-// Regex for valid name characters (alphanumeric, spaces, hyphens, underscores)
-const NAME_REGEX = /^[a-zA-Z0-9\s\-_]+$/;
+// Regex for valid name characters (must match backend/src/utils/sanitization.ts exactly — bug 034)
+const NAME_REGEX = /^[\p{L}\p{M}\p{N}\s\-_(),.'&]+$/u;
 
 // Regex for stripping HTML tags
 const HTML_TAG_REGEX = /<[^>]*>/g;
@@ -70,7 +72,7 @@ export function sanitizeHtml(input: string): string {
  */
 export function sanitizeName(name: string): string {
   if (typeof name !== 'string') {
-    throw new SanitizationError('Name must be a string');
+    throw new SanitizationError(i18n.t('validation.nameNotString') as string);
   }
 
   // Strip HTML tags
@@ -81,22 +83,18 @@ export function sanitizeName(name: string): string {
 
   // Validate length
   if (sanitized.length < NAME_MIN_LENGTH) {
-    throw new SanitizationError(
-      `Name must be at least ${NAME_MIN_LENGTH} character${NAME_MIN_LENGTH === 1 ? '' : 's'} long`
-    );
+    throw new SanitizationError(i18n.t('validation.nameTooShort') as string);
   }
 
   if (sanitized.length > NAME_MAX_LENGTH) {
     throw new SanitizationError(
-      `Name must not exceed ${NAME_MAX_LENGTH} characters`
+      i18n.t('validation.nameTooLong', { max: NAME_MAX_LENGTH }) as string
     );
   }
 
   // Validate allowed characters
   if (!NAME_REGEX.test(sanitized)) {
-    throw new SanitizationError(
-      'Name can only contain letters, numbers, spaces, hyphens, and underscores'
-    );
+    throw new SanitizationError(i18n.t('validation.nameInvalidChars') as string);
   }
 
   return sanitized;
@@ -114,7 +112,7 @@ export function sanitizeName(name: string): string {
  */
 export function sanitizeDescription(description: string): string {
   if (typeof description !== 'string') {
-    throw new SanitizationError('Description must be a string');
+    throw new SanitizationError(i18n.t('validation.descriptionNotString') as string);
   }
 
   // Strip HTML tags
@@ -126,7 +124,7 @@ export function sanitizeDescription(description: string): string {
   // Validate max length
   if (sanitized.length > DESCRIPTION_MAX_LENGTH) {
     throw new SanitizationError(
-      `Description must not exceed ${DESCRIPTION_MAX_LENGTH} characters`
+      i18n.t('validation.descriptionTooLong', { max: DESCRIPTION_MAX_LENGTH }) as string
     );
   }
 
@@ -171,7 +169,7 @@ export function sanitizeString(input: string, maxLength?: number): string {
 
   // Check max length if specified
   if (maxLength !== undefined && sanitized.length > maxLength) {
-    throw new SanitizationError(`Input must not exceed ${maxLength} characters`);
+    throw new SanitizationError(i18n.t('validation.inputTooLong', { max: maxLength }) as string);
   }
 
   return sanitized;
@@ -191,7 +189,7 @@ export function sanitizeOptionalName(name: string | null | undefined): string | 
   }
 
   if (typeof name !== 'string') {
-    throw new SanitizationError('Name must be a string');
+    throw new SanitizationError(i18n.t('validation.nameNotString') as string);
   }
 
   const trimmed = name.trim();
@@ -219,7 +217,7 @@ export function sanitizeOptionalDescription(
   }
 
   if (typeof description !== 'string') {
-    throw new SanitizationError('Description must be a string');
+    throw new SanitizationError(i18n.t('validation.descriptionNotString') as string);
   }
 
   const trimmed = description.trim();

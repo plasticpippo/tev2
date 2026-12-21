@@ -1,4 +1,5 @@
 // Validation functions for room and table data
+import i18n from '../src/i18n';
 
 export interface ValidationError {
   field: string;
@@ -8,24 +9,24 @@ export interface ValidationError {
 // Room validation functions
 export const validateRoomName = (name: string, existingNames: string[] = []): string | null => {
   if (!name || typeof name !== 'string') {
-    return 'Room name is required';
+    return i18n.t('validation.roomNameRequired') as string;
   }
 
   if (name.trim().length === 0) {
-    return 'Room name cannot be empty';
+    return i18n.t('validation.roomNameEmpty') as string;
   }
 
   if (name.length > 100) {
-    return 'Room name must be 100 characters or less';
+    return i18n.t('validation.nameTooLong', { max: 100 }) as string;
   }
 
   if (existingNames.some(n => n.toLowerCase() === name.trim().toLowerCase() && n !== name)) {
-    return 'A room with this name already exists';
+    return i18n.t('validation.roomNameDuplicate') as string;
   }
 
-  // Check for special characters that might cause issues
-  if (!/^[a-zA-Z0-9\s\-_(),.'&]+$/.test(name)) {
-    return 'Room name contains invalid characters';
+  // Check for special characters that might cause issues (bug 034: Unicode letters — à è é …)
+  if (!/^[\p{L}\p{M}\p{N}\s\-_(),.'&]+$/u.test(name)) {
+    return i18n.t('validation.roomInvalidChars') as string;
   }
 
   return null;
@@ -33,7 +34,7 @@ export const validateRoomName = (name: string, existingNames: string[] = []): st
 
 export const validateRoomDescription = (description: string): string | null => {
   if (description && description.length > 500) {
-    return 'Description must be 500 characters or less';
+    return i18n.t('validation.descriptionTooLong', { max: 500 }) as string;
   }
 
   return null;
@@ -61,24 +62,24 @@ export const validateRoom = (room: any, allRooms: any[] = []): { isValid: boolea
 // Table validation functions
 export const validateTableName = (name: string, existingNames: string[] = []): string | null => {
   if (!name || typeof name !== 'string') {
-    return 'Table name is required';
+    return i18n.t('validation.tableNameRequired') as string;
   }
 
   if (name.trim().length === 0) {
-    return 'Table name cannot be empty';
+    return i18n.t('validation.tableNameEmpty') as string;
   }
 
   if (name.length > 50) {
-    return 'Table name must be 50 characters or less';
+    return i18n.t('validation.nameTooLong', { max: 50 }) as string;
   }
 
   if (existingNames.some(n => n.toLowerCase() === name.trim().toLowerCase() && n !== name)) {
-    return 'A table with this name already exists in the selected room';
+    return i18n.t('validation.tableNameDuplicate') as string;
   }
 
-  // Check for special characters that might cause issues
-  if (!/^[a-zA-Z0-9\s\-_(),.'&]+$/.test(name)) {
-    return 'Table name contains invalid characters';
+  // Check for special characters that might cause issues (bug 034: Unicode letters — à è é …)
+  if (!/^[\p{L}\p{M}\p{N}\s\-_(),.'&]+$/u.test(name)) {
+    return i18n.t('validation.nameInvalidChars') as string;
   }
 
   return null;
@@ -86,11 +87,11 @@ export const validateTableName = (name: string, existingNames: string[] = []): s
 
 export const validateTableRoomId = (roomId: string, allRoomIds: string[]): string | null => {
   if (!roomId || typeof roomId !== 'string') {
-    return 'Room selection is required';
+    return i18n.t('validation.roomRequired') as string;
   }
 
   if (!allRoomIds.includes(roomId)) {
-    return 'Selected room does not exist';
+    return i18n.t('validation.roomNotExist') as string;
   }
 
   return null;
@@ -98,19 +99,19 @@ export const validateTableRoomId = (roomId: string, allRoomIds: string[]): strin
 
 export const validateTablePosition = (x: number, y: number): string | null => {
   if (typeof x !== 'number' || isNaN(x)) {
-    return 'X position must be a valid number';
+    return i18n.t('validation.positionInvalid') as string;
   }
 
   if (typeof y !== 'number' || isNaN(y)) {
-    return 'Y position must be a valid number';
+    return i18n.t('validation.positionInvalid') as string;
   }
 
   if (x < 0 || x > 10000) {
-    return 'X position must be between 0 and 10000';
+    return i18n.t('validation.positionRange', { min: 0, max: 10000 }) as string;
   }
 
   if (y < 0 || y > 10000) {
-    return 'Y position must be between 0 and 10000';
+    return i18n.t('validation.positionRange', { min: 0, max: 10000 }) as string;
   }
 
   return null;
@@ -118,19 +119,19 @@ export const validateTablePosition = (x: number, y: number): string | null => {
 
 export const validateTableSize = (width: number, height: number): string | null => {
   if (typeof width !== 'number' || isNaN(width)) {
-    return 'Width must be a valid number';
+    return i18n.t('validation.sizeInvalid') as string;
   }
 
   if (typeof height !== 'number' || isNaN(height)) {
-    return 'Height must be a valid number';
+    return i18n.t('validation.sizeInvalid') as string;
   }
 
   if (width < 20 || width > 500) {
-    return 'Width must be between 20 and 500 pixels';
+    return i18n.t('validation.sizeRange', { min: 20, max: 500 }) as string;
   }
 
   if (height < 20 || height > 500) {
-    return 'Height must be between 20 and 500 pixels';
+    return i18n.t('validation.sizeRange', { min: 20, max: 500 }) as string;
   }
 
   return null;
@@ -139,7 +140,7 @@ export const validateTableSize = (width: number, height: number): string | null 
 export const validateTableStatus = (status: string): string | null => {
   const validStatuses = ['available', 'occupied', 'reserved', 'unavailable', 'bill_requested'];
   if (!validStatuses.includes(status)) {
-    return 'Invalid table status';
+    return i18n.t('validation.statusInvalid') as string;
   }
 
   return null;
@@ -148,7 +149,7 @@ export const validateTableStatus = (status: string): string | null => {
 export const validateTable = (table: any, allRooms: any[], allTables: any[] = []): { isValid: boolean; errors: ValidationError[] } => {
   const errors: ValidationError[] = [];
 
-  const nameError = validateTableName(table.name, 
+  const nameError = validateTableName(table.name,
     allTables
       .filter(t => t.roomId === table.roomId && t.id !== table.id) // Only check tables in the same room
       .map(t => t.name)

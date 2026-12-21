@@ -1,4 +1,27 @@
 {
+  "validation": {
+    "nameNotString": "Name must be a string",
+    "nameTooShort": "Name must be at least 1 character long",
+    "nameTooLong": "Name must not exceed {{max}} characters",
+    "nameInvalidChars": "Name can only contain letters, numbers, spaces, and - _ ( ) , . ' &",
+    "descriptionNotString": "Description must be a string",
+    "descriptionTooLong": "Description must not exceed {{max}} characters",
+    "inputTooLong": "Input must not exceed {{max}} characters",
+    "roomNameRequired": "Room name is required",
+    "roomNameEmpty": "Room name cannot be empty",
+    "roomNameDuplicate": "A room with this name already exists",
+    "roomInvalidChars": "Room name contains invalid characters",
+    "tableNameRequired": "Table name is required",
+    "tableNameEmpty": "Table name cannot be empty",
+    "tableNameDuplicate": "A table with this name already exists in the selected room",
+    "roomRequired": "Room selection is required",
+    "roomNotExist": "Selected room does not exist",
+    "positionInvalid": "Position must be a valid number",
+    "positionRange": "Position must be between {{min}} and {{max}}",
+    "sizeInvalid": "Size must be a valid number",
+    "sizeRange": "Size must be between {{min}} and {{max}}",
+    "statusInvalid": "Invalid table status"
+  },
   "buttons": {
     "save": "Save",
     "cancel": "Cancel",
