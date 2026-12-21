@@ -17,7 +17,9 @@ interface ClosingSummary {
   tills: { [key: string]: { transactions: number; total: number } };
 }
 
-function normalizePaymentMethod(method: string | null | undefined): string {
+// Exported for salesExport: the CSV needs the same canonical grouping as the
+// closing summaries (stored casings 'Cash'/'CASH'/'cash' → one method).
+export function normalizePaymentMethod(method: string | null | undefined): string {
   if (!method) return 'other';
   const normalized = method.toLowerCase();
   return VALID_PAYMENT_METHODS.includes(normalized as any) ? normalized : 'other';

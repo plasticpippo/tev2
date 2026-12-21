@@ -138,7 +138,7 @@ describe('GET /api/analytics/export/sales', () => {
       expect(res.headers['x-cache']).toBeUndefined();
       expect(res.text.startsWith('\ufeff')).toBe(true);
       expect(res.text).toContain(HEADER_EN);
-      expect(res.text).toContain('2026-04-02;000123;completed;card;10,00;2,20;1,00;13,20;Alice;3;Bar;Mario Rossi;');
+      expect(res.text).toContain('2026-04-02;000123;completata;Card;10,00;2,20;1,00;13,20;Alice;3;Bar;Mario Rossi;');
       expect(res.text.includes('\r\n')).toBe(true);
       // no bare-LF line endings anywhere
       expect(res.text.replace(/\r\n/g, '')).not.toContain('\n');
@@ -171,7 +171,7 @@ describe('GET /api/analytics/export/sales', () => {
         .set('Authorization', 'Bearer x');
 
       expect(res.status).toBe(200);
-      expect(res.text).toContain('Data;N. Ricevuta;Stato;Metodo di Pagamento;Subtotale;IVA;Mancia;Totale;Operatore;ID Cassa;Cassa;Cliente;Motivo Annullamento');
+      expect(res.text).toContain('Data (giornata lavorativa);N. Ricevuta;Stato;Metodo di Pagamento;Subtotale;IVA;Mancia;Totale;Operatore;ID Cassa;Cassa;Cliente;Motivo Annullamento');
     });
 
     it('includes voided transactions with their reason and no receipt cells', async () => {
@@ -187,7 +187,7 @@ describe('GET /api/analytics/export/sales', () => {
         .set('Authorization', 'Bearer x');
 
       expect(res.status).toBe(200);
-      expect(res.text).toContain('2026-04-02;;voided;card;10,00;2,20;1,00;13,20;Alice;3;Bar;;customer left');
+      expect(res.text).toContain('2026-04-02;;annullata;Card;10,00;2,20;1,00;13,20;Alice;3;Bar;;customer left');
       // Voids must NOT be filtered out of the query.
       const arg = db.transaction.findMany.mock.calls[0][0];
       expect(arg.where).not.toHaveProperty('status');
@@ -312,6 +312,38 @@ describe('GET /api/analytics/export/sales', () => {
         if (prev === undefined) delete process.env.CLOUD_MODE;
         else process.env.CLOUD_MODE = prev;
       }
+    });
+  });
+
+  describe('display normalization (bug 023)', () => {
+    it('folds stored payment-method casings into one pivot label (CASH → Cash)', async () => {
+      const { app, db } = loadApp();
+      db.settings.findFirst.mockResolvedValue(null);
+      db.transaction.count.mockResolvedValue(1);
+      db.transaction.findMany.mockResolvedValue([txRow({ paymentMethod: 'CASH' })]);
+
+      const res = await request(app)
+        .get('/api/analytics/export/sales?from=2026-04-01&to=2026-04-30')
+        .set('Authorization', 'Bearer x');
+
+      expect(res.status).toBe(200);
+      expect(res.text).toContain('completata;Cash;');
+    });
+
+    it('renders an em dash for till-less legacy rows instead of a blank Cassa', () => {
+      const csv = buildSalesCsv([csvRow({ tillId: '0', tillName: '' })]);
+      expect(csv).toContain(';0;—;');
+    });
+
+    it('maps statuses to Italian labels (completed → completata, voided → annullata)', () => {
+      const csv = buildSalesCsv([csvRow({ status: 'completed' }), csvRow({ status: 'voided' })]);
+      expect(csv).toContain(';completata;');
+      expect(csv).toContain(';annullata;');
+    });
+
+    it('dates the Data header as the business day', () => {
+      const csv = buildSalesCsv([], 'it');
+      expect(csv).toContain('Data (giornata lavorativa);N. Ricevuta');
     });
   });
 });

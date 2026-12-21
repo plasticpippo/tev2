@@ -2,6 +2,7 @@ import { db } from '../db';
 import { getBusinessDayRange, BusinessDayConfig } from '../utils/businessDay';
 import { decimalToNumber } from '../utils/money';
 import { businessDayKeyOf, SettingsConfig } from './analyticsService';
+import { normalizePaymentMethod } from './dailyClosingService';
 
 // ---------------------------------------------------------------------------
 // Raw sales ledger export (accountant CSV): transaction-level rows, voids
@@ -83,7 +84,16 @@ export const getRawSalesRows = async (from: string, to: string, settings?: Setti
 
 const CSV_HEADERS: Record<string, string[]> = {
   en: ['Date', 'Receipt No.', 'Status', 'Payment Method', 'Subtotal', 'Tax', 'Tip', 'Total', 'Staff', 'Till ID', 'Till', 'Customer', 'Void Reason'],
-  it: ['Data', 'N. Ricevuta', 'Stato', 'Metodo di Pagamento', 'Subtotale', 'IVA', 'Mancia', 'Totale', 'Operatore', 'ID Cassa', 'Cassa', 'Cliente', 'Motivo Annullamento'],
+  it: ['Data (giornata lavorativa)', 'N. Ricevuta', 'Stato', 'Metodo di Pagamento', 'Subtotale', 'IVA', 'Mancia', 'Totale', 'Operatore', 'ID Cassa', 'Cassa', 'Cliente', 'Motivo Annullamento'],
+};
+
+// bug 023: the CSV carries display values, not raw stored casing — one pivot
+// group per method ('CASH'/'cash' → 'Cash', like the UI), Italian status
+// labels, and an em dash for till-less legacy rows (tillId 0 → blank 'Cassa').
+const STATUS_LABELS: Record<string, string> = { completed: 'completata', voided: 'annullata' };
+const displayPaymentMethod = (method: string): string => {
+  const normalized = normalizePaymentMethod(method);
+  return normalized.charAt(0).toUpperCase() + normalized.slice(1);
 };
 
 // Italian-Excel money: comma decimal separator. Money columns are numeric by
@@ -100,15 +110,15 @@ export const buildSalesCsv = (rows: RawSalesRow[], lang: string = 'en'): string 
   const cellsOf = (r: RawSalesRow): string[] => [
     r.date,
     r.receiptNumber,
-    r.status,
-    r.paymentMethod,
+    STATUS_LABELS[r.status] ?? r.status,
+    displayPaymentMethod(r.paymentMethod),
     money(r.subtotal),
     money(r.tax),
     money(r.tip),
     money(r.total),
     r.staffName,
     r.tillId,
-    r.tillName,
+    r.tillName || '—',
     r.customerName,
     r.voidReason,
   ];
