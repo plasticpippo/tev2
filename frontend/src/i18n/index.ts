@@ -70,9 +70,10 @@ export const initializeI18n = async (): Promise<void> => {
     // Wait for i18n initialization to complete
     await i18n;
 
-    // Preload only the critical 'common' namespace
-    // Using loadNamespaces ensures translations are available
-    await i18n.loadNamespaces(['common']);
+    // Preload the critical namespaces: 'common' for the shell and 'admin' for
+    // the admin panel — the dashboard sidebar keys (navigation.*, nav.*)
+    // live there, and without preloading the first paint flashes raw keys.
+    await i18n.loadNamespaces(['common', 'admin']);
 
     // Verify translations are loaded by checking if a known key exists
     // This ensures the backend has actually loaded the translations
