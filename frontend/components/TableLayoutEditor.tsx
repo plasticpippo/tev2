@@ -4,7 +4,7 @@ import { useTableContext } from './TableContext';
 import { Table } from '@shared/types';
 import { STATUS_COLOR } from './floorplan/tableStatusStyles';
 import {
-  PLANE_WIDTH, PLANE_HEIGHT_DEFAULT, planeHeightForImage, planeFitScale, screenToPlane,
+  PLANE_WIDTH, PLANE_HEIGHT_DEFAULT, planeHeightForImage, planeFitScale, screenToPlane, planeChromeSize,
 } from '../utils/floorPlanPlane';
 
 // Canvas-first layout editor. A single "Edit layout" toggle replaces the old
@@ -355,7 +355,12 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
                   onPointerCancel={handleChipPointerUp}
                   title={`${table.name} - ${getStatusText(table.status)}`}
                 >
-                  <span className="text-sm font-bold truncate px-1 max-w-full">{table.name}</span>
+                  <span
+                    className="text-sm font-bold truncate px-1 max-w-full"
+                    style={{ fontSize: `${planeChromeSize(14, 12, scale)}px` }}
+                  >
+                    {table.name}
+                  </span>
 
                   {/* Resize handle (edit mode, selected table only) */}
                   {isEditing && selectedTableId === table.id && (
@@ -364,8 +369,12 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
                       onPointerMove={handleResizePointerMove}
                       onPointerUp={handleResizePointerUp}
                       onPointerCancel={handleResizePointerUp}
-                      className="absolute -bottom-1.5 -right-1.5 w-5 h-5 bg-amber-400 rounded-full
+                      className="absolute -bottom-1.5 -right-1.5 bg-amber-400 rounded-full
                                  border-2 border-slate-900 cursor-nwse-resize touch-none z-20"
+                      style={{
+                        width: `${planeChromeSize(20, 28, scale)}px`,
+                        height: `${planeChromeSize(20, 28, scale)}px`,
+                      }}
                       role="button"
                       aria-label={t('tableLayoutEditor.resize', { name: table.name })}
                     />
@@ -374,43 +383,49 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
               );
             })}
 
-            {/* Mode indicator */}
-            {isEditing && (
-              <div className="absolute top-4 left-4 bg-amber-600 text-white px-3 py-2 rounded-md text-sm font-bold shadow-lg flex items-center gap-2 pointer-events-none">
-                <span className="w-2 h-2 bg-white rounded-full animate-pulse"></span>
-                {t('tableLayoutEditor.editMode')}
               </div>
-            )}
 
-            {/* Table count indicator */}
-            <div className="absolute top-4 right-4 bg-slate-700 text-white px-3 py-2 rounded-md text-xs font-medium shadow-lg pointer-events-none">
-              {t('tableLayoutEditor.tableCount', { count: roomTables.length })}
-            </div>
+              {/* Chrome overlays (bug 035) render OUTSIDE the scaled plane, as
+                  siblings in the unscaled sizing box, so the legend, badges and
+                  mode chip stay screen-readable at any fit scale (tall
+                  background planes scale to ~0.2). pointer-events-none keeps
+                  canvas taps reaching the plane, not the overlays. */}
+              {/* Mode indicator */}
+              {isEditing && (
+                <div className="absolute top-4 left-4 bg-amber-600 text-white px-3 py-2 rounded-md text-sm font-bold shadow-lg flex items-center gap-2 pointer-events-none">
+                  <span className="w-2 h-2 bg-white rounded-full animate-pulse"></span>
+                  {t('tableLayoutEditor.editMode')}
+                </div>
+              )}
 
-            {/* Status legend */}
-            <div className="absolute bottom-4 left-4 bg-slate-900/90 backdrop-blur-sm rounded-lg p-3 text-xs space-y-2 pointer-events-none">
-              <p className="font-bold text-slate-300 mb-2">{t('tableLayoutEditor.tableStatus')}</p>
-              <div className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full bg-emerald-500"></div>
-                <span className="text-slate-400">{t('tableLayoutEditor.statusAvailable')}</span>
+              {/* Table count indicator */}
+              <div className="absolute top-4 right-4 bg-slate-700 text-white px-3 py-2 rounded-md text-xs font-medium shadow-lg pointer-events-none">
+                {t('tableLayoutEditor.tableCount', { count: roomTables.length })}
               </div>
-              <div className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full bg-red-500"></div>
-                <span className="text-slate-400">{t('tableLayoutEditor.statusOccupied')}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full bg-amber-400"></div>
-                <span className="text-slate-400">{t('tableLayoutEditor.statusBillRequested')}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full bg-sky-500 border border-sky-600 border-dashed"></div>
-                <span className="text-slate-400">{t('tableLayoutEditor.statusReserved')}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full bg-slate-500 opacity-50"></div>
-                <span className="text-slate-400">{t('tableLayoutEditor.statusUnavailable')}</span>
-              </div>
-            </div>
+
+              {/* Status legend */}
+              <div className="absolute bottom-4 left-4 bg-slate-900/90 backdrop-blur-sm rounded-lg p-3 text-xs space-y-2 pointer-events-none">
+                <p className="font-bold text-slate-300 mb-2">{t('tableLayoutEditor.tableStatus')}</p>
+                <div className="flex items-center gap-2">
+                  <div className="w-3 h-3 rounded-full bg-emerald-500"></div>
+                  <span className="text-slate-400">{t('tableLayoutEditor.statusAvailable')}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="w-3 h-3 rounded-full bg-red-500"></div>
+                  <span className="text-slate-400">{t('tableLayoutEditor.statusOccupied')}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="w-3 h-3 rounded-full bg-amber-400"></div>
+                  <span className="text-slate-400">{t('tableLayoutEditor.statusBillRequested')}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="w-3 h-3 rounded-full bg-sky-500 border border-sky-600 border-dashed"></div>
+                  <span className="text-slate-400">{t('tableLayoutEditor.statusReserved')}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="w-3 h-3 rounded-full bg-slate-500 opacity-50"></div>
+                  <span className="text-slate-400">{t('tableLayoutEditor.statusUnavailable')}</span>
+                </div>
               </div>
             </div>
           </div>

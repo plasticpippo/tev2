@@ -22,3 +22,9 @@ export const planeFitScale = (availWidth: number, availHeight: number, planeHeig
 
 // Pointer deltas happen on the scaled plane; storage is unscaled plane px.
 export const screenToPlane = (screenDelta: number, scale: number): number => screenDelta / scale;
+
+// Counter-scale helper (bug 035): plane-sized UI chrome — tile labels, resize
+// handles — needs a minimum effective size on screen at any fit scale, while
+// plane content (tiles) stays scaled. Returns plane px.
+export const planeChromeSize = (basePlanePx: number, minScreenPx: number, scale: number): number =>
+  Math.max(basePlanePx, Math.ceil(minScreenPx / (scale > 0 ? scale : 1)));
