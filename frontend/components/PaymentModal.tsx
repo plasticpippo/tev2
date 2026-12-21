@@ -826,7 +826,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
           {!fullyPaid && !nothingToPay && renderSwitcher()}
 
-          <div className="flex-grow min-h-0 overflow-y-auto pb-4">
+          <div className="flex-grow min-h-0 overflow-y-auto pb-4 modal-scroll-content">
             {fullyPaid ? (
               <p className="text-green-400 text-center font-semibold py-8 text-lg">
                 {paidLabel}
@@ -1087,7 +1087,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
         {cartPartialAvailable && !offline && renderSwitcher()}
 
-        <div className="flex-grow min-h-0 overflow-y-auto pb-4">
+        <div className="flex-grow min-h-0 overflow-y-auto pb-4 modal-scroll-content">
           <div className="md:grid md:grid-cols-2 md:gap-6">
             {/* Left column: discount (admin, collapsed by default) + tip */}
             <div>

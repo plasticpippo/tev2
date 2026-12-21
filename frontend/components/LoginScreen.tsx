@@ -597,13 +597,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
 
   return (
     <div className="fixed inset-0 flex items-center justify-center z-50 p-4 bg-slate-900">
-      <div className="w-full max-w-sm p-8 rounded-2xl shadow-2xl relative bg-slate-800 border border-slate-700">
+      <div className="w-full max-w-sm p-8 rounded-2xl shadow-2xl relative bg-slate-800 border border-slate-700 max-h-[92vh] overflow-y-auto">
         {/* Language Switcher in top right corner */}
         <div className="absolute top-4 right-4">
           <LanguageSwitcher />
         </div>
         <h2 className="text-center text-3xl font-bold text-amber-400 mb-2">{t('login.title')}</h2>
-        <p className="text-center text-slate-400 mb-6">
           {t('login.till')}: <span className={`font-bold ${assignedTillId ? 'text-white' : 'text-red-400'}`}>{currentTillName}</span>
         </p>
         {loginBody}
