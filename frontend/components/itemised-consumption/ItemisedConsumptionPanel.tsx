@@ -82,7 +82,7 @@ export const ItemisedConsumptionPanel: React.FC<ItemisedConsumptionPanelProps> =
                 {consumptionTotals.map((total) => (
                   <tr key={total.stockItemId} className="hover:bg-slate-750">
                     <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-300">{total.stockItemName}</td>
-                    <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-300">{total.stockItemType}</td>
+                    <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-300">{total.stockItemType === 'Ingredient' ? t('stockItems.types.ingredient') : t('stockItems.types.sellableGood')}</td>
                     <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-300 font-semibold">{total.totalQuantity}</td>
                   </tr>
                 ))}
