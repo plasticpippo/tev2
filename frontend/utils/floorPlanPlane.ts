@@ -20,6 +20,21 @@ export const planeFitScale = (availWidth: number, availHeight: number, planeHeig
   return Math.min(availWidth / PLANE_WIDTH, availHeight / planeHeight);
 };
 
+// Plane rects (x/y/width/height) used by both the layout editor and the
+// table form. Width/height are the stored plane extents.
+export interface PlaneRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+// Bug 038: axis-aligned overlap test. Touching edges share no area, so only a
+// strictly positive intersection counts (>= would flag tables that merely abut).
+export const rectsOverlap = (a: PlaneRect, b: PlaneRect): boolean =>
+  a.x < b.x + b.width && a.x + a.width > b.x &&
+  a.y < b.y + b.height && a.y + a.height > b.y;
+
 // Pointer deltas happen on the scaled plane; storage is unscaled plane px.
 export const screenToPlane = (screenDelta: number, scale: number): number => screenDelta / scale;
 

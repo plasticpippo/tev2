@@ -10,6 +10,22 @@ export type SupportedLanguage = (typeof supportedLanguages)[number];
 // Default/fallback language
 export const fallbackLanguage: SupportedLanguage = 'en';
 
+// Bug 007: the browser LanguageDetector hands back raw BCP-47 tags ('it-IT')
+// which sit outside supportedLngs — i18next keeps language 'it-IT', finds no
+// locales/it-IT/ resources and renders the English fallback. Pick the initial
+// language explicitly instead: an explicitly stored i18nextLng wins, otherwise
+// navigator.language reduces to a supported language ('it*' -> 'it', else 'en').
+// The detector stays mounted only to cache changeLanguage() back to storage.
+const initialLanguage = (): SupportedLanguage => {
+  const normalize = (raw?: string | null): SupportedLanguage | null =>
+    raw ? (supportedLanguages.find(l => raw.toLowerCase().startsWith(l)) ?? null) : null;
+  // Explicit user choice (written by the detector's cache on changeLanguage).
+  const stored = normalize(window.localStorage.getItem('i18nextLng'));
+  if (stored) return stored;
+  const nav = normalize(navigator.languages?.[0] ?? navigator.language);
+  return nav ?? fallbackLanguage;
+};
+
 // i18next configuration
 i18n
   // Detect user language
@@ -25,6 +41,10 @@ i18n
   )
   // Initialize i18next
   .init({
+    // Bug 007: explicit initial language (stored choice > navigator > 'en').
+    // Overriding the detector avoids raw tags like 'it-IT' that can't resolve.
+    lng: initialLanguage(),
+
     // Fallback language when a translation is missing
     fallbackLng: fallbackLanguage,
 
@@ -63,6 +83,12 @@ i18n
       useSuspense: false,
     },
   });
+
+// Bug 007 (bug-040 doc-lang item): keep <html lang> on the UI language so
+// screen readers and kiosk WebViews follow it instead of index.html's default.
+const syncDocumentLang = () => { document.documentElement.lang = i18n.language; };
+syncDocumentLang();
+i18n.on('languageChanged', syncDocumentLang);
 
 // Async initialization function to preload critical namespace
 export const initializeI18n = async (): Promise<void> => {

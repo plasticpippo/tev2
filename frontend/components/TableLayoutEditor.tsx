@@ -3,8 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { useTableContext } from './TableContext';
 import { Table } from '@shared/types';
 import { STATUS_COLOR } from './floorplan/tableStatusStyles';
+import { useToast } from '../contexts/ToastContext';
 import {
   PLANE_WIDTH, PLANE_HEIGHT_DEFAULT, planeHeightForImage, planeFitScale, screenToPlane, planeChromeSize,
+  rectsOverlap,
 } from '../utils/floorPlanPlane';
 
 // Canvas-first layout editor. A single "Edit layout" toggle replaces the old
@@ -61,6 +63,7 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
     tables, rooms, layoutMode, setLayoutMode, setSelectedRoomId,
     updateTablePosition, updateTable,
   } = useTableContext();
+  const { addToast } = useToast();
   const isEditing = layoutMode === 'edit';
 
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
@@ -157,12 +160,22 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
     if (d.moved) {
       const finalPosition = localPositions[d.id];
       if (finalPosition) {
+        // Bug 038: warn (non-blocking) when the drop lands over another table
+        // of the same room. The save itself still proceeds.
+        const dragged = tables.find(tb => tb.id === d.id);
+        if (dragged) {
+          const rect = { x: finalPosition.x, y: finalPosition.y, width: dragged.width, height: dragged.height };
+          const overlaps = roomTables.some(other =>
+            other.id !== d.id && rectsOverlap(rect, other)
+          );
+          if (overlaps) addToast(t('admin:tables.overlapWarning'), 'warning');
+        }
         updateTablePosition(d.id, finalPosition.x, finalPosition.y).catch(error => {
           console.error('Error updating table position:', error);
         });
       }
     }
-  }, [localPositions, updateTablePosition]);
+  }, [localPositions, tables, roomTables, addToast, t, updateTablePosition]);
 
   // ---- Resize via bottom-right handle ----
   const handleResizePointerDown = useCallback((e: React.PointerEvent, table: Table) => {
