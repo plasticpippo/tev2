@@ -24,7 +24,7 @@ jest.mock('../../middleware/authorization', () => ({
 }));
 
 jest.mock('../../services/userLookup', () => ({
-  resolveUserIdByPublicId: jest.fn(),
+  resolveUserIdByPublicId: (...args: any[]) => resolveUser(...args),
 }));
 
 jest.mock('../../services/tenantContext', () => ({
@@ -32,13 +32,33 @@ jest.mock('../../services/tenantContext', () => ({
 }));
 
 const findManyClosings = jest.fn();
+const findFirstClosings = jest.fn();
 const findManyUsers = jest.fn();
+const findUserUnique = jest.fn();
+const findSettings = jest.fn();
+const createClosing = jest.fn();
+const updateSettings = jest.fn();
+const runTransaction = jest.fn();
+const resolveUser = jest.fn();
+const calcSummary = jest.fn();
 
 jest.mock('../../db', () => ({
   db: {
-    dailyClosing: { findMany: (...args: any[]) => findManyClosings(...args) },
-    user: { findMany: (...args: any[]) => findManyUsers(...args) },
+    dailyClosing: {
+      findMany: (...args: any[]) => findManyClosings(...args),
+      findFirst: (...args: any[]) => findFirstClosings(...args),
+    },
+    user: {
+      findMany: (...args: any[]) => findManyUsers(...args),
+      findUnique: (...args: any[]) => findUserUnique(...args),
+    },
+    settings: { findFirst: (...args: any[]) => findSettings(...args) },
+    $transaction: (cb: any) => runTransaction(cb),
   },
+}));
+
+jest.mock('../../services/dailyClosingService', () => ({
+  calculateDailyClosingSummary: (...args: any[]) => calcSummary(...args),
 }));
 
 type HandlerModule = typeof import('../../handlers/dailyClosings');
@@ -51,6 +71,7 @@ const loadApp = (ttl?: string) => {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const { dailyClosingsRouter } = require('../../handlers/dailyClosings') as HandlerModule;
   const app = express();
+  app.use(express.json()); // POST bodies
   app.use((req: any, _res, next) => {
     req.t = (key: string) => key;
     req.correlationId = 'test';
@@ -163,6 +184,45 @@ describe('GET /api/daily-closings', () => {
     });
   });
 
+  describe('dateFrom/dateTo validation + expansion (bugs 028/025)', () => {
+    it.each(['garbage', '2026/12/21', '21-12-2026', '2026-13-45T00:00:00Z', '123'])(
+      'rejects invalid dateFrom=%p with 400 and never queries',
+      async (bad) => {
+        const app = loadApp('0');
+        const res = await request(app).get(`/api/daily-closings?dateFrom=${encodeURIComponent(bad)}`);
+        expect(res.status).toBe(400);
+        expect(res.body.error).toBe('errors:analytics.invalidDateFormat');
+        expect(findManyClosings).not.toHaveBeenCalled();
+      }
+    );
+
+    it('accepts date-only and full ISO timestamps (200, single-sided still fine)', async () => {
+      const app = loadApp('0');
+      expect((await request(app).get('/api/daily-closings?dateFrom=2026-12-01')).status).toBe(200);
+      expect((await request(app).get('/api/daily-closings?dateTo=2026-12-21T14:50:00.000Z')).status).toBe(200);
+      expect(findManyClosings).toHaveBeenCalledTimes(2);
+    });
+
+    it('date-only bounds expand to LOCAL start/end-of-day so a 14:50 closing falls inside', async () => {
+      const app = loadApp('0');
+      await request(app).get('/api/daily-closings?dateFrom=2026-12-21&dateTo=2026-12-21');
+      const { gte, lte } = findManyClosings.mock.calls[0][0].where.closedAt;
+      expect([gte.getHours(), gte.getMinutes(), gte.getSeconds(), gte.getMilliseconds()]).toEqual([0, 0, 0, 0]);
+      expect([lte.getHours(), lte.getMinutes(), lte.getSeconds(), lte.getMilliseconds()]).toEqual([23, 59, 59, 999]);
+      // a closing at 14:50 that day is inside the window
+      const closingAt = new Date(2026, 11, 21, 14, 50);
+      expect(gte.getTime()).toBeLessThanOrEqual(closingAt.getTime());
+      expect(closingAt.getTime()).toBeLessThanOrEqual(lte.getTime());
+    });
+
+    it('full ISO dateTo passes through unchanged (no expansion)', async () => {
+      const app = loadApp('0');
+      await request(app).get('/api/daily-closings?dateTo=2026-12-21T14:50:00.000Z');
+      const where = findManyClosings.mock.calls[0][0].where;
+      expect(where.closedAt.lte).toEqual(new Date('2026-12-21T14:50:00.000Z'));
+    });
+  });
+
   describe('30s TTL cache (same pattern as analytics)', () => {
     it('serves the second identical request from cache without re-querying', async () => {
       const app = loadApp('30');
@@ -236,5 +296,110 @@ describe('GET /api/daily-closings', () => {
       expect(good.status).toBe(200);
       expect(good.headers['x-cache']).toBe('miss');
     });
+  });
+});
+
+describe('POST /api/daily-closings', () => {
+  const CLOSED_AT = '2026-12-21T18:00:00.000Z';
+  const post = (app: express.Express) =>
+    request(app).post('/api/daily-closings').send({ closedAt: CLOSED_AT, userId: 'user-5' });
+
+  // findFirst is called twice: guard (closedAt >= day start) and previous
+  // closing (closedAt < day start) — discriminate on the where shape.
+  const findFirstAs = (guard: any, previous: any) =>
+    findFirstClosings.mockImplementation(({ where }: any) =>
+      Promise.resolve(where.closedAt.gte !== undefined ? guard : previous)
+    );
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    findSettings.mockResolvedValue({ taxMode: 'inclusive', autoStartTime: '16:00', lastManualClose: null });
+    findFirstAs(null, null);
+    resolveUser.mockResolvedValue(5);
+    calcSummary.mockResolvedValue({
+      transactions: 3, netSales: 100, grossSales: 100,
+      totalDiscounts: 0, totalTax: 0, totalTips: 0, paymentMethods: {}, tills: {},
+    });
+    runTransaction.mockImplementation(async (cb: any) =>
+      cb({
+        dailyClosing: { create: (...a: any[]) => createClosing(...a) },
+        settings: { updateMany: (...a: any[]) => updateSettings(...a) },
+      })
+    );
+    createClosing.mockImplementation((args: any) => ({
+      id: 42, userId: 5, closedAt: args.data.closedAt, createdAt: args.data.closedAt, summary: args.data.summary,
+    }));
+    findUserUnique.mockResolvedValue({ id: 5, name: 'Ada' });
+  });
+
+  it('sweeps from the LAST CLOSE, not the cutoff: the missed-days gap is included (bug 027)', async () => {
+    const app = loadApp('0');
+    const lastClose = new Date('2026-12-19T20:00:00.000Z'); // earlier than the 12-21 cutoff start
+    findSettings.mockResolvedValue({ taxMode: 'inclusive', autoStartTime: '16:00', lastManualClose: lastClose });
+    findFirstAs(null, { id: 7, closedAt: lastClose });
+
+    const res = await post(app);
+
+    expect(res.status).toBe(201);
+    expect(createClosing).toHaveBeenCalledTimes(1);
+    const [sweepStart, sweepEnd] = calcSummary.mock.calls[0];
+    expect(sweepStart.getTime()).toBe(lastClose.getTime()); // not the cutoff start
+    expect(sweepEnd.getTime()).toBe(Date.parse(CLOSED_AT));
+  });
+
+  it('no marker and no previous closing: sweep starts at the cutoff-based business day start', async () => {
+    const app = loadApp('0');
+    const res = await post(app);
+    expect(res.status).toBe(201);
+    const sweepStart = calcSummary.mock.calls[0][0] as Date;
+    expect([sweepStart.getHours(), sweepStart.getMinutes()]).toEqual([16, 0]); // local cutoff
+  });
+
+  it('existing 409 same-day guard still passes (cutoff-based scope unchanged)', async () => {
+    const app = loadApp('0');
+    const guardClosing = { id: 7, closedAt: new Date('2026-12-21T17:00:00.000Z') };
+    findFirstAs(guardClosing, null);
+
+    const res = await post(app);
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('errors:dailyClosings.alreadyExists');
+    expect(res.body.existingId).toBe(7);
+    expect(res.body.existingClosedAt).toBe(guardClosing.closedAt.toISOString());
+    expect(calcSummary).not.toHaveBeenCalled();
+    expect(createClosing).not.toHaveBeenCalled();
+  });
+
+  it('409 nothingToClose: second close past the cutoff with zero txns since the last close (bug 026)', async () => {
+    const app = loadApp('0');
+    const lastClose = new Date('2026-12-20T20:00:00.000Z');
+    findSettings.mockResolvedValue({ taxMode: 'inclusive', autoStartTime: '16:00', lastManualClose: lastClose });
+    findFirstAs(null, { id: 7, closedAt: lastClose });
+    calcSummary.mockResolvedValue({
+      transactions: 0, netSales: 0, grossSales: 0,
+      totalDiscounts: 0, totalTax: 0, totalTips: 0, paymentMethods: {}, tills: {},
+    });
+
+    const res = await post(app);
+
+    expect(res.status).toBe(409);
+    expect(res.body.reason).toBe('nothingToClose');
+    expect(res.body.existingClosedAt).toBe(lastClose.toISOString());
+    expect(createClosing).not.toHaveBeenCalled();
+    expect(updateSettings).not.toHaveBeenCalled();
+  });
+
+  it('first-ever close with zero txns still succeeds 201 (no previous closing → no rejection)', async () => {
+    const app = loadApp('0');
+    calcSummary.mockResolvedValue({
+      transactions: 0, netSales: 0, grossSales: 0,
+      totalDiscounts: 0, totalTax: 0, totalTips: 0, paymentMethods: {}, tills: {},
+    });
+
+    const res = await post(app);
+
+    expect(res.status).toBe(201);
+    expect(createClosing).toHaveBeenCalledTimes(1);
+    expect(res.body.id).toBe(42);
   });
 });

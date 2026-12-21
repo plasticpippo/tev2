@@ -87,6 +87,21 @@ dailyClosingsRouter.get('/', authenticateToken, withClosingsCache(async (req: Re
   try {
     const { userId, dateFrom, dateTo } = req.query;
 
+    // bug 028: garbage dates reached new Date() → Invalid Date → Prisma 500.
+    // Same trust-boundary validation as consumptionReports.ts (bug 019):
+    // strict YYYY-MM-DD (or a full ISO timestamp), same 400 shape.
+    const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+    const isBadDate = (v: unknown) => {
+      if (typeof v !== 'string') return true;
+      // '2026/12/21' etc. parse in V8 but are neither accepted shape → reject
+      if (!DATE_ONLY.test(v) && !/^\d{4}-\d{2}-\d{2}T/.test(v)) return true;
+      return Number.isNaN(new Date(v).getTime());
+    };
+    if ((dateFrom && isBadDate(dateFrom)) || (dateTo && isBadDate(dateTo))) {
+      res.status(400).json({ error: t('errors:analytics.invalidDateFormat') });
+      return;
+    }
+
     // Optional days window: integer 1-90 (default when absent: no extra
     // filter, i.e. current behavior). Garbage → 400 (query trust boundary).
     let daysCutoff: Date | undefined;
@@ -99,6 +114,19 @@ dailyClosingsRouter.get('/', authenticateToken, withClosingsCache(async (req: Re
       daysCutoff = new Date(Date.now() - n * 24 * 60 * 60 * 1000);
     }
 
+    // bug 025: date-only strings parsed as UTC midnight made 'Oggi' an
+    // impossible window — date-only bounds expand to LOCAL start/end of that
+    // day (same convention as the cutoff math below); full ISO timestamps
+    // pass through unchanged.
+    const toDate = (v: string, endOfDay: boolean) => {
+      const d = new Date(v);
+      if (DATE_ONLY.test(v)) {
+        if (endOfDay) d.setHours(23, 59, 59, 999);
+        else d.setHours(0, 0, 0, 0);
+      }
+      return d;
+    };
+
     // Build filter object
     const filter: any = {};
     if (userId) {
@@ -107,10 +135,10 @@ dailyClosingsRouter.get('/', authenticateToken, withClosingsCache(async (req: Re
     if (dateFrom || dateTo || daysCutoff) {
       filter.closedAt = {};
       if (dateFrom) {
-        filter.closedAt.gte = new Date(dateFrom as string);
+        filter.closedAt.gte = toDate(dateFrom as string, false);
       }
       if (dateTo) {
-        filter.closedAt.lte = new Date(dateTo as string);
+        filter.closedAt.lte = toDate(dateTo as string, true);
       }
       // days and an explicit dateFrom combine: the later bound wins
       if (daysCutoff && (!filter.closedAt.gte || filter.closedAt.gte < daysCutoff)) {
@@ -271,17 +299,42 @@ dailyClosingsRouter.post('/', authenticateToken, requireAdmin, async (req: Reque
       return;
     }
 
-    // Check if there was a more recent manual close
+    // Latest closing strictly before this business day: bounds the sweep
+    // start (bug 027) and identifies the previous close for the empty-window
+    // rejection (bug 026). The guard above only looks at/after the day start.
+    const previousClosing = await db.dailyClosing.findFirst({
+      where: { closedAt: { lt: businessDayStart } },
+      orderBy: { closedAt: 'desc' },
+      select: { id: true, closedAt: true }
+    });
+
+    // bug 027: sweep from the EARLIEST unclosed boundary, not the later of
+    // the two — when days were missed the cutoff start is more recent than
+    // the last close, and taking the MAX skipped that un-closed gap (real
+    // transactions) from every closing forever.
+    let sweepStart = businessDayStart;
     if (settingsObj.businessDay.lastManualClose) {
       const lastManualCloseDate = new Date(settingsObj.businessDay.lastManualClose);
-      // Use the more recent of the two dates
-      if (lastManualCloseDate > businessDayStart) {
-        businessDayStart = lastManualCloseDate;
-      }
+      if (lastManualCloseDate < sweepStart) sweepStart = lastManualCloseDate;
+    }
+    if (previousClosing && previousClosing.closedAt < sweepStart) {
+      sweepStart = previousClosing.closedAt;
     }
 
-    // Calculate the summary for transactions since the business day start
-    const summary = await calculateDailyClosingSummary(businessDayStart, new Date(closedAt));
+    // Calculate the summary for transactions since the earliest unclosed boundary
+    const summary = await calculateDailyClosingSummary(sweepStart, new Date(closedAt));
+
+    // bug 026: a follow-up close with zero transactions since the last close
+    // would only record an empty closing — reject it. A first-ever close (no
+    // previous closing) must still succeed even when empty.
+    if (previousClosing && summary.transactions === 0) {
+      res.status(409).json({
+        error: t('errors:dailyClosings.alreadyExists'),
+        existingClosedAt: previousClosing.closedAt.toISOString(),
+        reason: 'nothingToClose'
+      });
+      return;
+    }
 
     // Create the closing and stamp the settings marker in ONE transaction:
     // if the process dies between the two writes, a recorded closing without
