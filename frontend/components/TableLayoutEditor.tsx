@@ -247,7 +247,7 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
               aria-pressed={selectedRoomId === room.id}
               className={`px-3 py-2 rounded-md text-sm font-semibold transition min-h-11 ${
                 selectedRoomId === room.id
-                  ? 'bg-amber-600 text-white'
+                  ? 'bg-amber-700 text-white'
                   : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
               }`}
             >
@@ -272,7 +272,7 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
         <p className="text-sm text-slate-400 mb-2">{selectedRoom.description}</p>
       )}
       {selectedRoomId && (
-        <p className="text-xs text-slate-500 mt-1 mb-2">
+        <p className="text-xs text-slate-400 mt-1 mb-2">
           {isEditing
             ? t('tableLayoutEditor.editModeHint')
             : t('tableLayoutEditor.viewModeHint')}

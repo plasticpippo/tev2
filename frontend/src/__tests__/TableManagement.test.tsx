@@ -142,8 +142,10 @@ describe('TableManagement', () => {
       expect(screen.getByRole('heading', { name: 'Table Layout Editor' })).toBeInTheDocument();
     });
 
-    // Check that the layout tab is active
-    expect(layoutTab()).toHaveClass('btn-primary');
+    // Check that the layout tab is active (active tabs use explicit WCAG-safe
+    // amber-700 classes instead of the global btn-primary)
+    expect(layoutTab()).toHaveClass('bg-amber-700');
+    expect(layoutTab()).not.toHaveClass('btn-primary');
     expect(roomsTab()).toHaveClass('btn-secondary');
     expect(tablesTab()).toHaveClass('btn-secondary');
   });

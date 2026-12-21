@@ -285,7 +285,7 @@ const TableModal: React.FC<TableModalProps> = ({ table, rooms, prefill, onClose,
               aria-pressed={roomId === room.id}
               className={`px-4 py-3 rounded-lg text-sm font-semibold transition min-h-11 ${
                 roomId === room.id
-                  ? 'bg-amber-600 text-white ring-2 ring-amber-400'
+                  ? 'bg-amber-700 text-white ring-2 ring-amber-400'
                   : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
               }`}
             >
@@ -730,7 +730,7 @@ export const TableManagement: React.FC<TableManagementProps> = () => {
       <div className="flex-shrink-0 mb-4">
         <div className="flex border-b border-slate-700">
 <button
-className={`btn min-h-11 ${activeTab === 'layout' ? 'btn-primary' : 'btn-secondary'} text-sm`}
+className={`btn min-h-11 ${activeTab === 'layout' ? 'bg-amber-700 hover:bg-amber-600 text-white' : 'btn-secondary'} text-sm`}
 onClick={() => setActiveTab('layout')}
 title={t('tables.manageTableLayouts')}
 >
@@ -738,7 +738,7 @@ title={t('tables.manageTableLayouts')}
 <span className="text-xs bg-slate-700 rounded-full px-1.5 h-5 flex items-center justify-center">{t('tables.shortcuts.layout')}</span>
 </button>
 <button
-className={`btn min-h-11 ${activeTab === 'rooms' ? 'btn-primary' : 'btn-secondary'} text-sm`}
+className={`btn min-h-11 ${activeTab === 'rooms' ? 'bg-amber-700 hover:bg-amber-600 text-white' : 'btn-secondary'} text-sm`}
 onClick={() => setActiveTab('rooms')}
 title={t('tables.manageRoomOrganization')}
 >
@@ -746,7 +746,7 @@ title={t('tables.manageRoomOrganization')}
 <span className="text-xs bg-slate-700 rounded-full px-1.5 h-5 flex items-center justify-center">{t('tables.shortcuts.rooms')}</span>
 </button>
 <button
-className={`btn min-h-11 ${activeTab === 'tables' ? 'btn-primary' : 'btn-secondary'} text-sm`}
+className={`btn min-h-11 ${activeTab === 'tables' ? 'bg-amber-700 hover:bg-amber-600 text-white' : 'btn-secondary'} text-sm`}
 onClick={() => setActiveTab('tables')}
 title={t('tables.manageIndividualTables')}
 >
@@ -913,7 +913,7 @@ title={t('tables.manageIndividualTables')}
                 aria-pressed={tableFilterRoomId === null}
                 className={`px-4 py-2 rounded-full text-sm font-semibold transition min-h-11 ${
                   tableFilterRoomId === null
-                    ? 'bg-amber-600 text-white'
+                    ? 'bg-amber-700 text-white'
                     : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
                 }`}
               >
@@ -926,7 +926,7 @@ title={t('tables.manageIndividualTables')}
                   aria-pressed={tableFilterRoomId === room.id}
                   className={`px-4 py-2 rounded-full text-sm font-semibold transition min-h-11 ${
                     tableFilterRoomId === room.id
-                      ? 'bg-amber-600 text-white'
+                      ? 'bg-amber-700 text-white'
                       : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
                   }`}
                 >
