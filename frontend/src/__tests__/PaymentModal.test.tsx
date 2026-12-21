@@ -490,3 +490,17 @@ describe('PaymentModal ESC, exact amount and scrollable body (bugs 002, 004, 008
     expect(screen.getByRole('button', { name: 'Pay with CASH' })).toBeEnabled();
   });
 
+  it('the modal body is the scrollable content area (bug 004)', async () => {
+    render(
+      <ToastProvider>
+        <PaymentModal {...props} isOpen />
+        <ToastContainer />
+      </ToastProvider>
+    );
+    await screen.findByRole('button', { name: 'Pay with CASH' });
+
+    const body = document.querySelector('.modal-scroll-content');
+    expect(body).not.toBeNull();
+    expect(body).toHaveClass('overflow-y-auto');
+  });
+});
