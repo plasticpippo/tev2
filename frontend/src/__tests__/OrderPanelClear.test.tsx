@@ -141,5 +141,9 @@ describe('OrderPanel Clear button (two-tap confirm)', () => {
 
     // Currently 'it' → the item offers English.
     const languageItem = screen.getByRole('menuitem', {
+  it('shows the loaded tab name in the panel via order.loadedTab', () => {
+    render(<OrderPanel {...baseProps} activeTab={tab} />);
+
+    expect(screen.getByText('pos:order.loadedTab Tavolo 5')).toBeInTheDocument();
   });
 });

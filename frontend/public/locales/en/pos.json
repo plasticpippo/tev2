@@ -145,7 +145,8 @@
     "refunded": "Refunded",
     "loggedInAs": "Logged in as:",
     "editingTab": "Editing Tab: {{name}}",
-    "editingCheck": "Editing Order: {{name}}"
+    "editingCheck": "Editing Order: {{name}}",
+    "loadedTab": "Loaded tab: {{name}}"
   },
   "table": {
     "status": {
@@ -226,7 +227,9 @@
   },
   "tabs": {
     "title": "Manage Tabs",
-    "viewOpenTabs": "View Open Tabs"
+    "viewOpenTabs": "View Open Tabs",
+    "rename": "Rename",
+    "renameTitle": "Rename tab"
   },
   "transfer": {
     "title": "Transfer Items",
@@ -283,7 +286,8 @@
     "panel": "Admin Panel"
   },
   "gear": {
-    "menu": "Settings menu"
+    "menu": "Settings menu",
+    "language": "Language"
   },
   "moveModal": {
     "title": "Move items",

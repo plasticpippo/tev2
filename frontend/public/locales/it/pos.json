@@ -145,7 +145,8 @@
     "refunded": "Rimborsato",
     "loggedInAs": "Connesso come:",
     "editingTab": "Modifica Conto: {{name}}",
-    "editingCheck": "Modifica Ordine: {{name}}"
+    "editingCheck": "Modifica Ordine: {{name}}",
+    "loadedTab": "Conto caricato: {{name}}"
   },
   "table": {
     "status": {
@@ -226,7 +227,9 @@
   },
   "tabs": {
     "title": "Gestisci Conti",
-    "viewOpenTabs": "Vedi Conti Aperti"
+    "viewOpenTabs": "Vedi Conti Aperti",
+    "rename": "Rinomina",
+    "renameTitle": "Rinomina conto"
   },
   "transfer": {
     "title": "Trasferisci Articoli",
@@ -283,7 +286,8 @@
     "panel": "Pannello Admin"
   },
   "gear": {
-    "menu": "Menu impostazioni"
+    "menu": "Menu impostazioni",
+    "language": "Lingua"
   },
   "moveModal": {
     "title": "Sposta articoli",

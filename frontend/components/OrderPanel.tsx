@@ -287,7 +287,7 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
       {/* Active Tab indicator */}
       {activeTab && (
         <div className="bg-sky-800 p-2 rounded-md my-2 mx-4 text-center border border-sky-600">
-          <p className="font-bold text-sky-200">{t('pos:order.editingTab', { name: activeTab.name })}</p>
+          <p className="font-bold text-sky-200">{t('pos:order.loadedTab', { name: activeTab.name })}</p>
         </div>
       )}
 
