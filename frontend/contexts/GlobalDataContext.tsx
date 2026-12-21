@@ -118,20 +118,27 @@ export const GlobalDataProvider: React.FC<GlobalDataProviderProps> = ({ children
     // one is in flight, this run must not write state, toast, or clear loading.
     const generation = ++fetchGenerationRef.current;
 
+    // Bug 010: these four collections are consumed only by the AdminPanel,
+    // which never mounts for non-Admin sessions (MainPOSInterface gates on
+    // role === 'Admin'). A cashier cold-start skips them instead of paying
+    // for four endpoints it can never display; the pre-resolved empty lists
+    // keep the tuple positions below unchanged.
+    const isAdmin = currentUser.role === 'Admin';
+
     try {
       // Use Promise.allSettled to handle partial failures gracefully
       // This allows the app to continue functioning even if some services fail
       const results = await Promise.allSettled([
         api.getProducts(),
         api.getCategories(),
-        api.getUsers(),
+        isAdmin ? api.getUsers() : Promise.resolve<User[]>([]),
         api.getTills(),
         api.getSettings(),
-        api.getTransactions(),
+        isAdmin ? api.getTransactions() : Promise.resolve<Transaction[]>([]),
         api.getTabs(),
         api.getStockItems(),
-        api.getStockAdjustments(),
-        api.getOrderActivityLogs(),
+        isAdmin ? api.getStockAdjustments() : Promise.resolve<StockAdjustment[]>([]),
+        isAdmin ? api.getOrderActivityLogs() : Promise.resolve<OrderActivityLog[]>([]),
         api.getRooms(),
         api.getTables(),
         api.getTableChecks(),
