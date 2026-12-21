@@ -33,7 +33,7 @@ vi.mock('../../src/components/EditLayoutButton', () => ({
 
 const taxSettings: TaxSettings = { mode: 'none' };
 
-const user: User = {
+const cashier: User = {
   id: '11111111-1111-4111-8111-111111111111',
   username: 'tester',
   name: 'Tester',
@@ -53,9 +53,19 @@ const item: OrderItem = {
   taxRatePercent: 10,
 };
 
+const tab: Tab = {
+  id: 1,
+  name: 'Tavolo 5',
+  items: [],
+  createdAt: '2026-12-21T10:00:00Z',
+  tillId: 1,
+  tillName: 'Main',
+  version: 1,
+};
+
 const baseProps = {
   orderItems: [item],
-  user,
+  user: cashier,
   taxSettings,
   onUpdateQuantity: vi.fn(),
   onClearOrder: vi.fn(),

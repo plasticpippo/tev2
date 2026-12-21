@@ -8,6 +8,8 @@ import { EditModeOverlay } from '../src/components/EditModeOverlay';
 import { useLayout } from '../src/contexts/LayoutContext';
 import { EditLayoutButton } from '../src/components/EditLayoutButton';
 import FullscreenToggle from './FullscreenToggle';
+// Gear-menu language toggle: instance import only (src/i18n is owned by another lane).
+import i18n from '../src/i18n';
 
 interface OrderPanelProps {
   orderItems: OrderItem[];
@@ -131,21 +133,27 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
         // Inline two-tap confirm instead of window.confirm: dialog suppression
         // (kiosk WebViews, CDP automation, some tablets) silently returns false
         // and the button looks dead. Two-tap is un-suppressible.
-        <div className="flex gap-2 w-full">
+        <div className="flex flex-col gap-2 w-full">
           {confirmingClear ? (
             <>
-              <button
-                onClick={onClearOrder}
-                className="btn btn-danger flex-1 min-h-11 py-1 text-sm"
-              >
+              {/* Question is plain text; the destructive action fires only from the Yes button. */}
+              <p className="text-sm font-semibold text-red-300 text-center">
                 {t('pos:cart.clearOrderConfirm')}
-              </button>
-              <button
-                onClick={() => setConfirmingClear(false)}
-                className="btn btn-secondary min-h-11 py-1 text-sm"
-              >
-                {t('common:buttons.cancel')}
-              </button>
+              </p>
+              <div className="flex gap-2 w-full">
+                <button
+                  onClick={() => setConfirmingClear(false)}
+                  className="btn btn-secondary flex-1 min-h-11 py-1 text-sm"
+                >
+                  {t('common:confirmation.cancel')}
+                </button>
+                <button
+                  onClick={onClearOrder}
+                  className="btn btn-danger flex-1 min-h-11 py-1 text-sm"
+                >
+                  {t('common:confirmation.yes')}
+                </button>
+              </div>
             </>
           ) : (
             <button
