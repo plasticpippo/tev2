@@ -409,4 +409,52 @@ describe('TablesTabsModal', () => {
       .filter(b => b.textContent === 'Close');
     expect(cardCloses).toHaveLength(0);
   });
+
+  // ------------------- 002: ESC closes the modal (guarded) -------------------
+
+  it('ESC closes the idle modal (bug 002)', async () => {
+    const h = baseHandlers();
+    renderModal({}, h);
+    await screen.findByRole('dialog');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(h.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('ESC does not close while a table send is in flight (bug 002)', async () => {
+    const h = baseHandlers();
+    const cart = [mkItem(4)];
+    saveTableCheckMock.mockResolvedValue(mkCheck({ tableId: 't1', items: cart }));
+    let resolveAppend!: (check: TableCheck) => void;
+    appendTableCheckItemsMock.mockImplementation(
+      () => new Promise<TableCheck>((resolve) => { resolveAppend = resolve; })
+    );
+    renderModal({ cartItems: cart }, h);
+
+    const tile = await screen.findByTitle(/Table 1/);
+    fireEvent.click(tile); // arm
+    fireEvent.click(tile); // send
+    await waitFor(() => expect(appendTableCheckItemsMock).toHaveBeenCalled());
+
+    // Append in flight: ESC is ignored.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(h.onClose).not.toHaveBeenCalled();
+
+    // Guard released on completion; the send flow closes the modal itself.
+    resolveAppend(mkCheck({ tableId: 't1', items: cart }));
+    await waitFor(() => expect(h.onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it('ESC does not close the parent while the nested Move dialog is open (bug 002)', async () => {
+    const h = baseHandlers();
+    renderModal({ tabs: [mkTab()] }, h);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tabs' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Transfer' }));
+
+    // MoveItemsModal sits on top: ESC must not bubble-close the parent.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(h.onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
 });

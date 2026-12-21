@@ -115,6 +115,21 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
     if (!isOpen) setArmedTableId(null);
   }, [isOpen]);
 
+  // 002: ESC closes the modal (same contract as ui/FormModal). Guarded: never
+  // while a table send is in flight, and never while a nested child dialog
+  // (Move/Edit items) is open — its own handler owns the keystroke, and
+  // closing the parent under it would orphan the child dialog.
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (sendingTableId || moveSource || editSource) return;
+      onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose, sendingTableId, moveSource, editSource]);
+
   if (!isOpen) return null;
 
   const hasCart = cartItems.length > 0;
