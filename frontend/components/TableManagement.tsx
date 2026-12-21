@@ -603,7 +603,7 @@ export const TableManagement: React.FC<TableManagementProps> = () => {
       })
       .filter(n => !isNaN(n));
     const next = (nums.length ? Math.max(...nums) : 0) + 1;
-    return `Table ${next}`;
+    return t('admin:tables.defaultTableName', { n: next });
   };
 
   const openCreateTableModal = (prefill?: TableModalPrefill) => {
