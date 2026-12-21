@@ -34,7 +34,9 @@ export const TillStatus: React.FC<{ tills: Till[], transactions: Transaction[], 
             const lastTransaction = sortedTransactions[0];
             // ponytail: Transaction.userId stays Int on the wire; correlate by
             // the denormalized userName snapshot.
-            const currentUser = lastTransaction ? users.find(u => u.name === lastTransaction.userName) : null;
+            // userName snapshots the username for most rows, the display name for
+            // legacy ones — match either (TransactionHistory pattern).
+            const currentUser = lastTransaction ? users.find(u => u.name === lastTransaction.userName || u.username === lastTransaction.userName) : null;
 
             return {
                 ...till,
