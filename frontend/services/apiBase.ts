@@ -143,6 +143,11 @@ export const getAuthHeaders = (includeContentType: boolean = true): Record<strin
     headers['Content-Type'] = 'application/json';
   }
 
+  // Bug 032: backend picks the response language from Accept-Language
+  if (i18n.language) {
+    headers['Accept-Language'] = i18n.language;
+  }
+
   // Get token from localStorage - try both token and currentUser formats
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;

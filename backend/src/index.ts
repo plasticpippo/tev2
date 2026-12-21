@@ -10,7 +10,7 @@ import { correlationIdMiddleware, requestLoggerMiddleware, logInfo, logError } f
 import { tenantMiddleware } from './middleware/tenant';
 import { isCloudMode } from './services/tenantContext';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
-import i18n, { initI18n } from './i18n';
+import { initI18n, perRequestI18n } from './i18n';
 import { initializeScheduler, stopScheduler } from './services/businessDayScheduler';
 import { startExpiryWarningSweeper, stopExpiryWarningSweeper } from './services/expiryNotifier';
 import { initializeEmailWorker, stopEmailWorker } from './services/emailQueueWorker';
@@ -216,18 +216,8 @@ app.use((req, res, next) => {
   jsonParser(req, res, next);
 });
 
-// i18n middleware - adds req.t function for translations
-app.use((req, res, next) => {
-  req.t = (key: string, options?: any) => {
-    try {
-      return i18n.t(key, options) as string;
-    } catch (error) {
-      console.warn('Translation error:', error);
-      return key;
-    }
-  };
-  next();
-});
+// i18n middleware - adds req.t translating in the request's language (bug 032)
+app.use(perRequestI18n);
 
 // API routes
 app.use('/api', router);

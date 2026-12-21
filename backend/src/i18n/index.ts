@@ -1,6 +1,7 @@
 import i18n from 'i18next';
 import Backend from 'i18next-fs-backend';
 import { LanguageDetector } from 'i18next-http-middleware';
+import type { Request, Response, NextFunction } from 'express';
 
 // Supported languages
 export const supportedLanguages = ['en', 'it'] as const;
@@ -106,6 +107,34 @@ export const changeLanguage = async (lng: SupportedLanguage): Promise<void> => {
  */
 export const getCurrentLanguage = (): string => {
   return i18n.language;
+};
+
+/**
+ * Resolve the language for ONE request from its Accept-Language header
+ * ('it-IT,it;q=0.9' -> 'it'). Falls back when unsupported. Never mutates
+ * i18n.language — concurrent requests would race on a global language.
+ */
+export const resolveLanguage = (acceptLanguage?: string | string[]): SupportedLanguage => {
+  const header = Array.isArray(acceptLanguage) ? acceptLanguage[0] : acceptLanguage;
+  const prefix = header?.split(',')[0]?.trim().split('-')[0]?.toLowerCase() ?? '';
+  return (supportedLanguages as readonly string[]).includes(prefix) ? (prefix as SupportedLanguage) : fallbackLanguage;
+};
+
+/**
+ * Express middleware: req.t translates in the request's language via a
+ * per-request fixed translator (bug 032 — the global i18n.t always rendered EN).
+ */
+export const perRequestI18n = (req: Request, _res: Response, next: NextFunction): void => {
+  const fixedT = i18n.getFixedT(resolveLanguage(req.headers['accept-language']));
+  req.t = (key: string, options?: any) => {
+    try {
+      return fixedT(key, options) as string;
+    } catch (error) {
+      console.warn('Translation error:', error);
+      return key;
+    }
+  };
+  next();
 };
 
 /**
