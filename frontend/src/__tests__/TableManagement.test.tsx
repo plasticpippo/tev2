@@ -375,8 +375,57 @@ describe('TableManagement', () => {
 
     // Check that the confirmation modal is displayed
     await waitFor(() => {
-      expect(screen.getByText(/Are you sure you want to delete the room/)).toBeInTheDocument();
+      expect(screen.getByText(/Are you sure you want to delete room/)).toBeInTheDocument();
     });
+  });
+
+  it('refused room delete keeps the modal open with the reason inline', async () => {
+    // The DELETE call is refused (room still has tables): the modal must stay
+    // open and show the reason inline instead of failing silently.
+    fetchMock.mockReset();
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => mockRooms
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => mockTables
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        json: async () => ({ error: 'Room still has tables' })
+      });
+
+    render(
+      <MockTableProvider>
+        <TableManagement />
+      </MockTableProvider>
+    );
+
+    fireEvent.click(roomsTab());
+    await waitFor(() => {
+      expect(screen.getByText('Main Dining')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Delete/ })[0]);
+    await waitFor(() => {
+      expect(screen.getByText(/Are you sure you want to delete room/)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    // The reason is composed with tables.deleteFailed around the raw server
+    // message and rendered inside the modal; the modal stays open and the
+    // room is not removed.
+    await waitFor(() => {
+      expect(screen.getByText('Delete failed: Room still has tables')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('confirmation-backdrop')).toBeInTheDocument();
+    expect(screen.getByText('Main Dining')).toBeInTheDocument();
   });
 
   it('shows confirmation modal when Delete Table button is clicked', async () => {

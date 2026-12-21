@@ -12,6 +12,8 @@ interface ConfirmationModalProps {
   cancelText?: string;
   confirmButtonType?: 'primary' | 'secondary' | 'danger';
   disabled?: boolean;
+  /** Optional inline error rendered above the buttons (e.g. a refused delete) */
+  error?: string | null;
 }
 
 const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
@@ -23,7 +25,8 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   confirmText,
   cancelText,
   confirmButtonType = 'danger',
-  disabled = false
+  disabled = false,
+  error
 }) => {
   const { t } = useTranslation();
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -68,6 +71,11 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
       <div className="bg-bg-primary rounded-lg p-spacing-xl w-full max-w-sm sm:max-w-md" onClick={(e) => e.stopPropagation()}>
         {title && <h3 className="text-xl font-bold mb-4 text-amber-400">{title}</h3>}
         <p className="mb-4 text-slate-200">{message}</p>
+        {error && (
+          <div className="bg-red-900 text-red-100 rounded-md p-3 mb-3">
+            {error}
+          </div>
+        )}
         <div className="flex justify-end gap-2">
 <button
 ref={cancelRef}

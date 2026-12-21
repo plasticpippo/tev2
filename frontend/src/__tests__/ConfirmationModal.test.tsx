@@ -54,4 +54,16 @@ describe('ConfirmationModal', () => {
     await userEvent.keyboard('{Escape}');
     expect(onCancel).not.toHaveBeenCalled();
   });
+
+  it('renders the error banner above the buttons when error is set', () => {
+    render(<ConfirmationModal show message="msg" error="Room still has tables" onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    const banner = screen.getByText('Room still has tables');
+    expect(banner).toBeInTheDocument();
+    expect(banner).toHaveClass('bg-red-900', 'text-red-100');
+  });
+
+  it('renders no error banner when error is omitted', () => {
+    const { container } = render(<ConfirmationModal show message="msg" onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    expect(container.querySelector('.bg-red-900')).toBeNull();
+  });
 });

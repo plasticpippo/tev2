@@ -552,6 +552,10 @@ export const TableManagement: React.FC<TableManagementProps> = () => {
   const [isTableModalOpen, setIsTableModalOpen] = useState(false);
   const [editingTable, setEditingTable] = useState<Table | undefined>(undefined);
   const [deletingTable, setDeletingTable] = useState<Table | null>(null);
+  // Last refused-delete reason, shown inline in the ConfirmationModal (the
+  // page-level banner is painted under the modal backdrop, so it is unreadable
+  // while the modal is open).
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [tableModalPrefill, setTableModalPrefill] = useState<TableModalPrefill | undefined>(undefined);
   // Fullscreen layout editor (same TableLayoutEditor component as the inline one)
   const [isFullscreenOpen, setIsFullscreenOpen] = useState(false);
@@ -660,18 +664,34 @@ export const TableManagement: React.FC<TableManagementProps> = () => {
 
  const confirmDeleteRoom = async () => {
     if (deletingRoom) {
-      await deleteRoom(deletingRoom.id);
-      setDeletingRoom(null);
-      if (selectedRoomId === deletingRoom.id) {
-        setSelectedRoomId(null);
+      try {
+        await deleteRoom(deletingRoom.id);
+        setDeleteError(null);
+        setDeletingRoom(null);
+        if (selectedRoomId === deletingRoom.id) {
+          setSelectedRoomId(null);
+        }
+      } catch (err) {
+        // Server refused (e.g. room still has tables): keep the modal open and
+        // show the reason inline. Server messages are localized elsewhere.
+        setDeleteError(t('tables.deleteFailed', {
+          error: err instanceof Error ? err.message : String(err)
+        }));
       }
     }
  };
 
   const confirmDeleteTable = async () => {
     if (deletingTable) {
-      await deleteTable(deletingTable.id);
-      setDeletingTable(null);
+      try {
+        await deleteTable(deletingTable.id);
+        setDeleteError(null);
+        setDeletingTable(null);
+      } catch (err) {
+        setDeleteError(t('tables.deleteFailed', {
+          error: err instanceof Error ? err.message : String(err)
+        }));
+      }
     }
   };
 
@@ -809,7 +829,7 @@ title={t('tables.manageIndividualTables')}
                         <span className="text-xs">✎</span>
                       </button>
                       <button
-                        onClick={() => setDeletingRoom(room)}
+                        onClick={() => { setDeleteError(null); setDeletingRoom(room); }}
                         className="btn btn-danger text-sm flex items-center gap-1"
                         title={t('tables.deleteRoom')}
                       >
@@ -940,7 +960,7 @@ title={t('tables.manageIndividualTables')}
                           <span className="text-xs">✎</span>
                         </button>
                         <button
-                          onClick={() => setDeletingTable(table)}
+                          onClick={() => { setDeleteError(null); setDeletingTable(table); }}
                           className="btn btn-danger text-sm flex items-center gap-1"
                           title={t('tables.deleteTable')}
                         >
@@ -1034,6 +1054,7 @@ title={t('tables.manageIndividualTables')}
         message={t('tables.confirmDeleteRoom', { name: deletingRoom?.name })}
         onConfirm={confirmDeleteRoom}
         onCancel={() => setDeletingRoom(null)}
+        error={deleteError}
       />
 
       <ConfirmationModal
@@ -1042,6 +1063,7 @@ title={t('tables.manageIndividualTables')}
         message={t('tables.confirmDeleteTable', { name: deletingTable?.name })}
         onConfirm={confirmDeleteTable}
         onCancel={() => setDeletingTable(null)}
+        error={deleteError}
       />
 
       {/* Loading overlay */}
