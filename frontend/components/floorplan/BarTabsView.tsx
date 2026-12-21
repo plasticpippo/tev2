@@ -3,13 +3,17 @@ import { useTranslation } from 'react-i18next';
 import type { Tab } from '@shared/types';
 import { addMoney, multiplyMoney } from '../../utils/money';
 import { formatCurrency, formatElapsed } from '../../utils/formatting';
+import { renameTab } from '../../services/transactionService';
+import { useToast } from '../../contexts/ToastContext';
+import { FormModal } from '../ui/FormModal';
 import { VKeyboardInput } from '../VKeyboardInput';
 
 // BarTabsView renders the "Bar" pseudo-room of the floor plan: one full-width
 // row per open bar tab (a vertical list keeps names and buttons readable even
 // with many tabs), with LOAD per card (loads the tab into the POS cart;
-// disabled for empty tabs), TRANSFER (MoveItemsModal) and — when wired via
-// onAddToTab + cartHasItems — ADD-TO-TAB, which appends the standing cart to
+// disabled for empty tabs), TRANSFER (MoveItemsModal), RENAME (bug 009: the
+// PUT /api/tabs/:id handler existed with no UI reaching it) and — when wired
+// via onAddToTab + cartHasItems — ADD-TO-TAB, which appends the standing cart to
 // the tab (lets an empty tab gain items) and — via onCloseTab — CLOSE, which
 // voids an EMPTY tab (the only manual cleanup for tabs that can never be
 // loaded under D4; non-empty tabs close by payment or by transferring all
@@ -54,10 +58,15 @@ export const BarTabsView: React.FC<BarTabsViewProps> = ({
   onAddToTab, cartHasItems = false, activeTabId = null, onCloseTab,
 }) => {
   const { t } = useTranslation(['pos', 'common']);
+  const { addToast } = useToast();
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortMode>('newest');
+  // Rename form (bug 009): opens pre-filled on the card's Rename button.
+  const [renamingTab, setRenamingTab] = useState<Tab | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const [savingRename, setSavingRename] = useState(false);
 
   const visibleTabs = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -78,6 +87,30 @@ export const BarTabsView: React.FC<BarTabsViewProps> = ({
   const confirmCreate = async () => {
     await onCreateTab(newName);
     closeDialog();
+  };
+
+  const closeRename = () => {
+    setRenamingTab(null);
+    setRenameValue('');
+    setSavingRename(false);
+  };
+
+  const confirmRename = async () => {
+    if (!renamingTab) return;
+    const name = renameValue.trim();
+    // The backend 400s on empty names; skip the round-trip.
+    if (!name) return;
+    setSavingRename(true);
+    try {
+      // Service calls notifyUpdates() on success -> GlobalDataContext
+      // refetches, so the tabs list (and the card) refresh on their own.
+      await renameTab(renamingTab.id, name, renamingTab.version);
+      closeRename();
+    } catch (error) {
+      // Server errors arrive localized (Accept-Language); keep the form open.
+      addToast(error instanceof Error ? error.message : t('common:messages.operationFailed'), 'error', 5000);
+      setSavingRename(false);
+    }
   };
 
   return (
@@ -194,6 +227,12 @@ export const BarTabsView: React.FC<BarTabsViewProps> = ({
                   >
                     {t('pos:floorPanel.transfer')}
                   </button>
+                  <button
+                    onClick={() => { setRenamingTab(tab); setRenameValue(tab.name); }}
+                    className="bg-indigo-700 hover:bg-indigo-600 text-white font-bold px-3 py-2 text-xs rounded-lg min-h-11"
+                  >
+                    {t('pos:tabs.rename')}
+                  </button>
                   {onCloseTab && tab.items.length === 0 && (
                     <button
                       onClick={() => onCloseTab(tab)}
@@ -207,6 +246,29 @@ export const BarTabsView: React.FC<BarTabsViewProps> = ({
             );
           })}
         </div>
+      )}
+
+      {/* Rename dialog (bug 009): FormModal pattern — one name input, Save
+          (common:buttons.save) / Cancel built into FormModal's footer. */}
+      {renamingTab && (
+        <FormModal
+          title={t('pos:tabs.renameTitle')}
+          onSubmit={() => void confirmRename()}
+          onClose={closeRename}
+          submitting={savingRename}
+          maxWidth="xs"
+        >
+          <VKeyboardInput
+            k-type="full"
+            type="text"
+            maxLength={100}
+            autoFocus
+            value={renameValue}
+            onChange={e => setRenameValue(e.target.value)}
+            placeholder={t('pos:floorPlan.namePlaceholder')}
+            className="w-full p-3 bg-slate-900 border border-slate-700 rounded-md text-white"
+          />
+        </FormModal>
       )}
     </div>
   );

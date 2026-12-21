@@ -93,6 +93,33 @@ export const saveTab = async (tabData: Omit<Tab, 'id' | 'name' | 'version'> & { 
   }
 };
 
+// Rename-only update (bug 009): PUT /api/tabs/:id with { name, version } —
+// the handler treats a present `items` key as a full replace, so a rename must
+// never carry items (concurrent appends could not be clobbered otherwise);
+// `version` is the optimistic lock the backend requires on every update.
+export const renameTab = async (tabId: number, name: string, version: number): Promise<Tab> => {
+  try {
+    const response = await fetch(apiUrl(`/api/tabs/${tabId}`), {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      credentials: 'include',
+      body: JSON.stringify({ name, version })
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      const errorMessage = errorData.error || i18n.t('api.httpError', { status: response.status });
+      throw new Error(errorMessage);
+    }
+    const savedTab = await response.json();
+    notifyUpdates();
+    return savedTab;
+  } catch (error) {
+    console.error(i18n.t('transactionService.errorSavingTab'), error);
+    throw error;
+  }
+};
+
 // Append cart items to a tab server-side (POST /api/tabs/:id/items). The
 // server merges by variantId inside one DB transaction, so concurrent adds
 // from two terminals cannot lose items (a blind PUT full-replace can).
