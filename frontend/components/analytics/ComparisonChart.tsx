@@ -98,7 +98,7 @@ export const ComparisonChart: React.FC<ComparisonChartProps> = ({ data }) => {
               ? 'text-green-400'
               : 'text-red-400'
           }`}>
-            {data.comparison.summaryDifference.totalSalesDifference >= 0 ? '+' : ''}
+            {data.comparison.summaryDifference.totalSalesDifference >= 0 ? '+' : '−'}
             {formatCurrency(Math.abs(data.comparison.summaryDifference.totalSalesDifference))}
             {/* A30: growth from a zero baseline is undefined — show '—' */}
             {data.period2.summary.totalSales === 0 ? ' (—)' : ` (${
