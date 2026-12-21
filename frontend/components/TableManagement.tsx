@@ -548,6 +548,11 @@ const TipsPopover: React.FC<{ tips: string[] }> = ({ tips }) => {
   );
 };
 
+// Room filter on the Tables tab must survive the page being unmounted when
+// the admin navigates away and back (bug 041): component state resets on
+// remount, so the last chip selection is parked here for the next mount.
+let lastTableFilterRoomId: string | null = null;
+
 export const TableManagement: React.FC<TableManagementProps> = () => {
   const { t } = useTranslation('admin');
   const {
@@ -583,7 +588,12 @@ export const TableManagement: React.FC<TableManagementProps> = () => {
   const [isFullscreenOpen, setIsFullscreenOpen] = useState(false);
   // Explicit room filter for the Tables tab ("All rooms" | one room) —
   // visible chips instead of a side effect of the layout room selection.
-  const [tableFilterRoomId, setTableFilterRoomId] = useState<string | null>(null);
+  // Seeded from the module-level slot so it survives a tab re-entry remount.
+  const [tableFilterRoomId, setTableFilterRoomId] = useState<string | null>(lastTableFilterRoomId);
+  const changeTableFilterRoomId = (roomId: string | null) => {
+    lastTableFilterRoomId = roomId;
+    setTableFilterRoomId(roomId);
+  };
 
   // Default the layout editor to the first room instead of an empty state.
   useEffect(() => {
@@ -958,7 +968,7 @@ title={t('tables.manageIndividualTables')}
             {/* Explicit room filter chips */}
             <div className="mb-4 flex flex-wrap gap-2">
               <button
-                onClick={() => setTableFilterRoomId(null)}
+                onClick={() => changeTableFilterRoomId(null)}
                 aria-pressed={tableFilterRoomId === null}
                 className={`px-4 py-2 rounded-full text-sm font-semibold transition min-h-11 ${
                   tableFilterRoomId === null
@@ -971,7 +981,7 @@ title={t('tables.manageIndividualTables')}
               {rooms.map(room => (
                 <button
                   key={room.id}
-                  onClick={() => setTableFilterRoomId(room.id)}
+                  onClick={() => changeTableFilterRoomId(room.id)}
                   aria-pressed={tableFilterRoomId === room.id}
                   className={`px-4 py-2 rounded-full text-sm font-semibold transition min-h-11 ${
                     tableFilterRoomId === room.id

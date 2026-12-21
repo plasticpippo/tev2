@@ -96,7 +96,7 @@ const MIN_TILE_SCREEN_PX = 44;
 // (formatElapsed lives in utils/formatting — shared with BarTabsView's tab cards.)
 
 export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
-  tables, rooms, tableChecks, tabs, activeTableCheck, currentUserRole,
+  tables, rooms, tableChecks, tabs, activeTableCheck, activeTabId, currentUserRole,
   onCreateCheck, onUpdateCheck, onSaveCheck, onCloseCheck, onRequestBill,
   onPayCheck, onTransfer,
   onCreateTab, onUpdateTab, onLoadTab, tabsEnabled = true,

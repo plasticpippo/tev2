@@ -111,6 +111,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
   const { t } = useTranslation('admin');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  // Bug 041: the nav scrolls (content overflows the viewport height on
+  // tablets); a bottom fade hints at the hidden items until the nav is
+  // scrolled to the bottom. Always rendered, class-toggled, so it is
+  // testable in jsdom.
+  const [navAtBottom, setNavAtBottom] = useState(false);
+  const handleNavScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    setNavAtBottom(el.scrollTop + el.clientHeight >= el.scrollHeight - 1);
+  };
 
   // Feature toggles gate the routes too, not just the sidebar: a disabled
   // feature's direct hash link must not render live data.
@@ -167,10 +176,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
             />
           )}
           <nav
-            className={`fixed lg:relative inset-y-0 left-0 z-50 bg-slate-900 p-4 space-y-1 overflow-y-auto flex-shrink-0 transform transition-transform duration-300 lg:transform-none ${
+            className={`fixed lg:relative inset-y-0 left-0 z-50 bg-slate-900 flex-shrink-0 transform transition-transform duration-300 lg:transform-none ${
               sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
             } ${sidebarCollapsed ? 'lg:w-20' : 'lg:w-72'} w-64`}
           >
+            {/* Scroll container (moved off the nav so the fade stays pinned
+                to the visible bottom edge) */}
+            <div
+              className="h-full overflow-y-auto p-4 space-y-1"
+              onScroll={handleNavScroll}
+              data-testid="sidebar-nav-scroll"
+            >
             <div className="flex justify-between items-center mb-4 lg:hidden">
               <h2 className="text-lg font-bold text-amber-400">{t('title')}</h2>
               <button
@@ -236,6 +252,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
                 ))}
               </div>
             ))}
+            </div>
+            {/* 'More below' affordance: fades the last items into the nav
+                background until the nav is scrolled to the bottom */}
+            <div
+              aria-hidden="true"
+              data-testid="sidebar-scroll-fade"
+              className={`pointer-events-none absolute bottom-0 left-0 right-0 h-6 bg-gradient-to-t from-slate-900 to-transparent transition-opacity ${navAtBottom ? 'opacity-0' : 'opacity-100'}`}
+            />
           </nav>
           {/* pb-24 keeps the last row clear of the fixed virtual-keyboard FAB (bottom-right). */}
           <main className="flex-grow p-4 md:p-6 pb-24 md:pb-24 bg-slate-900 flex flex-col overflow-y-auto">
