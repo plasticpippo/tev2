@@ -236,3 +236,34 @@ describe('BarTabsView rename (bug 009)', () => {
     expect(screen.getByRole('dialog', { name: 'Rename tab' })).toBeInTheDocument();
   });
 });
+
+describe('BarTabsView loaded-tab row highlight (bug 006b)', () => {
+  beforeAll(async () => {
+    localStorage.setItem('i18nextLng', 'en');
+    await i18n.changeLanguage('en');
+  });
+
+  it('the tab loaded in the cart carries the amber selected treatment', async () => {
+    const { container } = renderView({
+      tabs: [mkTab({ id: 7, items: [mkItem(4)] }), mkTab({ id: 8, name: 'Tab 8', items: [mkItem(5)] })],
+      activeTabId: 8,
+    });
+    await screen.findByText('Tab 8');
+
+    const highlighted = container.querySelectorAll('.ring-amber-400');
+    expect(highlighted).toHaveLength(1);
+    expect(highlighted[0]).toHaveTextContent('Tab 8');
+    expect(highlighted[0]).not.toHaveTextContent('Tab 7');
+    // The loaded row is the only one wearing the amber selected border too.
+    expect(highlighted[0]).toHaveClass('border-amber-400');
+  });
+
+  it('rows stay unhighlighted when no tab is loaded', async () => {
+    const { container } = renderView({
+      tabs: [mkTab({ id: 7, items: [mkItem(4)] }), mkTab({ id: 8, name: 'Tab 8', items: [mkItem(5)] })],
+    });
+    await screen.findByText('Tab 8');
+
+    expect(container.querySelectorAll('.ring-amber-400')).toHaveLength(0);
+  });
+});

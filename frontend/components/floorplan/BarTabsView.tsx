@@ -184,7 +184,14 @@ export const BarTabsView: React.FC<BarTabsViewProps> = ({
           {visibleTabs.map(tab => {
             const total = tabTotal(tab.items);
             return (
-              <div key={tab.id} className="bg-slate-900 border border-slate-700 rounded-xl p-3 flex items-center gap-3">
+              <div
+                key={tab.id}
+                className={`bg-slate-900 border rounded-xl p-3 flex items-center gap-3 ${
+                  // Bug 006b: the tab loaded in the cart gets the app's amber
+                  // selected treatment so staff can tell it apart at a glance.
+                  tab.id === activeTabId ? 'border-amber-400 ring-2 ring-amber-400' : 'border-slate-700'
+                }`}
+              >
                 <div className="flex-1 min-w-0">
                   <div className="flex items-baseline min-w-0">
                     <span className="font-semibold text-white truncate">{tab.name}</span>

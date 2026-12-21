@@ -267,6 +267,7 @@ export const TablesTabsModal: React.FC<TablesTabsModalProps> = ({
               rooms={rooms}
               tableChecks={tableChecks}
               tabs={tabs}
+              activeTabId={activeTab?.id ?? null}
               activeTableCheck={activeTableCheck}
               currentUserRole={currentUserRole}
               onCreateCheck={onCreateCheck}

@@ -457,4 +457,21 @@ describe('TablesTabsModal', () => {
     expect(h.onClose).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
+
+  // ------------------- 006b: loaded-tab row highlight -------------------
+
+  it('the tab loaded in the cart is the highlighted row in the Tabs pane (bug 006b)', async () => {
+    renderModal({ tabs: [mkTab({ id: 7, items: [mkItem(5)] }), mkTab({ id: 9, name: 'Tab 9', items: [mkItem(3)] })] });
+    activeTabRef.current = mkTab({ id: 9, name: 'Tab 9', items: [mkItem(3)] });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tabs' }));
+    await screen.findByText('Tab 9');
+
+    const highlighted = screen.getAllByText(/Tab [79]/).map(el => el.closest('.ring-amber-400'));
+    // Exactly one highlighted row, and it is the loaded tab's.
+    const rows = highlighted.filter(Boolean);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent('Tab 9');
+    expect(rows[0]).not.toHaveTextContent('Tab 7');
+  });
 });

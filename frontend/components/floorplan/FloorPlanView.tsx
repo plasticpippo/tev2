@@ -28,6 +28,8 @@ interface FloorPlanViewProps {
   tableChecks: TableCheck[];
   tabs: Tab[];
   activeTableCheck: TableCheck | null;
+  // Loaded (active) bar tab — its row is highlighted in the bar section (bug 006b).
+  activeTabId?: number | null;
   currentUserRole: string;
   // Table-check operations, passed straight through from TableCheckContext.
   onCreateCheck: (tableId: string, name?: string) => Promise<void>;
@@ -315,6 +317,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
             !hideBarSection && (
             <BarTabsView
               tabs={tabs}
+              activeTabId={activeTabId}
               onLoadTab={tab => { void onLoadTab(tab.id); }}
               onMoveTab={tab => openMove({ kind: 'tab', id: tab.id, name: tab.name, items: tab.items })}
               onCreateTab={async name => { await onCreateTab(name); }}
