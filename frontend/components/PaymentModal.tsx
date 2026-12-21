@@ -186,6 +186,23 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     onClose();
   };
 
+  // 002: ESC closes the modal (same contract as ui/FormModal) — but never
+  // while a payment is in flight (isProcessingRef wraps the whole await, so
+  // it also covers the window after the X/ESC would otherwise race the charge).
+  // Gated on isOpen: the modal stays mounted while closed and must not swallow
+  // ESC meant for another dialog above it.
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (isProcessingRef.current) return;
+      handleClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, handleClose]);
+
   // Brief hard lockout after a successful split payment: a double-tap lands
   // while isProcessingRef has already been released and would fire a second
   // part back-to-back.

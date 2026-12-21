@@ -415,6 +415,62 @@ describe('PaymentModal idempotency-key stability (plain cart flow)', () => {
     expect(onConfirmPayment.mock.calls[1][4]).not.toBe(key1);
   });
 });
+
+// ------------- 002 / 004 / 008: ESC close, exact amount, scrollable body -------------
+
+describe('PaymentModal ESC, exact amount and scrollable body (bugs 002, 004, 008)', () => {
+  beforeEach(() => {
+    localStorage.setItem('i18nextLng', 'en');
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it('ESC closes the idle payment modal (bug 002)', () => {
+    const onClose = vi.fn();
+    render(
+      <ToastProvider>
+        <PaymentModal {...props} isOpen onClose={onClose} />
+        <ToastContainer />
+      </ToastProvider>
+    );
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('ESC does not close while a payment is in flight, then closes once released (bug 002)', async () => {
+    let resolvePay!: () => void;
+    const onConfirmPayment = vi.fn(
+      () => new Promise<void>((resolve) => { resolvePay = resolve; })
+    );
+    const onClose = vi.fn();
+    render(
+      <ToastProvider>
+        <PaymentModal {...props} isOpen onClose={onClose} onConfirmPayment={onConfirmPayment} />
+        <ToastContainer />
+      </ToastProvider>
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Pay with CASH' }));
+    fireEvent.change(await screen.findByLabelText('Amount Received'), { target: { value: '20' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Pay with CASH' }));
+    await waitFor(() => expect(onConfirmPayment).toHaveBeenCalled());
+
+    // Charge in flight: ESC is ignored, the modal stays mounted.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Amount Received')).toBeInTheDocument();
+
+    // Ambiguous outcome the parent keeps open (isOpen never flips): once the
+    // processing flag releases, ESC closes again.
+    resolvePay();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Pay with CASH' })).toBeEnabled());
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('the exact-amount button fills the tendered input with the total (bug 008)', async () => {
     render(
       <ToastProvider>
