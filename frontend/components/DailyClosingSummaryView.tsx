@@ -156,7 +156,7 @@ export const DailyClosingSummaryView: React.FC<DailyClosingSummaryViewProps> = (
   }
 
   return (
-    <div className="p-6 h-full flex flex-col bg-slate-900">
+    <div className="p-6 min-h-full flex flex-col bg-slate-900">
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-300 mb-2">{t('dailyClosing.pageTitle')}</h1>
         <p className="text-slate-400">{t('dailyClosing.pageDescription')}</p>
@@ -210,9 +210,11 @@ export const DailyClosingSummaryView: React.FC<DailyClosingSummaryViewProps> = (
         </div>
       )}
 
-      {/* Daily Closings List - with scrolling */}
-      <div className="bg-slate-800 rounded-lg flex-1 min-h-0">
-        <div className="overflow-x-auto overflow-y-auto h-full">
+      {/* Daily Closings List - grows with the table; the page (main) scrolls
+          as one flow. The old inner h-full scrollport clipped nothing reliably
+          and let following panels paint over overflowing rows. */}
+      <div className="bg-slate-800 rounded-lg">
+        <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-slate-700">
             <thead className="bg-slate-700">
               <tr>
