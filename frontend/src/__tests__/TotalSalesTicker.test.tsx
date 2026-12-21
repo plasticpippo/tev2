@@ -4,6 +4,9 @@ import '@testing-library/jest-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { TotalSalesTicker } from '../../components/dashboard/TotalSalesTicker';
 import type { Transaction, Settings } from '../../../shared/types';
+import { addMoney, roundMoney } from '../../utils/money';
+import enAdmin from '../../public/locales/en/admin.json';
+import itAdmin from '../../public/locales/it/admin.json';
 
 // Without initialised i18n resources, t() returns the raw key; keep minimal
 // {{interpolation}} support for the business-day window label.
@@ -155,5 +158,41 @@ describe('TotalSalesTicker business-day navigation', () => {
 
     expect(screen.getByText('dashboard.currentBusinessDaySales')).toBeInTheDocument();
     expect(cardAmount('dashboard.grossSales')).toBe(11);
+  });
+
+  it('renders the VAT-excluded card as gross minus tax on the live day', () => {
+    renderTicker();
+
+    // Live day: subtotal 10, tax 1, total 11 → IVA esclusa 10.
+    expect(cardAmount('dashboard.netExcludingVat')).toBe(10);
+    // Money-utils invariant: IVA esclusa = gross − tax.
+    expect(cardAmount('dashboard.netExcludingVat')).toBe(
+      roundMoney(addMoney(cardAmount('dashboard.grossSales'), -cardAmount('dashboard.totalTax'))),
+    );
+    // The two "net" cards coincide (paid total) but the IVA-excluded one differs.
+    expect(cardAmount('dashboard.netExcludingVat')).not.toBe(cardAmount('dashboard.grossSales'));
+  });
+
+  it('renders the VAT-excluded card on past days without tips', () => {
+    renderTicker();
+    fireEvent.click(prevButton());
+    // 20 Aug: subtotals 20 + 30 = 50, tax 2 + 3 = 5 → IVA esclusa 50.
+    expect(cardAmount('dashboard.netExcludingVat')).toBe(50);
+
+    fireEvent.change(dateInput(), { target: { value: '2026-08-19' } });
+    // 19 Aug: subtotal 40, tax 4, tip 5 → IVA esclusa 40 (tips excluded).
+    expect(cardAmount('dashboard.netExcludingVat')).toBe(40);
+  });
+});
+
+// Bug 022 label semantics: the stored split makes subtotal+tax+tip equal the
+// stored total, so 'Lorde'/'Nette' are identical by construction — the net
+// card is renamed and the unrendered subtotal becomes its own card.
+describe('TotalSalesTicker label keys', () => {
+  it('renames the net card and adds the VAT-excluded key in both locales', () => {
+    expect(itAdmin.dashboard.netSales).toBe('Netto sconti');
+    expect(itAdmin.dashboard.netExcludingVat).toBe('Vendite (IVA esclusa)');
+    expect(enAdmin.dashboard.netSales).toBe('Net after discounts');
+    expect(enAdmin.dashboard.netExcludingVat).toBe('Sales (VAT excluded)');
   });
 });

@@ -157,6 +157,7 @@ export const TotalSalesTicker: React.FC<{ transactions: Transaction[], settings:
                 <StatCard title={t('dashboard.grossSales')} value={formatMoney(dailyStats.grossSales)} color="text-green-400" />
                 <StatCard title={t('dashboard.totalDiscounts')} value={formatMoney(dailyStats.totalDiscounts)} color="text-purple-400" />
                 <StatCard title={t('dashboard.netSales')} value={formatMoney(dailyStats.netSales)} color="text-sky-400" />
+                <StatCard title={t('dashboard.netExcludingVat')} value={formatMoney(dailyStats.totalSubtotal)} color="text-emerald-400" />
                 <StatCard title={t('dashboard.totalCash')} value={formatMoney(dailyStats.totalCash)} color="text-green-400" />
                 <StatCard title={t('dashboard.totalCard')} value={formatMoney(dailyStats.totalCard)} color="text-green-400" />
                 <StatCard title={t('dashboard.totalTax')} value={formatMoney(dailyStats.totalTax)} color="text-slate-300" />
