@@ -124,7 +124,7 @@ export const ProfitAnalyticsPanel: React.FC = () => {
     <button
       onClick={() => setDateRange(range)}
       className={`text-center px-4 py-2 min-h-11 text-sm font-semibold rounded-md transition ${
-        dateRange === range ? 'bg-amber-500 text-white' : 'bg-slate-700 hover:bg-slate-600'
+        dateRange === range ? 'bg-amber-700 text-white' : 'bg-slate-700 hover:bg-slate-600'
       }`}
     >
       {label}

@@ -209,7 +209,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
               .map((section) => (
               <div key={section.labelKey}>
                 {!sidebarCollapsed && (
-                  <p className="pt-4 pb-1 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <p className="pt-4 pb-1 px-3 text-xs font-bold uppercase tracking-wider text-slate-400">
                     {t(section.labelKey)}
                   </p>
                 )}
@@ -222,7 +222,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = (props) => {
                     title={t(item.labelKey)}
                     className={({ isActive }) =>
                       `w-full text-left p-3 rounded-md font-semibold transition flex items-center gap-3 mt-1 ${
-                        isActive ? 'bg-amber-600 text-white' : 'hover:bg-slate-700'
+                        isActive ? 'bg-amber-700 text-white' : 'hover:bg-slate-700'
                       }`
                     }
                   >

@@ -58,7 +58,7 @@ return (
                         <div>
                             <div className="flex justify-between items-center">
                                 <h3 className="font-bold text-lg">{till.name}</h3>
-                                <span className={`text-xs font-semibold px-2 py-1 rounded-full ${till.status === t('dashboard.active') ? 'bg-green-500 text-green-900' : 'bg-slate-600 text-slate-300'}`}>
+                                <span className={`text-xs font-semibold px-2 py-1 rounded-full ${till.status === t('dashboard.active') ? 'bg-green-700 text-white' : 'bg-slate-600 text-slate-300'}`}>
                                     {till.status}
                                 </span>
                             </div>

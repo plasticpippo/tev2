@@ -192,7 +192,7 @@ export const HourlySalesChart: React.FC<HourlySalesChartProps> = ({
       ) : (
         // Same empty state as the heatmap: no sales in the period → message, not a blank plot
         <div className="h-56 sm:h-64 flex items-center justify-center">
-          <p className="text-slate-500">{t('analytics.noData')}</p>
+          <p className="text-slate-300">{t('analytics.noData')}</p>
         </div>
       )}
     </div>
