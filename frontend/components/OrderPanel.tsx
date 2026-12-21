@@ -260,12 +260,19 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
                         <EditLayoutButton userRole="admin" />
                       </div>
                     )}
+                    {isAdmin && (
+                      <button
+                        role="menuitem"
+                        onClick={() => { setMenuOpen(false); onOpenAdmin(); }}
+                        className="w-full text-left px-4 py-2 min-h-11 text-sm text-white hover:bg-slate-700 transition"
+                      >
+                        {t('pos:admin.panel')}
+                      </button>
+                    )}
                     <button
                       role="menuitem"
-                      onClick={() => { setMenuOpen(false); onOpenAdmin(); }}
                       className="w-full text-left px-4 py-2 min-h-11 text-sm text-white hover:bg-slate-700 transition"
                     >
-                      {t('pos:admin.panel')}
                     </button>
                   </div>
                 )}

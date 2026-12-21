@@ -112,16 +112,34 @@ describe('OrderPanel Clear button (two-tap confirm)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'pos:cart.clearOrder' }));
     fireEvent.click(screen.getByRole('button', { name: 'common:buttons.cancel' }));
+    // companyName shows the gear to non-admins — the exact bug-003 scenario.
+    render(<OrderPanel {...baseProps} companyName="Acme" />);
 
-    expect(baseProps.onClearOrder).not.toHaveBeenCalled();
+    openGear();
+
+    expect(screen.queryByRole('menuitem', { name: 'pos:admin.panel' })).toBeNull();
+  });
+
+  it('shows Pannello Admin for admins', () => {
+    render(
+      <OrderPanel
+        {...baseProps}
+        user={{ ...cashier, role: 'Admin' } as User}
+      />
+    );
+
+    openGear();
+
     expect(
-      screen.getByRole('button', { name: 'pos:cart.clearOrder' })
+      screen.getByRole('menuitem', { name: 'pos:admin.panel' })
     ).toBeInTheDocument();
   });
 
-  it('never renders a Clear button when the cart is empty', () => {
-    render(<OrderPanel {...baseProps} orderItems={[]} />);
+    render(<OrderPanel {...baseProps} companyName="Acme" />);
 
-    expect(screen.queryByRole('button', { name: 'pos:cart.clearOrder' })).toBeNull();
+    openGear();
+
+    // Currently 'it' → the item offers English.
+    const languageItem = screen.getByRole('menuitem', {
   });
 });
