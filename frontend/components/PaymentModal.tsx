@@ -590,7 +590,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       <span className="text-slate-400 text-sm">{t('payment.tipAmount')}</span>
       <button onClick={() => setTip(Math.max(0, tip - 1))} className="w-11 h-11 min-h-11 min-w-11 bg-slate-700 rounded-full text-lg font-bold flex-shrink-0 flex items-center justify-center hover:bg-slate-600 transition" aria-label={t('payment.decreaseTip')}>-</button>
       <span className="w-16 text-center font-bold text-white">{formatCurrency(tip)}</span>
-      <button onClick={() => setTip(tip + 1)} className="w-11 h-11 min-h-11 min-w-11 bg-slate-700 rounded-full text-lg font-bold flex-shrink-0 flex items-center justify-center hover:bg-slate-600 transition" aria-label={t('payment.increaseTip')}>+</button>
+      {/* 013: tip is money — a held/spammed '+' must not arm an absurd charge; capped at the undiscounted order total. */}
+      <button onClick={() => setTip(Math.min(totalBeforeTip, tip + 1))} disabled={tip >= totalBeforeTip} className="w-11 h-11 min-h-11 min-w-11 bg-slate-700 rounded-full text-lg font-bold flex-shrink-0 flex items-center justify-center hover:bg-slate-600 transition disabled:opacity-40 disabled:cursor-not-allowed" aria-label={t('payment.increaseTip')}>+</button>
     </div>
   );
 

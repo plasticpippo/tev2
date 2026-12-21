@@ -69,6 +69,19 @@ const renderSplit = (
   return { onPayOrderItems, rerender: utils.rerender };
 };
 
+// 013: the tip stepper must be capped — a held/spammed '+' cannot arm an
+// absurd tip (€130 on €7,14 was the live repro). Cap = totalBeforeTip
+// (subtotal + tax, undiscounted): 10.50 net + 1.05 tax at 10% = €11.55.
+describe('tip stepper cap (bug 013)', () => {
+  it('stops at the undiscounted order total and disables +', () => {
+    renderSplit({ taxSettings: { mode: 'exclusive' } });
+    const plus = screen.getByRole('button', { name: 'Increase tip' });
+    for (let i = 0; i < 20; i++) fireEvent.click(plus);
+    expect(plus).toBeDisabled();
+    expect(screen.getAllByText(formatCurrency(11.55)).length).toBeGreaterThan(0);
+  });
+});
+
 const renderCartPartial = (
   props: Partial<React.ComponentProps<typeof PaymentModal>> = {},
   onConfirmPartialPayment = vi.fn().mockResolvedValue(true)
