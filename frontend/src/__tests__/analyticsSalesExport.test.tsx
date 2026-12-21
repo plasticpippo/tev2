@@ -55,6 +55,11 @@ describe('BreakdownSection raw sales export button', () => {
     expect(screen.getByRole('button', { name: 'Export sales (CSV)' })).toBeInTheDocument();
   });
 
+  it('meets the 44px touch floor (min-h-11) on the raw-sales export button', () => {
+    renderSection();
+    expect(screen.getByRole('button', { name: 'Export sales (CSV)' }).className).toContain('min-h-11');
+  });
+
   it('fetches the export URL with auth headers via the service and blob-downloads the response', async () => {
     fetchSalesExportMock.mockResolvedValue({
       ok: true,

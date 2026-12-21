@@ -250,8 +250,8 @@ export const DailyClosingSummaryView: React.FC<DailyClosingSummaryViewProps> = (
                       <div className="text-sm font-medium text-slate-200">{formatCurrency(closing.summary?.netSales || closing.summary?.totalSales || 0)}</div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                      <button 
-                        className="text-amber-400 hover:text-amber-300"
+                      <button
+                        className="min-h-11 text-amber-400 hover:text-amber-300"
                         onClick={(e) => {
                           e.stopPropagation();
                           setSelectedClosing(closing);

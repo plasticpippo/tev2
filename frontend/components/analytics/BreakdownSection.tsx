@@ -75,7 +75,7 @@ const downloadCsv = (filename: string, csv: string): void => {
 const ExportButton: React.FC<{ onClick: () => void; label: string }> = ({ onClick, label }) => (
   <button
     onClick={onClick}
-    className="px-2 py-1 text-xs bg-slate-700 hover:bg-slate-600 rounded transition text-white"
+    className="px-2 py-1 min-h-11 text-xs bg-slate-700 hover:bg-slate-600 rounded transition text-white"
   >
     {label}
   </button>
@@ -234,7 +234,7 @@ export const BreakdownSection: React.FC<BreakdownSectionProps> = ({ transactions
         <button
           onClick={handleExportSales}
           disabled={exportingSales}
-          className="px-2 py-1 text-xs bg-slate-700 hover:bg-slate-600 rounded transition text-white disabled:opacity-50"
+          className="px-2 py-1 min-h-11 text-xs bg-slate-700 hover:bg-slate-600 rounded transition text-white disabled:opacity-50"
         >
           {t('analytics.breakdown.exportSales')}
         </button>
