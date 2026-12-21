@@ -36,7 +36,15 @@ export const createDailyClosing = async (closedAt: string, userId: string): Prom
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
       const errorMessage = errorData.error || `HTTP error! status: ${response.status}`;
-      throw new Error(errorMessage);
+      // 409 bodies carry the conflict detail (existingId/existingClosedAt and,
+      // from the empty-window guard, reason 'nothingToClose'); callers need it
+      // to show a specific message instead of a generic failure.
+      const details = {
+        existingId: errorData.existingId as number | undefined,
+        existingClosedAt: errorData.existingClosedAt as string | undefined,
+        reason: errorData.reason as string | undefined,
+      };
+      throw Object.assign(new Error(errorMessage), { details });
     }
     const savedClosing = await response.json();
     notifyUpdates();

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { Settings } from '@shared/types';
 import ConfirmationModal from './ConfirmationModal';
 import { createDailyClosing } from '../services/dailyClosingService';
+import { useToast } from '../contexts/ToastContext';
 import { formatDate } from '../utils/formatting';
 
 interface DailyClosingButtonProps {
@@ -15,6 +16,7 @@ interface DailyClosingButtonProps {
 
 export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ settings: _settings, userId, userName: _userName, disabled = false }) => {
   const { t } = useTranslation('admin');
+  const { addToast } = useToast();
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -29,7 +31,16 @@ export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ settings
       setSuccessMessage(t('dailyClosing.successMessage', { date: formatDate(result.closedAt) }));
     } catch (error) {
       console.error('Error creating daily closing:', error);
-      alert(t('dailyClosing.errorMessage'));
+      // Terminal failure: surface it as a toast like the other modals do, and
+      // close the confirm dialog instead of leaving it open behind a blocking
+      // alert. A 409 with existingClosedAt means the day is already closed.
+      setIsConfirmModalOpen(false);
+      const details = (error as { details?: { existingClosedAt?: string } }).details;
+      if (details?.existingClosedAt) {
+        addToast(t('dailyClosing.alreadyClosed', { time: formatDate(details.existingClosedAt) }), 'error');
+      } else {
+        addToast(t('dailyClosing.errorMessage'), 'error');
+      }
     } finally {
       setIsProcessing(false);
     }

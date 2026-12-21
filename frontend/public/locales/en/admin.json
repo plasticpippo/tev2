@@ -976,6 +976,8 @@
         "confirmButton": "Yes, End Business Day",
         "successMessage": "Daily closing created successfully at {{date}}",
         "errorMessage": "Failed to create daily closing. Please try again.",
+        "alreadyClosed": "Business day already closed at {{time}} — nothing to close",
+        "tillName": "Till {{name}}",
         "filters": {
             "fromDate": "From Date",
             "toDate": "To Date",

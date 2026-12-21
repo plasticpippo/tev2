@@ -976,6 +976,8 @@
         "confirmButton": "Sì, Termina Giornata Lavorativa",
         "successMessage": "Chiusura giornaliera creata con successo il {{date}}",
         "errorMessage": "Impossibile creare la chiusura giornaliera. Riprova.",
+        "alreadyClosed": "Giornata già chiusa alle {{time}} — nulla da chiudere",
+        "tillName": "Cassa {{name}}",
         "filters": {
             "fromDate": "Da Data",
             "toDate": "A Data",
