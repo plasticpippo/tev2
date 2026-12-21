@@ -186,12 +186,67 @@ describe('FloorPlanView', () => {
     expect(img).toHaveAttribute('draggable', 'false');
   });
 
-  it('renders chips at raw stored sizes (no minimum clamp)', async () => {
-    // 40x30 plane px would previously have been forced up to the 56px clamp.
-    renderFloorPlan({ tables: [mkTable({ width: 40, height: 30 })] });
+  it('grows sub-touch tiles to the 44px minimum; bigger tiles keep their stored size', async () => {
+    // Bug 005b: jsdom measures the canvas at 0px -> fit scale 1, so plane px
+    // == screen px here; a stored 40x30 tile previously rendered 40x30.
+    renderFloorPlan({
+      tables: [mkTable({ width: 40, height: 30 }), mkTable({ id: 't2', name: 'Table 2', x: 200 })],
+    });
 
-    const chip = await screen.findByTitle(/Table 1/);
-    expect(chip).toHaveStyle({ width: '40px', height: '30px' });
+    const small = await screen.findByTitle(/Table 1/);
+    expect(small).toHaveStyle({ width: '44px', height: '44px' });
+    expect(screen.getByTitle(/Table 2/)).toHaveStyle({ width: '100px', height: '100px' });
+  });
+
+  it('colors chips by their checks, not by a stale status column', async () => {
+    // Bug 005c display consistency: an occupied table with no open check shows
+    // available; an available table with an open check shows occupied.
+    const check = mkCheck({ items: [mkItem(3, 1)] }); // tableId defaults to 't2'
+    renderFloorPlan({
+      checks: [check],
+      tables: [
+        mkTable({ id: 't1', status: 'occupied' }),
+        mkTable({ id: 't2', name: 'Table 2', status: 'available' }),
+      ],
+    });
+
+    expect(await screen.findByTitle(/Table 1/)).toHaveClass('bg-emerald-500');
+    expect(screen.getByTitle(/Table 2/)).toHaveClass('bg-red-500');
+  });
+
+  it('empty-cart tap: consults the send path, creates no check, loads nothing on a free table', async () => {
+    // TablesTabsModal's contract: with an empty cart its onTablePress returns
+    // false and the tap falls through — the fall-through must not create/send
+    // a check (bug 005a) and a single-check table keeps its F3 load behavior.
+    const onTablePress = vi.fn(() => false);
+    const onTableLoadCheck = vi.fn().mockResolvedValue(true);
+    const h = handlers();
+    const check = mkCheck({ id: 'c1', items: [mkItem(2, 1)] });
+    renderFloorPlan(
+      {
+        checks: [check],
+        onTablePress,
+        onTableLoadCheck,
+        tables: [mkTable({}), mkTable({ id: 't2', name: 'Table 2', status: 'occupied', x: 200 })],
+      },
+      h
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTitle(/Table 1/)).toBeInTheDocument();
+    });
+    // Free table: the send path is consulted (and answers "not consumed"),
+    // the tap stops at selection — no check creation, no load, no network.
+    fireEvent.click(screen.getByTitle(/Table 1/));
+    expect(onTablePress).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }));
+    expect(onTableLoadCheck).not.toHaveBeenCalled();
+    expect(h.onCreateCheck).not.toHaveBeenCalled();
+
+    // Single-check table (F3): loads the EXISTING check — never creates one.
+    fireEvent.click(screen.getByTitle(/Table 2/));
+    await waitFor(() => expect(onTableLoadCheck).toHaveBeenCalledWith('c1'));
+    expect(h.onCreateCheck).not.toHaveBeenCalled();
+    expect(onTablePress).toHaveBeenCalledTimes(2);
   });
 
   it('opens the detail panel on tap with a Start Order hero for a free table', async () => {
@@ -231,7 +286,7 @@ describe('FloorPlanView', () => {
     const barChip = await screen.findByRole('button', { name: 'Bar · 1' });
     fireEvent.click(barChip);
 
-    // Tab cards have exactly two actions: Load and Transfer. Pay happens from
+    // Tab cards carry Load, Transfer and Rename (bug 009). Pay happens from
     // the POS (Load then Payment); Add/Edit/Void are gone from the cards.
     expect(await screen.findByText('Tab 7')).toBeInTheDocument();
     const loadButton = await screen.findByRole('button', { name: 'Load' });

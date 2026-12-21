@@ -11,6 +11,7 @@ import { addMoney, multiplyMoney } from '../../utils/money';
 import { formatElapsed } from '../../utils/formatting';
 import {
   PLANE_WIDTH, PLANE_HEIGHT_DEFAULT, planeHeightForImage, planeFitScale,
+  planeChromeSize,
 } from '../../utils/floorPlanPlane';
 import { useToast } from '../../contexts/ToastContext';
 import { useUIStateContext } from '../../contexts/UIStateContext';
@@ -76,9 +77,17 @@ interface TableInfo {
   billRequested: boolean;
 }
 
-// shortcut: proportional scaling makes chips small on phones; add min-zoom+pan
-// if staff complain. Chips render at raw stored plane px — same plane as the
-// admin editor, so placement matches across devices.
+// shortcut: tiles smaller than MIN_TILE_SCREEN_PX now grow to a 44px touch
+// target (bug 005: stray taps were hitting 25–53px chips), which may overlap
+// neighbours at very small fit scales; pan/zoom beyond that only if staff
+// complain. Chips render at raw stored plane px — same plane as the admin
+// editor, so placement matches across devices.
+
+// Minimum effective tile size on screen (bug 005b): at small plane-fit scales
+// a stored 40px tile rendered ~8px. 44px matches the app's min-h-11 touch
+// buttons; applied via planeChromeSize (the admin editor's counter-scale
+// helper) so the clamp is expressed in plane px at the current scale.
+const MIN_TILE_SCREEN_PX = 44;
 
 // Chip elapsed label: raw minutes ('242522′') are unreadable, so render
 // '52m' / '4h 05m' / '3d 14h'. Minute precision matches the 60s re-render tick.
@@ -360,6 +369,14 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
                       {roomTables.map(table => {
                   const info = tableInfo.get(table.id);
                   const needsAttention = !!info?.billRequested;
+                  // Display consistency (bug 005c): fossil rows can carry a
+                  // status that no longer matches the open checks, so the chip
+                  // color follows the checks; explicit manual states
+                  // (reserved/unavailable/bill_requested) pass through.
+                  const chipStatus: TableStatus =
+                    info && info.checks.length > 0
+                      ? (table.status === 'available' ? 'occupied' : table.status)
+                      : (table.status === 'occupied' ? 'available' : table.status);
                   const isSelected = selectedTableId === table.id;
                   const isSending = pressBusyTableId === table.id;
                   // Armed by TablesTabsModal's two-tap send confirm (T5).
@@ -400,7 +417,7 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
                       data-armed={isArmed ? 'true' : undefined}
                       className={`absolute rounded-2xl flex flex-col items-center justify-center gap-0.5
                         font-bold border-4 touch-manipulation select-none transition z-10
-                        ${STATUS_COLOR[table.status]}
+                        ${STATUS_COLOR[chipStatus]}
                         ${isSelected ? 'ring-4 ring-amber-400 ring-offset-2 ring-offset-slate-800' : ''}
                         ${isSending ? 'ring-4 ring-amber-300 animate-pulse' : ''}
                         ${isArmed ? 'ring-4 ring-orange-400 ring-offset-2 ring-offset-slate-800 animate-pulse' : ''}
@@ -409,8 +426,8 @@ export const FloorPlanView: React.FC<FloorPlanViewProps> = ({
                       style={{
                         left: `${table.x}px`,
                         top: `${table.y}px`,
-                        width: `${table.width || 100}px`,
-                        height: `${table.height || 100}px`,
+                        width: `${planeChromeSize(table.width || 100, MIN_TILE_SCREEN_PX, scale)}px`,
+                        height: `${planeChromeSize(table.height || 100, MIN_TILE_SCREEN_PX, scale)}px`,
                       }}
                     >
                       <span className={`text-sm leading-none px-1 truncate max-w-full ${table.status === 'unavailable' ? 'line-through' : ''}`}>
