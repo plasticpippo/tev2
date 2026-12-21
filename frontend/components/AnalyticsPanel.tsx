@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { format, subDays } from 'date-fns';
 import type { Transaction, Product, Category, Settings } from '@shared/types';
-import { getBusinessDayStart } from '../utils/time';
+import { getBusinessDayStart, getCurrentBusinessDayLabel } from '../utils/time';
 import { getAuthHeaders, isAuthTokenReady } from '../services/apiBase';
 
 import { HourlySalesChart } from './analytics/HourlySalesChart';
@@ -69,7 +69,9 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
 }) => {
   const { t } = useTranslation('admin');
   const [dateRange, setDateRange] = useState<DateRange>('today');
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  // The backend reads ?date= as a business-day LABEL ([D 06:00, D+1 06:00)):
+  // before businessDayEndHour the label is yesterday's calendar day.
+  const [selectedDate, setSelectedDate] = useState<Date>(() => getCurrentBusinessDayLabel(settings));
   const [isComparisonMode, setIsComparisonMode] = useState(false);
   const [comparisonDate, setComparisonDate] = useState<Date>(subDays(new Date(), 7));
   const [hourlyData, setHourlyData] = useState<HourlySalesData | null>(null);
@@ -220,8 +222,12 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
   
 const DateRangeButton: React.FC<{range: DateRange, label: string}> = ({range, label}) => (
 <button
-onClick={() => setDateRange(range)}
-className={`text-center px-4 py-2 min-h-11 text-sm font-semibold rounded-md transition ${dateRange === range ? 'bg-amber-500 text-white' : 'bg-slate-700 hover:bg-slate-600'}`}>
+onClick={() => {
+  setDateRange(range);
+  // 'Oggi' must show the CURRENT business day: a stale custom date must not survive into it.
+  if (range === 'today') setSelectedDate(getCurrentBusinessDayLabel(settings));
+}}
+className={`text-center px-4 py-2 min-h-11 text-sm font-semibold rounded-md transition ${dateRange === range ? 'bg-amber-700 text-white' : 'bg-slate-700 hover:bg-slate-600'}`}>
 {label}
 </button>
 );

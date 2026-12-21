@@ -4,6 +4,8 @@ import { format, subDays, startOfMonth, endOfMonth } from 'date-fns';
 import {
   ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
 } from 'recharts';
+import type { Settings } from '@shared/types';
+import { getCurrentBusinessDayLabel } from '../utils/time';
 import { formatCurrency, formatCost, formatPercent as formatPercentValue } from '../utils/formatting';
 import { isAuthTokenReady } from '../services/apiBase';
 import {
@@ -18,10 +20,13 @@ type DateRange = 'today' | 'last7Days' | 'last30Days' | 'thisMonth' | 'custom';
 const getDateRange = (range: DateRange): { startDate: string; endDate: string } => {
   const today = new Date();
   const fmt = (d: Date) => format(d, 'yyyy-MM-dd');
+  // No settings prop/context reaches this panel — assume the default '06:00'
+  // cutoff so 'Oggi' queries the current BUSINESS day, not calendar today.
+  const businessToday = getCurrentBusinessDayLabel({ businessDay: { businessDayEndHour: '06:00' } } as Settings);
 
   switch (range) {
     case 'today':
-      return { startDate: fmt(today), endDate: fmt(today) };
+      return { startDate: fmt(businessToday), endDate: fmt(businessToday) };
     case 'last7Days':
       return { startDate: fmt(subDays(today, 6)), endDate: fmt(today) };
     case 'last30Days':
