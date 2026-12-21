@@ -51,6 +51,8 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
   // available) and Admin Panel. Click-outside and Escape close it.
   const isAdmin = /^admin$/i.test(user?.role ?? '');
   const showGear = isAdmin || !!companyName;
+  // Language toggle: the menu item shows the language it would switch TO.
+  const nextLang = /^it/i.test(i18n.language ?? '') ? 'en' : 'it';
   const [menuOpen, setMenuOpen] = useState(false);
   // Two-tap Clear guard: first tap arms the confirm row, second tap clears.
   const [confirmingClear, setConfirmingClear] = useState(false);
@@ -271,8 +273,10 @@ export const OrderPanel: React.FC<OrderPanelProps> = ({ orderItems, user, taxSet
                     )}
                     <button
                       role="menuitem"
+                      onClick={() => { setMenuOpen(false); i18n.changeLanguage(nextLang); }}
                       className="w-full text-left px-4 py-2 min-h-11 text-sm text-white hover:bg-slate-700 transition"
                     >
+                      {t('pos:gear.language')}: {nextLang === 'en' ? 'English' : 'Italiano'}
                     </button>
                   </div>
                 )}

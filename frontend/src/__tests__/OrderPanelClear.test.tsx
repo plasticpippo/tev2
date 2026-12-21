@@ -1,22 +1,32 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
 import { OrderPanel } from '../../components/OrderPanel';
-import type { OrderItem, User, TaxSettings } from '@shared/types';
+// Real i18n singleton (house pattern, cf. PaymentModal.test.tsx): the gear-menu
+// language toggle reads i18n.language and calls i18n.changeLanguage directly.
+import i18n from '../i18n';
+import type { OrderItem, Tab, User, TaxSettings } from '@shared/types';
 
 // Regression guard for the POS-cart Clear button: the fat-finger confirm must
 // be inline (two-tap), not window.confirm — dialog suppression (kiosk WebViews,
 // CDP automation) silently returns false from confirm() and made the button a
-// dead no-op. First tap arms the confirm row; only the explicit confirm wipes.
+// dead no-op. First tap arms the confirm row; only the explicit confirm (Yes)
+// wipes — the question itself is plain text and must never fire the action.
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string) => key,
-  }),
-  initReactI18next: { type: '3rdParty', init: () => {} },
+// Minimal t: return the key, interpolating only the {{name}} slot so tests can
+// assert that a rendered name (e.g. the loaded tab) is actually visible.
+// vi.hoisted so the vi.mock factory below can close over it safely.
+const { t } = vi.hoisted(() => ({
+  t: (key: string, opts?: Record<string, unknown>) =>
+    (opts as { name?: string } | undefined)?.name !== undefined
+      ? `${key} ${String((opts as { name: unknown }).name)}`
+      : key,
 }));
 
-vi.mock('../src/i18n', () => ({ default: { t: (k: string) => k } }));
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t }),
+  initReactI18next: { type: '3rdParty', init: () => {} },
+}));
 
 // FullscreenToggle reads persisted state + fullscreen APIs at mount.
 vi.mock('../../components/FullscreenToggle', () => ({
@@ -83,6 +93,11 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+// Gear-menu language toggle tests assume the UI starts in Italian.
+beforeAll(async () => {
+  await i18n.changeLanguage('it');
+});
+
 describe('OrderPanel Clear button (two-tap confirm)', () => {
   it('first tap arms the inline confirm instead of clearing', () => {
     render(<OrderPanel {...baseProps} />);
@@ -92,26 +107,49 @@ describe('OrderPanel Clear button (two-tap confirm)', () => {
     expect(baseProps.onClearOrder).not.toHaveBeenCalled();
     // Confirm row is now visible.
     expect(
-      screen.getByRole('button', { name: 'pos:cart.clearOrderConfirm' })
+      screen.getByText('pos:cart.clearOrderConfirm')
     ).toBeInTheDocument();
   });
 
-  it('second tap on the confirm button clears the cart', () => {
+  it('the confirm fires the clear only from the explicit Yes button', () => {
     render(<OrderPanel {...baseProps} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'pos:cart.clearOrder' }));
-    fireEvent.click(
-      screen.getByRole('button', { name: 'pos:cart.clearOrderConfirm' })
-    );
 
+    // The question is plain text, not the control that fires the action.
+    expect(
+      screen.queryByRole('button', { name: 'pos:cart.clearOrderConfirm' })
+    ).toBeNull();
+    fireEvent.click(screen.getByText('pos:cart.clearOrderConfirm'));
+    expect(baseProps.onClearOrder).not.toHaveBeenCalled();
+
+    // Cancel disarms without clearing.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'common:confirmation.cancel' })
+    );
+    expect(baseProps.onClearOrder).not.toHaveBeenCalled();
+
+    // Only the Yes button wipes the cart.
+    fireEvent.click(screen.getByRole('button', { name: 'pos:cart.clearOrder' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'common:confirmation.yes' })
+    );
     expect(baseProps.onClearOrder).toHaveBeenCalledTimes(1);
   });
 
-  it('cancel disarms the confirm without clearing', () => {
-    render(<OrderPanel {...baseProps} />);
+  it('never renders a Clear button when the cart is empty', () => {
+    render(<OrderPanel {...baseProps} orderItems={[]} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'pos:cart.clearOrder' }));
-    fireEvent.click(screen.getByRole('button', { name: 'common:buttons.cancel' }));
+    expect(screen.queryByRole('button', { name: 'pos:cart.clearOrder' })).toBeNull();
+  });
+});
+
+describe('OrderPanel gear menu (admin gating + language toggle)', () => {
+  const openGear = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'pos:gear.menu' }));
+  };
+
+  it('hides Pannello Admin for cashiers even when the gear menu is shown', () => {
     // companyName shows the gear to non-admins — the exact bug-003 scenario.
     render(<OrderPanel {...baseProps} companyName="Acme" />);
 
@@ -135,12 +173,25 @@ describe('OrderPanel Clear button (two-tap confirm)', () => {
     ).toBeInTheDocument();
   });
 
+  it('offers a language item that shows the target language and toggles it', async () => {
     render(<OrderPanel {...baseProps} companyName="Acme" />);
 
     openGear();
 
     // Currently 'it' → the item offers English.
     const languageItem = screen.getByRole('menuitem', {
+      name: 'pos:gear.language: English',
+    });
+    fireEvent.click(languageItem);
+
+    // The toggle really flips the app language it → en.
+    await waitFor(() => expect(i18n.language).toBe('en'));
+    // Menu closes after toggling.
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+});
+
+describe('OrderPanel loaded tab (bug 006)', () => {
   it('shows the loaded tab name in the panel via order.loadedTab', () => {
     render(<OrderPanel {...baseProps} activeTab={tab} />);
 
