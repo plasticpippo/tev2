@@ -603,8 +603,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, assignedTillI
           <LanguageSwitcher />
         </div>
         <h2 className="text-center text-3xl font-bold text-amber-400 mb-2">{t('login.title')}</h2>
-          {t('login.till')}: <span className={`font-bold ${assignedTillId ? 'text-white' : 'text-red-400'}`}>{currentTillName}</span>
-        </p>
+        {/* 011: GlobalDataContext falls back to the 'Unknown Till' placeholder
+            while the tills list is still loading — render nothing rather than
+            flash it; the not-configured state keeps its honest label. */}
+        {currentTillName !== i18n.t('common:globalDataContext.unknownTill') && (
+          <p className="text-center text-slate-400 mb-6">
+            {t('login.till')}: <span className={`font-bold ${assignedTillId ? 'text-white' : 'text-red-400'}`}>{currentTillName}</span>
+          </p>
+        )}
         {loginBody}
       </div>
     </div>
