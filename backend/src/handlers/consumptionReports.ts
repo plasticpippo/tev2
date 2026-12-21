@@ -23,7 +23,20 @@ consumptionReportsRouter.get('/itemised', authenticateToken, async (req: Request
         status: { in: CONSUMED_TRANSACTION_STATUSES_MUTABLE }
       }
     };
-    
+
+    // bug 019: Invalid Dates reached Prisma and crashed into a 500. Validate
+    // like analytics.ts does: strict YYYY-MM-DD + start <= end, same 400 shape.
+    const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+    const isBadDate = (v: unknown) => typeof v !== 'string' || !DATE_REGEX.test(v);
+    if ((startDate && isBadDate(startDate)) || (endDate && isBadDate(endDate))) {
+      res.status(400).json({ error: t('errors:analytics.invalidDateFormat') });
+      return;
+    }
+    if (startDate && endDate && new Date(startDate as string) > new Date(endDate as string)) {
+      res.status(400).json({ error: t('errors:analytics.invalidDateFormat') });
+      return;
+    }
+
     const isDateOnly = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
     const toDate = (s: string, endOfDay: boolean) =>
       // date-only strings parsed as UTC to match analyticsService.computePeriodDates

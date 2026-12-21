@@ -62,3 +62,34 @@ describe('GET /api/consumption-reports/itemised — totals keyed by stockItemId 
     expect(res.body.totals).toHaveLength(2);
   });
 });
+
+describe('GET /api/consumption-reports/itemised — date validation (bug 019)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it.each([
+    ['garbage start', { startDate: '61231-02-02', endDate: '2026-12-01' }],
+    ['garbage end', { startDate: '2026-12-01', endDate: 'not-a-date' }],
+    ['start after end', { startDate: '2026-12-31', endDate: '2026-12-01' }],
+  ])('400s (not 500) on %s, same shape as analytics date validation', async (_name, query) => {
+    const res = await request(app)
+      .get('/api/consumption-reports/itemised')
+      .query(query);
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: 'errors:analytics.invalidDateFormat' });
+    expect(db.stockConsumptionLedger.findMany).not.toHaveBeenCalled();
+  });
+
+  it('still accepts single-sided dates', async () => {
+    (db.stockConsumptionLedger.findMany as jest.Mock).mockResolvedValue([]);
+
+    const res = await request(app)
+      .get('/api/consumption-reports/itemised')
+      .query({ startDate: '2026-01-01' });
+
+    expect(res.status).toBe(200);
+    expect(db.stockConsumptionLedger.findMany).toHaveBeenCalledTimes(1);
+  });
+});

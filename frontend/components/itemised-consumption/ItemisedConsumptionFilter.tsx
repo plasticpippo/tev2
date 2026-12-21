@@ -28,8 +28,18 @@ export const ItemisedConsumptionFilter: React.FC<FilterProps> = ({
   // Extract unique stock item types
   const stockItemTypes = [...new Set(stockItems.map(item => item.type))];
 
-  // Auto-apply filters whenever any value changes
+  // bug 019: a date input hands React only its value string — partial/garbage
+  // entries arrive as '' (validity.valid=false) and an over-long year like
+  // '61231-02-02' arrives as-is, so both are blocked here before any request.
+  const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+  const rangeInvalid =
+    (startDate !== '' && !DATE_REGEX.test(startDate)) ||
+    (endDate !== '' && !DATE_REGEX.test(endDate)) ||
+    (DATE_REGEX.test(startDate) && DATE_REGEX.test(endDate) && startDate > endDate);
+
+  // Auto-apply filters whenever any value changes (blocked while invalid)
   useEffect(() => {
+    if (rangeInvalid) return;
     const filters: {
       startDate?: string;
       endDate?: string;
@@ -43,7 +53,7 @@ export const ItemisedConsumptionFilter: React.FC<FilterProps> = ({
     if (selectedStockItemType !== 'all') filters.stockItemType = selectedStockItemType;
 
     onFilterChange(filters);
-  }, [startDate, endDate, selectedCategory, selectedStockItemType]);
+  }, [startDate, endDate, selectedCategory, selectedStockItemType, rangeInvalid]);
 
   const handleResetFilters = () => {
     setStartDate('');
@@ -86,6 +96,11 @@ export const ItemisedConsumptionFilter: React.FC<FilterProps> = ({
           ariaLabel={t('filterBar.stockItemType')}
         />
       </FilterBar>
+      {rangeInvalid && (
+        <p className="mt-1 text-sm text-red-400" role="alert">
+          {t('itemisedConsumption.invalidRange')}
+        </p>
+      )}
     </div>
   );
 };

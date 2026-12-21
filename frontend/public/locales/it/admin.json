@@ -732,6 +732,7 @@
         "title": "Consumo Dettagliato",
         "selectDateRange": "Seleziona Intervallo Date",
         "generate": "Genera Report",
+        "invalidRange": "La data di inizio deve essere precedente alla data di fine.",
         "noData": "Nessun dato di consumo disponibile per il periodo selezionato",
         "stockItem": "Articolo Magazzino",
         "quantityUsed": "Quantità Utilizzata",

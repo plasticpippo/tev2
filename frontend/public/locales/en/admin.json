@@ -681,6 +681,7 @@
         "title": "Itemised Consumption",
         "selectDateRange": "Select Date Range",
         "generate": "Generate Report",
+        "invalidRange": "The start date must be before the end date.",
         "noData": "No consumption data available for the selected period",
         "stockItem": "Stock Item",
         "quantityUsed": "Quantity Used",
