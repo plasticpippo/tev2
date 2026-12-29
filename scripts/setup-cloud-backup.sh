@@ -69,7 +69,7 @@ Options:
 Steps performed:
     1. Detect OS and install MEGA CMD
     2. Login to MEGA account (interactive)
-    3. Create remote folder /TEV2/backups
+    3. Create remote folder /AssoPOS/backups
     4. Configure cron job for daily backups (optional)
 
 Requirements:
@@ -92,7 +92,7 @@ EOF
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-MEGA_REMOTE_FOLDER="/TEV2/backups"
+MEGA_REMOTE_FOLDER="${MEGA_REMOTE_FOLDER:-/AssoPOS/backups}"
 MEGA_RETENTION=30
 
 #===============================================================================
@@ -252,17 +252,20 @@ login_mega() {
 create_remote_folders() {
     print_header "STEP 3: CREATE REMOTE FOLDERS"
 
-    info "Creating /TEV2 folder..."
-    mega-mkdir /TEV2 2>/dev/null || true
+    local parent_folder
+    parent_folder="$(dirname "$MEGA_REMOTE_FOLDER")"
 
-    info "Creating /TEV2/backups folder..."
-    mega-mkdir /TEV2/backups 2>/dev/null || true
+    info "Creating $parent_folder folder..."
+    mega-mkdir "$parent_folder" 2>/dev/null || true
+
+    info "Creating $MEGA_REMOTE_FOLDER folder..."
+    mega-mkdir "$MEGA_REMOTE_FOLDER" 2>/dev/null || true
 
     ok "Remote folder structure created"
 
     info "Verifying..."
-    mega-ls /TEV2 2>&1 || true
-    ok "Remote folder /TEV2/backups is ready"
+    mega-ls "$parent_folder" 2>&1 || true
+    ok "Remote folder $MEGA_REMOTE_FOLDER is ready"
 }
 
 #===============================================================================
@@ -298,15 +301,15 @@ setup_cron() {
 
     local backup_cmd="$PROJECT_ROOT/scripts/backup.sh --cloud --compress"
     local log_file="$PROJECT_ROOT/backups/cloud-backup.log"
-    local cron_entry="0 $cron_hour * * * $backup_cmd >> $log_file 2>&1 # TEV2-cloud-backup"
+    local cron_entry="0 $cron_hour * * * $backup_cmd >> $log_file 2>&1 # AssoPOS-cloud-backup"
 
-    # Check if cron entry already exists
+    # Check if cron entry already exists (also strips the legacy TEV2 marker)
     local existing
-    existing=$(crontab -l 2>/dev/null | grep "TEV2-cloud-backup" || true)
+    existing=$(crontab -l 2>/dev/null | grep -E 'AssoPOS-cloud-backup|TEV2-cloud-backup' || true)
     if [[ -n "$existing" ]]; then
         warn "Cron job already exists. Updating..."
         # Remove old entry
-        crontab -l 2>/dev/null | grep -v "TEV2-cloud-backup" | crontab - 2>/dev/null || true
+        crontab -l 2>/dev/null | grep -vE 'AssoPOS-cloud-backup|TEV2-cloud-backup' | crontab - 2>/dev/null || true
     fi
 
     # Add new entry
@@ -319,7 +322,7 @@ setup_cron() {
 
     printf '\n'
     info "Current crontab:"
-    crontab -l 2>/dev/null | grep "TEV2-cloud-backup" || true
+    crontab -l 2>/dev/null | grep "AssoPOS-cloud-backup" || true
 }
 
 #===============================================================================
@@ -330,7 +333,7 @@ do_uninstall() {
     print_header "UNINSTALL CLOUD BACKUP"
 
     warn "This will:"
-    printf '  - Remove the cron job for TEV2 cloud backup\n'
+    printf '  - Remove the cron job for AssoPOS cloud backup\n'
     printf '  - Logout from MEGA (local session only)\n'
     printf '\n'
     printf '  Your backups on MEGA will NOT be deleted.\n'
@@ -343,9 +346,9 @@ do_uninstall() {
     fi
 
     # Remove cron job
-    if crontab -l 2>/dev/null | grep -q "TEV2-cloud-backup"; then
+    if crontab -l 2>/dev/null | grep -qE 'AssoPOS-cloud-backup|TEV2-cloud-backup'; then
         info "Removing cron job..."
-        crontab -l 2>/dev/null | grep -v "TEV2-cloud-backup" | crontab -
+        crontab -l 2>/dev/null | grep -vE 'AssoPOS-cloud-backup|TEV2-cloud-backup' | crontab -
         ok "Cron job removed"
     else
         info "No cron job found"

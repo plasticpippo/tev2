@@ -208,6 +208,27 @@ check_database_ready() {
     exit 2
 }
 
+# Validate a plain SQL dump: exists, non-empty, and carrying the pg_dump
+# completion footer. Runs on the uncompressed file (before gzip) so a
+# truncated dump is caught regardless of the compress flag.
+validate_backup() {
+    local file="$1"
+    if [[ ! -f "$file" ]]; then
+        print_error "Backup file not found: $file"
+        return 1
+    fi
+    if [[ ! -s "$file" ]]; then
+        print_error "Backup file is empty: $file"
+        return 1
+    fi
+    if ! tail -n 20 "$file" | grep -q "PostgreSQL database dump complete"; then
+        print_error "Backup file is incomplete (missing pg_dump completion footer): $file"
+        return 1
+    fi
+    print_success "Backup file validated ($(wc -c < "$file" | tr -d ' ') bytes)"
+    return 0
+}
+
 #===============================================================================
 # BACKUP FUNCTIONS
 #===============================================================================
@@ -294,7 +315,9 @@ create_cloud_archive() {
     # 3. Copy config files
     print_info "  Adding configuration files..."
     mkdir -p "$staging_dir/config"
-    # .env excluded from cloud archive: contains secrets; DB dump restores config adequately
+    # .env included: the archive is the operator's own private DR bundle (their
+    # MEGA account, alongside the DB dump) and restore-cloud.sh expects it.
+    [[ -f "$PROJECT_ROOT/.env" ]] && cp "$PROJECT_ROOT/.env" "$staging_dir/config/"
     [[ -f "$PROJECT_ROOT/VERSION" ]] && cp "$PROJECT_ROOT/VERSION" "$staging_dir/config/"
 
     # 4. Write manifest
