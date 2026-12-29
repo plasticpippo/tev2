@@ -272,6 +272,16 @@ extract_archive() {
     rm -rf "$extract_dir"
     mkdir -p "$extract_dir"
 
+    # Refuse members with absolute paths or ../ segments: a crafted archive
+    # could otherwise write outside the extract dir. Abort before extracting.
+    local unsafe_member
+    unsafe_member=$(tar -tzf "$archive_path" 2>/dev/null | grep -E '(^/|(^|/)\.\.(/|$))' || true)
+    if [[ -n "$unsafe_member" ]]; then
+        err "Archive contains unsafe path(s) - refusing to extract:"
+        echo "$unsafe_member" | head -10
+        exit 1
+    fi
+
     tar xzf "$archive_path" -C "$extract_dir"
 
     # Show manifest if available
@@ -343,8 +353,16 @@ restore_database() {
     ok "Database created"
 
     info "Restoring database..."
+    # ON_ERROR_STOP mirrors restore.sh: psql exits nonzero on the first SQL
+    # error instead of ploughing on, so a failed restore cannot report success.
     local restore_log
-    restore_log=$(docker compose exec -T db psql -X -U "$POSTGRES_USER" "$POSTGRES_DB" < "$clean_file" 2>&1) || true
+    if ! restore_log=$(docker compose exec -T db psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" "$POSTGRES_DB" < "$clean_file" 2>&1); then
+        err "Restore FAILED - psql exited with an error:"
+        echo "$restore_log" | grep -E "^psql:|^ERROR:" | head -10
+        err "Cleaned SQL kept for inspection: $clean_file"
+        err "Fix the backup file or database, then re-run the restore."
+        exit 1
+    fi
 
     local error_count
     error_count=$(echo "$restore_log" | grep -ciE "^ERROR:" 2>/dev/null || true)
@@ -369,12 +387,25 @@ restore_volumes() {
 
     info "Restoring Docker volumes..."
 
+    # Compose prefixes volume names with the project name (e.g. tev2_storage_data,
+    # not the bare storage_data); creating the bare name would orphan the restored
+    # data. Derive the project the same way backup.sh does.
+    local compose_project
+    compose_project=$(docker compose config 2>/dev/null | sed -n 's/^name:[[:space:]]*//p' | head -n1 || true)
+    if [[ -z "$compose_project" ]]; then
+        err "Could not determine compose project name via 'docker compose config'"
+        err "Run from the project root or set COMPOSE_PROJECT_NAME in .env"
+        exit 1
+    fi
+    info "  Compose project: $compose_project"
+
     # Restore storage_data
     if [[ -f "$extract_dir/volumes/storage_data.tar.gz" ]]; then
-        info "  Restoring storage_data..."
+        local storage_volume="${compose_project}_storage_data"
+        info "  Restoring storage_data ($storage_volume)..."
         # Create volume if it doesn't exist
-        docker volume create storage_data &>/dev/null || true
-        docker run --rm -v storage_data:/data -v "$extract_dir/volumes":/backup:ro alpine \
+        docker volume create "$storage_volume" &>/dev/null || true
+        docker run --rm -v "$storage_volume":/data -v "$extract_dir/volumes":/backup:ro alpine \
             sh -c "rm -rf /data/* /data/.[!.]* 2>/dev/null; tar xzf /backup/storage_data.tar.gz -C /data" 2>/dev/null || true
         ok "  storage_data restored"
     else
@@ -383,9 +414,10 @@ restore_volumes() {
 
     # Restore uploads_data
     if [[ -f "$extract_dir/volumes/uploads_data.tar.gz" ]]; then
-        info "  Restoring uploads_data..."
-        docker volume create uploads_data &>/dev/null || true
-        docker run --rm -v uploads_data:/data -v "$extract_dir/volumes":/backup:ro alpine \
+        local uploads_volume="${compose_project}_uploads_data"
+        info "  Restoring uploads_data ($uploads_volume)..."
+        docker volume create "$uploads_volume" &>/dev/null || true
+        docker run --rm -v "$uploads_volume":/data -v "$extract_dir/volumes":/backup:ro alpine \
             sh -c "rm -rf /data/* /data/.[!.]* 2>/dev/null; tar xzf /backup/uploads_data.tar.gz -C /data" 2>/dev/null || true
         ok "  uploads_data restored"
     else
@@ -505,12 +537,12 @@ start_and_verify() {
     ok "Backend is healthy"
 
     info "Verifying app..."
-    if curl -sf http://192.168.1.70/api/health > /dev/null 2>&1; then
-        ok "App is responding at http://192.168.1.70"
+    if curl -sf "http://localhost:${NGINX_PORT:-80}/api/health" > /dev/null 2>&1; then
+        ok "App is responding at http://localhost:${NGINX_PORT:-80}"
     else
         sleep 5
-        if curl -sf http://192.168.1.70/api/health > /dev/null 2>&1; then
-            ok "App is responding at http://192.168.1.70"
+        if curl -sf "http://localhost:${NGINX_PORT:-80}/api/health" > /dev/null 2>&1; then
+            ok "App is responding at http://localhost:${NGINX_PORT:-80}"
         else
             warn "App not responding yet. Check: docker compose logs backend"
         fi
@@ -674,7 +706,7 @@ main() {
     rm -f "$archive_path"
 
     print_header "CLOUD RESTORE COMPLETE"
-    ok "Restore from cloud backup successful. App available at http://192.168.1.70"
+    ok "Restore from cloud backup successful. App available at http://localhost:${NGINX_PORT:-80}"
 }
 
 main "$@"

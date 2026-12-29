@@ -605,12 +605,12 @@ start_and_verify() {
     fi
 
     info "Verifying app..."
-    if curl -sf http://192.168.1.70/api/health > /dev/null 2>&1; then
-        ok "App is responding at http://192.168.1.70"
+    if curl -sf "http://localhost:${NGINX_PORT:-80}/api/health" > /dev/null 2>&1; then
+        ok "App is responding at http://localhost:${NGINX_PORT:-80}"
     else
         sleep 5
-        if curl -sf http://192.168.1.70/api/health > /dev/null 2>&1; then
-            ok "App is responding at http://192.168.1.70"
+        if curl -sf "http://localhost:${NGINX_PORT:-80}/api/health" > /dev/null 2>&1; then
+            ok "App is responding at http://localhost:${NGINX_PORT:-80}"
         else
             warn "App not responding yet. Check: docker compose logs backend"
         fi
@@ -716,7 +716,7 @@ main() {
     start_and_verify
 
     print_header "RESTORE COMPLETE"
-    ok "Database restored successfully. App available at http://192.168.1.70"
+    ok "Database restored successfully. App available at http://localhost:${NGINX_PORT:-80}"
 }
 
 main "$@"

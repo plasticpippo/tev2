@@ -77,8 +77,13 @@ const generateJobId = (): string => {
   return `job_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 };
 
+// In-process job metadata: lets updateJobStatus recreate the row when a
+// mid-job restore DROPs backup_jobs (pg_dump --clean / tar.gz DROP DATABASE).
+const jobMetaById = new Map<string, { type: 'backup' | 'restore'; tenantId: number }>();
+
 const createJob = (type: 'backup' | 'restore'): { id: string } => {
   const job = { id: generateJobId(), tenantId: getTenantContext() };
+  jobMetaById.set(job.id, { type, tenantId: job.tenantId });
   enqueueJobWrite(job.id, () =>
     db.backupJob.create({ data: { tenantId: job.tenantId, id: job.id, type, status: 'pending' } })
   );
@@ -87,8 +92,17 @@ const createJob = (type: 'backup' | 'restore'): { id: string } => {
 
 const updateJobStatus = (jobId: string, status: JobStatus, output?: string, error?: string) => {
   enqueueJobWrite(jobId, async () => {
-    const existing = await db.backupJob.findUnique({ where: { id: jobId } });
-    if (!existing) return;
+    let existing = await db.backupJob.findUnique({ where: { id: jobId } });
+    if (!existing) {
+      // The row was dropped mid-job (restore wipes backup_jobs via --clean /
+      // DROP DATABASE); recreate it so later status updates are not silently
+      // lost and the job does not 404 forever.
+      const meta = jobMetaById.get(jobId);
+      if (!meta) return;
+      existing = await db.backupJob.create({
+        data: { id: jobId, type: meta.type, tenantId: meta.tenantId, status },
+      });
+    }
     await db.backupJob.update({
       where: { id: jobId },
       data: {
@@ -178,6 +192,8 @@ const updateSchedule = async (enabled: boolean, hour: number, compress: boolean)
 backupRouter.post('/local', authenticateToken, requireAdmin, async (req: Request, res: Response) => {
   const t = req.t.bind(req);
 
+  let dumpPath: string | null = null;
+
   try {
     const databaseUrl = process.env.DATABASE_URL;
 
@@ -223,25 +239,26 @@ backupRouter.post('/local', authenticateToken, requireAdmin, async (req: Request
       '--no-privileges'
     ];
 
-    const { stdout, stderr, exitCode } = await new Promise<{ stdout: string; stderr: string; exitCode: number }>((resolve, reject) => {
-      const dump = spawn('pg_dump', pgDumpArgs, { env });
+    // Stream the dump through a temp file instead of one JS string: buffering
+    // the whole pg_dump output in the heap OOMs under the 256MB limit.
+    dumpPath = path.join(os.tmpdir(), `db_backup_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.sql`);
 
-      let stdout = '';
+    const { stderr, exitCode } = await new Promise<{ stderr: string; exitCode: number }>((resolve, reject) => {
+      const dump = spawn('pg_dump', pgDumpArgs, { env });
+      const dumpStream = require('fs').createWriteStream(dumpPath!);
       let stderr = '';
 
-      dump.stdout.on('data', (data) => {
-        stdout += data.toString();
-      });
-
+      dump.stdout.pipe(dumpStream);
       dump.stderr.on('data', (data) => {
         stderr += data.toString();
       });
-
       dump.on('close', (code) => {
-        resolve({ stdout, stderr, exitCode: code ?? 0 });
+        resolve({ stderr, exitCode: code ?? 1 });
       });
-
       dump.on('error', (err) => {
+        reject(err);
+      });
+      dumpStream.on('error', (err: Error) => {
         reject(err);
       });
     });
@@ -253,15 +270,31 @@ backupRouter.post('/local', authenticateToken, requireAdmin, async (req: Request
 
     logInfo('Database backup created successfully', { correlationId: (req as any).correlationId });
 
+    const stats = await fs.stat(dumpPath);
     res.setHeader('Content-Type', 'application/sql');
     res.setHeader('Content-Disposition', 'attachment; filename=database_backup.sql');
-    res.send(stdout);
+    res.setHeader('Content-Length', stats.size);
+
+    const fileStream = require('fs').createReadStream(dumpPath);
+    fileStream.pipe(res);
+    // Drain the response before the finally below unlinks the temp file.
+    await new Promise<void>((resolve, reject) => {
+      res.on('finish', resolve);
+      res.on('close', resolve);
+      fileStream.on('error', reject);
+    });
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
     logError(errorMessage, {
       correlationId: (req as any).correlationId,
     });
-    res.status(500).json({ error: t('errors:settings.backupFailed') });
+    if (!res.headersSent) {
+      res.status(500).json({ error: t('errors:settings.backupFailed') });
+    }
+  } finally {
+    try {
+      if (dumpPath) await fs.unlink(dumpPath);
+    } catch { /* ignore */ }
   }
 });
 
@@ -309,6 +342,7 @@ backupRouter.post('/local/full', authenticateToken, requireAdmin, async (req: Re
       dump.stderr.on('data', (data: Buffer) => { stderr += data.toString(); });
       dump.on('close', (code: number | null) => resolve({ exitCode: code ?? 1, stderr }));
       dump.on('error', reject);
+      dumpStream.on('error', reject);
     });
 
     if (dumpResult.exitCode !== 0) {
@@ -353,6 +387,12 @@ backupRouter.post('/local/full', authenticateToken, requireAdmin, async (req: Re
     res.setHeader('Content-Length', stats.size);
 
     fileStream.pipe(res);
+    // Drain the response before the finally below unlinks the archive.
+    await new Promise<void>((resolve, reject) => {
+      res.on('finish', resolve);
+      res.on('close', resolve);
+      fileStream.on('error', reject);
+    });
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
     logError('Full backup failed', {
@@ -615,6 +655,7 @@ const restoreFromSql = async (sourcePath: string, jobId: string, dbConfig: Retur
   updateJobStatus(jobId, 'running', 'Restoring database from SQL file...');
 
   const psqlArgs = [
+    '-v', 'ON_ERROR_STOP=1',
     '-h', dbConfig!.host,
     '-p', dbConfig!.port,
     '-U', dbConfig!.user,
@@ -667,6 +708,7 @@ const restoreFromSqlGz = async (sourcePath: string, jobId: string, dbConfig: Ret
 
     const gunzip = spawn('gunzip', ['-c', gzPath], { env });
     const psqlArgs = [
+      '-v', 'ON_ERROR_STOP=1',
       '-h', dbConfig!.host,
       '-p', dbConfig!.port,
       '-U', dbConfig!.user,
@@ -675,6 +717,13 @@ const restoreFromSqlGz = async (sourcePath: string, jobId: string, dbConfig: Ret
     const client = spawn('psql', psqlArgs, { env });
 
     (gunzip.stdout as any).pipe(client.stdin);
+
+    // gunzip's exit code must be checked too: a truncated/corrupt archive makes
+    // gunzip exit nonzero while psql exits 0 on the truncated stream it received.
+    const gunzipExit = new Promise<number>((resolve) => {
+      gunzip.on('close', (code) => resolve(code ?? 1));
+      gunzip.on('error', () => resolve(1));
+    });
 
     let stderr = '';
 
@@ -702,11 +751,32 @@ const restoreFromSqlGz = async (sourcePath: string, jobId: string, dbConfig: Ret
       client.on('error', reject);
     });
 
+    const gunzipCode = await gunzipExit;
+    if (gunzipCode !== 0) {
+      throw new Error(`gunzip failed with exit code ${gunzipCode}: ${stderr}`);
+    }
+
     await applyMigrations(jobId);
 
     updateJobStatus(jobId, 'success', 'Database restored successfully');
   } finally {
     try { await fs.unlink(gzPath); } catch { /* ignore */ }
+  }
+};
+
+// Clear a directory's contents before restoring a volume into it: fs.rm does
+// not glob ('/app/storage/*' is a no-op), so entries are removed individually.
+// Skips gracefully when the dir is missing (creates it for the tar below).
+const emptyDir = async (dir: string): Promise<void> => {
+  let entries: string[];
+  try {
+    entries = await fs.readdir(dir);
+  } catch {
+    await fs.mkdir(dir, { recursive: true });
+    return;
+  }
+  for (const entry of entries) {
+    await fs.rm(path.join(dir, entry), { recursive: true, force: true });
   }
 };
 
@@ -804,7 +874,7 @@ const restoreFromTarGz = async (sourcePath: string, jobId: string, dbConfig: Ret
 
     updateJobStatus(jobId, 'running', 'Restoring database...');
     const sqlResult = await new Promise<{ exitCode: number; stdout: string; stderr: string }>((resolve, reject) => {
-      const client = spawn('psql', ['-h', dbConfig!.host, '-p', dbConfig!.port, '-U', dbConfig!.user, '-d', dbConfig!.database, '-f', sqlFilePath!], { env });
+      const client = spawn('psql', ['-v', 'ON_ERROR_STOP=1', '-h', dbConfig!.host, '-p', dbConfig!.port, '-U', dbConfig!.user, '-d', dbConfig!.database, '-f', sqlFilePath!], { env });
 
       let stdout = '';
       let stderr = '';
@@ -833,7 +903,7 @@ const restoreFromTarGz = async (sourcePath: string, jobId: string, dbConfig: Ret
       const storageTar = path.join(volumesDir, 'storage_data.tar.gz');
       await fs.access(storageTar);
       updateJobStatus(jobId, 'running', 'Restoring storage volume...');
-      await fs.rm('/app/storage/*', { recursive: true, force: true });
+      await emptyDir('/app/storage');
       await new Promise<void>((resolve, reject) => {
         const tar = spawn('tar', ['xzf', storageTar, '-C', '/app/storage'], { env });
         let stderr = '';
@@ -854,7 +924,7 @@ const restoreFromTarGz = async (sourcePath: string, jobId: string, dbConfig: Ret
       const uploadsTar = path.join(volumesDir, 'uploads_data.tar.gz');
       await fs.access(uploadsTar);
       updateJobStatus(jobId, 'running', 'Restoring uploads volume...');
-      await fs.rm('/app/uploads/*', { recursive: true, force: true });
+      await emptyDir('/app/uploads');
       await new Promise<void>((resolve, reject) => {
         const tar = spawn('tar', ['xzf', uploadsTar, '-C', '/app/uploads'], { env });
         let stderr = '';
