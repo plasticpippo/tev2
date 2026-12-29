@@ -111,28 +111,56 @@ export async function resetQueueForRetry(receiptId: number): Promise<number> {
 }
 
 /**
- * Returns rows stuck in 'processing' (e.g. by a crash mid-batch) back to
- * 'pending' so the worker picks them up again.
+ * Returns rows stuck in 'processing' (e.g. by a crash mid-batch) to the retry
+ * ladder: the crashed attempt counts, so a deterministic crash transitions to
+ * 'failed' at maxAttempts instead of re-firing forever (mirrors markFailed).
  */
 export async function reclaimStuckProcessing(): Promise<number> {
   const cutoff = new Date(Date.now() - STALE_PROCESSING_MS);
 
-  const result = await db.receiptGenerationQueue.updateMany({
+  const stuck = await db.receiptGenerationQueue.findMany({
     where: {
       status: 'processing',
       updatedAt: { lt: cutoff },
     },
-    data: {
-      status: 'pending',
-      nextAttemptAt: new Date(),
-    },
   });
 
-  if (result.count > 0) {
-    logInfo(`Reclaimed ${result.count} stuck receipt generation queue entr${result.count === 1 ? 'y' : 'ies'}`);
+  let reclaimed = 0;
+  for (const entry of stuck) {
+    const attempts = entry.attempts + 1;
+    const exhausted = attempts >= entry.maxAttempts;
+    const error = 'Reclaimed: stuck in processing (worker crash)';
+
+    // status+lease guard: a worker that is merely slow (not dead) keeps its row
+    const claim = await db.receiptGenerationQueue.updateMany({
+      where: { id: entry.id, status: 'processing', updatedAt: { lt: cutoff } },
+      data: exhausted
+        ? { status: 'failed', attempts, lastError: error }
+        : { status: 'pending', attempts, nextAttemptAt: new Date(), lastError: error },
+    });
+
+    if (claim.count === 0) {
+      continue;
+    }
+
+    await db.receipt.update({
+      where: { id: entry.receiptId },
+      data: {
+        ...(exhausted && { generationStatus: 'failed' as const }),
+        generationAttempts: attempts,
+        lastGenerationAttempt: new Date(),
+        generationError: error,
+      },
+    });
+
+    reclaimed++;
   }
 
-  return result.count;
+  if (reclaimed > 0) {
+    logInfo(`Reclaimed ${reclaimed} stuck receipt generation queue entr${reclaimed === 1 ? 'y' : 'ies'}`);
+  }
+
+  return reclaimed;
 }
 
 export async function markCompleted(queueId: number): Promise<ReceiptGenerationQueueEntry | null> {

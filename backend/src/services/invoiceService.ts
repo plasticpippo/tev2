@@ -486,7 +486,12 @@ export async function issueInvoice(
     // double-issue fail here instead of both allocating a fiscal number
     const claim = await tx.invoice.updateMany({
       where: { id, status: 'draft' },
-      data: { status: 'issuing' },
+      data: {
+        status: 'issuing',
+        // Set here (not just on PDF failure) so reconcileOrphanedPendingInvoices
+        // can heal a crash between the claim and the PDF completion
+        generationStatus: 'pending',
+      },
     });
 
     if (claim.count === 0) {

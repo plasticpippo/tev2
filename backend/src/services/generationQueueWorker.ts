@@ -111,8 +111,6 @@ async function processQueueForTenant(): Promise<void> {
     }
   } catch (error) {
     logError(error instanceof Error ? error : 'Error processing generation queue');
-  } finally {
-    isProcessing = false;
   }
 }
 

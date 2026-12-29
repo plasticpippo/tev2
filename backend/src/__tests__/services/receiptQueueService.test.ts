@@ -218,27 +218,62 @@ describe('receiptQueueService', () => {
   // reclaimStuckProcessing tests
   // ============================================================================
   describe('reclaimStuckProcessing', () => {
-    it('should return stale processing rows to pending', async () => {
-      mockedPrisma.receiptGenerationQueue.updateMany.mockResolvedValue({ count: 2 });
+    it('should return stale processing rows to pending with an attempt counted', async () => {
+      mockedPrisma.receiptGenerationQueue.findMany.mockResolvedValue([
+        { id: 7, receiptId: 1, status: 'processing', attempts: 0, maxAttempts: 5, createdAt: new Date(), updatedAt: new Date() },
+      ] as any);
+      mockedPrisma.receiptGenerationQueue.updateMany.mockResolvedValue({ count: 1 });
+      mockedPrisma.receipt.update.mockResolvedValue({} as any);
 
       const count = await reclaimStuckProcessing();
 
-      expect(count).toBe(2);
+      expect(count).toBe(1);
+      const find = mockedPrisma.receiptGenerationQueue.findMany.mock.calls[0][0] as any;
+      expect(find.where.status).toBe('processing');
+      expect(find.where.updatedAt.lt).toBeInstanceOf(Date);
+      // Lease threshold: rows older than ~10 minutes are reclaimed
+      const cutoffAge = Date.now() - find.where.updatedAt.lt.getTime();
+      expect(cutoffAge).toBeGreaterThanOrEqual(9 * 60 * 1000);
+      expect(cutoffAge).toBeLessThanOrEqual(11 * 60 * 1000);
+
       const call = mockedPrisma.receiptGenerationQueue.updateMany.mock.calls[0][0] as any;
       expect(call.where.status).toBe('processing');
       expect(call.where.updatedAt.lt).toBeInstanceOf(Date);
-      // Lease threshold: rows older than ~10 minutes are reclaimed
-      const cutoffAge = Date.now() - call.where.updatedAt.lt.getTime();
-      expect(cutoffAge).toBeGreaterThanOrEqual(9 * 60 * 1000);
-      expect(cutoffAge).toBeLessThanOrEqual(11 * 60 * 1000);
       expect(call.data).toEqual({
         status: 'pending',
+        attempts: 1,
         nextAttemptAt: expect.any(Date),
+        lastError: expect.any(String),
       });
+      expect(mockedPrisma.receipt.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ generationAttempts: 1 }),
+        }),
+      );
+    });
+
+    it('should fail the row instead of requeueing once maxAttempts is reached', async () => {
+      mockedPrisma.receiptGenerationQueue.findMany.mockResolvedValue([
+        { id: 8, receiptId: 2, status: 'processing', attempts: 4, maxAttempts: 5, createdAt: new Date(), updatedAt: new Date() },
+      ] as any);
+      mockedPrisma.receiptGenerationQueue.updateMany.mockResolvedValue({ count: 1 });
+      mockedPrisma.receipt.update.mockResolvedValue({} as any);
+
+      const count = await reclaimStuckProcessing();
+
+      expect(count).toBe(1);
+      const call = mockedPrisma.receiptGenerationQueue.updateMany.mock.calls[0][0] as any;
+      expect(call.data.status).toBe('failed');
+      expect(call.data.attempts).toBe(5);
+      expect(mockedPrisma.receipt.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ generationStatus: 'failed', generationAttempts: 5 }),
+        }),
+      );
     });
 
     it('should report zero when nothing is stuck', async () => {
-      mockedPrisma.receiptGenerationQueue.updateMany.mockResolvedValue({ count: 0 });
+      mockedPrisma.receiptGenerationQueue.findMany.mockResolvedValue([] as any);
 
       const count = await reclaimStuckProcessing();
 

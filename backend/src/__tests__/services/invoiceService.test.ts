@@ -339,7 +339,7 @@ describe('invoiceService', () => {
 
       expect(txUpdateMany).toHaveBeenCalledWith({
         where: { id: 1, status: 'draft' },
-        data: { status: 'issuing' },
+        data: { status: 'issuing', generationStatus: 'pending' },
       });
       expect(generateNextInvoiceNumberWithTx).toHaveBeenCalled();
     });

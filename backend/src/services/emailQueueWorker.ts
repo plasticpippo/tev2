@@ -1,8 +1,8 @@
-import { STORAGE_PATH } from '../config/storage';
 import cron, { ScheduledTask } from 'node-cron';
 import { db } from '../db';
 import { runAsTenant } from './tenantContext';
 import { sendEmail, closeTransporter } from './emailService';
+import { storagePathFor } from './pdfService';
 import { logInfo, logError } from '../utils/logger';
 import { listActiveTenants } from './tenantList';
 import fs from 'fs/promises';
@@ -113,8 +113,6 @@ async function processQueueForTenant(): Promise<void> {
     }
   } catch (error) {
     logError(error instanceof Error ? error : 'Error processing email queue');
-  } finally {
-    isProcessing = false;
   }
 }
 
@@ -145,7 +143,9 @@ async function processJob(
     };
 
     if (job.attachmentPath && job.attachmentFilename) {
-      const fullAttachmentPath = path.join(STORAGE_PATH, job.attachmentPath);
+      // attachmentPath stores the receipt's bare pdfPath — resolve it under the
+      // tenant-aware storage root (legacy STORAGE_PATH join broke tenants > 1)
+      const fullAttachmentPath = path.join(storagePathFor('receipt'), job.attachmentPath);
 
       try {
         await fs.access(fullAttachmentPath, fs.constants.R_OK);
@@ -223,87 +223,83 @@ async function processJob(
 
       logInfo(`Email sent successfully for receipt ${job.receiptId} (job ${job.id})`);
     } else {
-      const newAttempts = job.attempts + 1;
-      const errorMessage = result.error ?? 'Unknown error';
-
-      if (newAttempts >= job.maxAttempts) {
-        await db.$transaction(async (tx) => {
-          await tx.emailQueue.update({
-            where: { id: job.id },
-            data: {
-              status: 'failed',
-              attempts: newAttempts,
-              lastError: errorMessage,
-              processedAt: new Date(),
-            },
-          });
-
-          await tx.receipt.update({
-            where: { id: job.receiptId },
-            data: {
-              emailStatus: 'failed',
-              emailErrorMessage: errorMessage,
-              emailAttempts: { increment: 1 },
-            },
-          });
-        });
-
-        logError(`Email job ${job.id} failed permanently after ${newAttempts} attempts: ${errorMessage}`);
-      } else {
-        const backoffIndex = Math.min(newAttempts - 1, BACKOFF_DELAYS.length - 1);
-        const nextAttemptAt = new Date(Date.now() + BACKOFF_DELAYS[backoffIndex]);
-
-        await db.$transaction(async (tx) => {
-          await tx.emailQueue.update({
-            where: { id: job.id },
-            data: {
-              status: 'pending',
-              attempts: newAttempts,
-              nextAttemptAt,
-              lastError: errorMessage,
-            },
-          });
-
-          await tx.receipt.update({
-            where: { id: job.receiptId },
-            data: {
-              emailAttempts: { increment: 1 },
-              emailErrorMessage: errorMessage,
-            },
-          });
-        });
-
-        logInfo(`Email job ${job.id} failed (attempt ${newAttempts}/${job.maxAttempts}), retrying at ${nextAttemptAt.toISOString()}`);
-      }
+      await handleSendFailure(job, result.error ?? 'Unknown error');
     }
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Unexpected error';
     logError(`Unexpected error processing email job ${job.id}: ${errorMessage}`);
 
+    // Unexpected throws take the SAME retry ladder as a send failure — the old
+    // behavior failed the job outright at attempts=0 and bypassed backoff.
     try {
-      await db.$transaction(async (tx) => {
-        await tx.emailQueue.update({
-          where: { id: job.id },
-          data: {
-            status: 'failed',
-            lastError: errorMessage,
-            processedAt: new Date(),
-          },
-        });
-
-        await tx.receipt.update({
-          where: { id: job.receiptId },
-          data: {
-            emailStatus: 'failed',
-            emailErrorMessage: errorMessage,
-            emailAttempts: { increment: 1 },
-          },
-        });
-      });
+      await handleSendFailure(job, errorMessage);
     } catch (updateError) {
       logError(`Failed to update email job ${job.id} and receipt after unexpected error: ${updateError instanceof Error ? updateError.message : String(updateError)}`);
     }
   }
+}
+
+/**
+ * Shared failure ladder: increment attempts, requeue pending with backoff, and
+ * fail only at maxAttempts. Truly permanent errors (attachment missing after a
+ * fresh existence check) hard-fail in the attachment path instead.
+ */
+async function handleSendFailure(
+  job: Awaited<ReturnType<typeof db.emailQueue.findUnique>> & { id: string },
+  errorMessage: string,
+): Promise<void> {
+  const newAttempts = job.attempts + 1;
+
+  if (newAttempts >= job.maxAttempts) {
+    await db.$transaction(async (tx) => {
+      await tx.emailQueue.update({
+        where: { id: job.id },
+        data: {
+          status: 'failed',
+          attempts: newAttempts,
+          lastError: errorMessage,
+          processedAt: new Date(),
+        },
+      });
+
+      await tx.receipt.update({
+        where: { id: job.receiptId },
+        data: {
+          emailStatus: 'failed',
+          emailErrorMessage: errorMessage,
+          emailAttempts: { increment: 1 },
+        },
+      });
+    });
+
+    logError(`Email job ${job.id} failed permanently after ${newAttempts} attempts: ${errorMessage}`);
+    return;
+  }
+
+  const backoffIndex = Math.min(newAttempts - 1, BACKOFF_DELAYS.length - 1);
+  const nextAttemptAt = new Date(Date.now() + BACKOFF_DELAYS[backoffIndex]);
+
+  await db.$transaction(async (tx) => {
+    await tx.emailQueue.update({
+      where: { id: job.id },
+      data: {
+        status: 'pending',
+        attempts: newAttempts,
+        nextAttemptAt,
+        lastError: errorMessage,
+      },
+    });
+
+    await tx.receipt.update({
+      where: { id: job.receiptId },
+      data: {
+        emailAttempts: { increment: 1 },
+        emailErrorMessage: errorMessage,
+      },
+    });
+  });
+
+  logInfo(`Email job ${job.id} failed (attempt ${newAttempts}/${job.maxAttempts}), retrying at ${nextAttemptAt.toISOString()}`);
 }
 
 export default { initializeEmailWorker, stopEmailWorker };
