@@ -395,6 +395,9 @@ usersRouter.put('/:id', authenticateToken, async (req: Request, res: Response) =
     
     // Log role change event if role was updated
     if (isAdmin && role !== undefined && role !== null) {
+      // New role = new authorization level: JWTs minted under the old role
+      // must die with the change (same lifecycle as a password reset).
+      await revokeAllUserTokens(String(targetUserId));
       logAuditEvent('USER_ROLE_CHANGED', 'User role changed via admin', {
         previousRole: previousRole,
         newRole: role,

@@ -34,6 +34,9 @@ jest.mock('../../middleware/authorization', () => ({
   requireAdmin: (_req: Request, _res: Response, next: NextFunction) => next(),
   isAdminRole: (role: string | undefined) => role === 'ADMIN' || role === 'Admin',
   requireRole: () => (_req: Request, _res: Response, next: NextFunction) => next(),
+  // Same whitelist as the real middleware (role-sending tests hit this).
+  isValidRole: (role: unknown) =>
+    typeof role === 'string' && ['ADMIN', 'CASHIER', 'Admin', 'Cashier', 'MANAGER'].includes(role),
 }));
 
 jest.mock('../../utils/jwtSecretValidation', () => ({
@@ -171,6 +174,21 @@ describe('PUT /api/users/:id — password policy (item 16)', () => {
     const res = await request(app)
       .put(`/api/users/${PUB2}`)
       .send({ password: 'a-valid-long-password' });
+
+    expect(res.status).toBe(200);
+    expect(revokeSpy).toHaveBeenCalledWith('2');
+    revokeSpy.mockRestore();
+  });
+
+  it('revokes all existing tokens when an admin changes a role (new role = new session lifecycle)', async () => {
+    currentCallerRole = 'ADMIN';
+    const revokeSpy = jest.spyOn(tokenBlacklistService, 'revokeAllUserTokens').mockResolvedValue();
+    mockedPrisma.user.findUnique.mockResolvedValue({ id: 2, publicId: PUB2, role: 'CASHIER' } as any);
+    mockedPrisma.user.update.mockResolvedValue({ id: 2, username: 'bob', role: 'ADMIN' } as any);
+
+    const res = await request(app)
+      .put(`/api/users/${PUB2}`)
+      .send({ role: 'ADMIN' });
 
     expect(res.status).toBe(200);
     expect(revokeSpy).toHaveBeenCalledWith('2');
