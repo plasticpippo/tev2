@@ -160,6 +160,21 @@ export function prepareReceiptTemplateData(receipt: {
     };
   });
 
+  // Heal legacy rows: pre-DbNull immediate receipts stored an empty snapshot
+  // {} — no name means no customer box on the document.
+  const customer = receipt.customerSnapshot && (receipt.customerSnapshot as { name?: string }).name
+    ? {
+        name: receipt.customerSnapshot.name,
+        email: receipt.customerSnapshot.email,
+        phone: receipt.customerSnapshot.phone,
+        vatNumber: receipt.customerSnapshot.vatNumber,
+        address: receipt.customerSnapshot.address,
+        city: receipt.customerSnapshot.city,
+        postalCode: receipt.customerSnapshot.postalCode,
+        country: receipt.customerSnapshot.country,
+      }
+    : null;
+
   return {
     receipt: {
       receiptNumber: receipt.receiptNumber,
@@ -177,16 +192,7 @@ business: {
       logoPath: receipt.businessSnapshot.logoPath,
       legalText: receipt.businessSnapshot.legalText,
     },
-      customer: receipt.customerSnapshot ? {
-        name: receipt.customerSnapshot.name,
-        email: receipt.customerSnapshot.email,
-        phone: receipt.customerSnapshot.phone,
-        vatNumber: receipt.customerSnapshot.vatNumber,
-        address: receipt.customerSnapshot.address,
-        city: receipt.customerSnapshot.city,
-        postalCode: receipt.customerSnapshot.postalCode,
-        country: receipt.customerSnapshot.country,
-      } : null,
+      customer,
       items,
       subtotal: Number(receipt.subtotal),
       tax: Number(receipt.tax),
@@ -197,6 +203,9 @@ business: {
       total: Number(receipt.total),
       paymentMethod: receipt.paymentMethod,
       notes: receipt.notes,
+      // Root-level so the shared footer partial's {{legalText}} resolves
+      // (mirrors the invoice path)
+      legalText: receipt.businessSnapshot.legalText,
     },
     locale,
     currency,

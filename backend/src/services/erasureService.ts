@@ -15,6 +15,7 @@
  */
 import { prisma } from '../prisma';
 import { db } from '../db';
+import { Prisma } from '@prisma/client';
 import { runAsTenant } from './tenantContext';
 import { logWarn } from '../utils/logger';
 import { recordAudit } from './platformService';
@@ -163,6 +164,12 @@ export const anonymizeCustomer = async (tenantId: number, customerId: number, pe
         },
       });
 
+      // The customer's PII also lives denormalized in document snapshots —
+      // scrub them (tenant scope via runAsTenant).
+      // shortcut: issued PDFs are NOT deleted — fiscal retention may legally require issued documents; PDF removal is an operator decision.
+      await tx.receipt.updateMany({ where: { customerId }, data: { customerSnapshot: Prisma.DbNull } });
+      await tx.invoice.updateMany({ where: { customerId }, data: { customerSnapshot: Prisma.DbNull } });
+
       await writeTombstone({
         scope: 'CUSTOMER',
         tenantId,
@@ -243,6 +250,10 @@ export const eraseTenantData = async (tenantId: number, retentionDays: number | 
       // columns untouched; aggregate integrity preserved).
       await tx.invoice.updateMany({ data: { notes: null, internalNotes: null } });
       await tx.receipt.updateMany({ data: { notes: null, internalNotes: null } });
+      // Snapshot sweep: customer PII denormalized into every document.
+      // shortcut: issued PDFs are NOT deleted — fiscal retention may legally require issued documents; PDF removal is an operator decision.
+      await tx.receipt.updateMany({ data: { customerSnapshot: Prisma.DbNull } });
+      await tx.invoice.updateMany({ data: { customerSnapshot: Prisma.DbNull } });
       await tx.costHistory.updateMany({ data: { notes: null } });
       await tx.inventoryCount.updateMany({ data: { notes: null } });
       await tx.inventoryCountItem.updateMany({ data: { notes: null } });

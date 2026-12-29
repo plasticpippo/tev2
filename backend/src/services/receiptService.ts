@@ -679,8 +679,10 @@ export async function updateDraftReceipt(
     customerSnapshot = receipt.customerSnapshot;
   }
 
-  const updatedReceipt = await db.receipt.update({
-    where: { id },
+  // Conditional write: the status guard in the WHERE closes the race where a
+  // concurrent issue flips the receipt to issuing between check and write.
+  const updated = await db.receipt.updateMany({
+    where: { id, status: 'draft' },
     data: {
       ...(data.customerId !== undefined && { customerId: data.customerId }),
       customerSnapshot: customerSnapshot === null ? Prisma.DbNull : customerSnapshot as unknown as Prisma.InputJsonValue,
@@ -689,15 +691,14 @@ export async function updateDraftReceipt(
     },
   });
   
-  // Guard against a concurrent issue racing this edit: the issue flow flips
-  // status to 'issuing'/'issued', so a stale draft update must not land after
-  const still = await db.receipt.updateMany({
-    where: { id, status: 'draft' },
-    data: {},
-  });
-  
-  if (still.count === 0) {
+  if (updated.count === 0) {
     throw new Error('Only draft receipts can be updated');
+  }
+  
+  const updatedReceipt = await db.receipt.findUnique({ where: { id } });
+  
+  if (!updatedReceipt) {
+    throw new Error('Receipt not found');
   }
   
   return toReceiptDTO(updatedReceipt);

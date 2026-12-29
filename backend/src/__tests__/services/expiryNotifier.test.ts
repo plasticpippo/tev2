@@ -128,6 +128,21 @@ describe('runExpiryWarningSweep — email + audit per firing tenant', () => {
     });
   });
 
+  it('skips a tenant already warned within the last 24h (boot sweep dedup)', async () => {
+    mockedPrisma.tenant.findMany.mockResolvedValue([tenant({ id: 42, slug: 'gastro', name: 'Gastro GmbH', accessUntil: at(7) })] as never);
+    mockedPrisma.platformAuditLog.findFirst.mockResolvedValue({ id: 1 } as never);
+
+    await runExpiryWarningSweep(NOW);
+
+    expect(mockedPrisma.platformAuditLog.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ action: 'EXPIRY_WARNING_SENT', tenantId: 42 }),
+      }),
+    );
+    expect(sendEmailMock).not.toHaveBeenCalled();
+    expect(mockedPrisma.platformAuditLog.create).not.toHaveBeenCalled();
+  });
+
   it('owner without email → no send, one warn, no audit', async () => {
     const warnSpy = jest.spyOn(logger, 'logWarn').mockImplementation(() => {});
     mockedPrisma.tenant.findMany.mockResolvedValue([tenant({ accessUntil: at(7) })] as never);

@@ -277,17 +277,18 @@ export async function generateVarianceReport(
       if (beginningItems.size === 0 && endingItems.size === 0) {
         hasMissingData = true;
         notes = 'No inventory count data available';
+      } else if (!beginningItems.has(stockItemId) || !endingItems.has(stockItemId)) {
+        // A missing beginning OR ending bound means actual consumption is not
+        // computable — flag it rather than fabricating an actualQty (0 would
+        // read as "everything was consumed").
+        hasMissingData = true;
+        notes = 'Item not found in inventory counts';
       } else {
         const begQty = beginningItems.get(stockItemId) ?? 0;
         const endQty = endingItems.get(stockItemId) ?? 0;
         const additions = stockAdditions.get(stockItemId) ?? 0;
 
         actualQty = roundMoney(subtractMoney(addMoney(begQty, additions), endQty));
-
-        if (!beginningItems.has(stockItemId) && !endingItems.has(stockItemId)) {
-          hasMissingData = true;
-          notes = 'Item not found in inventory counts';
-        }
       }
 
       const varianceQty = roundMoney(subtractMoney(actualQty, theoreticalQty));

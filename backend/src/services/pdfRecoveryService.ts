@@ -1,8 +1,7 @@
-import { STORAGE_PATH } from '../config/storage';
 import { db } from '../db';
 import fs from 'fs/promises';
-import path from 'path';
 import { logInfo, logError } from '../utils/logger';
+import { getPDFPath } from './pdfService';
 // TENANT-MERGE: these queries run in request context — once db.ts becomes the
 // tenant-scoped client and this import switches to it, they are auto-scoped
 // to the caller's tenant via ALS (until then they see all rows).
@@ -12,8 +11,9 @@ import { logInfo, logError } from '../utils/logger';
 /**
  * Recovers missing PDF files for issued receipts.
  *
- * Iterates through receipts with pdf_path set but no corresponding file on disk,
- * regenerates the PDF, and updates the database.
+ * Iterates through issued receipts whose PDF file is missing on disk (or whose
+ * pdfPath was never recorded), regenerates the PDF, and updates the database
+ * with the NEW filename.
  *
  * @param limit - Maximum number of receipts to process (default: 50)
  * @returns Summary of recovery results with counts of recovered, failed, and skipped receipts
@@ -29,7 +29,6 @@ export async function recoverMissingPDFs(limit: number = 50): Promise<{
   const receiptsWithPDF = await db.receipt.findMany({
     where: {
       status: 'issued',
-      pdfPath: { not: null },
       pdfGeneratedAt: { not: null },
     },
     select: {
@@ -47,21 +46,32 @@ export async function recoverMissingPDFs(limit: number = 50): Promise<{
   let skipped = 0;
 
   for (const receipt of receiptsWithPDF) {
-    const fullPath = path.join(STORAGE_PATH, receipt.pdfPath || '');
+    // Resolve per tenant via the pdfService storage helper — the legacy
+    // STORAGE_PATH join missed per-tenant directories. A null pdfPath counts
+    // as missing (best-effort: the regenerated file gets recorded below).
+    const fullPath = receipt.pdfPath ? await getPDFPath(receipt.pdfPath, 'receipt') : null;
+    let exists = false;
+    if (fullPath) {
+      try {
+        await fs.access(fullPath, fs.constants.R_OK);
+        exists = true;
+      } catch {
+        // missing → regenerate below
+      }
+    }
 
-    try {
-      await fs.access(fullPath, fs.constants.R_OK);
-
+    if (exists) {
       skipped++;
       continue;
-    } catch {
-      logInfo(`PDF file missing for receipt ${receipt.receiptNumber}, regenerating...`, {
-        receiptId: receipt.id,
-        receiptNumber: receipt.receiptNumber,
-        missingPath: fullPath,
-      });
+    }
 
-      try {
+    logInfo(`PDF file missing for receipt ${receipt.receiptNumber}, regenerating...`, {
+      receiptId: receipt.id,
+      receiptNumber: receipt.receiptNumber,
+      missingPath: fullPath ?? '(no pdfPath recorded)',
+    });
+
+    try {
         const fullReceipt = await db.receipt.findUnique({
           where: { id: receipt.id },
           select: {
@@ -111,6 +121,8 @@ export async function recoverMissingPDFs(limit: number = 50): Promise<{
         await db.receipt.update({
           where: { id: receipt.id },
           data: {
+            // Point the row at the NEW file — the old path is stale/missing
+            pdfPath: pdfResult.filename,
             pdfGeneratedAt: pdfResult.generatedAt,
             version: { increment: 1 },
           },
@@ -129,7 +141,6 @@ export async function recoverMissingPDFs(limit: number = 50): Promise<{
         });
         failed++;
       }
-    }
   }
 
   const summary = { recovered, failed, skipped };

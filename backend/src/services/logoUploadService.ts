@@ -105,8 +105,17 @@ export async function deleteLogo(logoPath: string): Promise<boolean> {
   }
 
   try {
-    const filename = path.basename(logoPath);
-    const filePath = path.join(STORAGE_PATH, filename);
+    // Logos live under STORAGE_PATH/<tenantId>/ — resolve the stored web path
+    // (/uploads/logos/<tenantId>/<file>) onto disk instead of its bare basename
+    const relative = logoPath.startsWith('/uploads/logos/')
+      ? logoPath.slice('/uploads/logos/'.length)
+      : path.basename(logoPath);
+    const filePath = path.join(STORAGE_PATH, relative);
+
+    // Refuse anything that escapes the storage root (defense in depth)
+    if (!path.resolve(filePath).startsWith(path.resolve(STORAGE_PATH) + path.sep)) {
+      return false;
+    }
 
     await fs.unlink(filePath);
     return true;

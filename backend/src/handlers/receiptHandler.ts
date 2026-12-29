@@ -22,6 +22,11 @@ export const updateReceiptSchema = z.object({
   notes: z.string().max(1000, "Notes cannot exceed 1000 characters").optional(),
   internalNotes: z.string().optional(),
 });
+
+export const issueReceiptSchema = z.object({
+  customerId: z.number().int().positive().optional(),
+  notes: z.string().max(1000, "Notes cannot exceed 1000 characters").optional(),
+});
 import {
   CreateReceiptInput,
   UpdateReceiptInput,
@@ -448,10 +453,15 @@ receiptsRouter.post('/:id/issue', authenticateToken, requireRole(['ADMIN', 'CASH
       return res.status(401).json({ error: t('errors:auth.userNotFound') });
     }
 
-    const { customerId, notes } = req.body;
+    const validation = issueReceiptSchema.safeParse(req.body);
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.issues[0].message });
+    }
+
+    const { customerId, notes } = validation.data;
 
     const input: IssueReceiptInput = {
-      customerId: customerId ?? undefined,
+      customerId,
       notes: notes?.trim() || undefined,
     };
 

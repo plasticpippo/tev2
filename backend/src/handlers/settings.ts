@@ -260,6 +260,12 @@ settingsRouter.post('/logo', authenticateToken, requireAdmin, upload.single('log
 
     const existingSettings = await db.settings.findUnique({ where: { tenantId: getTenantId(req) } });
 
+    // Replace flow: unlink the old logo file, otherwise it orphans on disk
+    // once the settings row points at the new path
+    if (existingSettings?.businessLogoPath && existingSettings.businessLogoPath !== uploadResult.path) {
+      await deleteLogo(existingSettings.businessLogoPath);
+    }
+
     if (existingSettings) {
       await db.settings.update({
         where: { id: existingSettings.id },

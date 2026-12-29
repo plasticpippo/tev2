@@ -59,6 +59,17 @@ export const runExpiryWarningSweep = async (now: Date = new Date()): Promise<voi
       continue;
     }
 
+    // Boot sweeps re-fire after restarts — skip if this tenant was already
+    // warned within the last 24h (the audit row is the durable record).
+    const recentWarning = await prisma.platformAuditLog.findFirst({
+      where: {
+        action: 'EXPIRY_WARNING_SENT',
+        tenantId: tenant.id,
+        createdAt: { gte: new Date(now.getTime() - DAY_MS) },
+      },
+    });
+    if (recentWarning) continue;
+
     // ponytail: fire-and-forget like the password-reset email — a failed send
     // is logged by emailService, not retried/queued; tomorrow's sweep refires.
     void sendEmail({
