@@ -322,7 +322,12 @@ describe('POST /api/daily-closings', () => {
     });
     runTransaction.mockImplementation(async (cb: any) =>
       cb({
-        dailyClosing: { create: (...a: any[]) => createClosing(...a) },
+        // The guard/summary reads moved INSIDE the transaction — the tx client
+        // now serves dailyClosing.findFirst too (same discriminator mock).
+        dailyClosing: {
+          findFirst: (...a: any[]) => findFirstClosings(...a),
+          create: (...a: any[]) => createClosing(...a),
+        },
         settings: { updateMany: (...a: any[]) => updateSettings(...a) },
       })
     );

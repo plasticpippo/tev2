@@ -282,65 +282,59 @@ dailyClosingsRouter.post('/', authenticateToken, requireAdmin, async (req: Reque
       businessDayStart = yesterdayAtCutoff;
     }
 
-    // Idempotency guard: reject a second closing for the same business day.
-    // Scope is the cutoff-based business day (ignoring the lastManualClose
-    // marker, which is the previous close itself): any closing already
-    // recorded at/after this business day's start means the day is closed.
-    const existingClosing = await db.dailyClosing.findFirst({
-      where: { closedAt: { gte: businessDayStart } },
-      select: { id: true, closedAt: true }
-    });
-    if (existingClosing) {
-      res.status(409).json({
-        error: t('errors:dailyClosings.alreadyExists'),
-        existingId: existingClosing.id,
-        existingClosedAt: existingClosing.closedAt.toISOString()
+    // Guard reads, summary computation and both writes run INSIDE one
+    // transaction (audit 14): on the root client the idempotency guard could
+    // race a concurrent close past itself and double-close the same day.
+    // Conflict returns roll back cleanly (nothing was written yet).
+    const outcome = await db.$transaction(async (tx) => {
+      // Idempotency guard: reject a second closing for the same business day.
+      // Scope is the cutoff-based business day (ignoring the lastManualClose
+      // marker, which is the previous close itself): any closing already
+      // recorded at/after this business day's start means the day is closed.
+      const existingClosing = await tx.dailyClosing.findFirst({
+        where: { closedAt: { gte: businessDayStart } },
+        select: { id: true, closedAt: true }
       });
-      return;
-    }
+      if (existingClosing) {
+        return { conflict: 'exists' as const, existingClosing };
+      }
 
-    // Latest closing strictly before this business day: bounds the sweep
-    // start (bug 027) and identifies the previous close for the empty-window
-    // rejection (bug 026). The guard above only looks at/after the day start.
-    const previousClosing = await db.dailyClosing.findFirst({
-      where: { closedAt: { lt: businessDayStart } },
-      orderBy: { closedAt: 'desc' },
-      select: { id: true, closedAt: true }
-    });
-
-    // bug 027: sweep from the EARLIEST unclosed boundary, not the later of
-    // the two — when days were missed the cutoff start is more recent than
-    // the last close, and taking the MAX skipped that un-closed gap (real
-    // transactions) from every closing forever.
-    let sweepStart = businessDayStart;
-    if (settingsObj.businessDay.lastManualClose) {
-      const lastManualCloseDate = new Date(settingsObj.businessDay.lastManualClose);
-      if (lastManualCloseDate < sweepStart) sweepStart = lastManualCloseDate;
-    }
-    if (previousClosing && previousClosing.closedAt < sweepStart) {
-      sweepStart = previousClosing.closedAt;
-    }
-
-    // Calculate the summary for transactions since the earliest unclosed boundary
-    const summary = await calculateDailyClosingSummary(sweepStart, new Date(closedAt));
-
-    // bug 026: a follow-up close with zero transactions since the last close
-    // would only record an empty closing — reject it. A first-ever close (no
-    // previous closing) must still succeed even when empty.
-    if (previousClosing && summary.transactions === 0) {
-      res.status(409).json({
-        error: t('errors:dailyClosings.alreadyExists'),
-        existingClosedAt: previousClosing.closedAt.toISOString(),
-        reason: 'nothingToClose'
+      // Latest closing strictly before this business day: bounds the sweep
+      // start (bug 027) and identifies the previous close for the empty-window
+      // rejection (bug 026). The guard above only looks at/after the day start.
+      const previousClosing = await tx.dailyClosing.findFirst({
+        where: { closedAt: { lt: businessDayStart } },
+        orderBy: { closedAt: 'desc' },
+        select: { id: true, closedAt: true }
       });
-      return;
-    }
 
-    // Create the closing and stamp the settings marker in ONE transaction:
-    // if the process dies between the two writes, a recorded closing without
-    // the lastManualClose marker would make the next close double-count the
-    // same transactions. Summary computation is read-only and stays outside.
-    const dailyClosing = await db.$transaction(async (tx) => {
+      // bug 027: sweep from the EARLIEST unclosed boundary, not the later of
+      // the two — when days were missed the cutoff start is more recent than
+      // the last close, and taking the MAX skipped that un-closed gap (real
+      // transactions) from every closing forever.
+      let sweepStart = businessDayStart;
+      if (settingsObj.businessDay.lastManualClose) {
+        const lastManualCloseDate = new Date(settingsObj.businessDay.lastManualClose);
+        if (lastManualCloseDate < sweepStart) sweepStart = lastManualCloseDate;
+      }
+      if (previousClosing && previousClosing.closedAt < sweepStart) {
+        sweepStart = previousClosing.closedAt;
+      }
+
+      // Calculate the summary for transactions since the earliest unclosed boundary
+      const summary = await calculateDailyClosingSummary(sweepStart, new Date(closedAt), tx);
+
+      // bug 026: a follow-up close with zero transactions since the last close
+      // would only record an empty closing — reject it. A first-ever close (no
+      // previous closing) must still succeed even when empty.
+      if (previousClosing && summary.transactions === 0) {
+        return { conflict: 'nothingToClose' as const, previousClosing };
+      }
+
+      // Create the closing and stamp the settings marker in the SAME
+      // transaction: if the process dies between the two writes, a recorded
+      // closing without the lastManualClose marker would make the next close
+      // double-count the same transactions.
       const created = await tx.dailyClosing.create({
         data: {
           tenantId: getTenantContext(),
@@ -353,9 +347,11 @@ dailyClosingsRouter.post('/', authenticateToken, requireAdmin, async (req: Reque
       // Mark the business-day boundary at the close timestamp so the next
       // closing starts counting after this one (same write the scheduler does).
       // Guarded so a close posted with an older timestamp can't move the
-      // boundary backwards and re-open an already-counted period.
+      // boundary backwards and re-open an already-counted period. Tenant-scoped
+      // (one settings row per tenant) so the marker never crosses tenants.
       await tx.settings.updateMany({
         where: {
+          tenantId: getTenantContext(),
           OR: [
             { lastManualClose: null },
             { lastManualClose: { lt: new Date(closedAt) } }
@@ -366,8 +362,28 @@ dailyClosingsRouter.post('/', authenticateToken, requireAdmin, async (req: Reque
         }
       });
 
-      return created;
+      return { conflict: null as null, created };
     });
+
+    if (outcome.conflict === 'exists') {
+      res.status(409).json({
+        error: t('errors:dailyClosings.alreadyExists'),
+        existingId: outcome.existingClosing.id,
+        existingClosedAt: outcome.existingClosing.closedAt.toISOString()
+      });
+      return;
+    }
+
+    if (outcome.conflict === 'nothingToClose') {
+      res.status(409).json({
+        error: t('errors:dailyClosings.alreadyExists'),
+        existingClosedAt: outcome.previousClosing.closedAt.toISOString(),
+        reason: 'nothingToClose'
+      });
+      return;
+    }
+
+    const dailyClosing = outcome.created;
 
     // Fetch only the safe user data we need
     const user = await db.user.findUnique({
