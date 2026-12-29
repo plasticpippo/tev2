@@ -503,6 +503,9 @@ tableChecksRouter.post('/:id/items', authenticateToken, async (req: Request, res
     }
 
     const updated = await db.$transaction(async (tx) => {
+      // Same lost-update lock as /:id/pay (audit 4): an append racing a
+      // concurrent pay/append must read post-lock state, not pre-lock.
+      await tx.$queryRaw`SELECT id FROM table_checks WHERE id = ${id} AND "tenantId" = ${getTenantContext()} FOR UPDATE`;
       const check = await tx.tableCheck.findUnique({ where: { id } });
       if (!check) {
         throw new Error('errors:tableChecks.notFound');
@@ -562,6 +565,17 @@ tableChecksRouter.post('/:id/pay', authenticateToken, requireRole(['ADMIN', 'CAS
     const { id } = req.params;
     const { items, amount, method, idempotencyKey: rawIdempotencyKey, tip, issueReceipt } = req.body;
 
+    // Same admin on/off switch process-payment enforces (audit 9): when the
+    // payment modal may not issue documents, the pay route must not issue one
+    // either — force 'none' whatever the client asked for.
+    let allowReceiptFromPaymentModal = true;
+    try {
+      const settings = await db.settings.findFirst();
+      allowReceiptFromPaymentModal = settings?.allowReceiptFromPaymentModal ?? true;
+    } catch (_settingsError) {
+      logError('Failed to fetch settings', { correlationId });
+    }
+
     const idempotencyKey = validateIdempotencyKey(rawIdempotencyKey);
     if (!idempotencyKey) {
       return res.status(400).json({ error: 'idempotencyKey is required and must be a valid string (8-128 alphanumeric characters, hyphens, or underscores)' });
@@ -604,6 +618,10 @@ tableChecksRouter.post('/:id/pay', authenticateToken, requireRole(['ADMIN', 'CAS
     let result;
     try {
       result = await db.$transaction(async (tx) => {
+      // Serialize concurrent pays (audit 4): take the row lock FIRST so two
+      // terminals paying the same check cannot both read the same open items;
+      // everything below then sees the committed winner's state.
+      await tx.$queryRaw`SELECT id FROM table_checks WHERE id = ${id} AND "tenantId" = ${getTenantContext()} FOR UPDATE`;
       const check = await tx.tableCheck.findUnique({ where: { id } });
       if (!check) {
         throw new PayCheckError(t('errors:tableChecks.notFound'), 404, 'NOT_FOUND');
@@ -687,7 +705,7 @@ tableChecksRouter.post('/:id/pay', authenticateToken, requireRole(['ADMIN', 'CAS
         idempotencyKey,
         userId: authenticatedUserId,
         userName: authenticatedUserName,
-        documentChoice: issueReceipt === false ? 'none' : 'receipt',
+        documentChoice: issueReceipt === false || !allowReceiptFromPaymentModal ? 'none' : 'receipt',
         ipAddress: req.ip || null,
         userAgent: (req.headers['user-agent'] as string) || null,
         correlationId,

@@ -80,7 +80,7 @@ stockItemsRouter.post('/', authenticateToken, requireAdmin, async (req: Request,
         quantity,
         type,
         baseUnit: baseUnit || 'unit',
-        ...(purchasingUnits !== undefined && purchasingUnits !== null && { purchasingUnits: JSON.stringify(purchasingUnits) })
+        ...(purchasingUnits !== undefined && purchasingUnits !== null && { purchasingUnits: purchasingUnits as unknown as Prisma.InputJsonValue })
       }
     });
     
@@ -300,7 +300,7 @@ stockItemsRouter.put('/:id', authenticateToken, requireAdmin, async (req: Reques
     if (type !== undefined) updateData.type = type;
     if (baseUnit !== undefined) updateData.baseUnit = baseUnit || 'unit';
     if (purchasingUnits !== undefined && purchasingUnits !== null) {
-      updateData.purchasingUnits = JSON.stringify(purchasingUnits);
+      updateData.purchasingUnits = purchasingUnits as unknown as Prisma.InputJsonValue;
     }
     
     // If updateData is empty, return early to avoid Prisma error

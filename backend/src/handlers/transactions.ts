@@ -6,7 +6,7 @@ import { Prisma, Transaction as PrismaTransaction } from '@prisma/client';
 import { logPaymentEvent, logError, logInfo, logDebug, logWarn } from '../utils/logger';
 import { authenticateToken } from '../middleware/auth';
 import { safeJsonParse } from '../utils/jsonParser';
-import { addMoney, roundMoney, subtractMoney, formatMoney, decimalToNumber, computeLineTax, multiplyMoney } from '../utils/money';
+import { addMoney, roundMoney, subtractMoney, formatMoney, decimalToNumber, computeLineTax, multiplyMoney, allocateLineTotals } from '../utils/money';
 import { splitLineTax } from '../services/receiptService';
 import { deletePDFFromStorage } from '../services/pdfService';
 import { requireRole } from '../middleware/authorization';
@@ -332,13 +332,26 @@ export async function createTransactionCore(params: {
       : 1;
   let paidSubtotal = 0;
   let paidTax = 0;
-  for (const line of lineCalcs) {
-    if (discountFactor === 1) {
+  if (discountFactor === 1) {
+    for (const line of lineCalcs) {
       paidSubtotal = addMoney(paidSubtotal, line.taxableAmount);
       paidTax = addMoney(paidTax, line.taxAmount);
-    } else {
-      const paidLineTotal = roundMoney(multiplyMoney(line.lineTotal, discountFactor));
-      const split = splitLineTax(paidLineTotal, line.taxRate, taxMode);
+    }
+  } else {
+    // Largest-takes-remainder allocation of the paid line totals (audit 13):
+    // rounding each factor-scaled line independently leaks a residual cent
+    // (Σlines 29.94 vs paid 29.95), so allocate over the line gross totals
+    // targeting preDiscountLinesTotal − discountAmount exactly. Exclusive
+    // mode: lineTotal is NET, the allocation splits the paid net and VAT is
+    // re-derived per line — total = subtotal + tax + tip stays exact.
+    // Math.max guards the complimentary case (discount ≥ total → factor 0,
+    // target would go negative).
+    const paidLines = allocateLineTotals(
+      lineCalcs.map(line => multiplyMoney(line.lineTotal, discountFactor)),
+      Math.max(0, subtractMoney(preDiscountLinesTotal, discountAmount))
+    );
+    for (let i = 0; i < lineCalcs.length; i++) {
+      const split = splitLineTax(paidLines[i], lineCalcs[i].taxRate, taxMode);
       paidSubtotal = addMoney(paidSubtotal, split.taxableAmount);
       paidTax = addMoney(paidTax, split.taxAmount);
     }
@@ -678,12 +691,36 @@ export async function createTransactionCore(params: {
       }
     }
 
-    // 6. Delete the open tab if this payment settled it.
+    // 6. Settle the open tab against the items actually paid.
     //    Tabs are now independent of tables — no table-status side effect here.
+    //    Split-friendly semantics (audit 15, parent-amended): decrement the
+    //    paid lines from the tab and delete only when nothing remains. The FE
+    //    sends activeTabId on EVERY process-payment incl. split parts, so a
+    //    partial payment must keep the tab open (the old code deleted it and
+    //    silently dropped the unpaid lines). A tab that no longer exists
+    //    stays a no-op (same catch semantics as before).
     if (activeTabId) {
-      await tx.tab.delete({ where: { id: activeTabId } }).catch((err: Error) => {
-        logDebug('Tab deletion skipped (may not exist)', { activeTabId, error: err.message, correlationId });
-      });
+      const tab = await tx.tab.findUnique({ where: { id: activeTabId } });
+      if (tab) {
+        const tabItems: OrderItem[] = safeJsonParse(tab.items, [], { id: String(tab.id), field: 'items' });
+        (items as OrderItem[]).forEach(paid => {
+          const idx = tabItems.findIndex(i => i.id === paid.id);
+          if (idx > -1) tabItems[idx].quantity -= paid.quantity;
+        });
+        const remaining = tabItems.filter(i => i.quantity > 0);
+        if (remaining.length === 0) {
+          await tx.tab.delete({ where: { id: activeTabId } }).catch((err: Error) => {
+            logDebug('Tab deletion skipped (may not exist)', { activeTabId, error: err.message, correlationId });
+          });
+        } else {
+          await tx.tab.update({
+            where: { id: activeTabId },
+            data: { items: remaining as unknown as Prisma.InputJsonValue, version: { increment: 1 } },
+          });
+        }
+      } else {
+        logDebug('Tab deletion skipped (may not exist)', { activeTabId, correlationId });
+      }
     }
 
     // 7. Close the table check if this payment settled it, then recompute the
@@ -960,10 +997,12 @@ transactionsRouter.post('/process-payment', authenticateToken, requireRole(['ADM
 
     // If it's a known error type, return appropriate status
     if (error instanceof TransactionError) {
-      if (error.code === 'CONFLICT') {
+      // 409-class: state conflicts the client resolves by re-syncing —
+      // concurrent payment or a tab that still has unpaid lines.
+      if (error.code === 'CONFLICT' || error.code === 'TAB_NOT_SETTLED') {
         return res.status(409).json({
           error: t('errors:transactions.paymentConflict'),
-          code: 'CONFLICT',
+          code: error.code,
           details: error.message
         });
       }
@@ -1673,54 +1712,63 @@ transactionsRouter.post(
         // that transaction must restore the paid lines, drop the payment row
         // and recompute the status — otherwise the customer's open order
         // permanently loses the item and a fully-voided check stays 'paid'.
-        const paidCheck = await tx.tableCheck.findFirst({
+        const paidCheckProbe = await tx.tableCheck.findFirst({
           where: {
             payments: { array_contains: { transactionId: Number(id) } },
           },
         });
 
-        if (paidCheck) {
-          const priorPayments: TableCheckPayment[] = Array.isArray(paidCheck.payments)
-            ? (paidCheck.payments as unknown as TableCheckPayment[])
-            : [];
-          const remainingPayments = priorPayments.filter(p => p.transactionId !== Number(id));
-          const voidedPayment = priorPayments.find(p => p.transactionId === Number(id));
-          const currentItems: OrderItem[] = safeJsonParse<OrderItem[]>(paidCheck.items, [], {
-            id: paidCheck.id,
-            field: 'items',
-          });
+        if (paidCheckProbe) {
+          // Serialize against a concurrent pay (audit 6): hold the check row
+          // lock before reading/restoring its items, then re-read so the
+          // restore applies to the state the pay committed — a pay landing
+          // between the probe and the lock must not be overwritten.
+          await tx.$queryRaw`SELECT id FROM table_checks WHERE id = ${paidCheckProbe.id} AND "tenantId" = ${getTenantContext()} FOR UPDATE`;
+          const paidCheck = await tx.tableCheck.findUnique({ where: { id: paidCheckProbe.id } });
 
-          // Inverse of the pay route's decrementItems: re-add the paid lines
-          // by item id (increment quantity on a surviving partial line, else
-          // push the stored item back).
-          for (const paidItem of voidedPayment?.items ?? []) {
-            const existing = currentItems.find(i => i.id === paidItem.id);
-            if (existing) {
-              existing.quantity += paidItem.quantity;
-            } else {
-              currentItems.push({ ...paidItem });
+          if (paidCheck) {
+            const priorPayments: TableCheckPayment[] = Array.isArray(paidCheck.payments)
+              ? (paidCheck.payments as unknown as TableCheckPayment[])
+              : [];
+            const remainingPayments = priorPayments.filter(p => p.transactionId !== Number(id));
+            const voidedPayment = priorPayments.find(p => p.transactionId === Number(id));
+            const currentItems: OrderItem[] = safeJsonParse<OrderItem[]>(paidCheck.items, [], {
+              id: paidCheck.id,
+              field: 'items',
+            });
+
+            // Inverse of the pay route's decrementItems: re-add the paid lines
+            // by item id (increment quantity on a surviving partial line, else
+            // push the stored item back).
+            for (const paidItem of voidedPayment?.items ?? []) {
+              const existing = currentItems.find(i => i.id === paidItem.id);
+              if (existing) {
+                existing.quantity += paidItem.quantity;
+              } else {
+                currentItems.push({ ...paidItem });
+              }
             }
+
+            // Status per the pay route's semantics: 'paid' only when nothing is
+            // left to pay (live payments remain and no open items); all other
+            // combinations reopen the check.
+            const status =
+              remainingPayments.length === 0 || currentItems.length > 0
+                ? CHECK_STATUS.OPEN
+                : CHECK_STATUS.PAID;
+
+            await tx.tableCheck.update({
+              where: { id: paidCheck.id },
+              data: {
+                items: currentItems as unknown as Prisma.InputJsonValue,
+                payments: remainingPayments as unknown as Prisma.InputJsonValue,
+                status,
+                version: { increment: 1 },
+              },
+            });
+
+            await recomputeTableStatus(tx, paidCheck.tableId);
           }
-
-          // Status per the pay route's semantics: 'paid' only when nothing is
-          // left to pay (live payments remain and no open items); all other
-          // combinations reopen the check.
-          const status =
-            remainingPayments.length === 0 || currentItems.length > 0
-              ? CHECK_STATUS.OPEN
-              : CHECK_STATUS.PAID;
-
-          await tx.tableCheck.update({
-            where: { id: paidCheck.id },
-            data: {
-              items: JSON.stringify(currentItems),
-              payments: remainingPayments as unknown as Prisma.InputJsonValue,
-              status,
-              version: { increment: 1 },
-            },
-          });
-
-          await recomputeTableStatus(tx, paidCheck.tableId);
         }
 
         // 6. Create audit log for transaction void

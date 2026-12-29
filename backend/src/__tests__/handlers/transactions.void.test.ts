@@ -365,11 +365,13 @@ describe('POST /api/transactions/process-payment — stored total derives from p
 
     expect(res.status).toBe(201);
     const data = storedData();
-    // factor = 1 - 1/30 → paidLine 9.67 ×3 = 29.01; tax round(9.67×0.22)=2.13 ×3 = 6.39
-    expect(data.subtotal).toBe(29.01);
+    // factor = 1 - 1/30 → allocation [9.66, 9.67, 9.67] Σ 29.00 EXACTLY
+    // (30.00 − 1.00; the old per-line rounding stored 29.01, leaking a cent);
+    // tax round(9.66×0.22)=2.13 and round(9.67×0.22)=2.13 → 6.39
+    expect(data.subtotal).toBe(29);
     expect(data.tax).toBe(6.39);
-    expect(data.total).toBe(35.4); // subtotal + tax + tip, NOT 30 + 6.6 - 1 = 35.60
-    expect(data.subtotal + data.tax + data.tip).toBeCloseTo(data.total, 2);
+    expect(data.total).toBe(35.39); // subtotal + tax + tip, NOT 30 + 6.6 - 1 = 35.60
+    expect(Number(data.subtotal) + Number(data.tax) + Number(data.tip)).toBeCloseTo(Number(data.total), 2);
     expect(data.status).toBe('completed');
   });
 
@@ -393,11 +395,12 @@ describe('POST /api/transactions/process-payment — stored total derives from p
 
     expect(res.status).toBe(201);
     const data = storedData();
-    // paidLine 9.67 ×3 = 29.01 gross; taxable round(9.67/1.22)=7.93 ×3 = 23.79, tax 5.22
-    expect(data.subtotal).toBe(23.79);
+    // allocation [9.66, 9.67, 9.67] Σ 29.01→29.00 gross; taxable round(9.66/1.22)=7.92,
+    // round(9.67/1.22)=7.93 → 7.92+7.93+7.93 = 23.78, tax 1.74×3 = 5.22
+    expect(data.subtotal).toBe(23.78);
     expect(data.tax).toBe(5.22);
-    expect(data.total).toBe(29.01);
-    expect(data.subtotal + data.tax + data.tip).toBeCloseTo(data.total, 2);
+    expect(data.total).toBe(29);
+    expect(Number(data.subtotal) + Number(data.tax) + Number(data.tip)).toBeCloseTo(Number(data.total), 2);
   });
 
   it('a discount that wipes the lines with a tip keeps total = tip and status completed', async () => {

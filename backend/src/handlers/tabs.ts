@@ -484,6 +484,9 @@ tabsRouter.post('/:id/items', authenticateToken, async (req: Request, res: Respo
     }
 
     const tab = await db.$transaction(async (tx) => {
+      // Lost-update lock (audit 5): two terminals appending to the same tab
+      // must not both read pre-merge state — the FOR UPDATE serializes them.
+      await tx.$queryRaw`SELECT id FROM tabs WHERE id = ${Number(id)} AND "tenantId" = ${getTenantContext()} FOR UPDATE`;
       const existing = await tx.tab.findUnique({ where: { id: Number(id) } });
       if (!existing) {
         throw new Error(t('errors:tabs.notFound'));

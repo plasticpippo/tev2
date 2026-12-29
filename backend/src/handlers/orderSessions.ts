@@ -133,7 +133,7 @@ orderSessionsRouter.post('/current', authenticateToken, async (req: Request, res
       	const updateResult = await tx.orderSession.updateMany({
       		where: { id: orderSession.id, version: currentVersion },
       		data: {
-      			items: JSON.stringify(items),
+      			items: items as unknown as Prisma.InputJsonValue,
       			status: 'active',
       			updatedAt: new Date(),
       			version: { increment: 1 }
@@ -170,7 +170,7 @@ orderSessionsRouter.post('/current', authenticateToken, async (req: Request, res
           // This prevents overwriting the session items when frontend sends empty array after re-login
           if (items && items.length > 0) {
           	logDebug('[POST /api/order-sessions/current] Updating items', { newItemsCount: items.length, correlationId: (req as any).correlationId });
-          	updateData.items = JSON.stringify(items);
+          	updateData.items = items as unknown as Prisma.InputJsonValue;
           } else {
           	logDebug('[POST /api/order-sessions/current] Preserving existing items (request has empty items)', { existingItemsCount, correlationId: (req as any).correlationId });
           }
@@ -194,7 +194,7 @@ orderSessionsRouter.post('/current', authenticateToken, async (req: Request, res
             data: {
               tenantId: getTenantContext(),
               userId,
-              items: JSON.stringify(items),
+              items: items as unknown as Prisma.InputJsonValue,
               status: 'active',
               createdAt: new Date(),
               updatedAt: new Date()
@@ -255,7 +255,7 @@ orderSessionsRouter.put('/current', authenticateToken, async (req: Request, res:
       const updateResult = await tx.orderSession.updateMany({
       	where: { id: orderSession.id, version: currentVersion },
       	data: {
-      		items: JSON.stringify(items),
+      		items: items as unknown as Prisma.InputJsonValue,
       		updatedAt: new Date(),
       		version: { increment: 1 }
       	}

@@ -108,7 +108,10 @@ const routeVoidWithCheck = (check: Record<string, unknown> | null) => {
   } as any);
   mockedDb.receipt.findFirst.mockResolvedValue(null);
   mockedDb.invoice.findFirst.mockResolvedValue(null);
+  // findFirst probes for the check; the handler then takes the row lock and
+  // re-reads the check under it — both resolve to the same fixture.
   mockedDb.tableCheck.findFirst.mockResolvedValue(check as any);
+  mockedDb.tableCheck.findUnique.mockResolvedValue(check as any);
   mockedDb.tableCheck.update.mockResolvedValue({} as any);
 };
 
@@ -136,7 +139,7 @@ describe('POST /api/transactions/:id/void — table check payment undo', () => {
     expect(mockedDb.tableCheck.update).toHaveBeenCalledWith({
       where: { id: 'chk-1' },
       data: {
-        items: JSON.stringify([lineB, lineA]),
+        items: [lineB, lineA],
         payments: [],
         status: 'open',
         version: { increment: 1 },
@@ -163,7 +166,7 @@ describe('POST /api/transactions/:id/void — table check payment undo', () => {
     expect(mockedDb.tableCheck.update).toHaveBeenCalledWith({
       where: { id: 'chk-1' },
       data: {
-        items: JSON.stringify([{ ...lineB, quantity: 1 }, lineA]),
+        items: [{ ...lineB, quantity: 1 }, lineA],
         payments: [otherPayment],
         status: 'open',
         version: { increment: 1 },
@@ -188,7 +191,7 @@ describe('POST /api/transactions/:id/void — table check payment undo', () => {
     expect(mockedDb.tableCheck.update).toHaveBeenCalledWith({
       where: { id: 'chk-1' },
       data: {
-        items: JSON.stringify([]),
+        items: [],
         payments: [otherPayment],
         status: 'paid',
         version: { increment: 1 },
