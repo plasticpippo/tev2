@@ -59,7 +59,7 @@ services:
       - HOST=0.0.0.0
       # Environment: development (detailed errors) or production (generic errors)
       # Set NODE_ENV=production in .env for production deployment
-      - NODE_ENV=${NODE_ENV:-development}
+      - NODE_ENV=${NODE_ENV:-production}
       - TZ=${TZ:-Europe/Rome}
       - CORS_ORIGIN=${URL},${URL}:${NGINX_PORT}
       - JWT_SECRET=${JWT_SECRET}
@@ -82,6 +82,9 @@ services:
       - APP_VERSION=${APP_VERSION:-dev}
       - BUILD_DATE=${BUILD_DATE:-unknown}
       - MEGA_SIDECAR_API_KEY=${MEGA_SIDECAR_API_KEY:-}
+      # Seed: fresh installs need a real SEED_ADMIN_PASSWORD or the seed
+      # refuses to create users (install.sh generates and writes it to .env)
+      - SEED_ADMIN_PASSWORD=${SEED_ADMIN_PASSWORD:-}
       - CLOUD_MODE=${CLOUD_MODE:-}
       - TENANT_DOMAIN_SUFFIX=${TENANT_DOMAIN_SUFFIX:-}
       - ADMIN_URL=${ADMIN_URL:-}

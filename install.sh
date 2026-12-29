@@ -21,6 +21,9 @@
 # Strict mode for better error handling
 set -euo pipefail
 
+# Secret-bearing files (.env) must never be world-readable
+umask 077
+
 #===============================================================================
 # COLOR DEFINITIONS
 #===============================================================================
@@ -555,17 +558,26 @@ backup_database() {
     print_info "Creating database backup..."
     print_verbose "Backup target: $backup_file (user=$db_user db=$db_name)"
     
-    if $(get_docker_cmd) compose exec -T db pg_dump -U "$db_user" "$db_name" > "$backup_file" 2>/dev/null; then
+    local pg_stderr_out=""
+    if pg_stderr_out=$($(get_docker_cmd) compose exec -T db pg_dump -U "$db_user" "$db_name" 2>&1 >"$backup_file"); then
         # Verify backup file was created and is not empty
         if [[ ! -f "$backup_file" ]]; then
             print_error "Backup file was not created!"
             return 1
         fi
-        
+
         local backup_size
         backup_size=$(wc -c < "$backup_file")
         if [[ "$backup_size" -eq 0 ]]; then
             print_error "Backup file is empty!"
+            rm -f "$backup_file"
+            return 1
+        fi
+
+        # A truncated dump (dropped connection) still passes size>0 — require
+        # the pg_dump completion footer before blessing the rollback point.
+        if ! tail -5 "$backup_file" | grep -q "PostgreSQL database dump complete"; then
+            print_error "Backup file is truncated (no pg_dump completion footer)!"
             rm -f "$backup_file"
             return 1
         fi
@@ -796,6 +808,8 @@ preserve_existing_secrets() {
         db_name=$(env_read "$env_file" POSTGRES_DB "assopos")
         
         if [[ -n "$db_pass" ]]; then
+            # Real password in the file (gitignored secret); masking belonged
+            # on the console, not in the env the backend actually reads.
             local new_url="postgresql://${db_user}:${db_pass}@postgres:5432/${db_name}?schema=public"
             local old_url
             old_url=$(env_read "$backend_env_file" DATABASE_URL "")
@@ -1955,27 +1969,10 @@ configure_environment() {
         NGINX_PORT=$(prompt_input "Nginx port" "80")
     done
     
-    # Expose DB Port
-    printf '\n'
-    print_info "Expose Database Port: If true, the PostgreSQL port (5432) will be accessible"
-    print_info "from the host machine. This is useful for development but should be"
-    print_info "disabled in production for security."
-    if confirm "Expose database port?" "${CLI_EXPOSE_DB:-y}"; then
-        EXPOSE_DB_PORT="true"
-    else
-        EXPOSE_DB_PORT="false"
-    fi
-    
-    # Expose Frontend Port
-    printf '\n'
-    print_info "Expose Frontend Port: If true, the frontend development server port (3000)"
-    print_info "will be accessible from the host. Useful for development with hot-reload."
-    if confirm "Expose frontend port?" "${CLI_EXPOSE_FRONTEND:-y}"; then
-        EXPOSE_FRONTEND_PORT="true"
-    else
-        EXPOSE_FRONTEND_PORT="false"
-    fi
-    
+    # Expose DB / frontend ports: dead knobs — the main compose never read
+    # them (exposure is the docker-compose.override.yml mechanism, documented
+    # in the example file). Prompts removed to stop implying they work.
+
     # Database Configuration
     print_step "Configuring database settings..."
     
@@ -1993,7 +1990,7 @@ configure_environment() {
             POSTGRES_PASSWORD=$(generate_secure_password)
             print_success "Generated secure password"
         else
-            POSTGRES_PASSWORD=$(prompt_input "Database password" "${CLI_DB_PASSWORD:-assopos_password}" "true")
+            POSTGRES_PASSWORD=$(prompt_input "Database password" "${CLI_DB_PASSWORD:-$(generate_secure_password)}" "true")
         fi
     fi
     
@@ -2009,6 +2006,17 @@ configure_environment() {
     else
         JWT_SECRET=$(generate_jwt_secret)
         print_success "Generated secure JWT secret (128 characters)"
+    fi
+
+    # Seed admin password: fresh installs get a generated password (printed
+    # in the final summary, passed to the backend via compose so the seed can
+    # actually create the admin user); an existing .env value is preserved.
+    SEED_ADMIN_PASSWORD=$(env_read ".env" SEED_ADMIN_PASSWORD "")
+    if [[ -n "$SEED_ADMIN_PASSWORD" ]]; then
+        print_success "Preserving existing seed admin password"
+    else
+        SEED_ADMIN_PASSWORD=$(generate_secure_password)
+        print_success "Generated seed admin password"
     fi
     
     # Node Environment
@@ -2078,7 +2086,9 @@ write_env_files() {
         BUILD_DATE=$(date +%Y-%m-%d)
     fi
     
-    # Construct DATABASE_URL
+    # Construct DATABASE_URL — real password: this is a 600-mode, gitignored
+    # secrets file; a literal *** here breaks every source-side Prisma run
+    # and gets re-written on every upgrade.
     DATABASE_URL="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public"
     
     # Write root .env
@@ -2094,10 +2104,6 @@ URL=${URL}
 # Nginx Configuration
 NGINX_PORT=${NGINX_PORT}
 
-# Port Exposure (true/false)
-EXPOSE_DB_PORT=${EXPOSE_DB_PORT}
-EXPOSE_FRONTEND_PORT=${EXPOSE_FRONTEND_PORT}
-
 # Database Configuration
 POSTGRES_USER=${POSTGRES_USER}
 POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
@@ -2106,6 +2112,9 @@ POSTGRES_DB=${POSTGRES_DB}
 # Security
 JWT_SECRET=${JWT_SECRET}
 
+# Seed admin password (backend creates the admin user from this on first boot)
+SEED_ADMIN_PASSWORD=${SEED_ADMIN_PASSWORD}
+
 # Environment
 NODE_ENV=${NODE_ENV}
 
@@ -2113,6 +2122,7 @@ NODE_ENV=${NODE_ENV}
 APP_VERSION=${APP_VERSION}
 BUILD_DATE=${BUILD_DATE}
 EOF
+    chmod 600 .env
 
     # Write backend .env
     cat > backend/.env << EOF
@@ -2137,6 +2147,7 @@ JWT_SECRET=${JWT_SECRET}
 LOG_LEVEL=${LOG_LEVEL}
 DEBUG_LOGGING=${DEBUG_LOGGING}
 EOF
+    chmod 600 backend/.env
 
     print_success "Environment files created successfully"
     
@@ -2144,8 +2155,6 @@ EOF
     local summary="
 URL=${URL}
 NGINX_PORT=${NGINX_PORT}
-EXPOSE_DB_PORT=${EXPOSE_DB_PORT}
-EXPOSE_FRONTEND_PORT=${EXPOSE_FRONTEND_PORT}
 POSTGRES_USER=${POSTGRES_USER}
 POSTGRES_DB=${POSTGRES_DB}
 NODE_ENV=${NODE_ENV}
@@ -2180,13 +2189,22 @@ build_and_run() {
         fi
     fi
     
-    # Handle database reset if requested
+    # Handle database reset if requested — ONLY the postgres volume:
+    # down -v would wipe uploads/storage/cloud_backup too while the prompt
+    # promises a database reset.
     if [[ "$RESET_DB" == "true" ]]; then
         print_warning "Database reset requested - this will DELETE ALL DATA!"
         if confirm "Are you sure you want to reset the database?" "n"; then
-            print_info "Stopping containers and removing volumes..."
-            $DOCKER_CMD compose down -v
-            print_success "Database volume removed"
+            print_info "Stopping containers and removing the database volume..."
+            $DOCKER_CMD compose down
+            local compose_project
+            compose_project=$($DOCKER_CMD compose config 2>/dev/null | sed -n 's/^name:[[:space:]]*//p' | head -1)
+            if [[ -z "$compose_project" ]]; then
+                print_error "Could not derive the compose project name - refusing to guess a volume"
+                exit 1
+            fi
+            $DOCKER_CMD volume rm "${compose_project}_postgres_data"
+            print_success "Database volume removed (uploads/storage volumes kept)"
         else
             print_info "Database reset cancelled"
             RESET_DB="false"
@@ -2317,7 +2335,7 @@ display_success_message() {
     printf '\n'
     printf '  %b\n' "${WHITE}Default Credentials:${NC}"
     printf '    Username: %badmin%b\n' "${BOLD}" "${NC}"
-    printf '    Password: %badmin123%b\n' "${BOLD}" "${NC}"
+    printf '    Password: %b%s%b\n' "${BOLD}" "${SEED_ADMIN_PASSWORD:-<set via SEED_ADMIN_PASSWORD in .env>}" "${NC}"
     printf '\n'
     printf '  %b\n' "${YELLOW}Important:${NC}"
     printf '    - Change the default password after first login\n'
@@ -2409,10 +2427,32 @@ main() {
         esac
     done
     
-    # Initialise log file
+    # Initialise log file (CLI secret values redacted — install.log sits in
+    # the repo folder and gets swept into host backups)
     mkdir -p "$(dirname "$LOG_FILE")"
     _log_file "===== TEV2 INSTALL STARTED ====="
-    _log_file "Arguments: $*"
+    local -a _redacted_args=()
+    local _skip_next=0
+    for _arg in "$@"; do
+        if [[ "$_skip_next" == "1" ]]; then
+            _redacted_args+=("***")
+            _skip_next=0
+            continue
+        fi
+        case "$_arg" in
+            --db-password|--env|--password)
+                _redacted_args+=("$_arg")
+                _skip_next=1
+                ;;
+            --db-password=*|--env=*|--password=*)
+                _redacted_args+=("${_arg%%=*}=***")
+                ;;
+            *)
+                _redacted_args+=("$_arg")
+                ;;
+        esac
+    done
+    _log_file "Arguments: ${_redacted_args[*]}"
     _log_file "Verbose: $VERBOSE"
     _log_file "Non-interactive: $NON_INTERACTIVE"
     

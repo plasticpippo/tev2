@@ -1147,6 +1147,13 @@ async function seedReceipts(
   };
   await prisma.receipt.create({ data: receipt2Data });
 
+  // Keep the fiscal counter above the seeded demo numbers: the first real
+  // receipt would otherwise collide with R-000001/R-000002 (unique
+  // tenantId+receiptNumber) and 500 (audit 058).
+  await prisma.settings.updateMany({
+    data: { receiptCurrentNumber: 2 },
+  });
+
   console.log('Created 2 receipts (1 issued, 1 draft)');
 }
 
@@ -1166,18 +1173,26 @@ async function seedDatabase() {
 
     const adminUser = users.find((u) => u.role === 'Admin') || users[0];
 
+    // Demo business data (fake April-2026 transactions/receipts/customers/
+    // counts/variance/closings) pollutes a fresh production install's
+    // analytics — gated behind SEED_DEMO_DATA=1 (audit 058). The operating
+    // catalogue (stock, rooms/tables, layouts) stays so a fresh install can
+    // actually run the POS.
+    const demoData = process.env.SEED_DEMO_DATA === '1';
+
     await seedStockItems();
-    await seedStockConsumption(variants);
-    await seedStockAdjustments(adminUser);
-    await seedCostHistory(adminUser);
+    if (demoData) await seedStockConsumption(variants);
+    if (demoData) await seedStockAdjustments(adminUser);
+    if (demoData) await seedCostHistory(adminUser);
     await seedRoomsAndTables(adminUser);
-    const customers = await seedCustomers(adminUser);
+    const customers = demoData ? await seedCustomers(adminUser) : [];
     await seedVariantLayouts(tills, categories, variants);
-    const transactions = await seedTransactions(users, tills, variants);
-    await seedInventoryCounts(adminUser);
-    await seedVarianceReports(adminUser);
-    await seedDailyClosings(adminUser);
-    await seedReceipts(transactions, customers, adminUser);
+    const transactions = demoData ? await seedTransactions(users, tills, variants) : [];
+    if (demoData) await seedInventoryCounts(adminUser);
+    if (demoData) await seedVarianceReports(adminUser);
+    if (demoData) await seedDailyClosings(adminUser);
+    if (demoData) await seedReceipts(transactions, customers, adminUser);
+    if (!demoData) console.log('SEED_DEMO_DATA not set: demo business data skipped');
 
     console.log('\nDatabase seeding completed successfully!');
   } catch (error) {
