@@ -10,15 +10,21 @@
 import cron, { ScheduledTask } from 'node-cron';
 import { db } from '../db';
 import { createDailyClosing } from './dailyClosingService';
-import { parseTimeString } from '../utils/businessDay';
+import { getBusinessDayRange, parseTimeString } from '../utils/businessDay';
 import { logInfo, logError } from '../utils/logger';
-import { runAsTenant } from './tenantContext';
+import { runAsTenant, getTenantContext } from './tenantContext';
 import { listActiveTenants } from './tenantList';
 
-// Scheduler state
+// Scheduler state — per-tenant: the tick fans out across tenants, so a
+// process-global would leak one tenant's close state into another's decision.
+const lastCloseTimes = new Map<number, Date>();
+
+// Terminal queue rows (completed/failed/sent) are never read again and
+// otherwise grow forever — pruned on the tick below.
+const QUEUE_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+
 let scheduledJob: ScheduledTask | null = null;
 let isClosingInProgress = false;
-let lastCloseTime: Date | null = null;
 
 // Timezone for scheduling
 const TIMEZONE = 'Europe/Rome';
@@ -92,59 +98,55 @@ export function getSchedulerStatus(): {
   return {
     isRunning: scheduledJob !== null,
     isClosingInProgress,
-    lastCloseTime,
+    lastCloseTime: lastCloseTimes.get(getTenantContext()) ?? null,
     autoCloseEnabled: settings?.autoCloseEnabled ?? false,
     businessDayEndHour: settings?.businessDayEndHour ?? '06:00',
     nextScheduledClose
   };
 }
 
-// Cache for settings to avoid repeated database queries
-let settingsCache: {
+// Cache for settings to avoid repeated database queries — keyed by tenant so
+// concurrent tenant fan-outs never read each other's auto-close config.
+const settingsCache = new Map<number, {
   autoCloseEnabled: boolean;
   businessDayEndHour: string;
-} | null = null;
-let settingsCacheTime: number = 0;
+  cachedAt: number;
+}>();
 const SETTINGS_CACHE_TTL = 60000; // 1 minute cache
 
 /**
- * Get settings with caching
+ * Get settings with caching (current tenant only; null before the first tick)
  */
 function getSettingsSync(): { autoCloseEnabled: boolean; businessDayEndHour: string } | null {
-  return settingsCache;
+  const cached = settingsCache.get(getTenantContext());
+  if (!cached) return null;
+  return { autoCloseEnabled: cached.autoCloseEnabled, businessDayEndHour: cached.businessDayEndHour };
 }
 
 /**
- * Get settings from database with caching
+ * Get settings from database with caching (per tenant)
  */
 async function getSettings(): Promise<{ 
   autoCloseEnabled: boolean; 
   businessDayEndHour: string;
-  autoStartTime: string;
 } | null> {
-  const now = Date.now();
+  const tenantId = getTenantContext();
+  const cached = settingsCache.get(tenantId);
   
-  // Return cached settings if still valid
-  if (settingsCache && (now - settingsCacheTime) < SETTINGS_CACHE_TTL) {
-    return {
-      ...settingsCache,
-      autoStartTime: '06:00' // Default, not cached
-    };
+  if (cached && (Date.now() - cached.cachedAt) < SETTINGS_CACHE_TTL) {
+    return { autoCloseEnabled: cached.autoCloseEnabled, businessDayEndHour: cached.businessDayEndHour };
   }
   
   const settings = await db.settings.findFirst();
   
   if (settings) {
-    settingsCache = {
+    const entry = {
       autoCloseEnabled: settings.autoCloseEnabled ?? false,
-      businessDayEndHour: settings.businessDayEndHour ?? '06:00'
+      businessDayEndHour: settings.businessDayEndHour ?? '06:00',
+      cachedAt: Date.now(),
     };
-    settingsCacheTime = now;
-    
-    return {
-      ...settingsCache,
-      autoStartTime: settings.autoStartTime
-    };
+    settingsCache.set(tenantId, entry);
+    return entry;
   }
   
   return null;
@@ -155,8 +157,7 @@ async function getSettings(): Promise<{
  * Should be called when settings are updated
  */
 export function clearSettingsCache(): void {
-  settingsCache = null;
-  settingsCacheTime = 0;
+  settingsCache.clear();
   logInfo('Settings cache cleared');
 }
 
@@ -185,6 +186,9 @@ async function checkAndPerformAutoClose(): Promise<void> {
 
 async function checkAndPerformAutoCloseForTenant(timezone: string): Promise<void> {
   try {
+    // Retention sweep runs even when auto-close is disabled
+    await pruneTerminalQueueRows();
+
     const settings = await getSettings();
 
     // If auto-close is disabled, nothing to do
@@ -195,7 +199,6 @@ async function checkAndPerformAutoCloseForTenant(timezone: string): Promise<void
     const now = new Date();
     const { hours, minutes } = parseTimeString(settings.businessDayEndHour);
 
-    // Check if current time matches the scheduled close time (within 1 minute).
     // Timezone comes from the tenant row; before the migration this is the
     // server timezone (Europe/Rome) for the single legacy tenant.
     const parts = new Intl.DateTimeFormat('en-GB', {
@@ -207,52 +210,74 @@ async function checkAndPerformAutoCloseForTenant(timezone: string): Promise<void
     const currentHours = parseInt(parts.find(p => p.type === 'hour')?.value ?? '0', 10);
     const currentMinutes = parseInt(parts.find(p => p.type === 'minute')?.value ?? '0', 10);
 
-    if (currentHours === hours && currentMinutes === minutes) {
-      // Check if we already closed in the last minute to prevent duplicates
-      if (lastCloseTime && (now.getTime() - lastCloseTime.getTime()) < 60000) {
-        logInfo('Skipping auto-close - already closed within the last minute');
-        return;
-      }
-
-      await performAutomaticClosing(settings.autoStartTime, settings.businessDayEndHour);
+    // Fire once the close time has passed — an exact-minute match silently
+    // loses the day whenever the tick lands late (restart, event-loop stall).
+    if (currentHours * 60 + currentMinutes < hours * 60 + minutes) {
+      return;
     }
+
+    // Duplicate guard, derived from the DailyClosing table (restart-safe, per
+    // tenant): the boundary is the START of the current business day (= today's
+    // close time); any closing created at/after it already covers this window.
+    const boundary = getBusinessDayRange(now, {
+      autoStartTime: settings.businessDayEndHour,
+      businessDayEndHour: settings.businessDayEndHour,
+    }).start;
+    const alreadyClosed = await db.dailyClosing.findFirst({
+      where: { closedAt: { gte: boundary } },
+      select: { id: true },
+    });
+    if (alreadyClosed) {
+      return;
+    }
+
+    await performAutomaticClosing(settings.businessDayEndHour);
   } catch (error) {
     logError(error instanceof Error ? error : 'Error in auto-close check');
   }
 }
 
 /**
+ * Delete terminal queue rows past the retention window (audit item: the
+ * completed/failed rows were never pruned and grow forever).
+ */
+async function pruneTerminalQueueRows(): Promise<void> {
+  const cutoff = new Date(Date.now() - QUEUE_RETENTION_MS);
+
+  const receipts = await db.receiptGenerationQueue.deleteMany({
+    where: { status: { in: ['completed', 'failed'] }, updatedAt: { lt: cutoff } },
+  });
+  const invoices = await db.invoiceGenerationQueue.deleteMany({
+    where: { status: { in: ['completed', 'failed'] }, updatedAt: { lt: cutoff } },
+  });
+  const emails = await db.emailQueue.deleteMany({
+    where: { status: { in: ['sent', 'failed'] }, createdAt: { lt: cutoff } },
+  });
+
+  if (receipts.count + invoices.count + emails.count > 0) {
+    logInfo(`Queue retention sweep pruned ${receipts.count} receipt / ${invoices.count} invoice / ${emails.count} email queue rows older than 90 days`);
+  }
+}
+
+/**
  * Perform the automatic business day closing
  */
-async function performAutomaticClosing(autoStartTime: string, businessDayEndHour: string): Promise<void> {
+async function performAutomaticClosing(businessDayEndHour: string): Promise<void> {
   isClosingInProgress = true;
   
   try {
-    logInfo('Starting automatic business day closing...');
+    logInfo('Starting automatic business day closing...'); 
     
     // Get the business day range that just ended
     const now = new Date();
 
-    // Calculate the business day range
-    // The closing is for the business day that just ended
-    // We need to get the range for the previous business day
-    const { hours: endHours, minutes: endMinutes } = parseTimeString(businessDayEndHour);
-    const { hours: startHours, minutes: startMinutes } = parseTimeString(autoStartTime);
-    
-    // Determine which business day just ended
-    // If end time is before start time (overnight), the business day started yesterday
-    let businessDayStart: Date;
-    
-    if (endHours < startHours || (endHours === startHours && endMinutes <= startMinutes)) {
-      // Overnight business day - started yesterday
-      businessDayStart = new Date(now);
-      businessDayStart.setDate(businessDayStart.getDate() - 1);
-      businessDayStart.setHours(startHours, startMinutes, 0, 0);
-    } else {
-      // Same-day business day - started today
-      businessDayStart = new Date(now);
-      businessDayStart.setHours(startHours, startMinutes, 0, 0);
-    }
+    // Canonical window: the business day that just ended started 24h before
+    // now's own boundary (the legacy autoStartTime heuristic is gone — the day
+    // is bounded by businessDayEndHour on both ends, 24h apart).
+    const businessDayStart = getBusinessDayRange(new Date(now.getTime() - 24 * 60 * 60 * 1000), {
+      autoStartTime: businessDayEndHour,
+      businessDayEndHour,
+    }).start;
     
     // The end time is now
     const businessDayEnd = new Date(now);
@@ -289,6 +314,7 @@ async function performAutomaticClosing(autoStartTime: string, businessDayEndHour
 
       const now = new Date();
       await tx.settings.updateMany({
+        where: { tenantId: getTenantContext() },
         data: {
           lastManualClose: now
         }
@@ -297,7 +323,7 @@ async function performAutomaticClosing(autoStartTime: string, businessDayEndHour
       return id;
     });
 
-    lastCloseTime = new Date();
+    lastCloseTimes.set(getTenantContext(), new Date());
 
     logInfo(`Automatic business day closing completed. Closing ID: ${closingId}`);
     
@@ -325,9 +351,9 @@ export async function forceBusinessDayClose(): Promise<number | null> {
     return null;
   }
   
-  await performAutomaticClosing(settings.autoStartTime, settings.businessDayEndHour);
+  await performAutomaticClosing(settings.businessDayEndHour);
   
-  return lastCloseTime?.getTime() ?? null;
+  return lastCloseTimes.get(getTenantContext())?.getTime() ?? null;
 }
 
 export default {
