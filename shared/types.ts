@@ -474,7 +474,9 @@ export interface Table {
   createdAt: string;
   updatedAt: string;
   room: Room;
-  checks: TableCheck[];
+  // Optional: the tables API never includes checks (they come per-tab); this
+  // used to force every consumer to fabricate an empty array.
+  checks?: TableCheck[];
 }
 
 export interface Tab {

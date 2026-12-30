@@ -32,42 +32,5 @@ export const CUSTOM_ERROR_MESSAGES: Record<string, Record<number, string>> = {
   '/api/layouts': {
     400: 'Invalid layout data provided. Please check all required fields.',
     409: 'A layout with this name already exists. Please choose a different name.'
-  },
-  '/api/auth/login': {
-    400: 'Invalid credentials provided. Please check your username and password.',
-    401: 'Authentication failed. Please check your username and password.'
-  }
-};
-
-// Field-specific validation error messages
-export const FIELD_VALIDATION_MESSAGES: Record<string, Record<string, string>> = {
-  name: {
-    required: 'This field is required',
-    minLength: 'Must be at least 1 character',
-    maxLength: 'Must be 255 characters or less',
-    pattern: 'Contains invalid characters'
-  },
-  email: {
-    required: 'Email is required',
-    format: 'Please enter a valid email address'
-  },
-  password: {
-    required: 'Password is required',
-    minLength: 'Password must be at least 6 characters',
-    pattern: 'Password must contain at least one uppercase letter, one lowercase letter, and one number'
-  },
-  price: {
-    required: 'Price is required',
-    min: 'Price must be 0 or greater',
-    max: 'Price must be 999999 or less',
-    format: 'Please enter a valid number'
-  },
-  quantity: {
-    required: 'Quantity is required',
-    min: 'Quantity must be 0 or greater',
-    format: 'Please enter a valid number'
-  },
-  category: {
-    required: 'Category selection is required'
   }
 };

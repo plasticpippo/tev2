@@ -24,7 +24,9 @@
       "entry": [
         "index.tsx",
         "index.html",
-        "polyfills.ts"
+        "polyfills.ts",
+        "admin.html",
+        "src/platform/main.tsx"
       ],
       "project": ["**/*.ts", "**/*.tsx", "shared/**/*.ts"],
       "ignore": [

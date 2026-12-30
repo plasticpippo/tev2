@@ -49,7 +49,6 @@ export {
   saveTab,
   appendTabItems,
   deleteTab,
-  updateMultipleTabs,
   transferTabItems,
   getTransactionConsumption,
   getInventoryAudit,

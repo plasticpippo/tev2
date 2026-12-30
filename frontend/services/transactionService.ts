@@ -166,13 +166,6 @@ export const deleteTab = async (tabId: number): Promise<void> => {
   }
 };
 
-export const updateMultipleTabs = async (tabsToUpdate: Tab[]): Promise<void> => {
-  // For now, update each tab individually
-  const promises = tabsToUpdate.map(tab => saveTab(tab));
-  await Promise.all(promises);
-  notifyUpdates();
-};
-
 export interface TransferDestination {
   type: 'existing' | 'new';
   id?: number;
