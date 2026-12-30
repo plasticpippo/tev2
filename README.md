@@ -48,7 +48,7 @@ This is the **self-hosted single-tenant** build of the codebase. The schema stil
 - **Stock items** with purchasing units, standard cost tracking, and precision to 6 decimal places
 - **Consumption recipes** linking product variants to stock ingredients
 - **Manual adjustments** with reason tracking
-- **Itemised consumption reports** and stock summary reports
+- **Itemised consumption reports** with per-ingredient totals
 
 ### Receipts and Fiscal Compliance
 
@@ -81,7 +81,7 @@ This is the **self-hosted single-tenant** build of the codebase. The schema stil
 
 ### Security
 
-- JWT authentication with token blacklisting and CSRF double-submit cookies
+- JWT authentication with token revocation (logout / revoke-all blacklist live tokens)
 - Role-based access control (Admin / Cashier)
 - Helmet security headers, rate limiting, and OWASP-compliant error handling
 - Input validation with Zod, sanitisation with DOMPurify, bcrypt password hashing
@@ -127,7 +127,7 @@ All services run on one host via Docker Compose:
 
 | Container | Image | Purpose |
 |-----------|-------|---------|
-| `assopos_nginx` | `nginx:alpine` | Reverse proxy, static assets, TLS, security headers, rate limiting |
+| `assopos_nginx` | Custom build (nginx:alpine + openssl) | Reverse proxy, static assets, TLS, security headers, rate limiting |
 | `assopos_frontend` | Custom build | React SPA served by Nginx |
 | `assopos_backend` | Custom build | Express REST API with Prisma ORM |
 | `assopos_backend_db` | `postgres:15` | PostgreSQL database |
@@ -203,11 +203,11 @@ All configuration is managed through a single `.env` file in the project root. C
 | `URL` | `http://localhost` | Application URL (LAN IP, domain, or localhost) |
 | `NGINX_PORT` | `80` | Port exposed by Nginx |
 | `JWT_SECRET` | -- | Secret for JWT signing (generate with `openssl rand -hex 64`) |
-| `NODE_ENV` | `development` | `development` (detailed errors) or `production` (generic errors) |
+| `NODE_ENV` | `production` | `development` (detailed errors) or `production` (generic errors) |
 | `POSTGRES_USER` | `assopos_user` | Database user |
 | `POSTGRES_PASSWORD` | -- | Database password (required — compose fails without it) |
 | `POSTGRES_DB` | `assopos` | Database name |
-| `TZ` | -- | Container local timezone (receipt/email timestamps, analytics bucketing) |
+| `TZ` | `Europe/Rome` | Container local timezone (receipt/email timestamps, analytics bucketing) |
 
 `CLOUD_MODE` / `TENANT_SLUG` / `TENANT_DOMAIN_SUFFIX` in `.env.example` apply to the cloud build of this codebase; leave them unset here.
 
@@ -229,7 +229,7 @@ The following are configured from the **Settings** page inside the application, 
 
 ### Development Port Exposure
 
-By default, Docker Compose auto-merges `docker-compose.override.yml` if it exists, exposing additional ports for development. To disable development port exposure in production:
+The override ships as `docker-compose.override.yml.example` (it exposes db `:5432` and frontend `:3000`). Copy it to `docker-compose.override.yml` to enable it — Docker Compose then auto-merges it into every command. To keep production ports closed, either never create the file, or bypass it explicitly:
 
 ```bash
 # Option 1: Remove the override file
@@ -300,7 +300,7 @@ All API routes are served under `/api` and require JWT authentication unless not
 |----------|-----------|-------------|
 | Stock Items | `CRUD /api/stock-items` | Inventory items and ingredients |
 | Stock Adjustments | `GET/POST /api/stock-adjustments` | Manual stock adjustments |
-| Consumption Reports | `GET /api/consumption-reports/itemised`, `GET .../stock-summary` | Consumption analytics |
+| Consumption Reports | `GET /api/consumption-reports/itemised` | Consumption analytics |
 
 ### Receipts
 
@@ -316,7 +316,7 @@ All API routes are served under `/api` and require JWT authentication unless not
 | Resource | Endpoints | Description |
 |----------|-----------|-------------|
 | Analytics | `GET /api/analytics/product-performance`, `hourly-sales`, `top-performers`, `compare`, `profit-dashboard` | Sales analytics |
-| Cost Management | `GET/POST /api/cost-management/ingredients`, `variants/:id/cost-breakdown`, `variance-reports` | Cost tracking and variance |
+| Cost Management | `GET/POST /api/cost-management/ingredients`, `variants/:id/cost`, `variance-reports` | Cost tracking and variance |
 | Daily Closings | `GET/POST /api/daily-closings` | End-of-day summaries |
 
 ### Settings and Configuration
@@ -351,13 +351,13 @@ tev2/
 │   │   └── migrations/         # Prisma migration files
 │   ├── src/
 │   │   ├── index.ts            # Express app bootstrap
-│   │   ├── routes/             # 22 route modules
-│   │   ├── middleware/         # Auth, CSRF, tenant pinning, rate limiting, validation, logging
+│   │   ├── handlers/           # 27 route modules (mounted by src/router.ts)
+│   │   ├── middleware/         # Auth (JWT + revocation), authorization, tenant pinning, rate limiting, uploads, error handling
 │   │   ├── services/           # Business logic services (incl. tenantContext)
 │   │   ├── tenancy/            # Prisma client extension: tenant scoping (inactive in single-tenant)
 │   │   ├── utils/              # Helpers and utilities
 │   │   └── types/              # TypeScript type definitions
-│   ├── templates/              # Handlebars receipt/email templates
+│   ├── templates/              # Handlebars receipt/invoice/email templates
 │   ├── locales/                # Backend i18n translation files
 │   └── assets/fonts/           # Fonts for PDF generation
 │
@@ -374,24 +374,23 @@ tev2/
 │   │   ├── UIStateContext.tsx  # Modal state
 │   │   ├── TabManagementContext.tsx # Tab operations
 │   │   └── ...                 # Toast, table assignment, etc.
-│   ├── components/             # ~90 React components
+│   ├── components/             # ~125 React components
 │   │   ├── LoginScreen.tsx     # Staff login with virtual keyboard
 │   │   ├── MainPOSInterface.tsx # Main POS screen
-│   │   ├── AdminPanel.tsx      # Admin sidebar with 20 sub-views
+│   │   ├── admin/AdminPanel.tsx # Admin sidebar with 15 nav views
 │   │   ├── PaymentModal.tsx    # Payment processing
 │   │   └── ...                 # Product grid, tabs, tables, analytics, etc.
 │   ├── services/               # API service layer (one module per resource)
-│   ├── src/                    # Layout customization feature module
-│   │   ├── components/layout/  # Grid layout components with react-dnd
-│   │   ├── contexts/           # Layout state, edit mode, dirty tracking
-│   │   └── hooks/              # useLayout, useAutosave, useCategoryFilter
+│   ├── src/                    # Layout editor module, i18n bootstrap, platform console (cloud-only)
+│   │   ├── components/layout/  # Drag-and-drop grid layout components (native pointer drag)
+│   │   ├── contexts/           # LayoutContext: layout state, edit mode, dirty tracking (exports useLayout)
+│   │   └── hooks/              # useViewport
 │   └── public/locales/         # Translation JSON files (en/, it/)
 │       ├── en/                 # English (common, admin, pos, auth, errors, validation)
 │       └── it/                 # Italian (same structure)
 │
-├── shared/                     # Shared TypeScript types and constants
-│   ├── types.ts                # Data models used by both frontend and backend
-│   └── constants.ts            # Shared constants
+├── shared/                     # Shared TypeScript types
+│   └── types.ts                # Data models used by both frontend and backend
 │
 ├── nginx/                      # Nginx configuration
 │   ├── nginx.conf              # Reverse proxy, CORS, security headers, rate limiting, :443 TLS
@@ -410,7 +409,7 @@ tev2/
 ├── docker-compose.db.yml       # DB host only (cloud split deployment — unused here)
 ├── docker-compose.backend.yml  # Backend VM (cloud split deployment — unused here)
 ├── docker-compose.frontend.yml # Frontend VM (cloud split deployment — unused here)
-├── docker-compose.override.yml # Development port overrides (auto-merged)
+├── docker-compose.override.yml.example # Dev port overrides (copy to docker-compose.override.yml to enable)
 ├── .env.example                # Environment variable template
 ├── install.sh                  # Automated installation and upgrade script
 ├── VERSION                     # Current version (1.3.0)
@@ -530,4 +529,4 @@ docker compose up -d --build  # Rebuild from scratch
 
 ## License
 
-Licensed under the [Apache License 2.0](http://www.apache.org/licenses/LICENSE-2.0).
+The repository root carries no LICENSE file; `backend/package.json` alone declares MIT for the backend package. No project-wide licence has been declared — contact the maintainer before reusing this code.
