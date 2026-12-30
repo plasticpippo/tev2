@@ -201,15 +201,6 @@ if (!Array.prototype.flatMap) {
   };
 }
 
-// 8. Optional chaining and nullish coalescing helpers for older transpilation
-export const safeGet = <T, K extends keyof T>(obj: T | null | undefined, key: K): T[K] | undefined => {
-  return obj?.[key];
-};
-
-export const safeCall = <T extends (...args: any[]) => any>(fn: T | null | undefined, ...args: Parameters<T>): ReturnType<T> | undefined => {
-  return fn?.(...args);
-};
-
 // 9. AbortController polyfill (for fetch cancellation)
 if (typeof AbortController === 'undefined') {
   globalThis.AbortController = class AbortController {

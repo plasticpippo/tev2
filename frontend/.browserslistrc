@@ -1,6 +1,10 @@
 # Support for old Android tablets (2019-2020)
 # Chrome 77-85 on Android 10
 # Firefox 68-80 on Android 10
+#
+# These queries are aspirational: the actual JS SYNTAX floor comes from
+# vite.config.ts build.target ('es2018' ≈ Chrome 72+/Safari 12+), and
+# polyfills.ts covers the API gaps on top of that floor.
 
 chrome >= 77
 firefox >= 68

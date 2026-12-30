@@ -19,6 +19,9 @@ export default defineConfig(({ mode }) => {
     react()
   ],
   build: {
+    // Syntax floor (es2018 ≈ Chrome 72+/Safari 12+): deliberately below the
+    // .browserslistrc claims — polyfills.ts covers the API gaps on top of it.
+    target: 'es2018',
     manifest: true,
     rollupOptions: {
       input: {
