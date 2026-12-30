@@ -1,11 +1,11 @@
 > **This app is 100% vibe coded and has many vulnerabilities.**
 > **USE AT YOUR OWN RISK**
 
-# AssoPOS Cloud
+# AssoPOS
 
-Multi-tenant cloud point-of-sale system for bars and restaurants. React frontend, Express API backend, MySQL database — one shared database with a `tenantId` column on every model and per-tenant subdomains (`<tenant>.assopos.cloud`).
+Self-hosted, single-tenant point-of-sale system for bars and restaurants. React frontend, Express API backend, PostgreSQL database — one installation, one venue, one database, all services on a single Docker Compose host. Nginx serves plain HTTP on :80 and HTTPS on :443 with a self-signed certificate, enabling the offline service-worker shell on trusted devices.
 
-The self-hosted single-tenant version of AssoPOS lives in a separate repo; this one is the cloud/multi-tenant deployment of the same codebase. Setting `CLOUD_MODE` off reverts to single-tenant behaviour (a `TENANT_SLUG` env pins the tenant).
+This is the **self-hosted single-tenant** build of the codebase. The schema still carries `tenantId` columns from the shared codebase, but single-tenant middleware pins every request to tenant 1 — there is no company/tenant login, no subdomain routing, and no per-tenant data separation in this deployment. (The multi-tenant cloud deployment of the same codebase is a separate project.)
 
 ---
 
@@ -13,10 +13,10 @@ The self-hosted single-tenant version of AssoPOS lives in a separate repo; this 
 
 - [Features](#features)
 - [Architecture](#architecture)
-- [Multi-Tenancy](#multi-tenancy)
+- [Single-Tenant](#single-tenant)
 - [Tech Stack](#tech-stack)
 - [Prerequisites](#prerequisites)
-- [Cloud Deployment](#cloud-deployment)
+- [Deployment](#deployment)
 - [Configuration](#configuration)
 - [Usage](#usage)
 - [API Overview](#api-overview)
@@ -35,13 +35,13 @@ The self-hosted single-tenant version of AssoPOS lives in a separate repo; this 
 - **Product grid** with category tabs, favourites, and colour-coded buttons
 - **Drag-and-drop layout editor** for arranging product buttons per till, with shared layout templates
 - **Order panel** with quantity adjustment, tax calculation, tips, and discounts
-- **Multiple payment methods** (cash, card)
+- **Multiple payment methods** (cash, card), with split payments
 - **Idempotent payment processing** with atomic stock decrement and session cleanup
 
 ### Tab and Table Management
 
 - **Open tabs** -- create, load, save, close, and transfer items between tabs
-- **Rooms and tables** -- visual drag-drop table layout editor with status tracking and capacity
+- **Rooms and tables** -- visual drag-drop table layout editor with status tracking, capacity, and a background image per room
 
 ### Inventory and Stock
 
@@ -71,6 +71,7 @@ The self-hosted single-tenant version of AssoPOS lives in a separate repo; this 
 - **Daily closings** with end-of-day financial summaries (manual or automatic)
 - **Business hours** -- configurable start time, midnight-crossing support, auto-close via cron
 - **Customer management** with name, email, VAT number, and address book
+- **Feature toggles** -- tables, tabs, invoices, customers, inventory and more can be turned on/off in settings
 
 ### Analytics
 
@@ -95,51 +96,52 @@ The self-hosted single-tenant version of AssoPOS lives in a separate repo; this 
 
 - **Virtual on-screen keyboard** for touchscreen devices
 - **Fullscreen mode** for kiosk deployments
+- **Offline shell** -- a service worker precaches the app shell so terminals keep working through LAN outages (requires the HTTPS origin to be trusted on the device)
 - **Legacy browser support** (Chrome 77+, Firefox 68+, Android 10+)
 
 ---
 
 ## Architecture
 
-Cloud deployment is split across VMs; the DB runs on its own host:
+All services run on one host via Docker Compose:
 
 ```
-                    <tenant>.assopos.cloud
-                            |
-                    Pangolin (SSL, reverse proxy)
-                     on the frontend VM
-                    /                  \
-                   v                    v
-     Frontend VM: static SPA      Backend VM (1GB): Express API (port 3001)
-     (Nginx, port 3000)              + warm headless Chromium for PDFs
-                                        |
-                                        v
-                              MySQL 8.0 (dedicated DB host,
-                              shared schema, tenantId column)
-```
+              http://<host>   /   https://<host>  (self-signed cert)
+                              |
+                   assopos_nginx (:80, :443)
+                   TLS, security headers, rate limiting
+                   /                \
+                  v                  v
+   assopos_frontend (:3000)      /api → assopos_backend (:3001)
+   React SPA (static            Express API + Prisma ORM
+   files served by nginx)       + headless Chromium for PDFs
+                                     |
+                                     v
+                          assopos_backend_db (PostgreSQL 15)
 
-Pangolin accepts `Host: <tenant>.<domain>` and routes `/` to the SPA and `/api` to the backend VM.
+   assopos_mailhog       Mock SMTP for development (internal network only)
+   assopos_mega_sidecar  Offsite backup API wrapping mega-cmd
+```
 
 ### Container Names
 
 | Container | Image | Purpose |
 |-----------|-------|---------|
-| `assopos_nginx` | `nginx:alpine` | Reverse proxy, static assets, security headers, rate limiting (all-in-one compose) |
+| `assopos_nginx` | `nginx:alpine` | Reverse proxy, static assets, TLS, security headers, rate limiting |
 | `assopos_frontend` | Custom build | React SPA served by Nginx |
 | `assopos_backend` | Custom build | Express REST API with Prisma ORM |
-| `assopos_backend_db` | `mysql:8.0` | MySQL database |
+| `assopos_backend_db` | `postgres:15` | PostgreSQL database |
 | `assopos_mailhog` | `mailhog/mailhog:v1.0.1` | Mock SMTP for development (internal only) |
-| `assopos_pangolin` | `ghcr.io/fossorial/pangolin:latest` | SSL termination + subdomain routing (frontend VM) |
+| `assopos_mega_sidecar` | Custom build | Offsite backups to Mega via mega-cmd |
 
 ---
 
-## Multi-Tenancy
+## Single-Tenant
 
-- **Shared database, shared schema**: every model carries a `tenantId`; a Prisma client extension (`backend/src/tenancy/`) scopes all queries to the current tenant and fails closed outside a tenant context.
-- **Subdomain routing**: the `Host` header resolves to a tenant slug — only under the allowlisted `TENANT_DOMAIN_SUFFIX` (default `.assopos.cloud`) or `<slug>.localhost` for dev. Reserved labels (`www`, `app`, `api`) and the bare apex get no tenant. Unknown or disabled tenants get a 404.
-- **Per-request tenant context** propagated via `AsyncLocalStorage`; scripts and workers opt in with `runAsTenant()`.
-- **Tenant lookup is cached** in-process (60s hits, 10s negative).
-- **No billing in v1**; logical isolation only.
+- **One venue per installation**: the login screen asks for staff credentials only — username + password, or a per-user 4-6 digit PIN when PIN login mode is enabled in settings.
+- The schema still carries `tenantId` columns (shared codebase with the cloud version); single-tenant middleware pins every request to tenant 1. There is no subdomain or `Host`-header tenant routing in this build.
+- `CLOUD_MODE` / `TENANT_SLUG` variables exist in `.env.example` for the cloud deployment of the same codebase — leave them unset here.
+- In this build the admin panel's database backup download/restore surface is **enabled** (cloud mode gates it behind a 501 instead).
 
 ---
 
@@ -149,10 +151,10 @@ Pangolin accepts `Host: <tenant>.<domain>` and routes `/` to the SPA and `/api` 
 |-------|-----------|
 | **Frontend** | React 18, TypeScript, Vite 6, Tailwind CSS 3 |
 | **Backend** | Express 4, TypeScript, Prisma 5, Node.js 20 |
-| **Database** | MySQL 8.0 |
-| **PDF Generation** | Puppeteer (system Chromium in Alpine, warm singleton) |
+| **Database** | PostgreSQL 15 |
+| **PDF Generation** | Puppeteer (system Chromium in Alpine) |
 | **Email** | Nodemailer |
-| **Reverse Proxy / SSL** | Pangolin (cloud), Nginx (all-in-one) |
+| **Reverse Proxy / SSL** | Nginx (self-signed TLS on :443) |
 | **State Management** | React Context API |
 | **i18n** | i18next with lazy-loaded JSON namespaces |
 | **Containerisation** | Docker Compose |
@@ -168,38 +170,25 @@ Pangolin accepts `Host: <tenant>.<domain>` and routes `/` to the SPA and `/api` 
 
 ---
 
-## Cloud Deployment
+## Deployment
 
-Split across three hosts (or fewer, if you co-locate):
-
-```bash
-# DB host
-docker compose -f docker-compose.db.yml up -d
-
-# Backend VM (1GB RAM — API + warm Chromium singleton)
-# .env needs: JWT_SECRET, MYSQL_USER, MYSQL_PASSWORD, DATABASE_HOST
-docker compose -f compose.backend.yml up -d --build
-
-# Frontend VM — static SPA + Pangolin (SSL, subdomain routing)
-docker compose -f compose.frontend.yml up -d --build
-```
-
-Pangolin's config is instance-specific (tunnels/certs): mount your own — the compose placeholder is only for running Pangolin in Docker instead of bare-metal.
-
-### All-in-One (dev / single host)
+Single-host, all-in-one:
 
 ```bash
 sudo ./install.sh                 # automated
 # or manual:
-cp .env.example .env              # then set JWT_SECRET, URL, NGINX_PORT
+cp .env.example .env              # then set URL, NGINX_PORT, JWT_SECRET, POSTGRES_PASSWORD
 docker compose up -d --build
 ```
 
+`docker-compose.db.yml`, `docker-compose.backend.yml` and `docker-compose.frontend.yml` are split-deployment variants for the multi-tenant cloud build of this codebase — they are not used in this self-hosted deployment.
+
 ### First Access
 
-- **URL**: `http://<tenant-slug>.localhost` in dev, `https://<tenant>.<your-domain>` in cloud mode
-- **Admin credentials**: seeding requires `SEED_ADMIN_PASSWORD` in the environment (no committed default — the seed refuses to run without it); log in as `admin` with that password.
-- Change the admin password immediately after first login.
+- **URL**: `http://<host>` (the `URL` value from `.env`); HTTPS on `:443` with the self-signed certificate
+- **Admin credentials**: seeding requires `SEED_ADMIN_PASSWORD` in the environment (no committed default — the seed refuses to run without it); log in as `admin` with that password
+- Change the admin password immediately after first login
+- **Trusting HTTPS / enabling offline**: download the certificate at `https://<host>/assopos-local.crt` and install it as a trusted CA on each device. Browsers refuse to register the service worker on an untrusted (cert-error) origin, so offline mode needs this one-time per-device step
 
 ---
 
@@ -215,18 +204,12 @@ All configuration is managed through a single `.env` file in the project root. C
 | `NGINX_PORT` | `80` | Port exposed by Nginx |
 | `JWT_SECRET` | -- | Secret for JWT signing (generate with `openssl rand -hex 64`) |
 | `NODE_ENV` | `development` | `development` (detailed errors) or `production` (generic errors) |
+| `POSTGRES_USER` | `assopos_user` | Database user |
+| `POSTGRES_PASSWORD` | -- | Database password (required — compose fails without it) |
+| `POSTGRES_DB` | `assopos` | Database name |
+| `TZ` | -- | Container local timezone (receipt/email timestamps, analytics bucketing) |
 
-### Cloud / Multi-Tenant Variables
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `CLOUD_MODE` | unset | `1` enables multi-tenant mode (tenant resolution, scoping, cloud restrictions) |
-| `TENANT_DOMAIN_SUFFIX` | `.assopos.cloud` | Allowlisted domain suffix for subdomain tenant resolution |
-| `TENANT_SLUG` | unset | Single-tenant mode: pins the tenant regardless of Host header |
-| `MYSQL_USER` / `MYSQL_PASSWORD` | -- | DB credentials (split deployment) |
-| `DATABASE_HOST` | -- | DB host (split deployment) |
-| `MYSQL_DB` | `bar_pos` | Database name |
-| `DATABASE_URL` | -- | Full connection string (overrides the above when set) |
+`CLOUD_MODE` / `TENANT_SLUG` / `TENANT_DOMAIN_SUFFIX` in `.env.example` apply to the cloud build of this codebase; leave them unset here.
 
 ### Application Settings (Admin Panel)
 
@@ -241,6 +224,8 @@ The following are configured from the **Settings** page inside the application, 
 | Receipt prefix and numbering | Customisable receipt number format |
 | Email (SMTP) | SMTP host, port, credentials, from address |
 | Business information | Name, address, VAT number, logo |
+| Feature toggles | Enable/disable tables, tabs, invoices, customers, inventory, etc. |
+| Staff login mode | Password or PIN at the login screen |
 
 ### Development Port Exposure
 
@@ -260,7 +245,7 @@ docker compose -f docker-compose.yml up -d
 
 ### Daily Operations
 
-1. **Log in** at your tenant URL with your credentials.
+1. **Log in** with your staff username and password (or PIN).
 2. **Select a till** (terminal) if prompted.
 3. **Take orders** by tapping product buttons on the grid, adjusting quantities in the order panel.
 4. **Open a tab** to hold an order for later, or assign it to a table.
@@ -280,9 +265,8 @@ Admin users can toggle the admin panel from the main POS screen. It provides acc
 - Cost management, inventory counts, and variance reports
 - Daily closing summaries
 - Customer management
-- Business settings (tax, hours, receipts, email, business info)
-
-Note: in cloud mode (`CLOUD_MODE=1`) the database backup download/restore surface is disabled by design (returns 501) — backups are managed at the infrastructure level, not per tenant.
+- Business settings (tax, hours, receipts, email, business info, feature toggles)
+- Database backup download/restore (enabled in this self-hosted build)
 
 ---
 
@@ -362,15 +346,15 @@ tev2/
 │   ├── Dockerfile              # Multi-stage build (Node 20 Alpine + Chromium)
 │   ├── docker-entrypoint.sh    # DB wait, migrations, seed, start
 │   ├── prisma/
-│   │   ├── schema.prisma       # Database schema (40 models, tenantId-scoped)
+│   │   ├── schema.prisma       # Database schema (44 models; tenantId columns retained, pinned to tenant 1)
 │   │   ├── seed.ts             # Initial data seeding
 │   │   └── migrations/         # Prisma migration files
 │   ├── src/
 │   │   ├── index.ts            # Express app bootstrap
 │   │   ├── routes/             # 22 route modules
-│   │   ├── middleware/         # Auth, CSRF, tenant resolution, rate limiting, validation, logging
+│   │   ├── middleware/         # Auth, CSRF, tenant pinning, rate limiting, validation, logging
 │   │   ├── services/           # Business logic services (incl. tenantContext)
-│   │   ├── tenancy/            # Prisma client extension: tenant scoping, fail-closed
+│   │   ├── tenancy/            # Prisma client extension: tenant scoping (inactive in single-tenant)
 │   │   ├── utils/              # Helpers and utilities
 │   │   └── types/              # TypeScript type definitions
 │   ├── templates/              # Handlebars receipt/email templates
@@ -391,7 +375,7 @@ tev2/
 │   │   ├── TabManagementContext.tsx # Tab operations
 │   │   └── ...                 # Toast, table assignment, etc.
 │   ├── components/             # ~90 React components
-│   │   ├── LoginScreen.tsx     # Login with virtual keyboard
+│   │   ├── LoginScreen.tsx     # Staff login with virtual keyboard
 │   │   ├── MainPOSInterface.tsx # Main POS screen
 │   │   ├── AdminPanel.tsx      # Admin sidebar with 20 sub-views
 │   │   ├── PaymentModal.tsx    # Payment processing
@@ -409,9 +393,11 @@ tev2/
 │   ├── types.ts                # Data models used by both frontend and backend
 │   └── constants.ts            # Shared constants
 │
-├── nginx/                      # Nginx configuration (all-in-one deployment)
-│   ├── nginx.conf              # Reverse proxy, CORS, security headers, rate limiting
-│   └── docker-entrypoint.sh    # Template variable substitution on startup
+├── nginx/                      # Nginx configuration
+│   ├── nginx.conf              # Reverse proxy, CORS, security headers, rate limiting, :443 TLS
+│   └── docker-entrypoint.sh    # Template variable substitution + self-signed cert generation on boot
+│
+├── mega-sidecar/               # Offsite backup API wrapping mega-cmd
 │
 ├── scripts/                    # Utility scripts
 │   ├── backup.sh               # Database backup
@@ -420,10 +406,10 @@ tev2/
 │   └── fix_migrations.sh       # Migration repair utility
 │
 ├── docs/                       # Project documentation
-├── docker-compose.yml          # All-in-one service definitions (dev)
-├── docker-compose.db.yml       # DB host only (cloud split deployment)
-├── compose.backend.yml         # Backend VM: API + Chromium, 1GB limit
-├── compose.frontend.yml        # Frontend VM: SPA + Pangolin (SSL, subdomains)
+├── docker-compose.yml          # All-in-one service definitions (this deployment)
+├── docker-compose.db.yml       # DB host only (cloud split deployment — unused here)
+├── docker-compose.backend.yml  # Backend VM (cloud split deployment — unused here)
+├── docker-compose.frontend.yml # Frontend VM (cloud split deployment — unused here)
 ├── docker-compose.override.yml # Development port overrides (auto-merged)
 ├── .env.example                # Environment variable template
 ├── install.sh                  # Automated installation and upgrade script
@@ -448,8 +434,6 @@ docker compose logs -f
 docker compose up -d --build backend
 ```
 
-For multi-tenant dev: set `CLOUD_MODE=1` in `.env` and access `http://<slug>.localhost` (any slug that has a Tenant row).
-
 ### Database Migrations
 
 Schema changes use Prisma migrations exclusively. Never use `db push` or manual SQL.
@@ -467,10 +451,10 @@ npx prisma migrate deploy
 
 ```bash
 # From the host (if DB port is exposed via docker-compose.override.yml)
-docker exec -it assopos_backend_db mysql -u assopos_user -p bar_pos
+docker exec -it assopos_backend_db psql -U <POSTGRES_USER> <POSTGRES_DB>
 
-# One-off query
-docker exec -it assopos_backend_db mysql -u assopos_user -p bar_pos -e "SELECT id, slug FROM tenants;"
+# One-off query (Prisma table names are case-sensitive in Postgres — quote them)
+docker exec -it assopos_backend_db psql -U <POSTGRES_USER> <POSTGRES_DB> -c 'SELECT id, name FROM "Tenant";'
 ```
 
 ### Useful Commands
@@ -531,8 +515,9 @@ sudo ./install.sh --restore-backup
 | PDF generation fails | Check backend logs; Chromium must be available in the container |
 | Port already in use | Change `NGINX_PORT` in `.env` or stop the conflicting service |
 | Cannot connect to DB | Verify `db` container is healthy: `docker compose ps` |
-| Tenant 404 on subdomain | Slug has no Tenant row (or tenant disabled); created tenants appear within 10s (negative cache) |
-| Wrong tenant served | Host must match `TENANT_DOMAIN_SUFFIX`; `www`/`app`/`api` and the apex are not tenants |
+| 502 errors after recreating backend/frontend | `docker compose restart nginx` — it caches the upstream container IP |
+| Device serves an old app version after a deploy | Hard-refresh once per device; the service worker precaches the shell |
+| Browser HTTPS warning | By design (self-signed cert); install `https://<host>/assopos-local.crt` as a CA on the device |
 
 ### Fresh Install Reset
 
