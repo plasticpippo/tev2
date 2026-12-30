@@ -386,7 +386,7 @@ tev2/
 │   │   ├── contexts/           # LayoutContext: layout state, edit mode, dirty tracking (exports useLayout)
 │   │   └── hooks/              # useViewport
 │   └── public/locales/         # Translation JSON files (en/, it/)
-│       ├── en/                 # English (common, admin, pos, auth, errors, validation)
+│       ├── en/                 # English (common, admin, pos, auth, errors, validation, platform)
 │       └── it/                 # Italian (same structure)
 │
 ├── shared/                     # Shared TypeScript types
