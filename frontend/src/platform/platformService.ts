@@ -1,4 +1,5 @@
-import { apiUrl } from '../../services/apiBase';
+// The fetch wrapper uses RELATIVE paths only (see platformFetch): no apiBase
+// import — its absolute base would fight the admin host's CSP.
 
 // Platform admin token lives under its own key — NEVER inside the
 // 'assopos:state' envelope used by the tenant POS app.
@@ -18,8 +19,16 @@ export const setUnauthorizedHandler = (fn: (() => void) | null): void => {
 // makeApiRequest (it would merge x-tenant-slug + CSRF headers meant for the POS app).
 export const platformFetch = async (path: string, options: RequestInit = {}): Promise<any> => {
   const token = getToken();
-  const response = await fetch(apiUrl(path), {
+  // Relative path only: the console runs on the admin origin whose nginx CSP
+  // is connect-src 'self' — an absolute POS-origin URL would be blocked in
+  // every real cloud deployment. The admin host already proxies /api/.
+  // 10s timeout so a hung request can't wedge the console (native
+  // AbortSignal.timeout needs Chrome 103+; older browsers keep no timeout).
+  const signal = options.signal ??
+    (typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(10_000) : undefined);
+  const response = await fetch(path, {
     ...options,
+    signal,
     headers: {
       ...(options.body ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -29,16 +38,15 @@ export const platformFetch = async (path: string, options: RequestInit = {}): Pr
 
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    // 401 — token rejected. A 404 carrying the app-wide generic not-found body
-    // means an unauthenticated request to a registered platform route (the
-    // backend masks these as 404 so route discovery is impossible): same
-    // session-expired handling. Genuine business 404s use other error keys
-    // and keep the normal error path.
+    // 401 — token rejected. A 404 carrying the app-wide statusCode field means
+    // an unauthenticated request to a registered platform route (the backend
+    // masks these as 404 so route discovery is impossible): same
+    // session-expired handling. Business 404s return {error} only, no
+    // statusCode. Never string-match the body: the backend localizes it per
+    // Accept-Language.
     const isStaleSession =
       response.status === 401 ||
-      (response.status === 404 &&
-        data.error === 'The requested resource was not found.' &&
-        data.statusCode === 404);
+      (response.status === 404 && data.statusCode === 404);
     if (isStaleSession) {
       clearToken();
       onUnauthorized?.();

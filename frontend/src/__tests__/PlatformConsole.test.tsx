@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import TenantConsole from '../platform/TenantConsole';
@@ -89,6 +89,12 @@ describe('TenantConsole', () => {
       filename: 'assopos-x.json',
     });
 
+    // jsdom lacks URL.createObjectURL; stub it so the export download runs.
+    const objectUrlSpy = vi.fn(() => 'blob:mock');
+    const revokeSpy = vi.fn();
+    Object.defineProperty(URL, 'createObjectURL', { value: objectUrlSpy, configurable: true, writable: true });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: revokeSpy, configurable: true, writable: true });
+
     render(
       <ToastProvider>
         <TenantConsole />
@@ -111,6 +117,10 @@ describe('TenantConsole', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'buttons.confirm' }));
     expect(archiveTenant).toHaveBeenCalledWith('1');
+    // The export document downloads BEFORE the reload re-renders the console:
+    // it is the operator's only copy before the retention sweep anonymizes.
+    await waitFor(() => expect(objectUrlSpy).toHaveBeenCalledTimes(1));
+    expect(revokeSpy).toHaveBeenCalledWith('blob:mock');
   });
 
   it('renders archived rows with a Reactivate action that calls reactivateTenant', async () => {

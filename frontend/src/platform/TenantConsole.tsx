@@ -117,6 +117,23 @@ export default function TenantConsole() {
     }
   };
 
+  // The archive export is the operator's only copy before the retention sweep
+  // anonymizes: download it (before run()'s reload re-renders the console).
+  const downloadArchiveExport = (result: { export: Record<string, unknown>; filename: string } | null | undefined) => {
+    if (!result) return;
+    try {
+      const blob = new Blob([JSON.stringify(result.export, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = result.filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (_err) {
+      addToast(t('errors.generic'), 'error');
+    }
+  };
+
   const fmtDate = (value: string | null) =>
     value ? new Date(value).toLocaleDateString(i18n.language || undefined) : '—';
 
@@ -399,7 +416,10 @@ export default function TenantConsole() {
           if (!archivingTenant) return;
           const target = archivingTenant;
           setArchivingTenant(null);
-          await run(() => archiveTenant(target.id), t('toasts.archived'));
+          await run(async () => {
+            const result = await archiveTenant(target.id);
+            downloadArchiveExport(result);
+          }, t('toasts.archived'));
         }}
       />
 
