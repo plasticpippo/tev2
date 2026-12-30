@@ -57,6 +57,13 @@ export const TableProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const { currentUser } = useSessionContext();
   const isMountedRef = useRef(true);
   const fetchCountRef = useRef(0);
+  // Mirror of `tables` kept OUTSIDE setState updaters: request payloads and
+  // rollbacks must read the authoritative row synchronously, not via a
+  // side-effect inside an updater that may not have run yet (version 0 bug).
+  const tablesRef = useRef<Table[]>([]);
+  useEffect(() => {
+    tablesRef.current = tables;
+  }, [tables]);
 
   const startFetching = useCallback(() => {
     fetchCountRef.current += 1;
@@ -241,22 +248,19 @@ export const TableProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Update table position (for drag and drop)
   const updateTablePosition = useCallback(async (id: string, x: number, y: number) => {
-    // Store original values for rollback
-    const originalPosRef: { x: number | undefined; y: number | undefined; version?: number } = { x: undefined, y: undefined };
+    // Authoritative row, captured BEFORE the optimistic update (from the ref,
+    // never inside the setState updater — that side effect races the request).
+    const originalTable = tablesRef.current.find(row => row.id === id);
 
     // Optimistically update the local state with incremented version
-    setTables(prev => {
-      const originalTable = prev.find(t => t.id === id);
-      originalPosRef.x = originalTable?.x;
-      originalPosRef.y = originalTable?.y;
-      originalPosRef.version = originalTable?.version;
-      return prev.map(table => (table.id === id ? { ...table, x, y, version: (table.version ?? 0) + 1 } : table));
-    });
+    setTables(prev =>
+      prev.map(table => (table.id === id ? { ...table, x, y, version: (table.version ?? 0) + 1 } : table))
+    );
 
     // Then update the backend
     setIsUpdatingPosition(true);
     try {
-      const result = await updateTablePositionService(id, x, y, originalPosRef.version ?? 0);
+      const result = await updateTablePositionService(id, x, y, originalTable?.version ?? 0);
       // Update local state with authoritative data from backend
       setTables(prev => prev.map(t => t.id === id ? result : t));
     } catch (error) {
@@ -264,9 +268,11 @@ export const TableProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setError(errorMessage);
       addToast(errorMessage, 'error');
       console.error('Error updating table position:', error);
-      // Revert the optimistic update using original values from ref
-      if (originalPosRef.x !== undefined && originalPosRef.y !== undefined) {
-        setTables(prev => prev.map(table => (table.id === id ? { ...table, x: originalPosRef.x!, y: originalPosRef.y!, version: originalPosRef.version! } : table)));
+      // Revert the optimistic update using the captured original values
+      if (originalTable) {
+        setTables(prev =>
+          prev.map(table => (table.id === id ? { ...table, x: originalTable.x, y: originalTable.y, version: originalTable.version } : table))
+        );
       }
     } finally {
       setIsUpdatingPosition(false);

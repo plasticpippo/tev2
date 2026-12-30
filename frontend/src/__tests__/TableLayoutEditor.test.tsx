@@ -471,6 +471,36 @@ describe('TableLayoutEditor', () => {
     }
   });
 
+  // A drop past the plane's right/bottom edge must clamp into the plane —
+  // otherwise the tile lands outside the overflow-hidden canvas (invisible
+  // after reload) and the position is persisted that way.
+  it('clamps a drag past the plane edge to the plane bounds', async () => {
+    render(
+      <MockTableProvider>
+        <TableLayoutEditor selectedRoomId="room1" />
+      </MockTableProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Table 1')).toBeInTheDocument();
+    });
+
+    fireEvent.click(editToggleButton());
+
+    const tableElement = screen.getByTitle('Table 1 - Available');
+    // s=1 (unmeasured wrapper): a 4000/2000 px drag would land at (4100, 2050).
+    firePointer(tableElement, 'pointerdown', { pointerId: 1, clientX: 100, clientY: 50 });
+    firePointer(tableElement, 'pointermove', { pointerId: 1, clientX: 4100, clientY: 2050 });
+    firePointer(tableElement, 'pointerup', { pointerId: 1, clientX: 4100, clientY: 2050 });
+
+    // Tile is 80x80: clamped to (1600-80, 900-80) = (1520, 820).
+    await waitFor(() => {
+      const put = fetchMock.mock.calls.find(([url]) => String(url).includes('/api/tables/table1/position'));
+      expect(put).toBeDefined();
+      expect(JSON.parse(put![1].body)).toEqual(expect.objectContaining({ x: 1520, y: 820 }));
+    });
+  });
+
   // Create-at-tap must pass plane px (tap position divided by the fit scale).
   it('passes plane px to onCreateTableAt when tapping the canvas', async () => {
     const widthSpy = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);

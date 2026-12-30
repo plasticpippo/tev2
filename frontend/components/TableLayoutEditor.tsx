@@ -20,6 +20,19 @@ const GRID = 10;
 const snap = (v: number) => Math.round(v / GRID) * GRID;
 const MIN_SIZE = 56;
 
+// Keep a tile inside the virtual plane: a drop past the right/bottom edge
+// would park it outside the overflow-hidden canvas (invisible after reload)
+// AND the backend would persist it. Tile width/height cap the origin.
+const clampToPlane = (
+  x: number,
+  y: number,
+  tile: { width: number; height: number },
+  planeHeight: number,
+): { x: number; y: number } => ({
+  x: Math.min(Math.max(0, x), Math.max(0, PLANE_WIDTH - tile.width)),
+  y: Math.min(Math.max(0, y), Math.max(0, planeHeight - tile.height)),
+});
+
 // shortcut: legacy fractional rows are repaired by a one-time SQL at deploy;
 // no fallback here — after it every row is plain px on the virtual plane.
 
@@ -147,11 +160,10 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
     const dy = screenToPlane(e.clientY - d.startY, scale);
     if (Math.abs(dx) + Math.abs(dy) > 4) d.moved = true;
     if (!d.moved) return;
-    setLocalPositions(prev => ({
-      ...prev,
-      [d.id]: { x: Math.max(0, snap(d.origX + dx)), y: Math.max(0, snap(d.origY + dy)) },
-    }));
-  }, [scale]);
+    const tile = localSizes[d.id] ?? tables.find(tb => tb.id === d.id) ?? { width: 0, height: 0 };
+    const { x, y } = clampToPlane(snap(d.origX + dx), snap(d.origY + dy), tile, planeHeight);
+    setLocalPositions(prev => ({ ...prev, [d.id]: { x, y } }));
+  }, [scale, tables, localSizes, planeHeight]);
 
   const handleChipPointerUp = useCallback(() => {
     const d = dragRef.current;
@@ -163,19 +175,23 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
         // Bug 038: warn (non-blocking) when the drop lands over another table
         // of the same room. The save itself still proceeds.
         const dragged = tables.find(tb => tb.id === d.id);
+        // Re-clamp on pointer-up: the persisted position must never escape
+        // the plane, even if the last move event was coalesced away.
+        const tile = localSizes[d.id] ?? dragged ?? { width: 0, height: 0 };
+        const { x, y } = clampToPlane(finalPosition.x, finalPosition.y, tile, planeHeight);
         if (dragged) {
-          const rect = { x: finalPosition.x, y: finalPosition.y, width: dragged.width, height: dragged.height };
+          const rect = { x, y, width: dragged.width, height: dragged.height };
           const overlaps = roomTables.some(other =>
             other.id !== d.id && rectsOverlap(rect, other)
           );
           if (overlaps) addToast(t('admin:tables.overlapWarning'), 'warning');
         }
-        updateTablePosition(d.id, finalPosition.x, finalPosition.y).catch(error => {
+        updateTablePosition(d.id, x, y).catch(error => {
           console.error('Error updating table position:', error);
         });
       }
     }
-  }, [localPositions, tables, roomTables, addToast, t, updateTablePosition]);
+  }, [localPositions, localSizes, tables, roomTables, planeHeight, addToast, t, updateTablePosition]);
 
   // ---- Resize via bottom-right handle ----
   const handleResizePointerDown = useCallback((e: React.PointerEvent, table: Table) => {
@@ -198,14 +214,17 @@ const TableLayoutEditorComponent: React.FC<TableLayoutEditorProps> = ({ selected
     // Screen deltas are on the scaled plane; storage is plane px.
     const dx = screenToPlane(e.clientX - r.startX, scale);
     const dy = screenToPlane(e.clientY - r.startY, scale);
+    // Cap growth so the tile can't extend past the plane's right/bottom edge
+    // (same overflow-hidden trap as the drag clamp).
+    const pos = localPositions[r.id] ?? { x: 0, y: 0 };
     setLocalSizes(prev => ({
       ...prev,
       [r.id]: {
-        width: Math.max(MIN_SIZE, snap(r.origW + dx)),
-        height: Math.max(MIN_SIZE, snap(r.origH + dy)),
+        width: Math.max(MIN_SIZE, Math.min(snap(r.origW + dx), PLANE_WIDTH - pos.x)),
+        height: Math.max(MIN_SIZE, Math.min(snap(r.origH + dy), planeHeight - pos.y)),
       },
     }));
-  }, [scale]);
+  }, [scale, localPositions, planeHeight]);
 
   const handleResizePointerUp = useCallback(() => {
     const r = resizeRef.current;

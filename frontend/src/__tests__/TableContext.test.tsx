@@ -553,10 +553,9 @@ describe('TableContext', () => {
     });
 
     // Position updates are persisted to the backend (optimistic local update
-    // first, then a versioned PUT to the position endpoint). The version is
-    // captured from local state, so only assert its presence/type here rather
-    // than an exact value (React may not have flushed the state update that
-    // records it before the request is dispatched).
+    // first, then a versioned PUT to the position endpoint). The version comes
+    // from the ref captured OUTSIDE the setState updater, so it is always the
+    // authoritative row version (1) — the old updater-side-effect sent 0.
     await waitFor(() => {
       const positionCall = fetchMock.mock.calls.find(
         ([url]) => typeof url === 'string' && url.includes('/api/tables/table1/position')
@@ -567,7 +566,7 @@ describe('TableContext', () => {
       expect(init.credentials).toBe('include');
       const payload = JSON.parse(init.body as string);
       expect(payload).toMatchObject({ x: 250, y: 180 });
-      expect(typeof payload.version).toBe('number');
+      expect(payload.version).toBe(1);
     });
   });
 
