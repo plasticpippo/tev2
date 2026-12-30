@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { GlobalDataProvider, useGlobalDataContext } from '../../contexts/GlobalDataContext';
+import { saveOfflineCatalog } from '../../utils/offlineStore';
 import type { Settings } from '../../../shared/types';
 
 // A failed settings reload must keep the last known settings: null tears the
@@ -84,5 +85,23 @@ describe('GlobalDataContext settings on failed reload', () => {
     renderProvider();
     await waitFor(() => expect(ctx!.isLoading).toBe(false));
     expect(screen.getByTestId('settings-name')).toHaveTextContent('NO_SETTINGS');
+  });
+
+  it('skips the offline catalog snapshot on a partial sweep failure (no empty-catalog poisoning)', async () => {
+    vi.mocked(saveOfflineCatalog).mockClear();
+    mocks.getSettings.mockResolvedValueOnce({ name: 'S' } as unknown as Settings);
+    mocks.getProducts.mockRejectedValueOnce(new Error('503')); // partial failure
+    renderProvider();
+    await waitFor(() => expect(ctx!.isLoading).toBe(false));
+    // Fallback [] must NOT be stored as the kiosk offline catalog (audit 056).
+    expect(vi.mocked(saveOfflineCatalog)).not.toHaveBeenCalled();
+
+    // Positive control: a fully-successful sweep snapshots.
+    vi.mocked(saveOfflineCatalog).mockClear();
+    mocks.getSettings.mockResolvedValueOnce({ name: 'S' } as unknown as Settings);
+    await act(async () => {
+      await ctx!.fetchData();
+    });
+    expect(vi.mocked(saveOfflineCatalog)).toHaveBeenCalled();
   });
 });

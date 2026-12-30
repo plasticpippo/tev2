@@ -200,12 +200,17 @@ export const GlobalDataProvider: React.FC<GlobalDataProviderProps> = ({ children
 
       // Refresh the offline catalog snapshot (contract §5): only the
       // sale-relevant collections — NO users/staff list, NO customer PII.
+      // Only a FULLY-successful sweep may snapshot: a partial sweep with
+      // fallback [] would poison kiosk offline mode with empty collections
+      // and reset the 24h staleness clock (audit 056).
       // Fire-and-forget: offline support must never block the online UI.
-      void saveOfflineCatalog({
-        tenantSlug: loadPersistedState().tenantSlug,
-        fetchedAt: Date.now(),
-        products, categories, taxRates, settings, tables,
-      }).catch(() => { /* quota/private mode: offline stays unavailable */ });
+      if (failures.length === 0) {
+        void saveOfflineCatalog({
+          tenantSlug: loadPersistedState().tenantSlug,
+          fetchedAt: Date.now(),
+          products, categories, taxRates, settings, tables,
+        }).catch(() => { /* quota/private mode: offline stays unavailable */ });
+      }
 
       // Show user-facing notification if some services failed
       if (failures.length > 0) {

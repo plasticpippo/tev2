@@ -23,6 +23,9 @@ vi.mock('../../services/apiService', () => apiMocks);
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
+  // OrderContext → utils/offline → offlinePump → apiBase pulls the REAL
+  // i18n bootstrap into this graph; it calls .use(initReactI18next).
+  initReactI18next: { type: '3rdParty', init: () => {} },
 }));
 
 const sessionMocks = vi.hoisted(() => ({

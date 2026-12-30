@@ -52,9 +52,32 @@ self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
     await Promise.all(names.filter(n => !CURRENT_CACHES.includes(n)).map(n => caches.delete(n)));
+    await evictStaleAssets();
     await self.clients.claim();
   })());
 });
+
+// Delete cached /assets/* entries not in the current build manifest — hashed
+// chunks from old deploys otherwise accumulate forever (asset cache shares
+// origin quota with the offline IndexedDB; bloat ends as 'offline capture
+// failed' on the sales floor). Manifest unavailable → keep everything.
+async function evictStaleAssets() {
+  try {
+    const res = await fetch('/.vite/manifest.json', { credentials: 'same-origin' });
+    if (!res.ok) return;
+    const manifest = await res.json();
+    const keep = new Set();
+    for (const entry of Object.values(manifest)) {
+      if (entry && entry.file) keep.add(new URL(entry.file, self.location.origin).pathname);
+    }
+    const cache = await caches.open(ASSET_CACHE);
+    const keys = await cache.keys();
+    await Promise.all(keys
+      .map(req => new URL(req.url).pathname)
+      .filter(p => p.startsWith('/assets/') && !keep.has(p))
+      .map(p => cache.delete(p)));
+  } catch { /* manifest fetch failed: keep everything */ }
+}
 
 async function cacheFirst(req, cacheName) {
   const cached = await caches.match(req);

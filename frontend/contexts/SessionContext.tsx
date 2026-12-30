@@ -1,8 +1,9 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import type { User } from '../../shared/types';
 import * as api from '../services/apiService';
 import { clearAllSubscribers } from '../services/apiBase';
-import { loadPersistedState, updatePersistedState } from '../utils/persistState';
+import { loadPersistedState, updatePersistedState, onCrossTabLogout } from '../utils/persistState';
+import { wipeOfflineCatalogOnly } from '../utils/offlineStore';
 
 interface SessionContextType {
   currentUser: User | null;
@@ -49,6 +50,10 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({ children }) =>
   };
 
   const handleLogout = async () => {
+    // Capture the tenant before auth is wiped — the catalog snapshot wipe
+    // (audit 055) is keyed by slug. Pending offline sales are KEPT: they
+    // replay after the next login; deleting them would drop real money.
+    const slugForWipe = loadPersistedState().tenantSlug;
     // Always clear localStorage and reset state, regardless of API call success
     // This ensures robust logout even if CSRF token is missing/expired
     try {
@@ -67,10 +72,19 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({ children }) =>
       setCurrentUser(null);
       // Clear stored user from localStorage using API service
       await api.logout();
+      void wipeOfflineCatalogOnly(slugForWipe).catch(() => { /* best-effort */ });
       clearAdminHash();
       setIsAdminPanelOpen(false);
     }
   };
+
+  // Cross-tab logout: another tab wiping the envelope must reset THIS tab's
+  // session instead of letting it fail request-by-request (audit 055).
+  useEffect(() => onCrossTabLogout(() => {
+    setCurrentUser(null);
+    setAssignedTillId(null);
+    setIsAdminPanelOpen(false);
+  }), []);
 
   const handleTillSelect = (tillId: number) => {
     updatePersistedState({ assignedTillId: tillId });

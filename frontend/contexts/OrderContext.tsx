@@ -7,6 +7,7 @@ import { useSessionContext } from './SessionContext';
 import { useGlobalDataContext } from './GlobalDataContext';
 import { useToast } from './ToastContext';
 import { getEffectiveTaxRate } from '../utils/taxRateUtils';
+import { isOffline } from '../utils/offline';
 
 interface OrderContextType {
   orderItems: OrderItem[];
@@ -168,8 +169,13 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
         } catch (error) {
           // A silently stale server session makes later payments fail with a
           // 500 — tell the user instead of leaving an unhandled rejection.
+          // Offline, the queue-then-replay path IS the design: the banner
+          // already says we're offline, and one toast per cart mutation
+          // while offline is noise (audit 055).
           console.error(t('orderContext.sessionSaveFailed'), error);
-          addToast(t('orderContext.sessionSaveFailed'), 'error', 5000);
+          if (!isOffline()) {
+            addToast(t('orderContext.sessionSaveFailed'), 'error', 5000);
+          }
         }
       };
 
@@ -320,7 +326,12 @@ export const OrderProvider: React.FC<OrderProviderProps> = ({ children }) => {
     const restored = pendingRestoreRef.current;
     if (!restored || !currentUser || isDataLoading) return;
     pendingRestoreRef.current = null;
-    if (cartMirrorsOpenOrder(restored, appData.tableChecks, appData.tabs)) {
+    // Only auto-clear when the live cart is still the UNTOUCHED mirror:
+    // items added during the data-sweep window must survive it, not be
+    // wiped with the mirrored lines (audit 055).
+    const cartUntouched = orderItems
+      && sameTally(tallyByVariant(orderItems), tallyByVariant(restored));
+    if (cartUntouched && cartMirrorsOpenOrder(restored, appData.tableChecks, appData.tabs)) {
       clearOrder(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

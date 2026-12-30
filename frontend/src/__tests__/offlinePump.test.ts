@@ -13,6 +13,7 @@ vi.mock('../../utils/offlineStore', () => ({
 }));
 
 import { runOfflinePump } from '../../utils/offlinePump';
+import { API_TIMEOUT_MS } from '../../services/apiBase';
 import {
   getPendingSales,
   markSaleSynced,
@@ -132,6 +133,39 @@ describe('offline replay pump', () => {
     expect(await runOfflinePump()).toBe(0);
     expect(markSaleSynced).not.toHaveBeenCalled();
     expect(markSaleFailed).not.toHaveBeenCalled();
+  });
+
+  it('409 (order-session optimistic-lock conflict) stays pending, not dead-lettered', async () => {
+    vi.mocked(getPendingSales).mockResolvedValue([makeSale('k1')]);
+    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(jsonResponse(409, { error: 'CONFLICT' }));
+
+    expect(await runOfflinePump()).toBe(0);
+    expect(markSaleSynced).not.toHaveBeenCalled();
+    expect(markSaleFailed).not.toHaveBeenCalled(); // transient: retried with the same key
+  });
+
+  it('a hung fetch aborts after the API timeout and releases the single-flight lock', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(getPendingSales).mockResolvedValue([makeSale('k1')]);
+      (global.fetch as ReturnType<typeof vi.fn>).mockImplementationOnce((_url, init) =>
+        new Promise((_resolve, reject) => {
+          (init as RequestInit).signal?.addEventListener('abort', () =>
+            reject(new DOMException('Aborted', 'AbortError')));
+        }));
+
+      const hung = runOfflinePump();
+      await vi.advanceTimersByTimeAsync(API_TIMEOUT_MS); // timeout fires → abort → break (sale stays pending)
+      expect(await hung).toBe(0);
+      expect(markSaleFailed).not.toHaveBeenCalled();
+
+      // Lock released: the next trigger runs (this fetch succeeds).
+      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(jsonResponse(200, { id: 3 }));
+      expect(await runOfflinePump()).toBe(1);
+      expect(markSaleSynced).toHaveBeenCalledWith('k1', 3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('network error: stays pending; the retry posts the SAME key/payload', async () => {

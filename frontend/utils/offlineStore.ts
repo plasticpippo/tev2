@@ -189,7 +189,24 @@ export async function alignOfflineStore(activeSlug: string | null): Promise<void
   }
 }
 
-// Full wipe of one tenant's offline data (logout / explicit tenant switch).
+// Logout wipe (audit 055): the catalog snapshot ONLY — pending sales stay
+// (they replay on next login; deleting them would silently drop money).
+export async function wipeOfflineCatalogOnly(slug: string | null): Promise<void> {
+  const db = await openDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const t = db.transaction([CATALOG_STORE], 'readwrite');
+      void t.objectStore(CATALOG_STORE).delete(catalogKey(slug));
+      t.oncomplete = () => resolve();
+      t.onerror = () => reject(t.error ?? new Error('IndexedDB catalog wipe failed'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+// Full wipe of one tenant's offline data (tenant switch / tests — would also
+// delete that tenant's pending sales, so it is NOT the logout path).
 export async function wipeTenantData(slug: string | null): Promise<void> {
   const db = await openDb();
   try {

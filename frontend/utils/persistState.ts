@@ -212,3 +212,32 @@ export function savePersistedState(state: Omit<PersistedState, 'v'>): void {
     localStorage.setItem(PERSISTED_STATE_KEY, JSON.stringify({ v: 2, ...state }));
   } catch { /* storage full/unavailable: persistence is best-effort */ }
 }
+
+// Cross-tab logout: localStorage 'storage' events fire in every OTHER tab
+// when one tab wipes auth. Registered listeners get called so a POS tab
+// resets its session immediately instead of failing request-by-request on
+// stale auth (audit 055). Returns an unsubscribe function.
+type SessionResetListener = () => void;
+const sessionResetListeners = new Set<SessionResetListener>();
+let storageListenerWired = false;
+
+export function onCrossTabLogout(listener: SessionResetListener): () => void {
+  if (typeof window !== 'undefined' && !storageListenerWired) {
+    storageListenerWired = true;
+    window.addEventListener('storage', (event: StorageEvent) => {
+      if (event.key !== PERSISTED_STATE_KEY) return;
+      let loggedOut = event.newValue === null; // full key removal
+      if (!loggedOut && typeof event.newValue === 'string') {
+        try {
+          const next = JSON.parse(event.newValue) as { authToken?: string | null };
+          loggedOut = next.authToken == null;
+        } catch { /* malformed: ignore */ }
+      }
+      if (loggedOut) {
+        sessionResetListeners.forEach(l => { l(); });
+      }
+    });
+  }
+  sessionResetListeners.add(listener);
+  return () => { sessionResetListeners.delete(listener); };
+}

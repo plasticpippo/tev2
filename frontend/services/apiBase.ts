@@ -206,7 +206,7 @@ export const notifyUpdates = () => {
 // --- API FUNCTIONS ---
 
 // Timeout duration in milliseconds (10 seconds)
-const API_TIMEOUT_MS = 10000;
+export const API_TIMEOUT_MS = 10000;
 
 // Helper function for making API requests with deduplication and timeout
 export const makeApiRequest = async (url: string, options?: RequestInit, cacheKey?: string): Promise<any> => {
@@ -246,6 +246,16 @@ export const makeApiRequest = async (url: string, options?: RequestInit, cacheKe
       
       // Handle 401 Unauthorized (invalid or expired token)
       if (response.status === 401) {
+        // Only a genuine API 401 (JSON API response or an /api/ path) may
+        // wipe auth: a captive-portal/misdirected-proxy 401 mid-service
+        // would log the kiosk out while the offline queue holds unsent
+        // sales (audit 055).
+        const fromApi = (response.headers.get('content-type') ?? '').includes('application/json')
+          || new URL(url).pathname.startsWith('/api/');
+        if (!fromApi) {
+          throw new Error(i18n.t('api.httpError', { status: 401 }));
+        }
+
         console.log(i18n.t('api.tokenExpiredInvalid'));
 
         // Clear authentication data

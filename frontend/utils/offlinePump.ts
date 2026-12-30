@@ -6,7 +6,7 @@
 // no-op when the queue is empty). 2xx → synced+pruned · 401/403 → stop, queue
 // preserved, re-login prompt · other 4xx → dead-letter 'failed' · network/5xx
 // → leave pending, next trigger retries with the SAME key.
-import { apiUrl, getAuthHeaders } from '../services/apiBase';
+import { apiUrl, getAuthHeaders, API_TIMEOUT_MS } from '../services/apiBase';
 import { loadPersistedState } from './persistState';
 import { notifyQueueChanged } from './offlineStore';
 import { getPendingSales, markSaleFailed, markSaleSynced, alignOfflineStore } from './offlineStore';
@@ -36,16 +36,25 @@ export const runOfflinePump = async (): Promise<number> => {
     const pending = await getPendingSales(slug);
     for (const sale of pending) {
       let resp: Response;
+      // Same timeout discipline as apiBase: a hung request must not hold the
+      // module-level single-flight lock forever — every later trigger would
+      // return 0 until a page reload (audit 055).
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
       try {
         resp = await fetch(apiUrl('/api/transactions/process-payment'), {
           method: 'POST',
           headers: getAuthHeaders(),
           credentials: 'include',
           body: JSON.stringify(sale.payload),
+          signal: controller.signal,
         });
       } catch {
-        // Network error: backoff — the next trigger retries with the SAME key.
+        // Network error or timeout: backoff — the next trigger retries with
+        // the SAME key (abort lands here, so the sale stays pending).
         break;
+      } finally {
+        clearTimeout(timeoutId);
       }
       if (resp.ok) {
         const result = await resp.json().catch(() => ({} as { id?: number }));
@@ -57,6 +66,12 @@ export const runOfflinePump = async (): Promise<number> => {
         // Token/CSRF no longer valid: stop the pump, keep the queue. Re-login
         // refreshes both; the next trigger resumes with the same keys.
         notify('reloginRequired', 'error');
+        break;
+      }
+      if (resp.status === 409) {
+        // Order-session optimistic-lock conflict — transient by nature:
+        // keep pending and let the next trigger retry with the same key
+        // instead of dead-lettering a real sale (audit 055).
         break;
       }
       if (resp.status >= 500) break; // server trouble: keep pending
